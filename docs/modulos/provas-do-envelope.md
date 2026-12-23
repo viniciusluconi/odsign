@@ -106,7 +106,8 @@ O carimbo do envelope e as rubricas só são desenhados em espaço em branco. On
 na trilha de assinaturas". Os números são os das páginas do documento assinado (com vários documentos, a contagem segue).
 
 - **Onde cabe:** `PdfService::room`. O carimbo tenta o canto esquerdo do pé da página, um pouco abaixo e acima, e o canto direito; na folha
-  estreita (cupom), a linha encolhe até 60%. As rubricas tentam a margem direita, a esquerda e, juntas, as duas; se só parte cabe, saem
+  estreita (cupom), a linha encolhe até 60%. Sem espaço em branco (rodapé com imagem ou faixa de cor), ele vai por cima, sobre fundo
+  branco, no lugar que cobre menos desenho (`PageInk::cover`), e nunca sobre texto, linha ou campo do documento. As rubricas tentam a margem direita, a esquerda e, juntas, as duas; se só parte cabe, saem
   as das primeiras pessoas, e as outras ficam na trilha. Nunca encolhem.
 - **O que é espaço em branco:** `PageInk`, com a página desenhada pelo Ghostscript. Um tom só, claro, sem nada em cima: um fio ou um texto
   cinza-claro já conta como conteúdo, e o papel escuro de uma digitalização também. O que não deu para ler (servidor sem o
@@ -195,9 +196,23 @@ Testes: `Proofs/CompletionCertificateTest` e `VerifyPageTest`.
 - **Acento separado da letra** (nome de arquivo do Mac, texto colado dele) vira uma letra só em todo texto que chega
   (`ComposeAccents`, `Text::nfc`) e de novo ao montar a trilha, para o que já estava gravado: a Arial não desenha o acento sozinho.
 
-- **Emoji e letra que a Arial não tem** (23/12/2026, `PdfFont::drawable`): ficam de fora em toda a trilha, no comprovante, nas iniciais da
+- **Emoji e letra que a Arial não tem** (23/12/2026, `PdfFont::drawable`): ficam de fora em toda a trilha, no comprovante, no nome da
   rubrica e no campo de nome, em vez de um quadradinho. O nome guardado e o das telas não mudam. Quando nada do nome sobra, a pessoa
   aparece pelo e-mail ou pelo celular. Preparar avisa embaixo do nome, pelo mesmo conjunto de letras (`PdfFont::pattern`).
+
+- **Rubrica com o primeiro nome** (23/12/2026, no lugar das iniciais; `Recipient::initialsText`): "Fabio", na Ms Madi, no mesmo
+  espaço de antes (27 × 22 pt; o nome encolhe até caber em 27 × 10). Outra pessoa que rubrica o envelope com o mesmo primeiro nome:
+  a primeira letra e o último sobrenome, "F Moura" ("Í Castro Filho", com o Filho, Neto ou Júnior junto). Quem já rubricou continua
+  com o que confirmou, mesmo que uma correção ponha outra pessoa com o nome dela. Embaixo do nome, "ID C1041B..." (os 6 primeiros
+  caracteres do ID que a trilha mostra inteiro) e a data. Letra que a Ms Madi não tem: o nome sai na Arial.
+- **Logotipo e fonte** (23/12/2026): logotipo do cabeçalho em cinza escuro (`odsign-horizontal-grafite.svg`), um pouco maior; no
+  carimbo das páginas, a linha fica a 20 pt da borda de baixo (antes, 24). Tudo em `Arial, Helvetica, sans-serif`, menos o nome da rubrica.
+
+- **Trilha enxuta** (23/12/2026): `Trail::history` junta, embaixo da linha da assinatura, as etapas de quem assinou (termo, CPF, fotos,
+  código, rubrica), cada uma com o seu horário e, quando é outro, o seu IP; e, embaixo do convite, o envio pelo celular. Etapa refeita,
+  código errado, correção e recusa ficam na própria linha, e o total de eventos conta todos. O **comprovante** traz um registro por
+  linha. Frente, verso e selfie saem lado a lado com um título só; a rubrica só diz a data quando não foi junto com a assinatura; e a
+  validade jurídica é um parágrafo.
 
 `TrailLayoutTest` confere tudo isso letra a letra, pela posição no PDF, com 1, 10, 32 e 50 pessoas, 1.000 eventos com IPv6, dez
 documentos e nomes de 1 a 200 letras; `TRAIL_LAYOUT_OUT=<pasta>` grava os PDFs para olhar.

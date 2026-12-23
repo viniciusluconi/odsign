@@ -285,3 +285,10 @@ export interface Paginated<T> {
     data: T[];
     meta: { current_page: number; last_page: number; total: number; per_page?: number; from?: number | null; to?: number | null };
 }
+
+/** Como o nome da rubrica cabe no espaço dele, em pontos (App\Services\Pdf\PdfFont::rubric). */
+export interface RubricFit {
+    size: number;
+    x: number;
+    y: number;
+}

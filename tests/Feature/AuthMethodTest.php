@@ -372,14 +372,14 @@ class AuthMethodTest extends TestCase
     {
         $sender = User::factory()->create();
         $env = $this->draft($sender);
-        $people = collect(range(1, 7))->map(fn ($i) => $this->signer(['name' => "Pessoa {$i}", 'email' => "p{$i}@teste.test", 'auth_method' => $i % 2 ? 'signature' : 'document']))->all();
+        $people = collect(range(1, 14))->map(fn ($i) => $this->signer(['name' => "Pessoa {$i}", 'email' => "p{$i}@teste.test", 'auth_method' => $i % 2 ? 'signature' : 'document']))->all();
         $this->put(route('envelopes.update', $env), ['subject' => 'Muitos', 'recipients' => $people])->assertSessionHasNoErrors();
         $env->recipients()->update(['status' => 'signed', 'signed_at' => now(), 'signed_ip' => '200.1.2.3', 'signature_hash' => 'ABCDEF123456']);
 
         $pdf = app(PdfService::class)->renderFinal($env->fresh());
-        $this->assertGreaterThanOrEqual($env->documents->sum('pages') + 2, $this->pages($pdf), 'sete participantes e o log não cabem numa página');
+        $this->assertGreaterThanOrEqual($env->documents->sum('pages') + 2, $this->pages($pdf), 'quatorze participantes e o log não cabem numa página');
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail'])->render();
-        foreach (range(1, 7) as $i) {
+        foreach (range(1, 14) as $i) {
             $this->assertStringContainsString("Pessoa {$i}", $html);
         }
         $this->assertStringContainsString('Assinado eletronicamente', $html, 'sem desenho: a marca de assinatura eletrônica');

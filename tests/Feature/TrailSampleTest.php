@@ -52,6 +52,23 @@ class TrailSampleTest extends TestCase
             'Código de 6 dígitos enviado por SMS', 'Documento pessoal (tipo informado: CNH)', 'Assinatura desenhada na tela', 'Chrome 130 · Windows', 'Safari 18 · iOS 18', 'alt="ICP-Brasil"'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
+        // O papel de quem assina, em negrito, na linha da data, no histórico e nas fotos do documento e da selfie; sem papel, só "Assinou em".
+        foreach (['Documento pessoal e selfie · Renata Okada <span>· assinou como <b>Vendedor </b>· fotografado pela câmera do navegador em 10/11/2026 10:46:20</span>',
+            'Selfie · tipo informado: CNH · tirada pela câmera do navegador em 10/11/2026 10:47:02 · SHA-256 ',
+            'Assinatura desenhada · Carlos Eduardo Lima <span>· desenhada na tela em 10/11/2026 11:02:55</span>',
+            '<span class="k">Assinou em</span> 10/11/2026 09:40:41', '<span class="k">Assinou como <b>Vendedor </b>em</span> 10/11/2026 10:48:12',
+            '<span class="k">Assinou como <b>Testemunha e fiador </b>em</span> 10/11/2026 11:02:55', '<b>Thiago Mendes </b>assinou o envelope.',
+            '<b>Renata Okada </b>assinou como <b>vendedor </b>o envelope (documento pessoal).', '<b>Carlos Eduardo Lima </b>assinou como <b>testemunha e fiador </b>o envelope (assinatura na tela).'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+
+        // As etapas de cada assinatura vão embaixo dela, com o horário; o IP só quando é outro. O comprovante traz tudo, uma por linha.
+        $this->assertStringContainsString('<div class="st">Aceite do termo 09:31:40 · Código enviado por SMS 09:40:12 · Código confirmado 09:40:33</div>', $html);
+        $this->assertStringContainsString('<div class="st">Aceite do termo 10:22:05 (IP 203.0.113.99) · Frente do documento 10:46:20 · Verso do documento 10:46:37 · Selfie 10:47:02</div>', $html);
+        $this->assertStringContainsString('<span>20 eventos</span>', $html);
+        $this->assertStringNotContainsString('aceitou o termo', $html);
+        $full = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'certificate', 'completedAt' => $completedAt])->render();
+        $this->assertSame([3, 0], [substr_count($full, 'aceitou o termo'), substr_count($full, 'class="st"')]);
 
         if ($out = getenv('TRAIL_SAMPLE_OUT')) {
             file_put_contents("{$out}/trilha.pdf", $trail);
@@ -95,20 +112,20 @@ class TrailSampleTest extends TestCase
         $storage = app(DocumentStorage::class);
         $people = [
             ['name' => 'Thiago Mendes', 'role_name' => 'Contratante', 'email' => 'thiago.mendes@example.com', 'phone' => '5511987654821', 'channel' => 'email', 'auth_method' => 'sms', 'signed_at' => '09:40:41', 'ip' => '198.51.100.24', 'ua' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36', 'hash' => '4C2E9A71B05D'],
-            ['name' => 'Renata Okada', 'role_name' => 'Contratada', 'email' => 'renata.okada@example.com', 'phone' => '5541988880158', 'channel' => 'whatsapp', 'auth_method' => 'document', 'signed_at' => '10:48:12', 'ip' => '203.0.113.58', 'ua' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', 'hash' => '9F9F7FE6F0E4'],
-            ['name' => 'Carlos Eduardo Lima', 'role_name' => 'Testemunha', 'email' => null, 'phone' => '5541999991377', 'channel' => 'sms', 'auth_method' => 'signature', 'signed_at' => '11:02:55', 'ip' => '198.51.100.131', 'ua' => 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36', 'hash' => '1D7B3F08C6A2'],
+            ['name' => 'Renata Okada', 'role_name' => null, 'sign_as' => ['seller'], 'email' => 'renata.okada@example.com', 'phone' => '5541988880158', 'channel' => 'whatsapp', 'auth_method' => 'document', 'signed_at' => '10:48:12', 'ip' => '203.0.113.58', 'ua' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', 'hash' => '9F9F7FE6F0E4'],
+            ['name' => 'Carlos Eduardo Lima', 'role_name' => null, 'sign_as' => ['witness', 'surety'], 'email' => null, 'phone' => '5541999991377', 'channel' => 'sms', 'auth_method' => 'signature', 'signed_at' => '11:02:55', 'ip' => '198.51.100.131', 'ua' => 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36', 'hash' => '1D7B3F08C6A2'],
         ];
         $recipients = [];
         foreach ($people as $i => $p) {
             $recipients[$i] = Recipient::create([
-                'envelope_id' => $env->id, 'type' => 'signer', 'name' => $p['name'], 'role_name' => $p['role_name'], 'email' => $p['email'], 'phone' => $p['phone'],
+                'envelope_id' => $env->id, 'type' => 'signer', 'name' => $p['name'], 'role_name' => $p['role_name'], 'sign_as' => $p['sign_as'] ?? null, 'email' => $p['email'], 'phone' => $p['phone'],
                 'channel' => $p['channel'], 'auth_method' => $p['auth_method'], 'routing_order' => 1, 'status' => 'signed', 'require_tax_id' => false,
                 'signed_at' => $at($p['signed_at']), 'signed_ip' => $p['ip'], 'signed_user_agent' => $p['ua'], 'signature_hash' => $p['hash'],
             ]);
         }
         $carlos = $recipients[2];
         $carlos->forceFill(['signature_type' => 'draw', 'signature_path' => $storage->put("signatures/{$env->id}-carlos.png", $this->signaturePng())])->save();
-        foreach (['front' => '10:46:20', 'back' => '10:46:37'] as $side => $hms) {
+        foreach (['front' => '10:46:20', 'back' => '10:46:37', 'selfie' => '10:47:02'] as $side => $hms) {
             $jpeg = $this->cardJpeg($side);
             IdentityDocument::create([
                 'envelope_id' => $env->id, 'recipient_id' => $recipients[1]->id, 'side' => $side, 'document_type' => 'cnh', 'recognized_type' => null,
@@ -117,11 +134,11 @@ class TrailSampleTest extends TestCase
             ]);
         }
 
-        $event = function (string $hms, string $action, string $description, ?Recipient $r = null, bool $fromSender = false) use ($env, $sender, $at) {
+        $event = function (string $hms, string $action, string $description, ?Recipient $r = null, bool $fromSender = false, ?string $ip = null) use ($env, $sender, $at) {
             AuditEvent::create([
                 'envelope_id' => $env->id, 'recipient_id' => $r?->id, 'user_id' => $fromSender ? $sender->id : null, 'action' => $action, 'description' => $description,
                 'actor_name' => $fromSender ? $sender->name : ($r?->name ?? 'Sistema'), 'actor_email' => $fromSender ? $sender->email : $r?->email,
-                'source' => 'web', 'ip' => $fromSender ? '203.0.113.10' : ($r ? $r->signed_ip : null), 'envelope_status' => 'sent', 'created_at' => $at($hms),
+                'source' => 'web', 'ip' => $ip ?? ($fromSender ? '203.0.113.10' : ($r ? $r->signed_ip : null)), 'envelope_status' => 'sent', 'created_at' => $at($hms),
             ]);
         };
         [$thiago, $renata] = $recipients;
@@ -137,13 +154,14 @@ class TrailSampleTest extends TestCase
         $event('09:40:33', 'signature_token_verified', "Assinatura de {$thiago->name} confirmada com o código enviado ".SigningService::tokenVia('sms').' ['.$thiago->tokenDestinationMasked().']', $thiago);
         $event('09:40:41', 'signed', "{$thiago->name} assinou o envelope", $thiago);
         $event('10:21:50', 'opened', "{$renata->name} abriu o envelope [documentos: {$docs}]", $renata);
-        $event('10:22:05', 'consented', "{$renata->name} aceitou o termo de uso de assinatura eletrônica", $renata);
+        $event('10:22:05', 'consented', "{$renata->name} aceitou o termo de uso de assinatura eletrônica", $renata, ip: '203.0.113.99');
         $event('10:46:20', 'identity_document_captured', 'Frente do documento pessoal fotografada pela câmera do navegador (tipo informado: CNH)', $renata);
         $event('10:46:37', 'identity_document_captured', 'Verso do documento pessoal fotografado pela câmera do navegador (tipo informado: CNH)', $renata);
-        $event('10:48:12', 'signed', "{$renata->name} assinou o envelope (documento pessoal)", $renata);
+        $event('10:47:02', 'identity_document_captured', 'Selfie de Renata Okada com o documento pessoal tirada pela câmera do navegador', $renata);
+        $event('10:48:12', 'signed', "{$renata->name} {$renata->signedSentence()} (documento pessoal)", $renata);
         $event('10:55:04', 'opened', "{$carlos->name} abriu o envelope [documentos: {$docs}]", $carlos);
         $event('10:55:30', 'consented', "{$carlos->name} aceitou o termo de uso de assinatura eletrônica", $carlos);
-        $event('11:02:55', 'signed', "{$carlos->name} assinou o envelope (assinatura na tela)", $carlos);
+        $event('11:02:55', 'signed', "{$carlos->name} {$carlos->signedSentence()} (assinatura na tela)", $carlos);
 
         // Campo de assinatura na página 1 e rubricas em todas as páginas: o carimbo do envelope, a assinatura com o ID e as
         // rubricas desenhados pela TCPDF nas páginas do documento.

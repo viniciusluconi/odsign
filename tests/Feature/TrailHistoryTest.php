@@ -15,6 +15,7 @@ use App\Support\Trail;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\ComparesPdfPages;
 use Tests\Concerns\SendsEnvelopes;
@@ -257,5 +258,54 @@ class TrailHistoryTest extends TestCase
             ['api', 'Rita transferiu o documento (comprovante de conclusão)'],
             ['api', 'Rita transferiu o documento (documento original)'],
         ], $rows);
+    }
+
+    public function test_the_role_of_who_signed_comes_before_the_envelope_also_in_older_records(): void
+    {
+        $env = new Envelope;
+        $line = function (string $text, string $action = 'signed') use ($env) {
+            $env->setRelation('recipients', collect())->setRelation('auditEvents', collect());
+
+            return (string) Trail::emphasize(Trail::describe(new AuditEvent(['action' => $action, 'description' => $text]), $env, false), ['Ana'], $action === 'signed');
+        };
+        foreach ([
+            'Ana assinou o envelope (link pessoal)' => '<b>Ana </b>assinou o envelope (link pessoal).',
+            'Ana assinou como vendedor o envelope (selfie com documento)' => '<b>Ana </b>assinou como <b>vendedor </b>o envelope (selfie com documento).',
+            'Ana assinou o envelope como vendedor (selfie com documento)' => '<b>Ana </b>assinou como <b>vendedor </b>o envelope (selfie com documento).',
+            'Ana assinou o envelope como prestador(a) de serviços' => '<b>Ana </b>assinou como <b>prestador(a) de serviços </b>o envelope.',
+            'Ana assinou o envelope como síndico (bloco b) (link pessoal)' => '<b>Ana </b>assinou como <b>síndico (bloco b) </b>o envelope (link pessoal).',
+            'Ana assinou como <i>sócio</i> o envelope' => '<b>Ana </b>assinou como <b>&lt;i&gt;sócio&lt;/i&gt; </b>o envelope.',
+        ] as $text => $expected) {
+            $this->assertSame($expected, $line($text));
+        }
+        $this->assertSame('Lembrete: assinou como vendedor o envelope.', $line('Lembrete: assinou como vendedor o envelope', 'reminded'));
+    }
+
+    /** Trilha enxuta (23/12/2026): as etapas da assinatura numa linha, sem perder nenhuma; o que foi refeito ou falhou fica na própria linha. */
+    public function test_the_trail_folds_the_steps_of_a_signature_and_loses_none(): void
+    {
+        $env = (new Envelope)->forceFill(['id' => (string) Str::uuid()]);
+        $people = collect([1, 2])->map(fn (int $id) => (new Recipient)->forceFill(['id' => $id, 'name' => "Pessoa {$id}", 'type' => 'signer']));
+        $rows = [
+            ['23:50:00', 'sent', 'Convite enviado a Pessoa 1', 1, null], ['23:50:01', 'sent', 'Convite enviado a Pessoa 2', 2, null],
+            ['23:50:05', 'whatsapp_sent', 'Convite enviado por WhatsApp a Pessoa 1', 1, null], ['23:51:00', 'whatsapp_sent', 'Lembrete enviado por WhatsApp a Pessoa 1', 1, null],
+            ['23:52:00', 'opened', 'Pessoa 1 abriu o envelope', 1, 'A'], ['23:52:10', 'consented', 'Pessoa 1 aceitou o termo', 1, 'A'],
+            ['23:53:00', 'identity_document_captured', 'Frente do documento', 1, 'A'], ['23:53:10', 'sms_code_failed', 'Código errado', 1, 'A'],
+            ['23:54:00', 'identity_document_captured', 'Frente do documento', 1, 'B'], ['23:55:00', 'consented', 'Pessoa 2 aceitou o termo', 2, 'C'],
+            ['24:01:00', 'tax_id_informed', 'Pessoa 1 informou o CPF', 1, 'B'], ['24:02:00', 'signed', 'Pessoa 1 assinou o envelope', 1, 'B'],
+        ];
+        $events = collect($rows)->map(fn (array $r, int $i) => (new AuditEvent)->forceFill(['id' => $i + 1, 'action' => $r[1], 'description' => $r[2], 'recipient_id' => $r[3], 'ip' => $r[4],
+            'created_at' => now()->startOfDay()->setTimezone('UTC')->addSeconds((int) substr($r[0], 0, 2) * 3600 + (int) substr($r[0], 3, 2) * 60 + (int) substr($r[0], 6, 2))]));
+        $env->setRelation('recipients', $people)->setRelation('auditEvents', $events);
+
+        $day = $events[0]->created_at->format('d/m/Y');
+        $trail = Trail::history($env, 'UTC', true);
+        $this->assertSame([
+            ['Convite enviado a Pessoa 1', ['WhatsApp enviado 23:50:05']], ['Convite enviado a Pessoa 2', []], ['Lembrete enviado por WhatsApp a Pessoa 1', []], ['Pessoa 1 abriu o envelope', []],
+            ['Frente do documento', []], ['Código errado', []], ['Pessoa 2 aceitou o termo', []],
+            ['Pessoa 1 assinou o envelope', ["Aceite do termo {$day} 23:52:10 (IP A)", "Frente do documento {$day} 23:54:00", 'CPF informado 00:01:00']],
+        ], $trail->map(fn (array $r) => [explode(' para assinar', rtrim(explode(', via', $r['text'])[0], '.'))[0], $r['steps']])->all());
+        $this->assertSame($events->count(), $trail->count() + $trail->sum(fn (array $r) => count($r['steps'])), 'nenhum registro se perde');
+        $this->assertCount($events->count(), Trail::history($env, 'UTC', false), 'no comprovante, um por linha');
     }
 }

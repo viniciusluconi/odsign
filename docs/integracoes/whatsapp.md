@@ -52,7 +52,7 @@ Do que chega, só ficam o ID e a hora do clique e da resposta do Flow, o número
 
 A câmera do WhatsApp não tem a moldura da página: a foto vem inteira, e vale também o documento no meio dela, com ao menos 3 lados à vista e algo escrito dentro (`IdDocumentService::hasCard`, 23/12/2026; mesa, parede ou mão sozinhas voltam). A foto que o celular grava deitada é posta em pé antes de guardar, para sair certa na trilha.
 
-**Na Meta, tudo pela integração do Superadmin (quando o dono decidir ligar):** Modelos › **Criar recomendados** envia à análise os modelos `odsign_assinar_v2` e `odsign_assinado` (o PDF de exemplo da aprovação sobe pela Resumable Upload API, com o ID do app) e cria e publica na hora os Flows `odsign_confirmar` e `odsign_confirmar_documento_foto` com os JSON de `resources/whatsapp/flows/` (`MetaClient::createFlow`; com um Flow de mesmo nome na conta, reaproveita, publicando o rascunho), gravando o ID nas opções da ação (`WhatsAppService::ensureSigningFlow`; o ID também pode ser colado à mão em Mensagens › Assinatura pelo WhatsApp). Publicado, o Flow não muda: uma versão nova do JSON pede um Flow novo. Depois que a Meta aprovar os modelos, é só ligar a funcionalidade `whatsapp_signing`. A verificação da empresa e o nome do número aprovado vêm antes: um pedido de assinatura vindo de número estrangeiro e sem nome parece golpe.
+**Na Meta, tudo pela integração do Superadmin (quando o dono decidir ligar):** Modelos › **Criar recomendados** envia à análise os modelos `odsign_assinar_v3` e `odsign_assinado` (o PDF de exemplo da aprovação sobe pela Resumable Upload API, com o ID do app) e cria e publica na hora os Flows `odsign_confirmar` e `odsign_confirmar_documento_foto` com os JSON de `resources/whatsapp/flows/` (`MetaClient::createFlow`; com um Flow de mesmo nome na conta, reaproveita, publicando o rascunho), gravando o ID nas opções da ação (`WhatsAppService::ensureSigningFlow`; o ID também pode ser colado à mão em Mensagens › Assinatura pelo WhatsApp). Publicado, o Flow não muda: uma versão nova do JSON pede um Flow novo. Depois que a Meta aprovar os modelos, é só ligar a funcionalidade `whatsapp_signing`. A verificação da empresa e o nome do número aprovado vêm antes: um pedido de assinatura vindo de número estrangeiro e sem nome parece golpe.
 
 ### Modelo de cada ação (revisão de 11/12/2026)
 
@@ -63,21 +63,25 @@ A câmera do WhatsApp não tem a moldura da página: a foto vem inteira, e vale 
 | Convite com link pessoal | `odsign_convite` | nome, documento, empresa (associada à mão em 14/11/2026 no lugar de quem enviou), link |
 | Lembrete de assinatura | `odsign_lembrete` | nome, documento, quem enviou, link |
 | Documento concluído | `odsign_concluido` (o novo é o `odsign_concluido_v2`, abaixo) | nome, documento, link |
-| Assinatura pelo WhatsApp | `odsign_assinar` (o novo é o `odsign_assinar_v2`, abaixo; PDF no cabeçalho, Assinar e Recusar) | nome, quem enviou, documento, código de verificação do documento, prazo; Flow `odsign_confirmar` publicado |
+| Assinatura pelo WhatsApp | `odsign_assinar` (o novo é o `odsign_assinar_v3`, abaixo; PDF no cabeçalho, Assinar e Recusar) | nome, quem enviou, documento, código de verificação do documento, prazo; Flow `odsign_confirmar` publicado |
 | Documento assinado pelo WhatsApp | `odsign_assinado` (PDF no cabeçalho) | nome, documento, quem enviou (sem "código" no texto: a Meta recusou como Utilidade, `INCORRECT_CATEGORY`) |
 
 **Textos novos de 23/12/2026** (decisão do dono): o aviso de documento concluído fala em **comprovante**, e não em certificado, e diz
 que o link vale 30 dias; o pedido de assinatura perde o "Código de verificação" de 12 letras, que a Meta lia como código de acesso
 e que não se confere em lugar nenhum (também sai da mensagem que abre a confirmação). Cada texto é um modelo novo, `odsign_concluido_v2`
-e `odsign_assinar_v2`, porque um modelo aprovado que é editado volta para a análise e para de sair. O de antes segue enviando, com
+e `odsign_assinar_v3`, porque um modelo aprovado que é editado volta para a análise e para de sair. O de antes segue enviando, com
 o código do documento no parâmetro dele, até a troca. Passo a passo, com a Cloud API configurada:
 
 1. Superadmin › WhatsApp › **Modelos › Criar recomendados**: os dois vão à análise da Meta. Nada muda no envio.
 2. Quando a situação deles for **Aprovado** (a tela atualiza sozinha), em **Mensagens**, abra **Documento concluído**, escolha o modelo
-   `odsign_concluido_v2`, confira nome, documento e link e salve; em **Assinatura pelo WhatsApp**, o `odsign_assinar_v2`, com nome, quem
+   `odsign_concluido_v2`, confira nome, documento e link e salve; em **Assinatura pelo WhatsApp**, o `odsign_assinar_v3`, com nome, quem
    enviou, documento e prazo.
 3. Mande um teste para o próprio celular na janela de cada uma e, dias depois, exclua os antigos em Modelos (o nome excluído fica bloqueado por 30 dias).
 4. Em Modelos, confira se algum outro texto aprovado ainda diz "certificado": os criados fora do app não estão no código.
+
+O primeiro texto novo do pedido de assinatura, `odsign_assinar_v2`, foi recusado em 23/12/2026 (`INCORRECT_CATEGORY`): "confirmar com o
+seu CPF" e a citação da MP pareciam verificação de identidade. O `odsign_assinar_v3` usa as palavras do convite aprovado, sem CPF,
+confirmação, código nem lei; o CPF, o aceite e a MP seguem na janela que o botão Assinar abre.
 
 Se a Meta recusar um deles, o motivo aparece no sino, e o de antes continua valendo. A janela de confirmação (o Flow) ainda mostra o
 código de 12 letras: um Flow publicado não muda, e tirar o código pede um Flow novo.

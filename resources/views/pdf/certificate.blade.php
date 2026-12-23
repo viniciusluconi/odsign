@@ -24,7 +24,7 @@
     $id = strtoupper($envelope->id);
     $app = config('app.name');
     $generated = $completedAt ?? now();
-    $logo = \App\Support\Branding::logoDataUri() ?? Trail::svg(public_path('brand/odsign-horizontal-cor.svg'));
+    $logo = \App\Support\Branding::logoDataUri() ?? Trail::svg(public_path('brand/odsign-horizontal-grafite.svg'));
     $docNames = $envelope->documents->pluck('name')->implode(', ');
     // Vários documentos de nome comprido: o título é o assunto, e a lista vem embaixo, em letra pequena.
     $listed = $envelope->documents->count() > 1 && mb_strlen($docNames) > Trail::LONG_LIST;
@@ -55,9 +55,12 @@
     $brand = $showBrand ? Trail::svg(resource_path('brand/icp-brasil/icp-brasil-vertical-positiva.svg')) : null;
     // Nomes em negrito no histórico: participantes, remetente e quem agiu pelo app.
     $names = $envelope->recipients->pluck('name')->push($envelope->sender?->name)->merge($events->pluck('actor_name'))->reject(fn ($n) => in_array($n, ['Sistema', null], true));
-    $rows = $events->map(fn ($a) => ['when' => $a->created_at, 'text' => Trail::describe($a, $envelope, false), 'ip' => Trail::ip($a, $envelope)]);
+    // A trilha junta as etapas de cada assinatura numa linha; o comprovante traz um registro por linha (23/12/2026).
+    $rows = Trail::history($envelope, $tz, $isTrail);
+    $eventCount = $events->count();
     if ($isTrail && ! $events->contains('action', 'completed')) {
-        $rows->push(['when' => $generated, 'text' => "Processo de assinatura concluído para o envelope número {$id}.", 'ip' => null]);
+        $rows->push(['when' => $generated, 'text' => "Processo de assinatura concluído para o envelope número {$id}.", 'ip' => null, 'signed' => false, 'steps' => []]);
+        $eventCount++;
     }
     // Falha do armazenamento (S3 fora do ar) interrompe a geração com DocumentStorageException: a conclusão é refeita
     // depois (envelopes:process-schedules), em vez de gravar o documento assinado sem a assinatura desenhada.
@@ -80,13 +83,21 @@
         // Pelo WhatsApp, a foto sai um pouco maior e o cabeçalho diz a câmera do WhatsApp; a página segue igual.
         $viaWa = ($sides->first()?->analysis['capture']['source'] ?? null) === 'whatsapp';
         $items = [];
+        // Documento e selfie da mesma pessoa: lado a lado, com um título só (23/12/2026).
+        $selfies = $r->identityDocuments->where('side', 'selfie')->values();
+        $together = $sides->isNotEmpty() && $selfies->isNotEmpty();
+        $selfiePhoto = fn ($d, bool $own) => ['uri' => Trail::photo($d), 'alt' => 'Selfie com o documento pessoal', 'caption' => 'Selfie · '.$d->declaredLabel().($own ? '' : ' · tirada pela '.$d->cameraLabel().' em '.$at($d->created_at)).' · SHA-256 '.Trail::shortHash($d->sha256)];
         if ($sides->isNotEmpty()) {
-            $items[] = ['what' => 'Documento pessoal', 'who' => $r->name, 'how' => 'fotografado pela câmera '.($viaWa ? 'do WhatsApp' : 'do navegador').' em '.$at($sides->first()->created_at), 'size' => $viaWa && $sides->count() === 1 ? 'wa' : '',
-                'photos' => $sides->map(fn ($d) => ['uri' => Trail::photo($d), 'alt' => $d->sideLabel().' do documento pessoal', 'caption' => $d->declaredLabel().' · '.($d->side === 'back' ? 'verso' : 'frente').' · SHA-256 '.Trail::shortHash($d->sha256)])->all()];
+            $items[] = ['what' => $together ? 'Documento pessoal e selfie' : 'Documento pessoal', 'who' => $r->name, 'as' => Trail::signedAs($r), 'how' => 'fotografado pela câmera '.($viaWa ? 'do WhatsApp' : 'do navegador').' em '.$at($sides->first()->created_at), 'size' => match (true) {
+                $together => $sides->count() + $selfies->count() > 2 ? 'tres' : '',
+                $viaWa && $sides->count() === 1 => 'wa',
+                default => '',
+            },
+                'photos' => $sides->map(fn ($d) => ['uri' => Trail::photo($d), 'alt' => $d->sideLabel().' do documento pessoal', 'caption' => $d->declaredLabel().' · '.($d->side === 'back' ? 'verso' : 'frente').' · SHA-256 '.Trail::shortHash($d->sha256)])->concat($together ? $selfies->map(fn ($d) => $selfiePhoto($d, false)) : [])->all()];
         }
-        foreach ($r->identityDocuments->where('side', 'selfie') as $d) {
-            $items[] = ['what' => 'Selfie com documento', 'who' => $r->name, 'how' => 'tirada pela '.$d->cameraLabel().' em '.$at($d->created_at), 'size' => 'alta',
-                'photos' => [['uri' => Trail::photo($d), 'alt' => 'Selfie com o documento pessoal', 'caption' => 'Selfie · '.$d->declaredLabel().' · SHA-256 '.Trail::shortHash($d->sha256)]]];
+        foreach ($together ? [] : $selfies as $d) {
+            $items[] = ['what' => 'Selfie com documento', 'who' => $r->name, 'as' => Trail::signedAs($r), 'how' => 'tirada pela '.$d->cameraLabel().' em '.$at($d->created_at), 'size' => 'alta',
+                'photos' => [$selfiePhoto($d, true)]];
         }
         if ($sig = $sigs[$r->id]) {
             [$what, $how] = match ($r->hasAuth('signature') ? 'draw' : $r->signature_type) {
@@ -119,7 +130,7 @@
     @font-face { font-family: 'Arial'; font-style: italic; font-weight: normal; src: url('{{ resource_path('fonts/Arial-Italic.ttf') }}') format('truetype'); }
     /* A4 = 794 × 1123 px. Cabeçalho a 40 px do topo, conteúdo a partir de 96 px, rodapé a 36 px da base. */
     @page { margin: 96px 72px 76px 72px; }
-    body { font-family: "Arial", sans-serif; margin: 0; color: #0E132F; font-size: 10px; line-height: 14px; }
+    body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #0E132F; font-size: 10px; line-height: 14px; }
     table { width: 100%; border-collapse: collapse; }
     td { vertical-align: top; padding: 0; }
     b { font-weight: bold; }
@@ -128,9 +139,9 @@
     .keep { page-break-inside: avoid; }
     h1, .meta td, .sig .l, .log .d, .p, .proof, .anx .w { overflow-wrap: anywhere; }
 
-    #header { position: fixed; top: -56px; left: 0; right: 0; height: 16px; }
+    #header { position: fixed; top: -58px; left: 0; right: 0; height: 20px; }
     #header td { vertical-align: middle; }
-    #header img { height: 15px; }
+    #header img { height: 19px; }
     #header .r { text-align: right; font-size: 9px; line-height: 12px; color: #575D6F; }
     #header .r b { color: #0E132F; }
     #footer { position: fixed; bottom: -40px; left: 0; right: 0; height: 12px; font-size: 8.5px; line-height: 12px; color: #575D6F; }
@@ -160,6 +171,7 @@
     .sig .n span { font-weight: normal; color: #575D6F; }
     .sig .d { margin-top: 2px; color: #3C4258; }
     .sig .d .k { color: #575D6F; }
+    .sig .d .k b { color: #0E132F; }
     .sig .s { width: 170px; text-align: right; }
     .sig .s img { max-height: 34px; max-width: 170px; }
     .sig .s .id { margin-top: 2px; font-size: 8.5px; line-height: 11px; color: #575D6F; }
@@ -167,6 +179,7 @@
     .log td { padding: 4px 0; border-bottom: 0.75px solid #EEEFF2; font-size: 9px; line-height: 12px; }
     .log .t { width: 102px; color: #575D6F; }
     .log .d { padding-right: 10px; }
+    .log .d .st { margin-top: 1px; color: #575D6F; }
     .log .ip { width: 92px; text-align: right; color: #575D6F; }
 
     .p { margin: 8px 0 0; color: #3C4258; }
@@ -180,13 +193,18 @@
     .anx { margin-top: 16px; page-break-inside: avoid; }
     .anx .w { font-weight: bold; }
     .anx .w span { font-weight: normal; color: #575D6F; }
+    .anx .w span b { font-weight: bold; color: #0E132F; }
     .fotos { margin-top: 6px; }
     .fotos .c { width: 317px; }
     .fotos .gap { width: 16px; }
     .fotos .img { height: 150px; vertical-align: bottom; }
     .fotos .img img { max-width: 317px; max-height: 150px; }
-    .fotos .img.alta { height: 260px; }
+    .fotos .img.alta { height: auto; }
     .fotos .img.alta img { max-height: 260px; }
+    /* Frente, verso e selfie na mesma linha (23/12/2026). */
+    .fotos .c.tres { width: 206px; }
+    .fotos .img.tres { height: 138px; }
+    .fotos .img.tres img { max-width: 206px; max-height: 138px; }
     /* Foto do documento pelo WhatsApp (12/12/2026): uma só, um pouco maior que as da página. */
     .fotos .c.wa { width: 440px; }
     .fotos .img.wa { height: 220px; }
@@ -247,7 +265,12 @@
         $viewer = $r->type === 'viewer';
         $auth = $r->authEvidence() ?? ($viewer ? 'Visualização com link pessoal' : 'Assinatura eletrônica nos campos do documento');
         $details = collect([
-            [$viewer ? 'Visualizou em' : 'Assinou em', $at($r->signed_at)],
+            // Papel escolhido em Preparar: "Assinou como Vendedor em ..."; sem papel, só "Assinou em ...". O espaço vai no negrito (DomPDF).
+            [match (true) {
+                $viewer => 'Visualizou em',
+                ($as = Trail::signedAs($r)) !== null => new \Illuminate\Support\HtmlString('Assinou como <b>'.e($as).' </b>em'),
+                default => 'Assinou em',
+            }, $at($r->signed_at)],
             $r->signed_ip ? ['IP', $r->signed_ip] : null,
             ($browser = Trail::browser($r->signed_user_agent)) ? [null, $browser] : null,
         ])->filter();
@@ -277,14 +300,14 @@
 @endforeach
 
 <div class="keep">
-    <h2>Histórico <span>{{ $plural($rows->count(), 'evento', 'eventos') }}</span></h2>
+    <h2>Histórico <span>{{ $plural($eventCount, 'evento', 'eventos') }}</span></h2>
     @if ($first = $rows->first())
-        <table class="log"><tr><td class="t">{{ $at($first['when']) }}</td><td class="d">{{ Trail::emphasize($first['text'], $names) }}</td><td class="ip">{{ $first['ip'] ?? '—' }}</td></tr></table>
+        <table class="log"><tr><td class="t">{{ $at($first['when']) }}</td><td class="d">{{ Trail::emphasize($first['text'], $names, $first['signed']) }}@if ($first['steps'])<div class="st">{{ implode(' · ', $first['steps']) }}</div>@endif</td><td class="ip">{{ $first['ip'] ?? '—' }}</td></tr></table>
     @endif
 </div>
 <table class="log">
     @foreach ($rows->slice(1) as $row)
-        <tr><td class="t">{{ $at($row['when']) }}</td><td class="d">{{ Trail::emphasize($row['text'], $names) }}</td><td class="ip">{{ $row['ip'] ?? '—' }}</td></tr>
+        <tr><td class="t">{{ $at($row['when']) }}</td><td class="d">{{ Trail::emphasize($row['text'], $names, $row['signed']) }}@if ($row['steps'])<div class="st">{{ implode(' · ', $row['steps']) }}</div>@endif</td><td class="ip">{{ $row['ip'] ?? '—' }}</td></tr>
     @endforeach
 </table>
 
@@ -346,17 +369,19 @@
         <tr>
             @if ($brand)<td class="icp"><img src="{{ $brand }}" alt="ICP-Brasil"></td>@endif
             <td>
-                @if ($icpSeal)
-                    <p class="p" style="margin-top: 0"><b>{{ $isTrail ? 'Documento assinado digitalmente com certificado ICP-Brasil' : 'Comprovante selado digitalmente com certificado ICP-Brasil' }}</b>
-                        de {{ $icpSeal['subject_name'] }} (CNPJ {{ $cnpj($icpSeal['cnpj']) }}), emitido por {{ $icpSeal['issuer_name'] }}, aplicado como última operação para garantir a integridade do arquivo.
-                        Verifique no leitor de PDF, em {!! $link($iti) !!} ou em {!! $link($verifyPage) !!}.</p>
-                    @if (! empty($icpSeal['development']))<div class="dev">CREDENCIAL DE DESENVOLVIMENTO — fictícia, sem validade jurídica (não é ICP-Brasil).</div>@endif
-                @else
-                    <p class="p" style="margin-top: 0"><b>Documento assinado eletronicamente com validade jurídica.</b> Verifique em {!! $link($verifyPage) !!}, enviando {{ $isTrail ? 'este arquivo em PDF' : 'este comprovante ou o documento assinado em PDF' }}.</p>
-                @endif
-                <p class="p">As assinaturas eletrônicas têm validade jurídica prevista na {!! $link($lei14063, 'Lei nº 14.063/2020 (art. 4º)') !!} e na {!! $link($mp2200, 'Medida Provisória nº 2.200-2/2001 (art. 10, § 2º)') !!}.
-                    Nenhum participante assinou com o próprio certificado ICP-Brasil.</p>
-                <p class="p">Esta trilha é parte do envelope nº {{ $id }}, com os efeitos dos Termos de Uso do {{ $app }}, em {!! $link($terms) !!}. Datas, horários, endereços IP e navegadores foram registrados a cada etapa; qualquer alteração no arquivo assinado invalida a verificação pelo SHA-256.</p>
+                {{-- Um parágrafo só (23/12/2026): o que garante o arquivo, as leis, os Termos de Uso e onde conferir. --}}
+                <p class="p" style="margin-top: 0">
+                    @if ($icpSeal)
+                        <b>{{ $isTrail ? 'Documento assinado digitalmente com certificado ICP-Brasil' : 'Comprovante selado digitalmente com certificado ICP-Brasil' }}</b>
+                        de {{ $icpSeal['subject_name'] }} (CNPJ {{ $cnpj($icpSeal['cnpj']) }}), emitido por {{ $icpSeal['issuer_name'] }}, que garante a integridade do arquivo.
+                    @else
+                        <b>Documento assinado eletronicamente com validade jurídica.</b>
+                    @endif
+                    As assinaturas eletrônicas dos participantes têm validade pela {!! $link($lei14063, 'Lei nº 14.063/2020 (art. 4º)') !!}
+                    e pela {!! $link($mp2200, 'Medida Provisória nº 2.200-2/2001 (art. 10, § 2º)') !!}, com os Termos de Uso do {{ $app }}, em {!! $link($terms) !!}.
+                    Qualquer alteração no arquivo assinado invalida a verificação, em {!! $link($verifyPage) !!}@if ($icpSeal) ou {!! $link($iti) !!}@endif.
+                </p>
+                @if (! empty($icpSeal['development']))<div class="dev">CREDENCIAL DE DESENVOLVIMENTO — fictícia, sem validade jurídica (não é ICP-Brasil).</div>@endif
             </td>
         </tr>
     </table>
@@ -369,12 +394,12 @@
             <p class="p">Imagens registradas na autenticação, com o SHA-256 de cada arquivo; as originais ficam guardadas no envelope.</p>
     @endif
     <div class="anx">
-        <div class="w">{{ $a['what'] }} · {{ $a['who'] }} <span>· {{ $a['how'] }}</span></div>
+        <div class="w">{{ $a['what'] }} · {{ $a['who'] }} <span>@if ($a['as'] ?? null)· assinou como <b>{{ $a['as'] }} </b>@endif· {{ $a['how'] }}</span></div>
         <table class="fotos">
             <tr>
                 @foreach ($a['photos'] as $photo)
                     @if (! $loop->first)<td class="gap"></td>@endif
-                    <td class="c {{ $a['size'] === 'wa' ? 'wa' : '' }}">
+                    <td class="c {{ in_array($a['size'], ['wa', 'tres'], true) ? $a['size'] : '' }}">
                         <table><tr><td class="img {{ $a['size'] }}">@if ($photo['uri'])<img src="{{ $photo['uri'] }}" alt="{{ $photo['alt'] }}">@endif</td></tr></table>
                         <div class="cap">{{ $photo['caption'] }}</div>
                     </td>

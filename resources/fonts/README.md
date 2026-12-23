@@ -68,7 +68,16 @@ licença assumida pelo dono, como foi com a Amazon Ember.
   `odsarial.ttf` e `odsarialb.ttf`) com `TCPDF_FONTS::addTTFfont(<ttf>, 'TrueTypeUnicode', '', 32, <pasta>)`. O nome não
   é `arial` porque a TCPDF troca essa família pela Helvetica embutida, que não é incorporada.
   `App\Services\Pdf\PdfFont::register()` as registra como a família `odsarial` (normal e `B`) no carimbo do envelope,
-  nas rubricas, na assinatura dos campos, no texto dos campos preenchidos e nos PDFs de exemplo da demonstração
+  na data das rubricas, na assinatura dos campos, no texto dos campos preenchidos e nos PDFs de exemplo da demonstração
   (`DemoSeeder`, `ReviewAccount`). Ficam fora do Pint (`pint.json`).
+
+## Ms Madi (`web/ms-madi/`), só no nome da rubrica
+
+`MsMadi-Regular.ttf` (Robert Leuschke, SIL Open Font License 1.1, `OFL-MsMadi.txt`), do repositório oficial google/fonts
+(`ofl/msmadi`), sem alteração (SHA-256 `08dfe959077490d11a4dd0d3097b48daafdecef821e290c973cd1893595cc208`), desde 23/12/2026.
+
+- PDF: `tcpdf/odsmsmadi` (`.php` + `.z` + `.ctg.z`), gerada do TTF, copiado como `odsmsmadi.ttf`, do mesmo jeito que a Arial.
+  `PdfFont::rubric` mede a tinta de cada nome (GD) e acha o tamanho que cabe em 27 × 10 pt.
+- Tela: `@font-face` em `resources/css/fonts.css`, só na prévia da rubrica (`InitialsNote.vue`), baixada quando ela aparece.
 
 Os tamanhos e pesos de cada papel estão no [design system](../../docs/design-system.md#tipografia).

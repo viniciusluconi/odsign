@@ -15,12 +15,60 @@ class PdfFont
 {
     public const FAMILY = 'odsarial';
 
+    /** Ms Madi (SIL OFL 1.1), só no nome das rubricas. */
+    public const RUBRIC = 'odsmsmadi';
+
+    /** Maior letra da rubrica, em pontos: nome curto não fica maior que os outros. */
+    protected const RUBRIC_MAX = 14;
+
     public static function register(TCPDF $pdf): string
     {
         $pdf->AddFont(self::FAMILY, '', resource_path('fonts/tcpdf/odsarial.php'));
         $pdf->AddFont(self::FAMILY, 'B', resource_path('fonts/tcpdf/odsarialb.php'));
+        $pdf->AddFont(self::RUBRIC, '', resource_path('fonts/tcpdf/odsmsmadi.php'));
 
         return self::FAMILY;
+    }
+
+    /** @var array<string, array{size: float, x: float, y: float}|null> */
+    protected static array $rubrics = [];
+
+    /**
+     * Como o nome da rubrica cabe em $w × $h pontos, na Ms Madi: o tamanho da letra e onde começa a linha de base, pela tinta de
+     * verdade (as voltas da letra cursiva passam da largura e da altura nominais). Null: a Ms Madi não tem alguma letra do nome,
+     * e ele sai na Arial.
+     *
+     * @return array{size: float, x: float, y: float}|null
+     */
+    public static function rubric(string $text, float $w, float $h): ?array
+    {
+        return self::$rubrics["{$w}|{$h}|{$text}"] ??= self::measure($text, $w, $h);
+    }
+
+    /** @return array{size: float, x: float, y: float}|null */
+    protected static function measure(string $text, float $w, float $h): ?array
+    {
+        $cw = [];
+        include resource_path('fonts/tcpdf/odsmsmadi.php');
+        foreach (mb_str_split($text) as $char) {
+            if (! isset($cw[mb_ord($char)])) {
+                return null;
+            }
+        }
+        // 750 pt a 96 px/pol.: 1.000 px por letra.
+        $box = function_exists('imagettfbbox') ? @imagettfbbox(750, 0, resource_path('fonts/web/ms-madi/MsMadi-Regular.ttf'), $text) : false;
+        if (! $box) {
+            return null;
+        }
+        [$left, $right, $top, $bottom] = [min($box[0], $box[6]) / 1000, max($box[2], $box[4]) / 1000, min($box[5], $box[7]) / 1000, max($box[1], $box[3]) / 1000];
+        // A TCPDF não junta os pares de letras (kerning): vale a maior das duas larguras.
+        $right = max($right, array_sum(array_map(fn ($c) => $cw[mb_ord($c)], mb_str_split($text))) / 1000);
+        if ($right <= $left || $bottom <= $top) {
+            return null;
+        }
+        $size = floor(min($w / ($right - $left), $h / ($bottom - $top), self::RUBRIC_MAX) * 100) / 100;
+
+        return ['size' => $size, 'x' => round(-$left * $size, 2), 'y' => round(($h - ($bottom - $top) * $size) / 2 - $top * $size, 2)];
     }
 
     /** @var array<int, true>|null letras que a Arial regular e a negrito desenham (código Unicode) */

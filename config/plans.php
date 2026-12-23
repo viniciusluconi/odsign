@@ -65,7 +65,7 @@ return [
                 ['feature' => 'envelopes.send', 'label' => 'Envio de documentos para assinatura', 'help' => 'Vários documentos e destinatários por envelope, com ou sem ordem de assinatura.'],
                 ['label' => 'Assinatura pelo computador ou celular', 'help' => 'Quem assina não precisa de conta nem de aplicativo.'],
                 ['label' => 'Papel na assinatura e testemunhas', 'help' => 'Parte, testemunha, fiador, locador e outros papéis na trilha de assinaturas, ou aprovar e acusar o recebimento.'],
-                ['label' => 'Rubrica em todas as páginas', 'help' => 'A rubrica vai junto com a assinatura, e as iniciais saem na margem lateral de cada página do documento assinado.'],
+                ['label' => 'Rubrica em todas as páginas', 'help' => 'A rubrica vai junto com a assinatura, e o primeiro nome sai na margem lateral de cada página do documento assinado.'],
                 ['feature' => 'signer_attachments', 'label' => 'Documentos pedidos a quem assina', 'help' => 'RG, comprovante de residência e outros arquivos enviados antes de assinar, só para quem pediu.'],
                 ['feature' => 'templates'],
                 ['feature' => 'reminders'],

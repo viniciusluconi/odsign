@@ -139,9 +139,9 @@ test('rubrica: a prévia é a que sai na margem do documento, em três linhas e 
     const page = await visit(PHONE);
     await page.goto(link);
     await signButton(page).click();
-    const note = dialog(page).getByText('Suas iniciais vão na margem lateral das 2 páginas').locator('..').locator('div');
+    const note = dialog(page).getByText('Seu nome, o ID da assinatura e a data vão na margem lateral das 2 páginas').locator('..').locator('div');
     const date = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-    await expect(note.locator('p')).toHaveText(['MSS', 'Rubrica', date]);
+    await expect(note.locator('p')).toHaveText(['Maria', 'ID ••••••...', date]);
     await expect(note).toHaveCSS('border-top-width', '0px');
     await expect(note).toHaveCSS('font-family', /^Arial/);
 });
