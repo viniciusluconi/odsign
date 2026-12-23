@@ -17,6 +17,8 @@ use App\Support\EnvelopeQuota;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Concerns\FakesSms;
 use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
@@ -26,7 +28,7 @@ use Tests\TestCase;
  */
 class EnvelopeLifecycleTest extends TestCase
 {
-    use SendsEnvelopes;
+    use FakesSms, SendsEnvelopes;
 
     // ---------------------------------------------------------------- situações finais
 
@@ -246,6 +248,43 @@ class EnvelopeLifecycleTest extends TestCase
         $this->assertSame('sign', $this->pageState($t));
         $this->assertSame('52998224725', $bia->fresh()->tax_id);
         $this->assertNotNull($bia->fresh()->consent_at);
+    }
+
+    /** Pela API e pelos apps, a pessoa pode ter e-mail e celular. Preparar mostra e manda só o da forma de envio. */
+    #[TestWith(['whatsapp'])]
+    #[TestWith(['sms'])]
+    #[TestWith(['email'])]
+    public function test_correction_keeps_the_person_who_has_an_email_and_a_phone(string $channel): void
+    {
+        $this->whatsappReady();
+        $this->smsReady(['signing_invite']);
+        $env = $this->sent(User::factory()->create(), [$this->person('Bia', 'bia@teste.test', '11987654321', ['channel' => $channel])]);
+        $bia = $env->recipients->first();
+        $bia->update(['tax_id' => '52998224725', 'require_tax_id' => true, 'consent_at' => now()]);
+        $contact = fn () => $bia->fresh()->only(['status', 'token_hash', 'email', 'phone', 'tax_id']);
+        $before = $contact();
+        $trail = fn () => AuditEvent::where('envelope_id', $env->id)->where('action', 'recipient_corrected')->count();
+
+        // Fecha sem mudar nada e desiste.
+        $this->post(route('envelopes.correct', $env))->assertRedirect();
+        $this->put(route('envelopes.update', $env), ['subject' => $env->subject, 'close' => true, 'signing_order_enabled' => false, 'recipients' => $this->screenPayload($env)])->assertSessionHasNoErrors();
+        $this->assertSame($before, $contact());
+        $this->post(route('envelopes.correct.cancel', $env))->assertSessionHas('success');
+        // Só o prazo muda.
+        $this->post(route('envelopes.correct', $env));
+        $this->sendFromScreen($env, $this->screenPayload($env), ['expire_after_days' => 60])->assertSessionHasNoErrors();
+        $this->assertSame($before, $contact());
+        $this->assertNotNull($bia->fresh()->consent_at);
+        $this->assertSame(0, $trail(), 'ninguém foi alterado');
+
+        // Outra pessoa no mesmo contato: o link segue, o que era da anterior sai, também o contato que a tela não mostra.
+        $this->post(route('envelopes.correct', $env));
+        $people = $this->screenPayload($env);
+        $people[0]['name'] = 'Caio';
+        $this->sendFromScreen($env, $people)->assertSessionHasNoErrors();
+        $this->assertSame([$before['token_hash'], null], [$bia->fresh()->token_hash, $bia->fresh()->tax_id]);
+        $this->assertNull($bia->fresh()->{$channel === 'email' ? 'phone' : 'email'});
+        $this->assertSame(1, $trail());
     }
 
     public function test_correction_refused_by_the_server_leaves_nothing_in_the_trail(): void

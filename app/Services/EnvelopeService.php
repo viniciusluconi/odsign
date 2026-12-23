@@ -323,10 +323,15 @@ class EnvelopeService
                     continue;
                 }
                 if ($recipient) {
-                    // Já convidado (correção) e mudou e-mail (ou o celular, no envio pelo WhatsApp), tipo ou ordem: o link antigo deixa de valer (não fica com o
-                    // endereço anterior) e ele volta a "Aguardando" para receber um novo convite na vez dele.
-                    if ($recipient->status !== 'created' && ((($recipient->email || $data['email']) && ! Notifier::sameEmail($recipient->email, $data['email']))
-                        || (! $data['email'] && array_key_exists('phone', $data) && $recipient->phone !== $data['phone'])
+                    if ($envelope->status === 'correct') {
+                        $data = self::withOtherContact($recipient, $data);
+                    }
+                    // Já convidado (correção) e mudou o contato que recebe o convite (o e-mail ou, pelo WhatsApp ou SMS, o
+                    // celular), o tipo ou a ordem: o link antigo deixa de valer (não fica com o endereço anterior) e ele volta a
+                    // "Aguardando" para receber um novo convite na vez dele.
+                    $moved = ($data['channel'] ?? $recipient->channel()) === 'email' ? ! Notifier::sameEmail($recipient->email, $data['email'])
+                        : array_key_exists('phone', $data) && $recipient->phone !== $data['phone'];
+                    if ($recipient->status !== 'created' && ($moved
                         || (array_key_exists('channel', $data) && $recipient->channel() !== $data['channel'])
                         || $recipient->type !== $data['type'] || (int) $recipient->routing_order !== $data['routing_order'])) {
                         $data += ['status' => 'created', 'token_hash' => null, 'token_expires_at' => null];
@@ -386,6 +391,27 @@ class EnvelopeService
             $removed->delete();
             $envelope->update(['signing_order_enabled' => $signingOrder]);
         });
+    }
+
+    /**
+     * Na correção, Preparar manda só o contato da forma de envio. O outro, que a API ou o app tinha guardado, continua com a mesma
+     * pessoa: ninguém o tirou, e a trilha não registra uma troca que não houve.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected static function withOtherContact(Recipient $r, array $data): array
+    {
+        if (! self::samePerson($r->name, $data['name']) || $r->channel() !== ($data['channel'] ?? $r->channel())) {
+            return $data;
+        }
+        if ($r->channel() !== 'email') {
+            $data['email'] ??= $r->phone === ($data['phone'] ?? $r->phone) ? $r->email : null;
+        } elseif (array_key_exists('phone', $data) && ! array_intersect($r->authMethods(), ['sms', 'whatsapp'])) {
+            $data['phone'] ??= Notifier::sameEmail($r->email, $data['email']) ? $r->phone : null;
+        }
+
+        return $data;
     }
 
     /** O mesmo nome, sem contar acento, maiúscula nem espaço a mais: corrigir a grafia não apaga o que a pessoa já fez. */
