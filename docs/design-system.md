@@ -134,9 +134,11 @@ lateral tem, de cima para baixo: logotipo (28 px de altura no app, 08/12/2026), 
 (no app, **Configurações** no pé do menu, acima de uma linha e do plano, 12/12/2026, no lugar do fim da lista; abaixo dela, só para o administrador, o plano da conta com os envelopes por mês e **Alterar**, que leva a Plano e cobrança, 08/12/2026, escondido no recolhido; no Superadmin, a versão) e a faixa de 48 px com o botão de recolher. Envelopes, com as situações e as pastas, abre a lista no próprio menu (12/12/2026; recolhido, o painel ao lado), e
 Configurações abre o submenu ao lado do menu (`UiNavGroup`, `.ods-nav-flyout`) ao passar o mouse e o
 fecha ao sair, sem ação no clique (08/12/2026); o clique em Envelopes só abre e fecha a lista dele no menu, sem levar a uma página (`inline`, sem o fundo no botão enquanto aberta; 12/12/2026); no toque, o botão abre e fecha, e pelo teclado também (→ abre e entra nele, ↑ ↓ Home e End andam, ← e Esc fecham e devolvem o foco ao botão); na gaveta do celular, abrem na própria
-lista. Recolhido: 68 px, só os ícones, com as dicas à direita. Abaixo de 1024 px: barra superior de 56 px com o botão
+lista. As pastas ficam numa lista que rola sozinha quando são muitas (`.ods-nav-folders`, ao menos cinco à vista, com a aberta já no
+lugar): o resto do menu continua perto (23/12/2026). Recolhido: 68 px, só os ícones, com as dicas à direita. Abaixo de 1024 px: barra superior de 56 px com o botão
 Menu, o símbolo, o menu da conta, a busca (abre pelo ícone), o sino e o avatar; o menu lateral abre como gaveta modal (até
-360 px, cantos de 16 do lado de dentro, fundo escurecido; itens de 56 px em pílula) com a aparência no pé (o tamanho do texto e o tema saíram da barra superior do computador em 09/12/2026 e ficam só aqui). Toda página usa
+360 px, cantos de 16 do lado de dentro, fundo escurecido; itens de 56 px em pílula) com a aparência no pé (o tamanho do texto e o tema saíram da barra superior do computador em 09/12/2026 e ficam só aqui). A gaveta inteira rola, com o logotipo e o fechar no topo:
+nenhum item fica fora do alcance do dedo, nem com Configurações aberta (23/12/2026). Toda página usa
 o `UiPageHeader` (título, a descrição embaixo, as ações na altura do título e, 8 px abaixo, as abas) e o conteúdo com 32
 px de respiro (`--page-gutter`, 09/12/2026, no lugar de 24; 16 no celular); no Superadmin, ele vem do `SuperadminLayout` (`title`, `description`, `back`). Preparar
 (`FocusLayout`): barra de 64 px na superfície com os botões de ícone de fechar e voltar e o título 22/28; no celular, a
@@ -413,7 +415,7 @@ recolhido, `.left` à esquerda) ou `<UiTooltip>` em botões desabilitados; não 
 
 ## Celular e layout responsivo
 
-Abaixo de 1024 px o menu abre como gaveta modal do M3, com o fundo escurecido. A navegação fecha com Escape, no fundo escurecido, ao mudar de página ou ao abrir outro painel. O foco retorna ao botão Menu. A busca abre pelo ícone na barra superior. No desktop, a preferência de menu recolhido é compartilhada pelas duas áreas e a lateral passa a 68 px. Os rótulos completos continuam disponíveis pelo teclado e pelo leitor de tela.
+Abaixo de 1024 px o menu abre como gaveta modal do M3, com o fundo escurecido. A navegação fecha com Escape, no X, no fundo escurecido, ao mudar de página ou ao abrir outro painel. O foco retorna ao botão Menu. A busca abre pelo ícone na barra superior. No desktop, a preferência de menu recolhido é compartilhada pelas duas áreas e a lateral passa a 68 px. Os rótulos completos continuam disponíveis pelo teclado e pelo leitor de tela.
 
 Nenhuma página rola de lado de 320 px em diante, em nenhum tamanho de texto do app (23/12/2026). Link, e-mail ou nome sem espaço quebra na linha (`overflow-wrap` no `body`), e os números de Relatórios (`.ods-feature-numbers`) ocupam menos colunas quando o nome não cabe.
 

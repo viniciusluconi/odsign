@@ -13,6 +13,41 @@ const drag = async (page: Page, from: number, to: number) => {
     await touch('touchEnd');
 };
 
+test('gaveta do celular em Configurações: tudo se alcança rolando, e fechar devolve o foco ao Menu', async ({ visit }) => {
+    const page = await visit(SMALL_PHONE);
+    await enter(page, await newOwner(), '/configuracoes/perfil');
+    await openMenu(page).tap();
+    const menu = page.getByRole('complementary', { name: 'Menu', exact: true });
+    await expect(menu.getByRole('link', { name: 'Contatos' })).toBeInViewport({ ratio: 1 });
+    const theme = menu.getByRole('button', { name: 'Usar o modo escuro' });
+    await expect(async () => {
+        await drag(page, 560, 120);
+        await expect(theme).toBeInViewport({ ratio: 1, timeout: 500 });
+    }).toPass({ timeout: 8_000 });
+    await expect(menu.getByRole('button', { name: 'Fechar menu' })).toBeInViewport({ ratio: 1 });
+
+    await page.keyboard.press('Escape');
+    await expect(openMenu(page)).toBeFocused();
+    for (const close of [() => menu.getByRole('button', { name: 'Fechar menu' }).tap(), () => page.touchscreen.tap(382, 300)]) {
+        await openMenu(page).tap();
+        await expect(menu.getByRole('link', { name: 'Início' }).last()).toBeFocused();
+        await close();
+        await expect(openMenu(page)).toBeFocused();
+    }
+});
+
+test('muitas pastas: o resto do menu continua perto, e a pasta aberta fica à vista', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    await enter(page, await newOwner({ folders: 60 }), '/envelopes');
+    const menu = page.getByRole('navigation', { name: 'Principal' });
+    await expect(menu.getByRole('link', { name: 'Pasta 060' })).toBeAttached();
+    const distance = await menu.evaluate((nav) => ([...nav.querySelectorAll('a')].find((a) => a.textContent!.trim() === 'Contatos')!.getBoundingClientRect().top - nav.getBoundingClientRect().top) / nav.clientHeight);
+    expect(distance).toBeLessThan(1.2);
+    await menu.getByRole('link', { name: 'Pasta 040' }).click();
+    await expect(page.getByRole('heading', { name: 'Pasta 040' })).toBeVisible();
+    await expect(menu.getByRole('link', { name: 'Pasta 040' })).toBeInViewport({ ratio: 1 });
+});
+
 test('nome comprido e o maior texto: tudo cabe na largura, com espaço para a busca', async ({ visit }) => {
     const owner = await newOwner({ account: 'Associação Beneficente dos Profissionais da Educação de São José do Rio Preto', features: ['referral'] });
     const cases: [BrowserContextOptions, [width: number, scale: number][]][] = [[DESKTOP, [[1024, 0], [1024, 2], [1280, 2]]], [PHONE, [[320, 0], [320, 2], [390, 2]]]];

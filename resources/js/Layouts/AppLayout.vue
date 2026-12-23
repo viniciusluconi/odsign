@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, type Component } from 'vue';
+import { computed, onMounted, ref, watch, type Component } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     BarChart3,
@@ -174,6 +174,12 @@ watch([() => page.url, desktop, sidebar.mini], () => {
     navOpen.value = activeGroup();
 });
 const folderActive = computed(() => pathname.value === '/envelopes' && /^f\d+$/.test(query.value.get('folder') ?? ''));
+// Com muitas pastas, a lista delas rola: a aberta já aparece.
+onMounted(() => {
+    const open = document.querySelector<HTMLElement>('.ods-nav-folders [aria-current]');
+    const list = open?.parentElement;
+    if (list) list.scrollTop += open.getBoundingClientRect().top - list.getBoundingClientRect().top - (list.clientHeight - open.offsetHeight) / 2;
+});
 /** O nome com o contador, para o leitor de tela no menu recolhido (só o ícone e um ponto). */
 const named = (i: NavItem) => (i.count ? `${i.label} (${i.count} aguardando você)` : i.label);
 
@@ -224,8 +230,10 @@ const folderModal = ref(false);
                         /></Link>
                         <!-- Pastas direto sob Envelopes (30/11/2026), abaixo das situações, sem linha entre elas (12/12/2026), com Nova pasta, sem o grupo Pastas. -->
                         <template v-if="i.key === 'envelopes' && has('folders')">
-                            <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item"
-                                :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="truncate">{{ f.name }}</span></Link>
+                            <div v-if="folders.length" class="ods-nav-folders">
+                                <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item"
+                                    :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="truncate">{{ f.name }}</span></Link>
+                            </div>
                             <button type="button" class="ods-nav-item ods-subnav-action" @click="folderModal = true"><FolderPlus :size="20" />Nova pasta</button>
                         </template>
                     </UiNavGroup>

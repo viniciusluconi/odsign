@@ -115,6 +115,10 @@
     .ods-nav-flyout > * { flex: none; }
     /* Na gaveta do celular, os subitens abrem na própria lista, com o texto na coluna do rótulo do grupo. */
     .ods-subnav { display: grid; gap: 1px; padding: 1px 0 .25rem 2rem; }
+    /* Pastas: quando são muitas, a lista delas rola sozinha, com ao menos cinco à vista e o que sobra da altura da janela
+       depois dos outros itens (47rem). No painel ao lado, quem rola é o painel. */
+    .ods-nav-folders { display: grid; max-height: max(13.25rem, 100dvh - 47rem); gap: 1px; overflow-y: auto; }
+    .ods-nav-flyout > .ods-nav-folders { max-height: none; gap: .125rem; overflow: visible; }
     .ods-subnav-action, .ods-nav-item.ods-subnav-action:hover { color: var(--accent-600); }
     .ods-rail-footer { flex: none; padding: .5rem 0; border-top: 1px solid var(--outline-variant); }
     /* Plano da conta no pé do menu, o do Firebase: o nome 14/20 500, o limite do mês 12/16 e Alterar à direita. */
@@ -145,7 +149,7 @@
     /* Recolhido (68 px): só os ícones, centrados nos itens de 52 × 38. */
     .ods-workspace--mini .ods-nav-brand { justify-content: center; padding: .75rem 0 0; }
     .ods-workspace--mini .ods-rail-send { display: flex; justify-content: center; padding-inline: 0; }
-    .ods-workspace--mini .ods-nav-item:not(.ods-nav-flyout > *) { justify-content: center; padding-inline: 0; }
+    .ods-workspace--mini .ods-nav-item:not(.ods-nav-flyout *) { justify-content: center; padding-inline: 0; }
     .ods-workspace--mini .ods-nav-collapse { justify-content: center; }
 
     /* ------------------------------------------------------------------ barra superior (top app bar) */
@@ -565,11 +569,17 @@
             transform: translateX(-105%);
             visibility: hidden;
             transition: transform var(--motion-emphasized), visibility 0s linear .4s;
+            overflow-y: auto;
+            overscroll-behavior: contain;
         }
+        /* A gaveta inteira rola, com o logotipo e o Fechar no topo: com Configurações aberta ou a tela baixa, a lista, o plano e
+           a aparência continuam ao alcance do dedo. */
+        .ods-nav-brand { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+        .ods-rail-nav { flex: 1 0 auto; overflow: visible; }
         .ods-nav[data-open='true'] { transform: none; visibility: visible; transition: transform var(--motion-emphasized), visibility 0s; }
         .ods-nav-scrim { position: fixed; inset: 0; z-index: calc(var(--z-drawer) - 1); background: var(--scrim); }
         .ods-nav-item { min-height: 3.5rem; padding-inline: 1rem; border-radius: var(--shape-full); }
-        .ods-subnav > .ods-nav-item { min-height: 3rem; }
+        .ods-subnav .ods-nav-item { min-height: 3rem; }
     }
     @media (max-width: 639px) {
         /* Nos blocos de duas colunas do celular (Relatórios), 16 px de respiro. */
