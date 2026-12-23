@@ -7,6 +7,8 @@ use App\Models\Integration;
 use App\Services\Auth\IdTokens;
 use App\Support\LegalInfo;
 use App\Support\Phone;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
@@ -18,9 +20,11 @@ use Throwable;
  * identidade do Firebase e o servidor confere o token (assinatura, projeto, entrada pelo telefone e o mesmo número).
  * O texto do SMS é o do Firebase (não o da ação em Superadmin › SMS).
  *
- * - Só nas finalidades em que a pessoa já sabe o número (é o dela ou recebeu o link pessoal): confirmação do
- *   celular e token do signatário. Código para entrar e recuperação de senha são pedidos só com o e-mail e mandariam
- *   o celular da conta ao navegador: seguem pela SMS Mais.
+ * - Pelo navegador, só nas finalidades em que a pessoa já sabe o número (é o dela ou recebeu o link pessoal):
+ *   confirmação do celular e token do signatário (PURPOSES).
+ * - Pelo servidor (23/12/2026), o código para entrar e a recuperação de senha (SERVER_PURPOSES), pedidos só com o e-mail:
+ *   o navegador faz apenas o reCAPTCHA e manda o resultado no campo CAPTCHA_FIELD; quem fala o número ao Firebase
+ *   (sendCode) e confere o código (checkCode) é o servidor. O celular da conta nunca vai ao navegador.
  * - Token do signatário (Dado do Cliente) só a partir de LegalInfo::GOOGLE_SMS_SUBPROCESSOR_FROM, o aviso de 30 dias do
  *   Acordo de tratamento de dados; antes disso, só pela SMS Mais.
  * - Só quando o navegador avisa que sabe usar o Firebase (cabeçalho HEADER, posto pelo app web): os apps do celular e
@@ -42,6 +46,15 @@ class FirebasePhoneAuth
 
     /** Finalidades de SmsCodes que podem sair pelo Firebase. */
     public const PURPOSES = ['phone', 'signing'];
+
+    /** Finalidades em que o servidor pede o SMS ao Firebase e confere o código (o número não vai ao navegador). */
+    public const SERVER_PURPOSES = ['password', 'login'];
+
+    /** Campo com o resultado do reCAPTCHA, nos pedidos das finalidades de SERVER_PURPOSES. */
+    public const CAPTCHA_FIELD = 'recaptcha';
+
+    /** Endpoints públicos do Identity Toolkit, chamados com a chave da API Web. */
+    protected const ACCOUNTS = 'https://identitytoolkit.googleapis.com/v1/accounts:';
 
     /** Escopo da conta de serviço para apagar o usuário criado pelo Firebase. */
     public const ADMIN_SCOPE = 'https://www.googleapis.com/auth/identitytoolkit';
@@ -104,6 +117,79 @@ class FirebasePhoneAuth
     public function wanted(string $purpose): bool
     {
         return request()->header(self::HEADER) === '1' && $this->available($purpose);
+    }
+
+    /** Resultado do reCAPTCHA desta requisição, quando o código desta finalidade pode sair pelo servidor (senão, null). */
+    public function captcha(string $purpose): ?string
+    {
+        $token = request()->input(self::CAPTCHA_FIELD);
+
+        return in_array($purpose, self::SERVER_PURPOSES, true) && is_string($token)
+            && preg_match('/^[A-Za-z0-9_\-.]{20,8192}$/', $token) && $this->ready() ? $token : null;
+    }
+
+    /**
+     * Pede o SMS ao Firebase pelo servidor. O erro leva só o código do Google (para o histórico), nunca o número.
+     *
+     * @return string sessão da verificação (sessionInfo), para checkCode
+     *
+     * @throws RuntimeException
+     */
+    public function sendCode(string $phone, string $captcha): string
+    {
+        $response = $this->account('sendVerificationCode', ['phoneNumber' => self::e164($phone), 'recaptchaToken' => $captcha]);
+        $session = $response?->json('sessionInfo');
+        if (! $response?->successful() || ! is_string($session) || $session === '') {
+            throw new RuntimeException(self::reason($response));
+        }
+
+        return $session;
+    }
+
+    /**
+     * Confere no Firebase os 6 dígitos de um SMS pedido por sendCode.
+     *
+     * @return array{status: 'ok'|'wrong'|'expired'|'unavailable', uid: string|null}
+     */
+    public function checkCode(string $session, string $digits, string $phone): array
+    {
+        $response = $this->account('signInWithPhoneNumber', ['sessionInfo' => $session, 'code' => $digits]);
+        if ($response?->successful()) {
+            $uid = (string) $response->json('localId');
+            $same = hash_equals(self::e164($phone), (string) $response->json('phoneNumber'));
+
+            return ['status' => $same && $uid !== '' ? 'ok' : 'expired', 'uid' => $uid !== '' ? $uid : null];
+        }
+
+        return ['status' => match (self::reason($response)) {
+            'INVALID_CODE', 'MISSING_CODE' => 'wrong',
+            'SESSION_EXPIRED', 'CODE_EXPIRED', 'INVALID_SESSION_INFO' => 'expired',
+            default => 'unavailable',
+        }, 'uid' => null];
+    }
+
+    /** Chamada com a chave Web (restrita ao endereço do app, daí o Referer). Null: sem resposta. @param array<string, string> $data */
+    protected function account(string $method, array $data): ?Response
+    {
+        $key = $this->config()['apiKey'] ?? throw new RuntimeException('DESLIGADO');
+        try {
+            return Http::acceptJson()->connectTimeout(4)->timeout(10)
+                ->withHeaders(['Referer' => rtrim((string) config('app.url'), '/').'/', 'X-Firebase-Locale' => 'pt-BR'])
+                ->withQueryParameters(['key' => $key])
+                ->post(self::ACCOUNTS.$method, $data);
+        } catch (ConnectionException) {
+            return null;
+        }
+    }
+
+    /** Código do erro do Google ("INVALID_CODE : detalhe" → INVALID_CODE). */
+    protected static function reason(?Response $response): string
+    {
+        if (! $response) {
+            return 'SEM_RESPOSTA';
+        }
+
+        return preg_match('/^[A-Z][A-Z0-9_]{2,60}(?=\s|:|$)/', (string) $response->json('error.message'), $m) ? $m[0] : 'HTTP_'.$response->status();
     }
 
     /** O que o navegador recebe para pedir o SMS ao Firebase. @return array<string, mixed> */

@@ -15,6 +15,7 @@ use App\Services\Firebase\FirebaseSessions;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\SignupService;
+use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Verification\VerificationCodes;
@@ -66,6 +67,7 @@ class LoginController extends Controller
         // código por SMS (docs/modulos/app-android.md).
         $platform = app(AppLogins::class)->pendingPlatform($request);
         $fromApp = $platform !== null;
+        $bySms = $platform !== 'android' && self::smsOffered(app(SmsService::class));
 
         return Inertia::render('Auth/Login', [
             'status' => session('status'),
@@ -75,7 +77,9 @@ class LoginController extends Controller
             'signup' => ! $fromApp && app(SignupService::class)->available(),
             // Outras formas de entrar, quando prontas (cada conta ainda passa pelas funcionalidades login.google e login.sms).
             'google' => ($platform === null || $platform === 'android') && app(GoogleLogin::class)->offered(),
-            'sms' => $platform !== 'android' && self::smsOffered(app(SmsService::class)),
+            'sms' => $bySms,
+            // reCAPTCHA do código por SMS pelo Firebase (FirebasePhoneAuth::SERVER_PURPOSES); null: sai pela SMS Mais.
+            'captcha' => $bySms ? app(FirebasePhoneAuth::class)->config() : null,
         ]);
     }
 
@@ -145,7 +149,7 @@ class LoginController extends Controller
             return redirect()->route('login');
         }
 
-        return Inertia::render('Auth/LoginCode', ['email' => $pending['email'], 'ttl' => VerificationCodes::TTL_MINUTES, 'resendIn' => VerificationCodes::RESEND_SECONDS]);
+        return Inertia::render('Auth/LoginCode', ['email' => $pending['email'], 'ttl' => VerificationCodes::TTL_MINUTES, 'resendIn' => VerificationCodes::RESEND_SECONDS, 'captcha' => app(FirebasePhoneAuth::class)->config()]);
     }
 
     /** POST /login/codigo: o código certo entra (pelo repasse ao app, com o "Manter conectado" escolhido). */

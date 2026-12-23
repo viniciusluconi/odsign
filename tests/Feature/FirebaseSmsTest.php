@@ -120,12 +120,139 @@ class FirebaseSmsTest extends TestCase
         $this->assertNull(SmsCode::where('subject_id', $other->id)->sole()->via);
     }
 
-    public function test_login_and_password_codes_never_go_by_firebase(): void
+    /** Respostas do Firebase aos pedidos do servidor (envio e conferência). */
+    protected function googleAnswers(mixed $send, mixed $check = null): void
+    {
+        Http::fake([
+            'identitytoolkit.googleapis.com/v1/accounts:sendVerificationCode*' => $send,
+            'identitytoolkit.googleapis.com/v1/accounts:signInWithPhoneNumber*' => $check ?? Http::response([], 500),
+        ]);
+    }
+
+    protected function captcha(): array
+    {
+        return [FirebasePhoneAuth::CAPTCHA_FIELD => str_repeat('tokenDoRecaptcha_-', 5)];
+    }
+
+    protected function owner(): User
+    {
+        return User::factory()->create(['phone' => self::PHONE, 'phone_verified_at' => now()]);
+    }
+
+    protected function google(string $method): int
+    {
+        return Http::recorded(fn ($r) => str_contains($r->url(), "accounts:{$method}"))->count();
+    }
+
+    public function test_the_password_code_is_asked_and_checked_by_the_server_without_the_phone_in_the_browser(): void
     {
         $this->firebaseOn();
-        $this->assertFalse(in_array('login', FirebasePhoneAuth::PURPOSES, true));
-        $this->assertFalse(in_array('password', FirebasePhoneAuth::PURPOSES, true));
-        $user = User::factory()->create(['phone' => self::PHONE, 'phone_verified_at' => now()]);
+        $user = $this->owner();
+        $this->googleAnswers(
+            Http::response(['sessionInfo' => 'sessao-secreta']),
+            Http::sequence()->push(['error' => ['message' => 'INVALID_CODE']], 400)
+                ->push(['localId' => 'uidDoFirebase123', 'phoneNumber' => '+'.self::PHONE, 'idToken' => 'x']),
+        );
+
+        $this->web(route('password.sms'), ['email' => $user->email] + $this->captcha())->assertRedirect(route('password.code'));
+        $this->assertSame([], $this->smsTexts(), 'nada sai pela SMS Mais');
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'accounts:sendVerificationCode') && $r['phoneNumber'] === '+'.self::PHONE
+            && $r['recaptchaToken'] === $this->captcha()['recaptcha'] && $r->hasHeader('X-Firebase-Locale', 'pt-BR'));
+        $page = $this->get(route('password.code'), ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest']);
+        $this->assertNull($page->json('flash.firebaseSms'));
+        foreach ([self::PHONE, 'sessao-secreta'] as $secret) {
+            $this->assertStringNotContainsString($secret, (string) $page->getContent());
+        }
+        $this->assertSame(self::PROJECT, $page->json('props.captcha.projectId'));
+        $row = SmsCode::sole();
+        $this->assertSame(['password', 'firebase'], [$row->purpose, $row->via]);
+        $this->assertStringNotContainsString('sessao-secreta', (string) Cache::get(SmsCodes::SESSION_INFO_KEY.$row->id));
+
+        $this->web(route('password.code.verify'), ['code' => '000000'])->assertSessionHasErrors('code');
+        $this->assertSame(1, $row->fresh()->attempts);
+        $this->web(route('password.code.verify'), ['code' => '123456'])->assertSessionHasNoErrors();
+        $this->assertNotNull($row->fresh()->consumed_at);
+        $this->assertSame('delivered', SmsMessage::sole()->status);
+        Queue::assertPushed(DeleteFirebaseUser::class, fn ($job) => $job->uid === 'uidDoFirebase123');
+    }
+
+    public function test_an_unknown_email_gets_the_same_screen_and_nothing_goes_to_google(): void
+    {
+        $this->firebaseOn();
+        $this->web(route('password.sms'), ['email' => 'ninguem@exemplo.test'] + $this->captcha())->assertRedirect(route('password.code'));
+        $this->assertSame(0, $this->google('sendVerificationCode'));
+        $this->assertSame(0, SmsMessage::count());
+    }
+
+    public function test_when_firebase_refuses_the_server_the_code_goes_by_sms_mais_in_the_same_request(): void
+    {
+        $this->firebaseOn();
+        $user = $this->owner();
+        $this->googleAnswers(Http::response(['error' => ['message' => 'CAPTCHA_CHECK_FAILED : Hostname match not found']], 400));
+
+        $this->web(route('password.sms'), ['email' => $user->email] + $this->captcha())->assertRedirect(route('password.code'));
+        $this->assertCount(1, $this->smsTexts());
+        $failed = SmsMessage::where('provider', 'firebase')->sole();
+        $this->assertSame(['failed', 'O Firebase não enviou (CAPTCHA_CHECK_FAILED).'], [$failed->status, $failed->error]);
+        $this->web(route('password.code.verify'), ['code' => $this->lastSmsCode()])->assertSessionHasNoErrors();
+        $this->assertSame(0, $this->google('signInWithPhoneNumber'));
+    }
+
+    public function test_without_the_captcha_or_on_resend_the_code_goes_by_sms_mais(): void
+    {
+        $this->firebaseOn();
+        $user = $this->owner();
+        $this->googleAnswers(Http::response(['sessionInfo' => 'sessao']));
+
+        $this->web(route('password.sms'), ['email' => $user->email]);
+        $this->assertSame([1, 0], [count($this->smsTexts()), $this->google('sendVerificationCode')]);
+        $this->travel(61)->seconds();
+        $this->web(route('password.sms'), ['email' => $user->email] + $this->captcha());
+        $this->assertSame([1, 1], [count($this->smsTexts()), $this->google('sendVerificationCode')]);
+        $this->travel(61)->seconds();
+        $this->web(route('password.sms'), ['email' => $user->email] + $this->captcha());
+        $this->assertSame([2, 1], [count($this->smsTexts()), $this->google('sendVerificationCode')]);
+        $this->web(route('password.code.verify'), ['code' => $this->lastSmsCode()])->assertSessionHasNoErrors();
+    }
+
+    public function test_the_server_check_keeps_the_attempt_limit_and_refuses_other_numbers(): void
+    {
+        $this->firebaseOn();
+        $user = $this->owner();
+        $wrong = ['error' => ['message' => 'INVALID_CODE']];
+        $this->googleAnswers(Http::response(['sessionInfo' => 'sessao']), Http::sequence()
+            ->push([], 503)->push($wrong, 400)->push($wrong, 400)->push($wrong, 400)->push($wrong, 400)
+            ->push(['localId' => 'uidOutro', 'phoneNumber' => '+5511900000000'])
+            ->push(['localId' => 'uidDoFirebase123', 'phoneNumber' => '+'.self::PHONE]));
+        $codes = app(SmsCodes::class);
+        request()->merge($this->captcha());
+        $row = $codes->send('login', $user, self::PHONE, ['user_id' => $user->id]);
+        $this->assertSame('firebase', $row->via);
+
+        $errors = [];
+        for ($i = 0; $i < 7; $i++) {
+            try {
+                $codes->verify('login', $user, '123456');
+            } catch (\RuntimeException $e) {
+                $errors[] = $e->getMessage();
+            }
+        }
+        // Firebase fora do ar não gasta tentativa; depois da quinta, nem o código certo entra.
+        $this->assertCount(7, $errors);
+        $this->assertStringContainsString('agora', $errors[0]);
+        $this->assertStringContainsString('4 tentativas', $errors[1]);
+        $this->assertStringContainsString('expirou', $errors[5]);
+        $this->assertStringContainsString('esgotadas', $errors[6]);
+        $this->assertSame(6, $this->google('signInWithPhoneNumber'));
+        $this->assertNull($row->fresh()->consumed_at);
+    }
+
+    public function test_the_browser_purposes_never_go_by_the_server_and_vice_versa(): void
+    {
+        $this->assertSame([], array_intersect(FirebasePhoneAuth::PURPOSES, FirebasePhoneAuth::SERVER_PURPOSES));
+        $this->firebaseOn();
+        $user = $this->owner();
+        // Só o cabeçalho do app web, sem o reCAPTCHA: nada de desafio com o celular da conta.
         request()->headers->set(FirebasePhoneAuth::HEADER, '1');
         app(SmsCodes::class)->send('login', $user, self::PHONE, ['user_id' => $user->id]);
         $this->assertCount(1, $this->smsTexts());

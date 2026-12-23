@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import { CircleUser } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
@@ -7,19 +8,26 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
+import { smsCaptcha, type FirebaseSmsConfig } from '@/lib/firebaseSms';
 
 /** Entrar com e-mail e senha e, quando disponíveis, Continuar com o Google e Receber código por SMS (no e-mail digitado). */
 /** `notice`: aviso fixo no cartão (tentativa expirada, conta suspensa ou bloqueada, recusa do Google). */
-const props = defineProps<{ status?: string | null; notice?: { text: string; tone: 'info' | 'warning' } | null; email?: string | null; signup?: boolean; google?: boolean; sms?: boolean }>();
+const props = defineProps<{ status?: string | null; notice?: { text: string; tone: 'info' | 'warning' } | null; email?: string | null; signup?: boolean; google?: boolean; sms?: boolean; captcha?: FirebaseSmsConfig | null }>();
 const form = useForm({ email: props.email ?? '', password: '', remember: true });
 const submit = () => form.post(route('login'), { onFinish: () => form.reset('password') });
 
 const smsForm = useForm({ email: '', remember: true });
-function bySms() {
+/** Conferindo o reCAPTCHA, antes do pedido. */
+const checking = ref(false);
+async function bySms() {
+    if (checking.value) return;
     form.clearErrors();
     smsForm.email = form.email;
     smsForm.remember = form.remember;
-    smsForm.post(route('login.sms'), { onError: (errors) => errors.email && form.setError('email', errors.email) });
+    checking.value = true;
+    const captcha = form.email ? await smsCaptcha(props.captcha) : {};
+    checking.value = false;
+    smsForm.transform((data) => ({ ...data, ...captcha })).post(route('login.sms'), { onError: (errors) => errors.email && form.setError('email', errors.email) });
 }
 </script>
 
@@ -39,7 +47,7 @@ function bySms() {
                 <UiButton type="submit" variant="primary" :loading="form.processing">Entrar</UiButton>
             </div>
         </form>
-        <LoginAlternatives class="mt-5" :google="google" :sms="sms" :sms-loading="smsForm.processing" @sms="bySms" />
+        <LoginAlternatives class="mt-5" :google="google" :sms="sms" :sms-loading="checking || smsForm.processing" @sms="bySms" />
         <template v-if="signup" #below>
             Não tem uma conta? <UiButton variant="ghost" :href="route('signup')">Experimente grátis</UiButton>
         </template>

@@ -162,21 +162,10 @@ abstract class VerificationCodes
             throw new RuntimeException('O código expirou. Peça um novo.');
         }
         $model = $this->model();
-        // A tentativa é reservada no banco antes de conferir (atômico): pedidos simultâneos não passam do limite.
-        $reserved = $model::whereKey($row->id)->whereNull('consumed_at')->where('attempts', '<', static::MAX_ATTEMPTS)->increment('attempts');
-        if (! $reserved) {
-            throw new RuntimeException('Tentativas esgotadas. Peça um novo código.');
-        }
-        $row->refresh();
+        $this->reserveAttempt($row);
         $digits = (string) preg_replace('/\D+/', '', $code);
         if (! hash_equals($row->code_hash, $this->hash($purpose, $subject, $digits))) {
-            $left = static::MAX_ATTEMPTS - $row->attempts;
-
-            throw new RuntimeException(match (true) {
-                $left <= 0 => 'Tentativas esgotadas. Peça um novo código.',
-                $left === 1 => 'Código incorreto. Você ainda tem 1 tentativa.',
-                default => "Código incorreto. Você ainda tem {$left} tentativas.",
-            });
+            throw $this->wrongCode($row);
         }
         // Uso único: só um pedido consome o código (outro, simultâneo, recebe o pedido de um novo).
         if (! $model::whereKey($row->id)->whereNull('consumed_at')->update(['consumed_at' => now()])) {
@@ -184,6 +173,32 @@ abstract class VerificationCodes
         }
 
         return $row->refresh();
+    }
+
+    /**
+     * Reserva a tentativa no banco antes de conferir (atômico): pedidos simultâneos não passam do limite.
+     *
+     * @throws RuntimeException tentativas esgotadas
+     */
+    protected function reserveAttempt(Model $row): void
+    {
+        $model = $this->model();
+        if (! $model::whereKey($row->getKey())->whereNull('consumed_at')->where('attempts', '<', static::MAX_ATTEMPTS)->increment('attempts')) {
+            throw new RuntimeException('Tentativas esgotadas. Peça um novo código.');
+        }
+        $row->refresh();
+    }
+
+    /** Código errado, com as tentativas que restam. */
+    protected function wrongCode(Model $row): RuntimeException
+    {
+        $left = static::MAX_ATTEMPTS - (int) $row->getAttribute('attempts');
+
+        return new RuntimeException(match (true) {
+            $left <= 0 => 'Tentativas esgotadas. Peça um novo código.',
+            $left === 1 => 'Código incorreto. Você ainda tem 1 tentativa.',
+            default => "Código incorreto. Você ainda tem {$left} tentativas.",
+        });
     }
 
     protected function query(string $purpose, Model $subject): Builder

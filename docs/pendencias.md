@@ -108,7 +108,7 @@ no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro
 10. **Firebase** (`integracoes/firebase-auth.md`): trocar a chave da conta de serviço por uma nova e apagar a anterior no Google
     Cloud; exigir a versão mínima dos apps (Fase 4) quando a maioria tiver atualizado, depois encerrar os tokens antigos (Fase 5) e
     decidir a `auth.firebase.mfa` (Fase 6).
-11. **Códigos por SMS:** conferir com um celular a confirmação pelo Firebase, o código do signatário a partir de 07/01/2027 e o
+11. **Códigos por SMS:** conferir com um celular a confirmação e a recuperação de senha pelo Firebase, o código do signatário a partir de 07/01/2027 e o
     webhook de entrega da SMS Mais (`integracoes/sms.md`).
 12. **WhatsApp:** rever os modelos recusados pela Meta e apagar o `confirmacao_cadastro`, sem uso desde 07/12/2026. Na mesma
     revisão, que pede nova aprovação: `odsign_convite` e `odsign_lembrete` com um texto que sirva a quem não assina; e criar e, depois

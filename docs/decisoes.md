@@ -129,6 +129,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Contatos da conta também nos apps: ao digitar o nome do destinatário em Preparar, as sugestões do site aparecem embaixo do campo, e escolher uma preenche a pessoa toda | `docs/modulos/contacts.md` |
 | 23/12/2026 | IA também no modal Alterar versão do Superadmin: faíscas nas Notas da revisão e nas Alterações realizadas, com o texto escrito a partir dos commits, pela integração da Anthropic | `docs/superadmin.md`, `docs/integracoes/anthropic.md` |
 | 23/12/2026 | Google Sans Flex de volta no app, Superadmin, assinatura e páginas públicas, no lugar da HubSpot Sans; e-mails (Inter), PDFs (Arial), códigos (Roboto Mono) e os apps do celular sem mudança | `docs/design-system.md`, `resources/fonts/README.md` |
+| 23/12/2026 | Código para entrar e recuperação de senha por SMS também pelo Firebase: o navegador faz só o reCAPTCHA, e o servidor pede e confere, sem o celular da conta na página; SMS Mais de reserva | `docs/integracoes/sms.md` |
 
 ## Decisões substituídas
 
@@ -142,7 +143,7 @@ Para não seguir uma linha antiga por engano. Na dúvida, vale a decisão mais n
 | Design system | 26/11 (volta ao desenho anterior), 01/12 (preset shadcn-vue) | 04/12 e 08/12: Material 3 do console do Firebase, com componentes próprios |
 | Apps do celular | 30/11 e 04/12 (telas próprias, Material 3), 05/12 (Liquid Glass no iPhone), 02/12 (Superadmin no iPhone, fora desde 07/12), "nenhum plano no app" (30/11) | 16/12: layout do app web nos dois, com Plano e cobrança pela página do site |
 | Verificação em duas etapas | 04/12 (por SMS) e 07/12 (só o app autenticador) | 11/12: app autenticador (03/12 e 07/12) ou código pelo WhatsApp, uma forma por vez |
-| Códigos por SMS | 04/12 (Firebase em todos; Comtele) | 04/12 e 07/12: Firebase só na confirmação do celular e, a partir de 07/01/2027, no código do signatário; SMS Mais no resto e de reserva |
+| Códigos por SMS | 04/12 (Firebase em todos; Comtele), 04/12 (senha e entrada só pela SMS Mais) | 04/12, 07/12 e 23/12: Firebase na confirmação do celular, na recuperação de senha, no código para entrar e, a partir de 07/01/2027, no código do signatário; SMS Mais no resto e de reserva |
 | Cadastro | Celular e confirmação pelo WhatsApp ou por SMS (antes de 07/12) | 07/12: só o e-mail e o código enviado a ele |
 | Plano gratuito | 30/11 (10 envelopes; WhatsApp 0), 02/12 (30 mensagens de WhatsApp) | 11/12: 5 envelopes por mês; 23/12: teto de 30 WhatsApp e 30 SMS por mês (na produção, a mudar em Superadmin › Planos) |
 | Volume do Enterprise | 23/11 (1.000 envelopes) | O cadastrado em Superadmin › Planos |

@@ -10,12 +10,13 @@ import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import { useCountdown } from '@/composables/useCountdown';
+import { smsCaptcha, type FirebaseSmsConfig } from '@/lib/firebaseSms';
 
 /**
  * Primeira entrada com o Google numa conta já usada: a pessoa confirma uma vez, com a senha atual ou com o código por
  * SMS no celular confirmado, antes de o Google ficar ligado à conta (App\Services\Auth\GoogleLogin).
  */
-const props = defineProps<{ email: string; googleEmail: string; sms: string | null; ttl: number; resendIn: number }>();
+const props = defineProps<{ email: string; googleEmail: string; sms: string | null; ttl: number; resendIn: number; captcha?: FirebaseSmsConfig | null }>();
 
 const passwordForm = useForm({ password: '' });
 const confirmPassword = () => passwordForm.post(route('google.confirm.password'), { onFinish: () => passwordForm.reset('password') });
@@ -27,15 +28,17 @@ const { wait, restart } = useCountdown(() => props.resendIn);
 // O erro do envio (intervalo, limite, falha) volta em errors.code: aparece no campo do código ou, antes do primeiro
 // envio, abaixo do botão.
 const smsError = ref('');
-function sendCode() {
+async function sendCode() {
+    if (sending.value) return;
     smsError.value = '';
     codeForm.clearErrors();
+    sending.value = true;
+    const captcha = await smsCaptcha(props.captcha);
     router.post(
         route('google.confirm.sms'),
-        {},
+        captcha,
         {
             preserveScroll: true,
-            onStart: () => (sending.value = true),
             onFinish: () => (sending.value = false),
             onSuccess: () => ((sent.value = true), restart(60)),
             onError: (errors) => {

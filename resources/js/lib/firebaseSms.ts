@@ -9,6 +9,9 @@
  * O SDK é baixado nas telas que podem pedir um código (preloadFirebaseSms), antes do desafio, para o SMS sair sem esperar
  * o download; as conexões com o Google (reCAPTCHA e Authentication) também são abertas antes. A sessão do Firebase fica só na memória (nada no navegador); o desafio em
  * andamento fica na sessionStorage da aba enquanto o código vale, para sobreviver a um recarregamento da página.
+ *
+ * Código para entrar e recuperação de senha (23/12/2026): aqui só sai o reCAPTCHA (smsCaptcha), que vai com o pedido; o
+ * servidor pede o SMS ao Firebase e confere os 6 dígitos, e o celular da conta não chega ao navegador.
  */
 import type { Auth } from 'firebase/auth';
 import type { InertiaForm } from '@inertiajs/vue3';
@@ -18,11 +21,19 @@ import { toast } from '@/lib/toast';
 /** Cabeçalho que diz ao servidor que este navegador sabe pedir o SMS ao Firebase. */
 export const FIREBASE_SMS_HEADER = 'X-Sms-Firebase';
 
+/** Configuração pública do app Web do Firebase. */
+export interface FirebaseSmsConfig {
+    apiKey: string;
+    authDomain: string;
+    projectId: string;
+    appId: string;
+}
+
 export interface FirebaseSmsChallenge {
     handle: string;
     purpose: 'phone' | 'signing';
     phone: string;
-    config: { apiKey: string; authDomain: string; projectId: string; appId: string };
+    config: FirebaseSmsConfig;
 }
 
 interface Pending {
@@ -109,6 +120,34 @@ function recaptchaContainer(): HTMLElement {
     el.id = 'ods-recaptcha';
     document.body.appendChild(el);
     return el;
+}
+
+/** Quanto esperar pelo reCAPTCHA (com folga para um desafio de imagens) antes de pedir o código sem ele. */
+const CAPTCHA_MS = 90_000;
+
+/**
+ * reCAPTCHA invisível do Firebase para os códigos que o servidor pede (entrar e recuperar a senha): vai no campo
+ * `recaptcha` do pedido. Sem a configuração, ou se ele falhar, o campo não vai e o código sai pela SMS Mais.
+ */
+export async function smsCaptcha(config?: FirebaseSmsConfig | null): Promise<{ recaptcha?: string }> {
+    if (!config) return {};
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const { auth, mod } = await load(config);
+        const verifier = new mod.RecaptchaVerifier(auth, recaptchaContainer(), { size: 'invisible' });
+        try {
+            const limit = new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error('timeout')), CAPTCHA_MS);
+            });
+            return { recaptcha: await Promise.race([verifier.verify(), limit]) };
+        } finally {
+            verifier.clear();
+        }
+    } catch {
+        return {};
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 let running: string | null = null;

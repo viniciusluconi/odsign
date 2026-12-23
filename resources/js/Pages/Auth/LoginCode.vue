@@ -7,20 +7,23 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import { useCountdown } from '@/composables/useCountdown';
+import { smsCaptcha, type FirebaseSmsConfig } from '@/lib/firebaseSms';
 
 /** Entrar com código por SMS: o código no celular confirmado da conta do e-mail digitado no login. */
-const props = defineProps<{ email: string; ttl: number; resendIn: number }>();
+const props = defineProps<{ email: string; ttl: number; resendIn: number; captcha?: FirebaseSmsConfig | null }>();
 const form = useForm({ code: '' });
 const { wait, restart } = useCountdown(() => props.resendIn);
 const resending = ref(false);
 // O "Manter conectado" escolhido no login fica no servidor; o limite por conexão volta como erro do e-mail e aparece no código.
-function resend() {
+async function resend() {
+    if (resending.value) return;
     form.clearErrors();
+    resending.value = true;
+    const captcha = await smsCaptcha(props.captcha);
     router.post(
         route('login.sms'),
-        { email: props.email },
+        { email: props.email, ...captcha },
         {
-            onStart: () => (resending.value = true),
             onError: (errors) => errors.email && form.setError('code', errors.email),
             onFinish: () => ((resending.value = false), restart()),
         },
