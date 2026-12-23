@@ -34,6 +34,9 @@ class PageAnnotations
     /** Marcações que os leitores desenham mesmo sem aparência. */
     protected const MARKUP = ['FreeText', 'Highlight', 'Underline', 'StrikeOut', 'Squiggly', 'Square', 'Circle', 'Line', 'PolyLine', 'Polygon', 'Ink'];
 
+    /** Tudo o que um PDF pode trazer por cima da página, fora os links e os campos. */
+    public const TYPES = [...self::MARKUP, 'Text', 'Popup', 'Stamp', 'Caret', 'FileAttachment', 'Redact', 'Sound', 'Movie', 'Screen', 'RichMedia', 'Watermark', '3D'];
+
     /** Sem desenho a juntar à página, ficam no arquivo: links e campos em branco. O resto sai (comentários, anexos, sons). */
     protected const KEPT = ['Link', 'Widget'];
 
@@ -186,7 +189,7 @@ class PageAnnotations
             }
             $drawn = $shown && ($new || $this->appearance($annot) !== null);
             $this->visible = $this->visible || $drawn;
-            if (! $drawn && ! $this->asShown && ! in_array($type, self::KEPT, true)) {
+            if (! $drawn && ! in_array($type, self::KEPT, true)) {
                 unset($list->value[$i]);
                 if ($entry instanceof PdfIndirectObjectReference) {
                     $this->objects[$entry->value] = 'null'; // outras partes do arquivo também apontam para ela

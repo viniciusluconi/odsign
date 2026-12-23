@@ -1132,11 +1132,14 @@ class EnvelopeService
             foreach ($source->documents as $d) {
                 $base = "envelopes/{$copy->account_id}/{$copy->id}/".Str::random(12);
                 $ext = pathinfo($d->original_path, PATHINFO_EXTENSION);
-                $written[] = $this->storage->put("{$base}.pdf", $this->storage->get($d->pdf_path));
+                $stored = $this->storage->get($d->pdf_path);
+                $bytes = $this->pdf->delivered($stored, strict: true);
+                $written[] = $this->storage->put("{$base}.pdf", $bytes);
                 $written[] = $this->storage->put("{$base}-original.{$ext}", $this->storage->get($d->original_path));
                 $docMap[$d->id] = $copy->documents()->create([
                     'order' => $d->order, 'name' => $d->name, 'original_path' => "{$base}-original.{$ext}", 'pdf_path' => "{$base}.pdf",
-                    'mime' => $d->mime, 'size' => $d->size, 'pages' => $d->pages, 'page_sizes' => $d->page_sizes, 'sha256' => $d->sha256,
+                    'mime' => $d->mime, 'pages' => $d->pages, 'page_sizes' => $d->page_sizes,
+                    ...($bytes === $stored ? ['size' => $d->size, 'sha256' => $d->sha256] : ['size' => strlen($bytes), 'sha256' => hash('sha256', $bytes)]),
                     ...($d->restricted ? ['restricted' => true] : []),
                 ])->id;
             }

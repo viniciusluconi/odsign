@@ -10,6 +10,7 @@ use App\Models\RecipientAttachment;
 use App\Models\UserSignature;
 use App\Services\AuditLogger;
 use App\Services\Identity\IdDocumentService;
+use App\Services\Pdf\PdfService;
 use App\Services\Proofs\ProofPackage;
 use App\Services\SignerAttachments;
 use App\Services\SigningService;
@@ -257,13 +258,13 @@ class SigningController extends Controller
         return back();
     }
 
-    public function document(string $token, Document $document, DocumentStorage $storage)
+    public function document(string $token, Document $document, DocumentStorage $storage, PdfService $pdf)
     {
         $r = $this->signing->resolve($token);
         abort_unless($document->envelope_id === $r->envelope_id, 404);
         abort_unless($this->signing->showsDocument($r), 403);
 
-        return response($storage->get($document->pdf_path), 200, ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store']);
+        return response($pdf->delivered($storage->get($document->pdf_path)), 200, ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store']);
     }
 
     public function field(Request $request, string $token, Field $field)

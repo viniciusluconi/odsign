@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Services\EnvelopeService;
 use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
 use Illuminate\Http\UploadedFile;
@@ -218,6 +219,23 @@ class DocumentInvariantTest extends TestCase
             $this->assertStringContainsString('https://example.com/regras', $bytes, $where);
         }
         $this->assertPagesKept($this->draw($screen[0]), $this->draw($final), 'com comentários');
+
+        // Guardado como veio, antes de 22/12/2026: nem na página de quem assina, nem no envelope novo feito de um modelo assim.
+        $env = $this->draft();
+        $this->upload($env, 'antigo', $original)->assertOk();
+        $old = $env->documents()->sole();
+        app(DocumentStorage::class)->put($old->pdf_path, $original);
+        $copy = app(EnvelopeService::class)->duplicate($env->fresh(), $env->sender)->documents()->sole();
+        $copied = app(DocumentStorage::class)->get($copy->pdf_path);
+        $this->assertSame([hash('sha256', $copied), strlen($copied)], [$copy->sha256, (int) $copy->size]);
+        $env->forceFill(['status' => 'sent', 'current_routing_order' => 1])->save();
+        $token = Recipient::create(['envelope_id' => $env->id, 'type' => 'signer', 'name' => 'Ana', 'email' => 'ana@example.com', 'channel' => 'email', 'auth_method' => 'link', 'routing_order' => 1, 'status' => 'sent'])->issueToken();
+        auth()->logout();
+        foreach (['cópia' => $copied, 'página' => (string) $this->get(route('signing.document', [$token, $old->id]))->assertOk()->getContent()] as $where => $bytes) {
+            $this->assertStringNotContainsString('Comentario interno', $bytes, $where);
+            $this->assertStringContainsString('https://example.com/regras', $bytes, $where);
+            $this->assertPagesKept($this->draw($screen[0]), $this->draw($bytes), $where);
+        }
     }
 
     public function test_file_that_cannot_be_kept_whole_is_refused_with_what_to_do(): void
