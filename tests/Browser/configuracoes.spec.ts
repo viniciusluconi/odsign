@@ -45,6 +45,27 @@ test('cobrança vencida: o prazo e o Pagar agora ficam no alto da tela, e todas 
     }
 });
 
+test.describe('sem internet', () => {
+    test.use({ expectedErrors: /ERR_INTERNET_DISCONNECTED|Network error/ });
+
+    test('a preferência que não foi salva volta, com o aviso', async ({ visit }) => {
+        const page = await visit();
+        await enter(page, {}, '/configuracoes/notificacoes');
+        const toggle = page.getByRole('switch', { name: /^Por e-mail ?: Envelope concluído/ });
+        await expect(toggle).toHaveAttribute('aria-checked', 'true');
+        await page.context().setOffline(true);
+        await toggle.click();
+        await expect(page.getByText('Sem conexão. Confira a internet e tente de novo.')).toBeVisible();
+        await expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+        await page.context().setOffline(false);
+        await toggle.click();
+        await expect(page.getByText('Preferências de notificação salvas.')).toBeVisible();
+        await page.reload();
+        await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    });
+});
+
 test('preferências de notificação e indicação cabem no celular com qualquer tamanho de texto', async ({ visit }) => {
     const page = await visit();
     await enter(page, { rewards: 1 }, '/configuracoes/notificacoes');

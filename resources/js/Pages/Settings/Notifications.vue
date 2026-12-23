@@ -38,19 +38,30 @@ const form = useForm({
 });
 
 // Salva a cada mudança (sem botão no fim da página): uma gravação por vez, e a mudança feita durante uma gravação sai logo
-// depois dela, com o estado final de todas as preferências.
+// depois dela, com o estado final de todas as preferências. A que não foi salva (sem internet) volta: a chave nunca mostra o
+// que não está guardado.
+const now = () => ({ app: { ...form.app }, email: { ...form.email } });
+let saved = now();
 let again = false;
 function save() {
     if (form.processing) {
         again = true;
         return;
     }
+    const sent = now();
+    if (JSON.stringify(sent) === JSON.stringify(saved)) return;
+    let ok = false;
     form.put(route('settings.notifications.update'), {
         preserveScroll: true,
+        onSuccess: () => {
+            ok = true;
+            saved = sent;
+        },
         onFinish: () => {
-            if (!again) return;
+            const next = again;
             again = false;
-            save();
+            if (!ok) Object.assign(form, { app: { ...saved.app }, email: { ...saved.email } });
+            else if (next) save();
         },
     });
 }

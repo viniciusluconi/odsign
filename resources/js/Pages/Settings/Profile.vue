@@ -36,9 +36,12 @@ const props = defineProps<{
 const page = usePage();
 
 const adTracking = useForm({ enabled: !!props.ads });
+/** Salva na hora; a escolha que não foi salva (sem internet) volta. */
 function saveAdTracking(enabled: boolean) {
+    const before = adTracking.enabled;
+    let saved = false;
     adTracking.enabled = enabled;
-    adTracking.put(route('settings.ad-tracking.update'), { preserveScroll: true, onError: () => (adTracking.enabled = !!props.ads) });
+    adTracking.put(route('settings.ad-tracking.update'), { preserveScroll: true, onSuccess: () => (saved = true), onFinish: () => saved || (adTracking.enabled = before) });
 }
 
 const form = useForm({ name: props.profile.name, timezone: props.profile.timezone });
