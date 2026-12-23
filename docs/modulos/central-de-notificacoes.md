@@ -36,6 +36,9 @@ veio antes diz "Agora é a sua vez.".
 
 ## Catálogo (`NotificationCatalog::TYPES`)
 
+Os avisos "remetente" vão a quem enviou, enquanto está ativo na conta do envelope. Sem ele (bloqueado, excluído ou em outra conta),
+vão ao administrador ativo mais antigo dela, no sino e por e-mail (`Envelope::watcher`, 23/12/2026).
+
 | Tipo | Categoria / público | Quando | Observações |
 |---|---|---|---|
 | `envelope.action_required` | Para você / usuário da conta com o e-mail do destinatário | Convite enviado (inclusive correção) | Resolvido ao assinar/recusar ou encerrar o envelope |

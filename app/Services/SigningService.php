@@ -500,7 +500,7 @@ class SigningService
         });
         $this->notifier->declined($e, $r);
         // Demais destinatários já notificados recebem um aviso cada (sem repetir para o remetente nem para o mesmo e-mail).
-        $notified = [$e->sender?->email, $r->email];
+        $notified = [$e->watcher()?->email, $r->email];
         foreach ($e->recipients as $other) {
             if ($other->id === $r->id || ! in_array($other->status, ['sent', 'delivered', 'signed'], true)
                 || collect($notified)->contains(fn ($email) => Notifier::sameEmail($email, $other->email))) {

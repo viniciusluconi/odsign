@@ -6,7 +6,6 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import SignatureAdopt from '@/Components/SignatureAdopt.vue';
-import { toast } from '@/lib/toast';
 
 /** Assinatura: a assinatura guardada (desenhada ou digitada), usada nos documentos que a pessoa assina. */
 const props = defineProps<{

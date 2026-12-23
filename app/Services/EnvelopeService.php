@@ -934,7 +934,7 @@ class EnvelopeService
         });
         $envelope->load('recipients');
         // Só quem já foi notificado recebe o aviso, uma vez por e-mail (o remetente que anulou não recebe).
-        $notified = [$envelope->sender?->email];
+        $notified = [$envelope->watcher()?->email];
         foreach ($envelope->recipients as $r) {
             if (in_array($r->status, ['sent', 'delivered', 'signed'], true)
                 && ! collect($notified)->contains(fn ($email) => Notifier::sameEmail($email, $r->email))) {

@@ -337,15 +337,13 @@ class EnvelopeAlerts
             ->whereRaw('lower(email) = ?', [mb_strtolower(trim($email))])->get();
     }
 
-    /** Remetente que recebe os avisos (ativo e ainda na conta do envelope; nos links de teste, ninguém). */
+    /** Quem recebe os avisos do envelope (Envelope::watcher). */
     protected function sender(Envelope $e): ?User
     {
-        $u = $e->sender;
-
-        return ! $e->test_link && $u && $u->status === 'active' && (int) $u->account_id === (int) $e->account_id ? $u : null;
+        return $e->watcher();
     }
 
-    /** Remetente, menos quando foi ele mesmo quem agiu (o remetente que também assina). */
+    /** O mesmo, menos quando foi a própria pessoa quem agiu (o remetente que também assina). */
     protected function senderOtherThan(Envelope $e, ?string $email): ?User
     {
         $u = $this->sender($e);

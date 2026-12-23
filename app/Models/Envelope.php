@@ -66,6 +66,23 @@ class Envelope extends Model
         return $this->belongsTo(User::class, 'sender_id');
     }
 
+    /**
+     * Quem recebe os avisos do envelope, no sino e por e-mail: quem enviou, enquanto está ativo nesta conta; sem ele, o
+     * administrador ativo mais antigo. Nos links de teste, ninguém.
+     */
+    public function watcher(): ?User
+    {
+        if ($this->test_link) {
+            return null;
+        }
+        $sender = $this->sender;
+        if ($sender?->status === 'active' && (int) $sender->account_id === (int) $this->account_id) {
+            return $sender;
+        }
+
+        return User::where('account_id', $this->account_id)->where('role', 'admin')->where('status', 'active')->orderBy('id')->first();
+    }
+
     public function folder(): BelongsTo
     {
         return $this->belongsTo(Folder::class);

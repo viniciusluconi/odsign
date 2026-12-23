@@ -178,7 +178,7 @@ class CompletionService
             Recipient::where('envelope_id', $envelope->id)->whereNotNull("{$link}_hash")->whereNull("{$link}_expires_at")->update(["{$link}_expires_at" => $until]);
         }
         // Um aviso por e-mail ou celular: o remetente que também assina recebe só o dele, e destinatários repetidos, uma vez.
-        $notified = [$envelope->sender?->email];
+        $notified = [$envelope->watcher()?->email];
         foreach ($envelope->recipients as $r) {
             if ($r->type === 'cc') {
                 $r->update(['status' => 'completed', 'sent_at' => now()]);

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mail\EnvelopeNotification;
 use App\Models\Envelope;
 use App\Models\Recipient;
+use App\Models\User;
 use App\Services\Mail\MailFailure;
 use App\Services\Mail\Unsubscribe;
 use App\Services\Notifications\NotificationCatalog;
@@ -58,15 +59,15 @@ class Notifier
         return $domain ? (parse_url((string) config('app.url'), PHP_URL_SCHEME) ?: 'https').'://'.$domain : rtrim((string) config('app.url'), '/');
     }
 
-    /** Link de descadastro do aviso por e-mail ao remetente (MailPublicController); sem remetente, nenhum. */
-    protected static function unsubscribe(Envelope $e, string $type): ?string
+    /** Link de descadastro do aviso por e-mail a quem cuida do envelope (MailPublicController). */
+    protected static function unsubscribe(User $u, string $type): ?string
     {
         // Sem a rota (cache de rotas anterior à versão), o aviso sai sem o link: nunca derruba o envio.
-        if (! $e->sender || ! Route::has('email.unsubscribe')) {
+        if (! Route::has('email.unsubscribe')) {
             return null;
         }
         try {
-            return Unsubscribe::url($e->sender, $type);
+            return Unsubscribe::url($u, $type);
         } catch (\Throwable) {
             return null;
         }
@@ -265,8 +266,9 @@ class Notifier
         if ($e->test_link) {
             return; // link de teste (SigningTestLinks): nenhum aviso
         }
-        // O remetente pode desligar este e-mail em Configurações › Preferências de notificação (o aviso no sino continua).
-        if (! $r && ! NotificationCatalog::emailEnabled($e->sender, 'envelope.completed')) {
+        // Ele pode desligar este e-mail em Configurações › Preferências de notificação (o aviso no sino continua).
+        $watcher = $r ? null : $e->watcher();
+        if (! $r && (! $watcher || ! NotificationCatalog::emailEnabled($watcher, 'envelope.completed'))) {
             return;
         }
         $mail = new EnvelopeNotification(
@@ -283,9 +285,9 @@ class Notifier
             fromName: $r ? $e->sender->name : null,
             fromEmail: $r ? $e->sender->email : null,
             details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)], ...self::linkUntil($r)]),
-            unsubscribeUrl: $r ? null : self::unsubscribe($e, 'envelope.completed'),
+            unsubscribeUrl: $watcher ? self::unsubscribe($watcher, 'envelope.completed') : null,
         );
-        $this->send($r ? $r->email : $e->sender->email, $r ? $mail->about(QueuedNotices::COMPLETED, 'envelope_completed', $e, $r) : $mail);
+        $this->send($r ? $r->email : $watcher->email, $r ? $mail->about(QueuedNotices::COMPLETED, 'envelope_completed', $e, $r) : $mail);
         if ($r) {
             $this->mobileCompleted($e, $r, $token);
             $this->trail($e, $r, QueuedNotices::COMPLETED);
@@ -316,17 +318,18 @@ class Notifier
         $this->trail($e, $r, QueuedNotices::COMPLETED);
     }
 
-    /** Sem $to: aviso ao remetente (com o e-mail de quem recusou e link do envelope). Com $to: aviso aos demais destinatários. */
+    /** Sem $to: aviso a quem cuida do envelope (com o e-mail de quem recusou e link do envelope). Com $to: aos demais destinatários. */
     public function declined(Envelope $e, Recipient $by, ?Recipient $to = null): void
     {
         if ($e->test_link) {
             return; // link de teste (SigningTestLinks): nenhum aviso
         }
-        if (! $to && ! NotificationCatalog::emailEnabled($e->sender, 'envelope.declined')) {
+        $watcher = $to ? null : $e->watcher();
+        if (! $to && (! $watcher || ! NotificationCatalog::emailEnabled($watcher, 'envelope.declined'))) {
             return;
         }
-        // O e-mail de quem recusou só vai para o remetente: os demais destinatários não precisam dele.
-        $this->send($to ? $to->email : $e->sender->email, new EnvelopeNotification(
+        // O e-mail de quem recusou só vai para quem cuida do envelope: os demais destinatários não precisam dele.
+        $this->send($to ? $to->email : $watcher->email, new EnvelopeNotification(
             "{$by->name} recusou: {$e->subject}",
             "{$by->name} recusou a assinatura",
             ["{$by->name} recusou-se a assinar “{$e->subject}”."],
@@ -339,7 +342,7 @@ class Notifier
             fromLabel: 'Recusado por',
             messages: self::message('Motivo da recusa', $by->decline_reason ?: 'Não informado'),
             details: self::details($e, 'Recusado', 'danger', [['label' => 'Recusado em', 'value' => self::when($by->declined_at)]]),
-            unsubscribeUrl: $to ? null : self::unsubscribe($e, 'envelope.declined'),
+            unsubscribeUrl: $watcher ? self::unsubscribe($watcher, 'envelope.declined') : null,
         ));
     }
 
@@ -367,10 +370,11 @@ class Notifier
             return; // link de teste (SigningTestLinks): nenhum aviso
         }
         // O próprio remetente abrindo o envelope em que também assina não gera aviso para ele mesmo.
-        if (self::sameEmail($r->email, $e->sender->email) || ! NotificationCatalog::emailEnabled($e->sender, 'envelope.viewed')) {
+        $watcher = $e->watcher();
+        if (! $watcher || self::sameEmail($r->email, $watcher->email) || ! NotificationCatalog::emailEnabled($watcher, 'envelope.viewed')) {
             return;
         }
-        $this->send($e->sender->email, new EnvelopeNotification(
+        $this->send($watcher->email, new EnvelopeNotification(
             "{$r->name} visualizou: {$e->subject}",
             "{$r->name} visualizou o documento",
             ["{$r->name} abriu “{$e->subject}” pela primeira vez."],
@@ -382,7 +386,7 @@ class Notifier
             fromEmail: $r->email,
             fromLabel: 'Visualizado por',
             details: self::details($e, 'Visualizado', null, [['label' => 'Visualizado em', 'value' => self::when(now())]]),
-            unsubscribeUrl: self::unsubscribe($e, 'envelope.viewed'),
+            unsubscribeUrl: self::unsubscribe($watcher, 'envelope.viewed'),
         ));
     }
 

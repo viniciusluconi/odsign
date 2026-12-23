@@ -137,7 +137,7 @@ class LoginLimitsTest extends TestCase
         $t = $this->tokenFrom($this->mailsTo('ana@teste.test')->last());
         auth()->logout();
         $this->post(route('signing.consent', $t));
-        $status = collect(range(1, 21))->map(fn () => $this->postJson(route('signing.tax-id', $t), ['tax_id' => '111.111.111-11'])->status());
-        $this->assertSame([422, 429], [$status[19], $status[20]]);
+        $status = collect(range(1, 31))->map(fn () => $this->postJson(route('signing.tax-id', $t), ['tax_id' => '111.111.111-11'])->status());
+        $this->assertSame([422, 429], [$status[29], $status[30]]);
     }
 }
