@@ -142,6 +142,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Pague pelo uso (sem mensalidade, usa no mês e paga depois, 5 grátis por mês no primeiro ano, faixas de R$ 1,99 a R$ 1,19) e excedente opcional de R$ 1,99 nos planos com mensalidade; só no cartão, com Pix na fatura recusada; teto de 50 envelopes por mês até a primeira fatura paga; nota fiscal à mão no piloto; o Corporate sai de venda na liberação. Tudo nasce desligado e é liberado conta a conta | `docs/modulos/pague-pelo-uso.md` |
 | 23/12/2026 | Pague pelo uso e excedente ligados para todos na produção, com o plano à venda, em vez de começar por poucas contas | Decisão do dono |
 | 23/12/2026 | Corporate fora de venda, sem nenhuma conta nele; no site, o Pague pelo uso numa faixa acima dos cartões dos planos e logo abaixo da capa da inicial | `docs/modulos/pague-pelo-uso.md` |
+| 23/12/2026 | No site, o Pague pelo uso com um preço só em destaque e três contas prontas do mês, em cartão branco, no lugar dos preços por faixa sobre fundo azul; como fazem os serviços que cobram por documento | `docs/modulos/pague-pelo-uso.md` |
 | 23/12/2026 | A central de ajuda que vale é a da Hostinger (`ajuda.odsign.com.br`), sempre atualizada junto com o app; a do Libredesk acabou, e dele fica só o chat | `docs/site-e-ajuda.md` |
 
 ## Decisões substituídas
