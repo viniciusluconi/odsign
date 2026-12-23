@@ -20,6 +20,8 @@ services:
       - ./docker:/var/www/html/docker:ro
       - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
       - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
+      # Um /tmp só para os quatro serviços do PHP: a limpeza (system:prune) roda no agendador e alcança as cópias de todos.
+      - temporarios:/tmp
       # rede do host (somente leitura) para o painel medir o tráfego da VPS, não só do container
       - /proc/1/net:/host/proc-net:ro
       # identificação do host (somente leitura) para "Detalhes da VPS" no painel
@@ -90,6 +92,7 @@ services:
       - ./docker:/var/www/html/docker:ro
       - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
       - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
+      - temporarios:/tmp
     command: php artisan queue:work --queue=default,slow,webhooks --tries=3 --sleep=2
     # Acima do job mais longo (CompleteEnvelope, 300 s): recriar ou reiniciar o container espera ele terminar.
     stop_grace_period: 310s
@@ -118,6 +121,7 @@ services:
       - ./docker:/var/www/html/docker:ro
       - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
       - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
+      - temporarios:/tmp
     command: php artisan schedule:work
     depends_on: [app]
     restart: unless-stopped
@@ -160,6 +164,7 @@ services:
 volumes:
   postgres19_data:
   waha_sessions:
+  temporarios:
 
 
 secrets:

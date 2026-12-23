@@ -160,7 +160,22 @@ class ServerHealthTest extends TestCase
         }
     }
 
-    public function test_old_leftovers_are_cleaned_every_day(): void
+    /** Depois da troca de versão não há registro do agendador: a contagem começa na primeira conferência, e a falta aparece em minutos. */
+    public function test_a_scheduler_that_never_came_back_and_a_dead_database_are_not_fine(): void
+    {
+        Cache::forget(SystemInfo::SCHEDULER_SEEN);
+        $this->artisan('system:check')->assertExitCode(0);
+        $this->travel(5)->minutes();
+        $this->artisan('system:check')->expectsOutputToContain('a última volta foi há 5 min')->assertExitCode(1);
+
+        $this->artisan('schedule:run');
+        $database = config('database.default');
+        config(['queue.default' => 'database', 'database.default' => 'fora', 'database.connections.fora' => ['driver' => 'pgsql', 'host' => '127.0.0.1', 'port' => 9, 'database' => 'x', 'username' => 'x', 'password' => 'x']]);
+        $this->artisan('system:check')->expectsOutputToContain('O banco não respondeu.')->assertExitCode(1);
+        config(['database.default' => $database]);
+    }
+
+    public function test_old_leftovers_are_cleaned_every_hour(): void
     {
         config(['cache.default' => 'database']);
         DB::table('cache')->insert([['key' => 'vencida', 'value' => 'x', 'expiration' => now()->subHour()->getTimestamp()], ['key' => 'vale', 'value' => 'x', 'expiration' => now()->addHour()->getTimestamp()]]);
@@ -169,8 +184,14 @@ class ServerHealthTest extends TestCase
         }
         $old = array_map(fn (string $prefix) => tempnam(sys_get_temp_dir(), $prefix), ['odt', 'odp', 'odj']);
         $new = tempnam(sys_get_temp_dir(), 'odt');
+        file_put_contents($old[] = sys_get_temp_dir().'/__tcpdf_'.bin2hex(random_bytes(8)).'_imgmask', 'x');
         foreach ($old as $file) {
-            touch($file, now()->subDays(2)->getTimestamp());
+            touch($file, now()->subHours(4)->getTimestamp());
+        }
+        // Cada contêiner tem o próprio /tmp, e a limpeza roda no do agendador: os quatro do PHP dividem um volume (queue-fast copia a queue).
+        $compose = File::get(base_path('docker-compose.yml'));
+        foreach (['app', 'queue', 'scheduler'] as $service) {
+            $this->assertMatchesRegularExpression('/\n  '.$service.':( &queue)?\n(    .*\n)*?      - temporarios:\/tmp\n/', $compose, $service);
         }
         try {
             $this->artisan('system:prune')->assertSuccessful();

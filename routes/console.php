@@ -119,6 +119,8 @@ Artisan::command('notifications:sweep', function (EnvelopeAlerts $envelopes, Pla
 
 // Fora do agendador, que pode ser o que parou: quem chama é o timer do servidor (scripts/security-monitor.sh).
 Artisan::command('system:check', function (SystemInfo $info) {
+    // Sem registro (a troca de versão limpa o cache), a contagem começa agora: se o agendador não voltar, a próxima vez já diz.
+    $info->scheduler()['ok'] === null && rescue(fn () => Cache::add(SystemInfo::SCHEDULER_SEEN, now()->getTimestamp()), report: false);
     $problems = array_filter(['Fila' => $info->queue(), 'Agendador' => $info->scheduler()], fn (array $s) => $s['ok'] === false);
     foreach ($problems as $name => $state) {
         $this->error("{$name}: {$state['error']}");
@@ -134,10 +136,10 @@ Artisan::command('system:prune', function () {
         ? DB::connection($cache['connection'] ?? null)->table($cache['table'] ?? 'cache')->where('expiration', '<=', now()->getTimestamp())->delete() : 0;
     $this->callSilently('queue:prune-failed', ['--hours' => 24 * 30]);
     $this->callSilently('auth:clear-resets');
-    // Cópias de documentos que um processo interrompido deixou para trás (PdfService e DocumentStorage apagam as suas).
+    // Cópias de documentos, e as imagens do TCPDF, que um processo interrompido deixou para trás. Nenhum trabalho passa de minutos.
     $files = 0;
-    foreach (glob(sys_get_temp_dir().'/od[a-z]??????*') ?: [] as $path) {
-        if (@filemtime($path) < now()->subDay()->getTimestamp()) {
+    foreach ([...glob(sys_get_temp_dir().'/od[a-z]??????*') ?: [], ...glob(sys_get_temp_dir().'/__tcpdf_*') ?: []] as $path) {
+        if (@filemtime($path) < now()->subHours(3)->getTimestamp()) {
             $files += (int) (is_dir($path) ? File::deleteDirectory($path) : @unlink($path));
         }
     }
