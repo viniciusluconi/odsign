@@ -149,9 +149,9 @@ test('Nada rola de lado no celular, com o maior texto e nomes sem espaço', asyn
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), url).toBeLessThanOrEqual(0);
     }
 
-    // O valor do indicador fica inteiro numa linha.
+    // O valor do indicador fica inteiro numa linha. As cobranças vencidas dos outros testes somam nele.
     await open(page, '/superadmin/cobrancas');
-    const value = page.locator('.ods-metric-value', { hasText: '98.765,43' });
+    const value = page.locator('.ods-metric-value', { hasText: /9[89]\.\d{3},43/ });
     expect(await value.evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))).toBeLessThan(1.5);
 });
 
