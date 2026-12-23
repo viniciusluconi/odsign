@@ -12,6 +12,7 @@ use App\Models\UserDevice;
 use App\Models\UserIdentity;
 use App\Services\Auth\AppleSignIn;
 use App\Services\Auth\IdTokens;
+use App\Support\LegalInfo;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -206,6 +207,7 @@ class MobileAppNativeAuthTest extends TestCase
         $this->assertSame('google-sub-nova', $user->identities()->value('subject'));
         $this->assertNotNull($user->email_verified_at);
         $this->assertNull($user->phone);
+        $this->assertSame(LegalInfo::VERSION, $user->account->setting('signup.terms'));
         $this->assertNotEmpty($token);
     }
 

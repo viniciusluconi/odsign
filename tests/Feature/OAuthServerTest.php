@@ -10,8 +10,10 @@ use App\Models\OauthClient;
 use App\Models\OauthConnection;
 use App\Models\OauthRefreshToken;
 use App\Models\Plan;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\OAuth\OAuthServer;
+use App\Support\LegalInfo;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
 use Tests\Concerns\UsesOAuth;
@@ -513,6 +515,26 @@ class OAuthServerTest extends TestCase
     }
 
     // ---------------------------------------------------------------- cadastro e metadados
+
+    /** Conta criada pelo cadastro do aplicativo: guarda a versão dos Termos do ODSign que a pessoa aceitou lá, se ele a manda. */
+    public function test_an_account_created_by_the_app_keeps_the_terms_version_it_sent(): void
+    {
+        Setting::put('signup.plan_id', (string) Plan::factory()->create(['name' => 'Starter', 'price' => 0])->id);
+        $this->client->forceFill(['can_provision' => true])->save();
+        $provision = fn (string $id, array $extra = []) => $this->withBasicAuth($this->client->client_id, $this->clientSecret)
+            ->post('/oauth/provision', $extra + ['email' => "{$id}@cliente.test", 'name' => 'Ana Lima', 'external_id' => $id]);
+        $accepted = fn (string $id) => User::where('email', "{$id}@cliente.test")->sole()->account->setting('signup');
+
+        $provision('com-aceite', ['terms_version' => LegalInfo::VERSION])->assertOk()->assertJsonPath('provisioned', 'created');
+        $this->assertSame(LegalInfo::VERSION, $accepted('com-aceite')['terms']);
+        $this->assertNotEmpty($accepted('com-aceite')['at']);
+
+        $provision('sem-aceite')->assertOk()->assertJsonPath('provisioned', 'created');
+        $this->assertArrayNotHasKey('terms', $accepted('sem-aceite'));
+
+        $provision('errado', ['terms_version' => '<b>2.18</b>'])->assertStatus(400)->assertJsonPath('error', 'invalid_request');
+        $this->assertFalse(User::where('email', 'errado@cliente.test')->exists());
+    }
 
     public function test_metadata_and_the_client_command(): void
     {

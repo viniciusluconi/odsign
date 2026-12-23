@@ -13,8 +13,10 @@ use App\Models\SmsCode;
 use App\Models\User;
 use App\Models\WhatsappCode;
 use App\Services\SignupService;
+use App\Support\LegalInfo;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -66,7 +68,10 @@ class PublicSignupTest extends TestCase
         $this->assertSame(['Empresa Nova', $plan->id], [$user->account->name, $user->account->plan_id]);
         $this->assertNotNull(Signup::sole()->completed_at);
         $this->assertNull(Signup::sole()->phone);
-        // O cadastro concluído não guarda outra cópia da senha nem do IP.
+        // O aceite: a versão dos Termos, a hora e o IP. O cadastro concluído não guarda outra cópia da senha nem do IP.
+        $accepted = $user->account->setting('signup');
+        $this->assertSame([LegalInfo::VERSION, '127.0.0.1'], [$accepted['terms'], $accepted['ip']]);
+        $this->assertTrue(Carbon::parse($accepted['at'])->isToday());
         $this->assertSame(['password' => null, 'ip' => null, 'user_agent' => null], Signup::sole()->makeVisible('password')->only(['password', 'ip', 'user_agent']));
         $this->get(route('home'))->assertOk();
     }

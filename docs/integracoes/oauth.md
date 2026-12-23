@@ -99,7 +99,9 @@ quem se cadastra direto no ODSign continua só no ODSign; o ODSign nunca cria co
   Orvya. Sem a permissão, `403 unauthorized_client`.
 - **Autenticação:** a mesma do `/oauth/token` (`client_secret_basic` ou `client_secret_post`).
 - **Corpo:** `email`, `name`, `company` (nome da conta; sem ela, o nome da pessoa), `external_id` (a conta no
-  aplicativo — no Orvya, o escritório) e `scope` (opcional; sem ele, os escopos do aplicativo).
+  aplicativo — no Orvya, o escritório), `scope` (opcional; sem ele, os escopos do aplicativo) e `terms_version`
+  (opcional, 22/12/2026: o número da versão dos Termos do ODSign que a pessoa aceitou no cadastro do aplicativo, como
+  `2.18`; fica em `accounts.settings.signup.terms`, com a data. Sem ele, a conta nasce sem o registro do aceite).
 - **Resposta 200:** a mesma do `/oauth/token` mais `provisioned`:
   - `created`: o e-mail estava livre. Conta e usuário administrador nascem pelo `SignupService::provision`, no plano do
     cadastro (`signup.plan_id`, hoje o Starter grátis), com `settings.signup.origin` apontando o aplicativo e o

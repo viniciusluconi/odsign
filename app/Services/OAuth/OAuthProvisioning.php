@@ -7,6 +7,7 @@ use App\Models\OauthClient;
 use App\Models\OauthConnection;
 use App\Models\User;
 use App\Services\SignupService;
+use App\Support\LegalInfo;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -61,6 +62,7 @@ class OAuthProvisioning
         $name = is_string($input['name'] ?? null) ? trim($input['name']) : '';
         $company = is_string($input['company'] ?? null) ? trim($input['company']) : null;
         $externalId = is_string($input['external_id'] ?? null) ? trim($input['external_id']) : '';
+        $terms = is_string($input['terms_version'] ?? null) ? trim($input['terms_version']) : '';
         if ($email === '' || mb_strlen($email) > 190 || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw OAuthError::token('invalid_request', 'Informe um e-mail válido.');
         }
@@ -72,6 +74,9 @@ class OAuthProvisioning
         }
         if ($externalId === '' || mb_strlen($externalId) > 64) {
             throw OAuthError::token('invalid_request', 'Informe o external_id da conta no aplicativo (até 64 caracteres).');
+        }
+        if ($terms !== '' && ! preg_match('/^\d{1,4}(\.\d{1,4}){0,2}$/', $terms)) {
+            throw OAuthError::token('invalid_request', 'Informe em terms_version o número da versão dos Termos do ODSign que a pessoa aceitou (ex.: '.LegalInfo::VERSION.').');
         }
         $scopes = $this->server->scopes($input['scope'] ?? null, $client);
         if ($scopes === null) {
@@ -99,7 +104,7 @@ class OAuthProvisioning
             }
             try {
                 $created = $this->signups->provision([
-                    'email' => $email, 'name' => $name, 'company' => $company,
+                    'email' => $email, 'name' => $name, 'company' => $company, 'terms' => $terms ?: null,
                     'origin' => ['source' => 'app', 'client' => $client->client_id, 'external_id' => $externalId],
                 ]);
             } catch (RuntimeException $e) {
