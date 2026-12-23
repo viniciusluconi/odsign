@@ -61,17 +61,22 @@ class SystemInfo
 
     /**
      * A fila anda? O trabalho pronto há mais tempo diz, em qualquer uma das filas (App\Support\Queues): convites, avisos e
-     * conclusões esperam na default, as provas e os lotes na slow e os webhooks na webhooks.
+     * conclusões esperam na default, as provas e os lotes na slow e os webhooks na webhooks. O que um processo pegou e abandonou
+     * (morto no meio) volta a estar pronto no fim da reserva, e também conta.
      *
      * @return array{ok: bool|null, error: string|null}
      */
     public function queue(): array
     {
-        if (config('queue.connections.'.config('queue.default').'.driver') !== 'database') {
+        $connection = (array) config('queue.connections.'.config('queue.default'));
+        if (($connection['driver'] ?? null) !== 'database') {
             return ['ok' => true, 'error' => null];
         }
-        $oldest = $this->safe(fn () => DB::table('jobs')->whereNull('reserved_at')->where('available_at', '<=', now()->getTimestamp())->orderBy('available_at')->first(['queue', 'available_at']));
-        $late = $oldest ? intdiv(now()->getTimestamp() - (int) $oldest->available_at, 60) : 0;
+        $now = now()->getTimestamp();
+        $reserve = (int) ($connection['retry_after'] ?? 90);
+        $oldest = $this->safe(fn () => DB::table('jobs')->where('available_at', '<=', $now)->where(fn ($q) => $q->whereNull('reserved_at')->orWhere('reserved_at', '<=', $now - $reserve))
+            ->selectRaw("queue, case when reserved_at is null then available_at else reserved_at + {$reserve} end as ready_at")->orderBy('ready_at')->first());
+        $late = $oldest ? intdiv($now - (int) $oldest->ready_at, 60) : 0;
 
         return $late >= self::QUEUE_LATE
             ? ['ok' => false, 'error' => "Parada ou atrasada: há trabalho esperando há {$late} min na fila {$oldest->queue}."]

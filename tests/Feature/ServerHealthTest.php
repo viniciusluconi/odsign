@@ -76,6 +76,14 @@ class ServerHealthTest extends TestCase
         }
         DB::table('jobs')->delete();
 
+        // Pego por um processo que morreu no meio: conta desde o fim da reserva, quando volta a estar pronto.
+        $reserve = config('queue.connections.database.retry_after');
+        $job(60, now()->getTimestamp() - $reserve - 9 * 60);
+        $this->assertTrue($info->health()['queue']['ok']);
+        $job(60, now()->getTimestamp() - $reserve - 11 * 60);
+        $this->artisan('system:check')->expectsOutputToContain('há trabalho esperando há 11 min na fila default')->assertExitCode(1);
+        DB::table('jobs')->delete();
+
         $this->travel(6)->minutes();
         $this->assertFalse($info->health()['scheduler']['ok']);
         $this->artisan('system:check')->expectsOutputToContain('a última volta foi há 6 min')->assertExitCode(1);
