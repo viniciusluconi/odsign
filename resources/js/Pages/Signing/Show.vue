@@ -1134,7 +1134,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <IdDocumentCapture
             v-if="captureOpen && auth?.document"
             :token="token"
-            :sender="envelope.sender.name"
+            :sender="envelope.sender"
             :types="auth.document.types"
             :front="auth.document.front"
             :back="auth.document.back"
@@ -1149,7 +1149,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <SelfieCapture
             v-if="selfieOpen && auth?.selfie"
             :token="token"
-            :sender="envelope.sender.name"
+            :sender="envelope.sender"
             :types="auth.selfie.types"
             :photo="auth.selfie.photo"
             :handoff-url="auth.selfie.handoff_url"

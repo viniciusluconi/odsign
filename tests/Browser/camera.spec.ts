@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { DESKTOP, PHONE, expect, sendEnvelope, signButton, test } from './support';
+import { sideways } from './telas';
 
 // O navegador escreve no console o pedido que falha; na consulta do Continuar no celular, ele falha de propósito.
 test.use({ expectedErrors: /Failed to load resource/ });
@@ -84,6 +85,45 @@ for (const [method, what, message] of [
         });
     }
 }
+
+for (const [method, tip] of [['document', 'Coloque o documento sobre um fundo escuro e liso.'], ['selfie', 'Fique diante de um fundo escuro e liso.']] as const) {
+    for (const [where, device, sizes] of [['no celular', PHONE, [[390, 664], [320, 454], [667, 331]]], ['no computador', DESKTOP, [[1280, 585]]]] as const) {
+        test(`${method} ${where}: na terceira recusa seguida, a tela diz o que tentar e com quem falar`, async ({ visit }) => {
+            test.slow(); // sem nada na moldura, o disparador só libera 3 s depois de cada Tentar de novo
+            const page = await visit(device);
+            // A foto que não chegou ao servidor não é uma recusa.
+            let sent = 0;
+            await page.route('**/documento-pessoal', (route) => (sent++ ? route.fulfill({ json: { accepted: false, side: 'front', reason: 'shape', message: 'Não encontramos um documento na foto. Encaixe-o inteiro na moldura e tente de novo.' } }) : route.abort()));
+            await openCamera(page, method, { video: [1280, 720] });
+            const stuck = page.getByText(`Não está conseguindo? ${tip} Se não der certo, fale com Rita Remetente (rita@example.com).`);
+            for (let attempt = 0; attempt < 4; attempt++) {
+                await shutter(page).click();
+                await expect(again(page)).toBeVisible();
+                await expect(stuck).toHaveCount(attempt < 3 ? 0 : 1);
+                if (attempt < 3) await again(page).click();
+            }
+            for (const [width, height] of sizes) {
+                await page.setViewportSize({ width, height });
+                for (const part of [stuck, again(page)]) await expect(part).toBeInViewport({ ratio: 1 });
+                expect(await sideways(page)).toBe(0);
+            }
+            await again(page).click();
+            await expect(stuck).toHaveCount(0);
+        });
+    }
+}
+
+test('dicas do documento: a lente, a superfície escura e, no passaporte, o que fotografar no verso', async ({ visit }) => {
+    for (const device of [PHONE, DESKTOP]) {
+        const page = await visit(device);
+        await start(page, 'document');
+        for (const tip of ['Limpe a lente da câmera', 'Coloque o documento sobre uma superfície escura']) await expect(page.getByText(tip)).toBeVisible();
+        const passport = page.getByText('No passaporte, a frente é a página com a foto. No verso, fotografe a capa ou outra página.');
+        await expect(passport).toHaveCount(0);
+        await page.getByText('Outro documento oficial com foto').click();
+        await expect(passport).toBeVisible();
+    }
+});
 
 test('documento: com o RG aberto sobre a mesa, a moldura fica verde e a mesma foto é aceita', async ({ visit }) => {
     const page = await visit(PHONE);

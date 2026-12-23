@@ -149,6 +149,10 @@ Os que ainda passam sem documento têm no fundo um retângulo de verdade do tama
 
 - **Botões da recusa**: **Tentar de novo** fica por cima dos controles da câmera e inteiro também com o celular deitado. No
   computador, a recusa oferece ainda **Continuar no celular**, como no documento pessoal.
+- **Três recusas seguidas** (`CaptureStuck.vue`, também no documento pessoal, por lado): embaixo do Tentar de novo, "Não está
+  conseguindo?", com o fundo escuro como sugestão e o nome e o e-mail de quem enviou. A foto que não chegou ao servidor não
+  conta, e a conta zera com a foto aceita. Captura, molduras e passos não mudam.
+- **Dicas antes da câmera**: "Limpe a lente da câmera" abre a dica da luz, nas duas câmeras.
 - **Webcam simples numa janela grande**: a folga do recorte cresce até o menor lado ter 380 px do vídeo (`MIN_SIDE` em
   `selfieCrop`; o servidor pede 360), sem mudar nada na tela.
 - **Documento na outra mão**: um rosto de ao menos 25% da foto dentro da moldura do documento é o da pessoa

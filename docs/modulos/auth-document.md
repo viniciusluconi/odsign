@@ -113,6 +113,11 @@ Preparar e opcional na API (padrão desligado, para não mudar integrações exi
 
 ## Captura do documento (navegador)
 
+**Dicas e recusa** (23/12/2026): as dicas pedem a lente limpa e o documento sobre uma superfície escura e, com **Outro documento
+oficial com foto** escolhido, dizem o que é a frente e o verso de um passaporte (a página com a foto; a capa ou outra página),
+o que a tela repete ao pedir o verso. Na terceira recusa seguida do mesmo lado, a tela sugere o fundo escuro e mostra com quem
+falar (`CaptureStuck.vue`, `auth-selfie.md` › Ninguém preso na câmera).
+
 Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
 
 - **Só câmera ao vivo**: `getUserMedia` (vídeo 2560×1440 ideal, 30 fps); não há `<input type="file">`, então não há
