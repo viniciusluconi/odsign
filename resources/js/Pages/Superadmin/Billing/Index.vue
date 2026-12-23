@@ -261,7 +261,7 @@ function clearFilters() {
                                 </div>
                             </div>
                         </td>
-                        <td class="hidden whitespace-nowrap xl:table-cell"><UiBadge tone="info">{{ s.plan }}</UiBadge><UiBadge v-if="s.asaas" tone="neutral" class="ml-1">Asaas</UiBadge><UiBadge v-else-if="s.unconfirmed" tone="warning" class="ml-1">Sem resposta do Asaas</UiBadge></td>
+                        <td class="hidden whitespace-nowrap xl:table-cell"><UiBadge tone="info">{{ s.plan }}</UiBadge><UiBadge v-if="s.asaas" tone="neutral" class="ml-1">Asaas</UiBadge><UiBadge v-else-if="s.unconfirmed" tone="warning" class="mt-1 flex w-fit">Sem resposta do Asaas</UiBadge></td>
                         <td class="hidden text-right whitespace-nowrap tabular-nums sm:table-cell">
                             <span class="font-medium">{{ s.courtesy ? 'cortesia' : money(s.effective) }}</span>
                             <span v-if="s.discount && !s.courtesy" class="block text-xs text-on-surface-variant"><s>{{ money(s.value) }}</s> · −{{ money(s.discount) }}</span>
