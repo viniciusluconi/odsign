@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { router } from '@inertiajs/vue3';
 import { Camera, CircleCheck, CreditCard, Flashlight, FlashlightOff, IdCard, RotateCcw, ScanLine, ShieldCheck, Smartphone, Sun, SwitchCamera, X } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import CameraErrorPanel from '@/Components/Signing/CameraErrorPanel.vue';
@@ -268,20 +267,15 @@ function close() {
     emit('close');
 }
 
-// ---------------------------------------------------------------- continuar no celular (QR Code do link pessoal)
-let poll: ReturnType<typeof setInterval> | undefined;
 watch(step, (s) => {
-    clearInterval(poll);
-    if (s === 'handoff') {
-        // Com o envelope: se a assinatura terminar no celular, esta página mostra os downloads e o documento assinado.
-        poll = setInterval(() => router.reload({ only: ['auth', 'state', 'envelope'] }), 4000);
-    }
     if (s === 'turn') setTimeout(() => step.value === 'turn' && continueBack(), 2600);
 });
+
+// ---------------------------------------------------------------- continuar no celular (CaptureHandoff)
 watch(
     () => [props.front, props.back],
     ([f, b]) => {
-        // Fotos tiradas no celular: a página do computador recebe o resultado pela atualização periódica.
+        // Fotos tiradas no celular: a página do computador recebe o resultado pela consulta periódica.
         if (f && !sides.front) sides.front = f;
         if (b && !sides.back) sides.back = b;
         if (step.value !== 'handoff') return;
@@ -308,7 +302,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
     unmounted = true;
     stop();
-    clearInterval(poll);
     clearInterval(clock);
     document.body.style.overflow = '';
     window.removeEventListener('resize', layout);

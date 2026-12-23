@@ -193,6 +193,18 @@ class CameraCaptureTest extends TestCase
 
     // ---------------------------------------------------------------- limites e trilha
 
+    public function test_photo_and_cpf_limits_count_per_link_and_not_per_network(): void
+    {
+        [, , $token] = $this->link('document', ['require_tax_id' => true]);
+        [, , $neighbor] = $this->link('document');
+        foreach (range(1, 30) as $try) {
+            $this->postJson(route('signing.identity.store', $token))->assertStatus(422);
+        }
+        $this->postJson(route('signing.identity.store', $token))->assertStatus(429);
+        $this->postJson(route('signing.tax-id', $token), ['tax_id' => '529.982.247-25'])->assertOk();
+        $this->send($neighbor, 'front', $this->card())->assertOk()->assertJson(['accepted' => true]);
+    }
+
     public function test_trail_says_front_camera_only_when_it_was_and_the_type_as_informed(): void
     {
         foreach (['user' => 'câmera frontal do navegador', 'environment' => 'câmera do navegador'] as $facing => $camera) {
@@ -225,5 +237,8 @@ class CameraCaptureTest extends TestCase
                 $this->assertStringContainsString($needed, $m[1], $name);
             }
         }
+        // A consulta do Continuar no celular passa por uma falha sem tirar o QR Code da tela.
+        $this->assertMatchesRegularExpression('/onHttpException:.*429.*false/', $read('CaptureHandoff'));
+        $this->assertStringContainsString('onNetworkError: () => false', $read('CaptureHandoff'));
     }
 }

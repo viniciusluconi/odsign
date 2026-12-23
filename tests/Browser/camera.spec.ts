@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { DESKTOP, PHONE, expect, sendEnvelope, signButton, test } from './support';
 
+// O navegador escreve no console o pedido que falha; na consulta do Continuar no celular, ele falha de propósito.
+test.use({ expectedErrors: /Failed to load resource/ });
+
 interface Scene {
     /** Tamanho do vídeo da câmera. */
     video: [number, number];
@@ -75,3 +78,21 @@ for (const [method, what, message] of [
         });
     }
 }
+
+test('Continuar no celular: uma consulta que falha não tira o QR Code da tela, e a próxima traz o que mudou', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    await start(page, 'document');
+    await page.getByRole('button', { name: 'Continuar no celular' }).click();
+    const qr = page.getByRole('img', { name: 'QR Code do seu link pessoal' });
+    await expect(qr).toBeVisible();
+
+    const failures = [
+        { status: 429, headers: { 'x-inertia': 'true' }, json: { component: 'Error', props: { status: 429, message: null, errors: {} }, url: '/', version: null } },
+        { status: 500, body: 'erro' },
+    ];
+    let failed = 0;
+    await page.route(/\/assinar\/\w+$/, (route) => (failed < failures.length ? route.fulfill(failures[failed++]) : route.continue()));
+    await page.waitForResponse((r) => /\/assinar\/\w+$/.test(r.url()) && r.ok(), { timeout: 20_000 });
+    expect(failed).toBe(failures.length);
+    await expect(qr).toBeVisible();
+});

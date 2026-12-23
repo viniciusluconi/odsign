@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { router } from '@inertiajs/vue3';
 import { ArrowLeftRight, Camera, CircleCheck, Glasses, IdCard, RotateCcw, ScanFace, ShieldCheck, Smartphone, Sun, SwitchCamera, X } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
@@ -281,17 +280,11 @@ function close() {
     emit('close');
 }
 
-// ---------------------------------------------------------------- continuar no celular (QR Code do link pessoal)
-let poll: ReturnType<typeof setInterval> | undefined;
-watch(step, (s) => {
-    clearInterval(poll);
-    // Com o envelope: se a assinatura terminar no celular, esta página mostra os downloads e o documento assinado.
-    if (s === 'handoff') poll = setInterval(() => router.reload({ only: ['auth', 'state', 'envelope'] }), 4000);
-});
+// ---------------------------------------------------------------- continuar no celular (CaptureHandoff)
 watch(
     () => props.photo,
     (p) => {
-        // Selfie tirada no celular: a página do computador recebe o resultado pela atualização periódica. Uma selfie nova
+        // Selfie tirada no celular: a página do computador recebe o resultado pela consulta periódica. Uma selfie nova
         // (outra data) substitui a mostrada, inclusive a miniatura de uma tirada antes neste computador, que o servidor
         // já trocou pela do celular.
         if (p && p.captured_at !== taken.value?.captured_at) {
@@ -321,7 +314,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
     unmounted = true;
     stop();
-    clearInterval(poll);
     clearInterval(clock);
     document.body.style.overflow = '';
     window.removeEventListener('resize', layout);

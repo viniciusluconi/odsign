@@ -76,13 +76,13 @@ Route::prefix('assinar/{token}')->middleware('throttle:signing')->name('signing.
     Route::post('/assinatura', [SigningController::class, 'adopt'])->name('adopt');
     Route::post('/concluir', [SigningController::class, 'finish'])->name('finish');
     // CPF ou CNPJ antes de assinar (quando o remetente pediu).
-    Route::post('/cpf', [SigningController::class, 'taxId'])->middleware('throttle:20,1')->name('tax-id');
+    Route::post('/cpf', [SigningController::class, 'taxId'])->middleware('throttle:signing-proof')->name('tax-id');
     // Forma de autenticação: token por SMS/WhatsApp, documento pessoal e selfie com documento pela câmera do navegador.
     Route::post('/token/enviar', [SigningController::class, 'tokenSend'])->name('token.send');
-    Route::post('/documento-pessoal', [SigningController::class, 'identityCapture'])->middleware('throttle:20,1')->name('identity.store');
+    Route::post('/documento-pessoal', [SigningController::class, 'identityCapture'])->middleware('throttle:signing-proof')->name('identity.store');
     Route::get('/qrcode', [SigningController::class, 'qrCode'])->name('qrcode');
     // Documentos pedidos pelo remetente, enviados antes de assinar (a rubrica vai junto com a assinatura, em finish).
-    Route::post('/documentos-pedidos', [SigningController::class, 'attachmentStore'])->middleware('throttle:30,1')->name('attachments.store');
+    Route::post('/documentos-pedidos', [SigningController::class, 'attachmentStore'])->middleware('throttle:signing-proof')->name('attachments.store');
     Route::delete('/documentos-pedidos/{attachment}', [SigningController::class, 'attachmentDestroy'])->whereNumber('attachment')->name('attachments.destroy');
     Route::post('/recusar', [SigningController::class, 'decline'])->name('decline');
     // Começar de novo: só nos links de teste (SigningTestLinks); nos demais, 404.

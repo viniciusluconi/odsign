@@ -68,6 +68,13 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('send', fn (User $u) => $u->canSend() && feature('envelopes.send', $u));
 
         RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(strtolower((string) $r->input('email')).'|'.$r->ip()));
+        // Foto do documento, CPF e documentos pedidos na assinatura: conferir custa mais que abrir a página, então o limite é
+        // menor, mas de cada link e de cada coisa. Quem assina ao lado pela mesma internet não conta para ele, e o teto por
+        // rede protege o servidor.
+        RateLimiter::for('signing-proof', fn (Request $r) => [
+            Limit::perMinute(30)->by('prova:'.$r->route()?->getName().':'.hash('sha256', (string) $r->route('token')).'|'.$r->ip()),
+            Limit::perMinute(300)->by('prova-rede:'.$r->ip()),
+        ]);
         // Por link, e não só pela rede: num escritório ou numa assembleia, muita gente assina pela mesma internet. O teto por
         // rede fica alto e segura quem tenta adivinhar links (o código tem 65 bits).
         RateLimiter::for('signing', fn (Request $r) => [
