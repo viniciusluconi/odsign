@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, useAttrs, useId } from 'vue';
+import { computed, useAttrs, useId, useTemplateRef } from 'vue';
 import UiField, { fieldDescription } from './UiField.vue';
+import { useAutofocus } from '@/composables/useAutofocus';
 
 /**
  * Campo de texto de uma linha, o campo do Firebase: caixa de 36 px, raio 4, contorno de 1 px que vira 2 px no primary com
@@ -17,12 +18,14 @@ const uid = useId();
 const fieldId = computed(() => props.id ?? `campo-${uid}`);
 // Com `counter`, o limite também vai para a descrição do campo ("Até 80 caracteres."): a contagem "12/80" é só visual.
 const describedBy = computed(() => [fieldDescription(fieldId.value, props.error, props.help, attrs['aria-describedby']), props.counter ? `${fieldId.value}-limite` : null].filter(Boolean).join(' ') || undefined);
+useAutofocus(useTemplateRef<HTMLInputElement>('input'));
 </script>
 
 <template>
     <UiField :label="label" :error="error" :help="help" :required="required" :for="fieldId">
         <input
             :id="fieldId"
+            ref="input"
             v-model="model"
             v-bind="$attrs"
             :required="required"

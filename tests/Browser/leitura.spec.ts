@@ -14,3 +14,17 @@ test('mensagem com um link comprido: a página fica na largura do celular, com o
     expect(await sideways(page)).toBe(0);
     await expect(signButton(page)).toBeInViewport({ ratio: 1 });
 });
+
+test('código das duas etapas: o cursor já está nele, e quem digita direto não perde nada', async ({ visit }) => {
+    const { email } = await newOwner({ account: null });
+    const page = await visit(DESKTOP);
+    await page.goto('/login');
+    await expect(page.getByLabel(/^E-mail/)).toBeFocused();
+    await page.keyboard.type(email);
+    await page.getByLabel(/^Senha/).fill('senha-de-teste');
+    await page.keyboard.press('Enter');
+    const code = page.getByRole('textbox', { name: 'Código' });
+    await expect(code).toBeFocused();
+    await page.keyboard.type('123456');
+    await expect(code).toHaveValue('123456');
+});

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useAttrs, useId, useTemplateRef } from 'vue';
 import UiField, { fieldDescription } from './UiField.vue';
+import { useAutofocus } from '@/composables/useAutofocus';
 import { formatPhone, maskPhoneInput } from '@/lib/phone';
 
 /**
@@ -30,6 +31,7 @@ const value = computed({
 });
 const international = computed(() => value.value.trim().startsWith('+'));
 const input = useTemplateRef<HTMLInputElement>('input');
+useAutofocus(input);
 </script>
 
 <template>
