@@ -146,9 +146,19 @@ O Início, Envelopes e Contatos seguem com os botões de sempre.
 - **Salvar ou enviar que não deu certo**: sem internet, com o servidor fora ou com a sessão vencida, Preparar continua na tela
   com tudo o que foi digitado. Com a sessão vencida, o servidor responde só o aviso (`ErrorPage::keepsScreen`), que abre o
   login em outra aba; as outras ações seguem levando ao login.
+- **O rascunho se guarda sozinho** (23/12/2026, `useDraftSave`, `PUT /envelopes/{id}/rascunho`): pouco depois de cada mudança e
+  ao voltar, recarregar ou fechar a aba, com o que estiver pela metade, sem erro na tela e sem registro na trilha. O cabeçalho
+  diz só **Salvo** ou **Não salvo** (sem internet, com o servidor fora ou a sessão vencida; tenta de novo sozinho). Vale só
+  para o rascunho: na correção de um envelope enviado e no modelo, nada é gravado sem a pessoa mandar.
+  - Duas abas: cada uma manda a versão do rascunho que tem (`DraftVersion`), e a que ficou para trás não grava, avisa e oferece
+    **Recarregar**. A mesma aba continua mesmo que a resposta anterior não tenha chegado.
+  - O que faltava guardar ao sair fica na própria aba (`sessionStorage`), até o servidor confirmar; quem volta pelo histórico do
+    navegador recebe a tela de novo do servidor, e não a de antes.
+  - Enviar, Guardar e fechar e Descartar esperam o pedido a caminho. Com o nome sendo digitado, espera a pessoa sair do campo.
+    Com **Sou o único signatário** recém-marcado, a lista de antes continua guardada até a pessoa sair da tela.
 - **Guardar e fechar** aceita o contato pela metade: o rascunho e o modelo ficam como a pessoa os deixou, e a conferência é do
-  envio. O celular só fica gravado inteiro (`Recipient::phone`), e o aviso diz de quem ele ficou em branco. Na correção, cada
-  mudança entra na trilha de um envelope já enviado: o contato pela metade volta.
+  envio. `Recipient::phone` só guarda o número inteiro; o pela metade fica em `phone_draft`, que só Preparar lê. Na correção,
+  cada mudança entra na trilha de um envelope já enviado: o contato pela metade volta.
 - **Definir a ordem de assinatura** numera a lista como ela está, depois de quem já assinou. Os números já postos ficam, também
   ao desmarcar e marcar de novo; o mesmo número é assinar junto.
 - **Sou o único signatário**: desmarcar devolve a lista como estava.

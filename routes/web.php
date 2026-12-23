@@ -173,6 +173,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiStatus'])->middleware('throttle:120,1')->name('envelopes.ai.status');
     Route::delete('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiDiscard'])->name('envelopes.ai.discard');
     Route::put('/envelopes/{envelope}', [EnvelopeController::class, 'update'])->name('envelopes.update');
+    Route::put('/envelopes/{envelope}/rascunho', [EnvelopeController::class, 'autosave'])->middleware('throttle:120,1')->name('envelopes.autosave');
     Route::get('/envelopes/{envelope}/campos', [EnvelopeController::class, 'editor'])->name('envelopes.editor');
     Route::post('/envelopes/{envelope}/enviar', [EnvelopeController::class, 'send'])->middleware('can:send')->name('envelopes.send');
     Route::post('/envelopes/{envelope}/reenviar', [EnvelopeController::class, 'resend'])->name('envelopes.resend');

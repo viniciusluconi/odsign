@@ -91,6 +91,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 22/12/2026 | Nome do destinatário em Preparar: as sugestões acham o contato sem diferença de acentos e com as palavras em qualquer ordem (`NameSearch`, também na lista de Contatos, na busca global e nos apps), só pelo nome quando o texto tem só letras, com o e-mail e o celular embaixo do nome; depois dos contatos, quem já recebeu envelopes, também só com celular e pela API (o administrador, de toda a conta; os demais, dos próprios envios); sem ninguém com o nome, nada abre | `docs/modulos/contacts.md` |
 | 22/12/2026 | Chat, assistente e central de ajuda do Libredesk desligados por enquanto, por configuração e com o código mantido para religar; a ajuda passa a ser o Fale conosco do site | `docs/integracoes/atendimento.md`, `docs/site-e-ajuda.md` |
 | 23/12/2026 | Quem só visualiza ou recebe uma cópia não pode mais recusar: a recusa encerra o envelope de todos e fica só com quem assina, aprova ou testemunha | `docs/modulos/envelopes-send.md` |
+| 23/12/2026 | Preparar guarda o rascunho sozinho (destinatários, assunto, mensagem e opções, também pela metade): voltar, recarregar ou fechar a aba não perde o que foi digitado; só o texto Salvo no cabeçalho, sem botão novo nem registro na trilha, e nunca na correção de um envelope enviado nem no modelo | `docs/modulos/envelopes-send.md` |
 
 ## Decisões substituídas
 

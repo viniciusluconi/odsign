@@ -217,8 +217,9 @@ class EnvelopeService
      * contatos"); ausentes mantêm os atuais. A ligação com a agenda acontece no envio (ContactBook::remember).
      *
      * @param  array<int, array<string,mixed>>  $items
+     * @return list<int> os ids, na ordem de $items
      */
-    public function syncRecipients(Envelope $envelope, array $items, bool $signingOrder): void
+    public function syncRecipients(Envelope $envelope, array $items, bool $signingOrder): array
     {
         $this->assertEditable($envelope);
         // Contatos escolhidos que são mesmo da conta do envelope (e não foram excluídos).
@@ -227,7 +228,8 @@ class EnvelopeService
         // Correção com assinaturas: ninguém pendente passa à frente de quem já assinou (a ordem mínima é a do último que
         // assinou; a mesma ordem vale como "em paralelo").
         $floor = $envelope->status === 'correct' ? max(1, (int) $envelope->recipients()->whereIn('status', ['signed', 'completed'])->max('routing_order')) : 1;
-        DB::transaction(function () use ($envelope, $items, $signingOrder, $contacts, $floor) {
+
+        return DB::transaction(function () use ($envelope, $items, $signingOrder, $contacts, $floor) {
             // O mesmo pedido chegando duas vezes (rede que cai, duas abas): se o primeiro já enviou, este não mexe em ninguém.
             $envelope->lockStatus();
             $this->assertEditable($envelope);
@@ -285,6 +287,11 @@ class EnvelopeService
                 }
                 $signer = in_array($data['type'], Recipient::SIGNER_TYPES, true);
                 $recipient = ! empty($item['id']) ? $envelope->recipients()->whereKey($item['id'])->first() : null;
+                // Rascunho e modelo: o celular pela metade fica à parte, só para Preparar mostrá-lo como a pessoa o deixou.
+                if (array_key_exists('phone', $item)) {
+                    $half = ! $data['phone'] && $envelope->isDraft() ? (Str::limit(trim((string) $item['phone']), 30, '') ?: null) : null;
+                    $data += $half || $recipient?->phone_draft ? ['phone_draft' => $half] : [];
+                }
                 // O mesmo código digitado de novo (ou remover quem não tem código) não é mudança: o hash fica, a liberação
                 // de quem já informou o código continua valendo e a correção não registra troca na trilha.
                 if ($recipient && array_key_exists('access_code', $data) && $this->sameAccessCode($recipient, $item['access_code'])) {
@@ -397,6 +404,8 @@ class EnvelopeService
             }
             $removed->delete();
             $envelope->update(['signing_order_enabled' => $signingOrder]);
+
+            return $keep;
         });
     }
 
@@ -1221,6 +1230,7 @@ class EnvelopeService
                     'routing_order' => $r->routing_order,
                     'access_code' => $r->access_code,
                     'phone' => $r->phone,
+                    ...($r->phone_draft ? ['phone_draft' => $r->phone_draft] : []),
                     'channel' => $r->getAttributes()['channel'] ?? null,
                     'auth_method' => $r->getAttributes()['auth_method'] ?? null,
                     ...(Recipient::storesAuthList() ? ['auth_methods' => $r->auth_methods] : []),

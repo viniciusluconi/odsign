@@ -40,10 +40,12 @@ function offline(e: unknown): never {
     throw e instanceof TypeError ? new HttpError(httpProblem(0), 0) : e;
 }
 
-export async function http<T = unknown>(url: string, method = 'GET', body?: unknown): Promise<T> {
+/** Com `keepalive`, o pedido segue mesmo que a página feche em seguida. */
+export async function http<T = unknown>(url: string, method = 'GET', body?: unknown, { keepalive = false } = {}): Promise<T> {
     const isForm = body instanceof FormData;
     const res = await fetch(url, {
         method,
+        keepalive,
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',

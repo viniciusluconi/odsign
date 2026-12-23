@@ -199,6 +199,7 @@ def pedidos():
         yield 'anulação pelo app', rotulo(t), js('POST', f'/api/app/envelopes/{E}/void', {'reason': t}, **app)
         yield 'campo preenchido', rotulo(t), js('PUT', f'{a}/campos/{E}', {'value': t})
         yield 'Preparar', rotulo(t), js('PUT', f'/envelopes/{E}', {'subject': t[:100], 'message': t, 'recipients': [{'name': 'Ana', 'email': 'ana@exemplo.com.br', 'role': t[:60], 'message': t}], 'send': True})
+        yield 'rascunho guardado sozinho', rotulo(t), js('PUT', f'/envelopes/{E}/rascunho', {'subject': t[:100], 'message': t, 'recipients': [{'name': 'Ana', 'email': 'ana@exemplo.com.br', 'role': t[:60], 'message': t}], 'tab': 'a1b2c3', 'seq': 1, 'base': 'f' * 32})
         yield 'envio pela API', rotulo(t), multi('/api/v1/envelopes', [('subject', t[:100]), ('message', t), ('recipients[0][name]', 'Ana'), ('recipients[0][email]', 'ana@exemplo.com.br')], [('files[]', 'Contrato.pdf', 'application/pdf', PDF)], **api)
         yield 'envio pelo app', rotulo(t), multi('/api/app/envelopes', [('subject', t[:100]), ('message', t), ('recipients[0][name]', 'Ana')], [('files[]', 'Contrato.pdf', 'application/pdf', PDF)], **app)
         yield 'modelo', rotulo(t), js('POST', f'/envelopes/{E}/salvar-modelo', {'name': t[:100], 'description': t})
