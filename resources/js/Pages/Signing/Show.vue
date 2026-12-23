@@ -641,7 +641,9 @@ const initialsPreview = ref<string | null>(props.recipient.initials_image ?? nul
 // Com o código de acesso ou o do celular, os campos e a assinatura guardada só vêm depois de a pessoa abrir o documento.
 watch(locked, (now) => {
     if (now) return;
-    fields.value = props.fields.map((f) => ({ ...f }));
+    // O que a pessoa digitou e ainda não foi guardado (a sessão venceu no meio) continua na tela.
+    const typed = new Map(fields.value.map((f) => [f.id, f.value]));
+    fields.value = props.fields.map((f) => (unsaved.has(f.id!) ? { ...f, value: typed.get(f.id) } : { ...f }));
     signaturePreview.value = props.recipient.signature_image ?? null;
     initialsPreview.value = props.recipient.initials_image ?? null;
 });
