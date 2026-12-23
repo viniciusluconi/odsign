@@ -30,6 +30,7 @@ use App\Support\PlanLocks;
 use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -100,7 +101,8 @@ class EnvelopeService
         try {
             try {
                 $info = $this->pdf->inspect($pdfPath);
-            } catch (\Exception) {
+            } catch (\Throwable $e) {
+                Log::info('Documento enviado que não pode ser montado', ['reason' => $e->getMessage()]);
                 throw ValidationException::withMessages(['files' => 'Não foi possível ler o arquivo '.$file->getClientOriginalName().'. Confira se ele abre no computador, salve de novo como PDF e envie outra vez.']);
             }
             $pdfBytes = (string) file_get_contents($pdfPath);
@@ -719,7 +721,10 @@ class EnvelopeService
             ])->save();
         });
 
-        $corrected && RateLimiter::hit($corrections, 3600);
+        if ($corrected) {
+            RateLimiter::hit($corrections, 3600);
+            rescue(fn () => app(ProofPackage::class)->forgetOldOriginals($envelope->fresh()));
+        }
         $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, ['expires_at' => $envelope->expires_at?->toIso8601String()], $envelope->original_sha256);
         $this->webhooks->envelope($envelope, 'envelope.sent');
         $this->activateRoutingOrder($envelope, corrected: $corrected);

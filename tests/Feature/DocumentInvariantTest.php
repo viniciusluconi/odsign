@@ -6,6 +6,7 @@ use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Services\EnvelopeService;
+use App\Services\Pdf\OdsFpdi;
 use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
 use Illuminate\Http\UploadedFile;
@@ -204,6 +205,164 @@ class DocumentInvariantTest extends TestCase
         [, $final] = $this->finish(['links' => $pdf->bytes(), 'segundo' => (new SamplePdf)->page(SamplePdf::contract(), annots: [$link('outro-documento')])->bytes()]);
         foreach (['politica?a=1&b=2' => '71.000000 700.000000 271.000000 714.000000', 'girada' => '700.000000 324.280000 714.000000 524.280000', 'outro-documento' => '71.000000 700.000000 271.000000 714.000000'] as $to => $rect) {
             $this->assertMatchesRegularExpression('#/Rect \['.str_replace(['.', ' '], ['\.', '\s'], $rect).'\](?:(?!endobj).)*example\.com/'.preg_quote($to, '#').'#s', $final);
+        }
+    }
+
+    /** O que vem no lugar do endereço de um link (variável do modelo que ficou sem trocar, script) nunca impede o documento de concluir. */
+    public function test_a_link_that_is_not_an_address_never_holds_the_document(): void
+    {
+        $pdf = new SamplePdf;
+        $odd = ['(%20https://example.com/com-espaco)', '(%LINK%)', '(*arquivo)', '(#clausula)', '(anexo.pdf)', '()', '(0)', '(javascript:alert\(1\))', '<2A7>', '(mailto:ana@example.com)'];
+        $links = array_map(fn (string $uri, int $i) => '<< /Type /Annot /Subtype /Link /Parent 2 0 R /F /Texto /Rect [71 '.(700 - 14 * $i).' 271 '.(712 - 14 * $i).'] /Border [0 0 '.(str_contains($uri, 'example.com') ? 2 : 0).'] /C [1 0 0] /A << /S /URI /URI '.$uri.' >> >>', $odd, array_keys($odd));
+        $original = $pdf->page(SamplePdf::contract(), annots: $links)->bytes();
+        [$screen, $final] = $this->finish(['links' => $original]);
+        $this->assertPagesKept($this->draw($screen[0]), $this->draw($final), 'links');
+        preg_match_all('#/URI \(((?:mailto|https://example)[^)]*)\)#', $final, $found);
+        $this->assertSame(['https://example.com/com-espaco', 'mailto:ana@example.com'], $found[1]);
+        $this->assertDoesNotMatchRegularExpression('#/S /(?:JavaScript|GoToE|GoToR|GoTo)\b#', $final);
+    }
+
+    /** Uma fonte embutida inteira tem a largura de dezenas de milhares de letras. */
+    public function test_a_whole_embedded_font_does_not_hold_the_document(): void
+    {
+        $pdf = new SamplePdf;
+        $font = $pdf->add('<< /Type /Font /Subtype /TrueType /BaseFont /Grande /FirstChar 0 /LastChar 59999 /Encoding /WinAnsiEncoding /Widths ['.str_repeat('500 ', 60000).'] >>');
+        $original = $pdf->page(SamplePdf::contract(), resources: "/Font << /F1 {$pdf->font} 0 R /F9 {$font} 0 R >>")->bytes();
+        [, $final] = $this->finish(['fonte' => $original]);
+        $this->assertStringContainsString('CONTRATO DE PRESTA', $this->words($final));
+    }
+
+    /** O que não dá para montar é recusado no envio, e não depois de todos assinarem. */
+    public function test_a_file_that_cannot_be_assembled_is_refused_on_upload(): void
+    {
+        $env = $this->draft();
+        $this->app->instance(PdfService::class, new class(app(DocumentStorage::class)) extends PdfService
+        {
+            protected function newPdf(): OdsFpdi
+            {
+                return new class('P', 'pt') extends OdsFpdi
+                {
+                    public function Output($name = 'doc.pdf', $dest = 'I')
+                    {
+                        throw new \ErrorException('Undefined array key "x"');
+                    }
+                };
+            }
+        });
+        $this->assertStringContainsString('Não foi possível ler o arquivo', (string) $this->upload($env, 'impossivel', (new SamplePdf)->page(SamplePdf::contract())->bytes())->assertStatus(422)->json('errors.files.0'));
+        $this->assertSame(0, $env->documents()->count());
+    }
+
+    /** Uma opção marcada continua marcada: vale o desenho que o arquivo escolhe, como em todos os leitores, e não o valor guardado. */
+    public function test_a_checked_box_never_changes(): void
+    {
+        $pdf = new SamplePdf;
+        $on = $pdf->drawing('0 0 20 20 re f', 20, 20);
+        $off = $pdf->drawing('1 w 1 1 18 18 re S', 20, 20);
+        $fields = [];
+        foreach (['/AS /Sim', '/AS /Sim /V (Sim)', '/AS /Sim /V /Outro', '/AS /Off /V /Sim', '/AS /Sim /V /Sim', '/AS /Off /V /Off'] as $i => $state) {
+            $fields[] = $pdf->add('<< /Type /Annot /Subtype /Widget /FT /Btn /T (opcao'.$i.') '.$state.' /F 4 /Rect ['.(100 + 50 * $i).' 300 '.(120 + 50 * $i)." 320] /AP << /N << /Sim {$on} 0 R /Off {$off} 0 R >> >> >>");
+        }
+        $pdf->catalog['AcroForm'] = '<< /NeedAppearances true /Fields ['.implode(' ', array_map(fn ($n) => "{$n} 0 R", $fields)).'] >>';
+        $original = $pdf->page(SamplePdf::text(71, 700, 'Escolha uma opcao'), annots: $fields)->bytes();
+        [$screen, $final] = $this->finish(['opcoes' => $original]);
+        foreach ([$screen[0], $final] as $bytes) {
+            $page = $this->draw($bytes)[0];
+            $this->assertSame([true, true, true, false, true, false], array_map(fn (int $i) => array_sum($this->pixel($page, 110 + 50 * $i, 842 - 310)) < 100, range(0, 5)));
+            $this->assertPagesKept($this->draw($original), [$page], 'opções');
+        }
+    }
+
+    /** O que a tela (pdf.js) desenha quando o arquivo não diz tudo: a caixa pelo valor do campo; o botão sem desenho e a figura sem contorno, nada. */
+    public function test_what_the_file_leaves_out_follows_the_screen(): void
+    {
+        $pdf = new SamplePdf;
+        [$on, $off] = [$pdf->drawing('0 0 20 20 re f', 20, 20), $pdf->drawing('', 20, 20)];
+        $drawings = "/AP << /N << /Sim {$on} 0 R /Off {$off} 0 R >> >>";
+        $box = '/Subtype /Widget /FT /Btn';
+        $shown = [
+            "{$box} /T (a) /V /Sim {$drawings}" => true,
+            "{$box} /T (b) /V (Sim) {$drawings}" => true,
+            "{$box} /T (c) /V /Outro {$drawings}" => false,
+            "{$box} /Ff 32768 /T (d) /V /Sim {$drawings}" => true,
+            "{$box} /T (e) /AS /Sim" => true,
+            "{$box} /Ff 32768 /T (f) /AS /Sim /V /Sim" => false,
+            '/Subtype /Square' => false,
+            '/Subtype /Circle' => false,
+        ];
+        $annots = array_map(fn (string $entry, int $i) => $pdf->add("<< /Type /Annot {$entry} /F 4 /Rect [".(40 + 50 * $i).' 300 '.(60 + 50 * $i).' 320] >>'), array_keys($shown), range(0, 7));
+        $pdf->catalog['AcroForm'] = '<< /Fields ['.implode(' ', array_map(fn (int $n) => "{$n} 0 R", array_slice($annots, 0, 6))).'] >>';
+        $original = $pdf->page(SamplePdf::text(71, 700, 'Formulario'), annots: $annots)->bytes();
+        $stored = $this->draft();
+        $this->upload($stored, 'antigo', $original)->assertOk();
+        app(DocumentStorage::class)->put($stored->documents()->sole()->pdf_path, $original);
+        [$screen, $final] = $this->finish(['formulario' => $original]);
+        foreach (['tela' => $screen[0], 'final' => $final, 'em curso' => app(PdfService::class)->renderFinal($stored->fresh())] as $where => $bytes) {
+            $page = $this->draw($bytes)[0];
+            $this->assertSame(array_values($shown), array_map(fn (int $i) => $this->inked($page, 38 + 50 * $i, 842 - 322, 24, 24) > 10, range(0, 7)), $where);
+        }
+    }
+
+    /** Um código comprido, sem nenhum espaço, dentro de um campo de várias linhas: quebrado em instantes e sem perder nenhuma letra. */
+    public function test_a_long_text_without_spaces_is_broken_quickly(): void
+    {
+        $code = substr(str_repeat(hash('sha256', 'x'), 400), 0, 20000);
+        $pdf = new SamplePdf;
+        $n = $pdf->add("<< /Type /Annot /Subtype /Widget /FT /Tx /Ff 4096 /T (codigo) /V ({$code}) /DA (/Helv 0 Tf 0 g) /Rect [40 40 560 800] /F 4 >>");
+        $pdf->catalog['AcroForm'] = "<< /NeedAppearances true /Fields [{$n} 0 R] >>";
+        $start = hrtime(true);
+        [$screen] = $this->finish(['codigo' => $pdf->page('', annots: [$n])->bytes()]);
+        $this->assertLessThan(15, (hrtime(true) - $start) / 1e9);
+        $this->assertStringContainsString($code, str_replace(' ', '', $this->words($screen[0])));
+    }
+
+    /** O carimbo ou o campo de uma camada desligada não aparece na tela: também não no documento, nem num envelope que já estava em curso. */
+    public function test_what_is_drawn_over_the_page_in_a_hidden_layer_stays_hidden(): void
+    {
+        $pdf = new SamplePdf;
+        $on = $pdf->add('<< /Type /OCG /Name (Visivel) >>');
+        $off = $pdf->add('<< /Type /OCG /Name (Interno) >>');
+        $group = $pdf->add("<< /Type /OCMD /OCGs [{$off} 0 R] >>");
+        $either = $pdf->add("<< /Type /OCMD /OCGs [{$off} 0 R {$on} 0 R] >>");
+        $pdf->catalog['OCProperties'] = "<< /OCGs [{$on} 0 R {$off} 0 R] /D << /OFF [{$off} 0 R] >> >>";
+        $annots = [];
+        foreach (["{$off} 0 R" => 'VALOR INTERNO', "{$group} 0 R" => 'MARGEM INTERNA', "{$on} 0 R" => 'APROVADO', "{$either} 0 R" => 'CONFERIDO'] as $layer => $text) {
+            $drawing = $pdf->drawing(SamplePdf::text(2, 6, $text, 12), 200, 20);
+            foreach (['/Subtype /Stamp', '/Subtype /Widget /FT /Tx /T (c'.count($annots).') /V ('.$text.')'] as $kind) {
+                $y = 600 - 30 * count($annots);
+                $annots[] = $pdf->add("<< /Type /Annot {$kind} /F 4 /OC {$layer} /Rect [71 {$y} 271 ".($y + 20)."] /AP << /N {$drawing} 0 R >> >>");
+            }
+        }
+        $original = $pdf->page(SamplePdf::text(71, 700, 'Contrato'), annots: $annots)->bytes();
+        $stored = $this->draft();
+        $this->upload($stored, 'antigo', $original)->assertOk();
+        app(DocumentStorage::class)->put($stored->documents()->sole()->pdf_path, $original);
+        [$screen, $final] = $this->finish(['camadas' => $original]);
+        foreach (['tela' => $screen[0], 'final' => $final, 'em curso' => app(PdfService::class)->renderFinal($stored->fresh())] as $where => $bytes) {
+            $words = $this->words($bytes);
+            $this->assertStringNotContainsString('INTERN', $words, $where);
+            $this->assertSame([2, 2], [substr_count($words, 'APROVADO'), substr_count($words, 'CONFERIDO')], $where);
+        }
+    }
+
+    /** Um arquivo anexado dentro do PDF (uma planilha de custos) não vai para quem assina: a tela não o mostra. */
+    public function test_files_embedded_in_the_document_never_reach_who_signs(): void
+    {
+        $pdf = new SamplePdf;
+        $file = $pdf->stream('CUSTO INTERNO: R$ 1.200,00', '/Type /EmbeddedFile');
+        $spec = $pdf->add("<< /Type /Filespec /F (custos.txt) /UF (custos.txt) /EF << /F {$file} 0 R >> >>");
+        $pdf->catalog['Names'] = "<< /Dests << /Names [] >> /EmbeddedFiles << /Names [(custos.txt) {$spec} 0 R] >> >>";
+        $pdf->catalog['AF'] = "[{$spec} 0 R]";
+        $original = $pdf->page(SamplePdf::contract())->bytes();
+        $env = $this->draft();
+        $this->upload($env, 'antigo', $original)->assertOk();
+        app(DocumentStorage::class)->put($env->documents()->sole()->pdf_path, $original);
+        $old = app(PdfService::class)->delivered($original);
+        [$screen, $final] = $this->finish(['com-anexo' => $original]);
+        foreach (['tela' => $screen[0], 'final' => $final, 'guardado como veio' => $old] as $where => $bytes) {
+            $this->assertStringNotContainsString('custos.txt', $bytes, $where);
+            $this->assertStringNotContainsString('EmbeddedFile', $bytes, $where);
+            $this->assertStringContainsString('CONTRATO', $this->words($bytes), $where);
         }
     }
 

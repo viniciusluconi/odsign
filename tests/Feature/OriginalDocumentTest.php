@@ -119,6 +119,29 @@ class OriginalDocumentTest extends TestCase
         }
     }
 
+    /** O documento retirado na correção sai mesmo: também o arquivo que juntava todos, do envio anterior. */
+    public function test_a_document_removed_in_the_correction_leaves_no_copy(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentWith($sender, 2);
+        $joined = fn () => array_values(array_filter(Storage::disk('local')->files("envelopes/{$env->account_id}/{$env->id}"), fn (string $path) => str_starts_with(basename($path), 'original-')));
+        $this->assertCount(1, $before = $joined());
+
+        $this->post(route('envelopes.correct', $env));
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf('aditivo.pdf')]])->assertOk();
+        $this->sendFromScreen($env, $this->screenPayload($env))->assertSessionHasNoErrors();
+        $this->assertCount(1, $now = $joined());
+        $this->assertNotSame($before, $now);
+
+        $this->post(route('envelopes.correct', $env));
+        foreach ($env->documents()->orderBy('id')->skip(1)->take(5)->get() as $document) {
+            $this->delete(route('documents.destroy', [$env, $document]))->assertSessionHasNoErrors();
+        }
+        $this->sendFromScreen($env, $this->screenPayload($env))->assertSessionHasNoErrors();
+        $this->assertSame([], $joined(), 'com um documento só, o original é ele mesmo');
+        $this->get(route('envelopes.download', [$env, 'original']))->assertOk();
+    }
+
     /** Enviado antes da mudança e ainda em curso: o número da trilha sai certo na conclusão. */
     #[DataProvider('documents')]
     public function test_an_envelope_sent_before_gets_the_right_number_when_it_is_completed(int $documents): void

@@ -128,7 +128,7 @@ class PdfService
      */
     public function delivered(string $bytes, bool $strict = false): string
     {
-        if (! preg_match('~/Subtype\s*/(?:'.implode('|', PageAnnotations::TYPES).')\b~', $bytes)) {
+        if (! preg_match('~/EmbeddedFiles\b|/Subtype\s*/(?:'.implode('|', PageAnnotations::TYPES).')\b~', $bytes)) {
             return $bytes;
         }
         $path = $this->tempFile('odc');
@@ -235,7 +235,12 @@ class PdfService
         return $base.$suffix;
     }
 
-    /** @return array{pages:int, sizes: array<int, array{w: float, h: float}>} */
+    /**
+     * Páginas e medidas do arquivo enviado. Ele é montado aqui como será no documento assinado (renderFinal), até o último byte: o
+     * que não dá para montar é recusado no envio, e não depois de todos assinarem.
+     *
+     * @return array{pages:int, sizes: array<int, array{w: float, h: float}>}
+     */
     public function inspect(string $path): array
     {
         $pdf = $this->newPdf();
@@ -244,9 +249,10 @@ class PdfService
         }
         $sizes = [];
         for ($i = 1; $i <= $count; $i++) {
-            $s = $pdf->getTemplateSize($pdf->importPage($i));
+            $s = $this->importPage($pdf, $i);
             $sizes[] = ['w' => round($s['width'], 2), 'h' => round($s['height'], 2)];
         }
+        $pdf->Output('', 'S');
 
         return ['pages' => $count, 'sizes' => $sizes];
     }
@@ -382,7 +388,8 @@ class PdfService
         if (in_array(ord($header[25]), [0, 2, 3], true) && ! ord($header[28]) && ! str_contains($header, 'tRNS')) {
             return null;
         }
-        $image = imagecreatefrompng($path);
+        // Um perfil de cor fora do padrão, comum em PNG, é só um aviso da biblioteca: a imagem abre.
+        $image = @imagecreatefrompng($path) ?: throw new RuntimeException(self::BAD_IMAGE);
         $page = imagecreatetruecolor(max(1, (int) round($w * $scale)), max(1, (int) round($h * $scale)));
         imagefilledrectangle($page, 0, 0, imagesx($page), imagesy($page), (int) imagecolorallocate($page, 255, 255, 255));
         imagecopyresampled($page, $image, 0, 0, 0, 0, imagesx($page), imagesy($page), $w, $h);
