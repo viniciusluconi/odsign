@@ -100,6 +100,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Cobranças de conta excluída: ficam só o valor, a data e o CPF ou CNPJ do pagador, por 5 anos | `docs/superadmin.md` |
 | 23/12/2026 | Arrependimento de 7 dias: a janela Cancelar plano diz que dá para receber o valor de volta, até quando e onde pedir (Fale conosco) | `docs/modulos/contratacao-online.md` |
 | 23/12/2026 | Teto mensal de WhatsApp e SMS no gratuito (30 de cada): o limite do plano vale em toda forma de envio, reenvio e código; o envelope só sai se couberem os convites e os códigos, e, com a cota esgotada, cada pessoa recebe até 3 códigos para não travar a assinatura | `docs/integracoes/sms.md`, `docs/estrategia-comercial.md` |
+| 23/12/2026 | Ações em lote em todos os planos; "Suporte com Agente IA" fora dos destaques; instalação nova nasce com os preços e os limites de hoje e com o teto do gratuito (a produção muda só em Superadmin › Planos) | `docs/estrategia-comercial.md`, `docs/pendencias.md` |
 
 ## Decisões substituídas
 
@@ -115,7 +116,7 @@ Para não seguir uma linha antiga por engano. Na dúvida, vale a decisão mais n
 | Verificação em duas etapas | 04/12 (por SMS) e 07/12 (só o app autenticador) | 11/12: app autenticador (03/12 e 07/12) ou código pelo WhatsApp, uma forma por vez |
 | Códigos por SMS | 04/12 (Firebase em todos; Comtele) | 04/12 e 07/12: Firebase só na confirmação do celular e, a partir de 07/01/2027, no código do signatário; SMS Mais no resto e de reserva |
 | Cadastro | Celular e confirmação pelo WhatsApp ou por SMS (antes de 07/12) | 07/12: só o e-mail e o código enviado a ele |
-| Plano gratuito | 30/11 (10 envelopes; WhatsApp 0), 02/12 (30 mensagens de WhatsApp) | 11/12: 5 envelopes por mês; WhatsApp e SMS sem limite em todos os planos (configuração da produção em 22/12/2026) |
+| Plano gratuito | 30/11 (10 envelopes; WhatsApp 0), 02/12 (30 mensagens de WhatsApp) | 11/12: 5 envelopes por mês; 23/12: teto de 30 WhatsApp e 30 SMS por mês (na produção, a mudar em Superadmin › Planos) |
 | Volume do Enterprise | 23/11 (1.000 envelopes) | O cadastrado em Superadmin › Planos |
 | Lixeira, Desfazer e Arquivar | Tudo antes de 02/12 | 02/12: exclusão definitiva; **Desfazer** só no cancelamento do plano (13/11) e em Marcar todas como lidas, nas notificações |
 | Envio com IA | 07/12 ("Sem IA no produto"); 11/12 e 12/12 (botão e cartão Enviar com IA) | 12/12 (última do dia): só o **Preencher com IA**, em Preparar |

@@ -1,8 +1,8 @@
 # Estratégia comercial (lançamento em 10/11/2026; catálogo revisto em 23/11/2026; conferido na produção em 22/12/2026)
 
 O catálogo vale a partir do **Superadmin › Planos** (fonte da verdade: o site, o app e a contratação leem os planos de lá,
-`App\Services\Billing\PlanCatalog`). O `database/seeders/PlanCatalogSeeder.php` só serve às instalações novas, com o catálogo
-de 23/11/2026, e não o que está à venda (`docs/pendencias.md`, item 22): cria o que falta e nunca muda um valor. O plano
+`App\Services\Billing\PlanCatalog`). O `database/seeders/PlanCatalogSeeder.php` só serve às instalações novas, com os
+preços e os limites que estavam à venda em 23/12/2026: cria o que falta e nunca muda um valor. O plano
 **Interno** nunca é alterado.
 
 ## Catálogo na produção (conferido em 22/12/2026)
@@ -28,11 +28,12 @@ pública (`/api/public/plans`) e conferidos em 22/12/2026:
   planos, o site e Plano e cobrança param sozinhos de mostrar o destaque "Usuários e WhatsApp ilimitados em todos os
   planos" (item 5 das táticas) e passam a mostrar só "Usuários ilimitados" nesse lugar; os pagos seguem com
   "WhatsApp ilimitado" nos cartões. Em 22/12/2026, o Superadmin › Planos estava com WhatsApp e SMS sem limite em todos os
-  planos, o Starter inclusive: o dono confirma se ele volta às 30 mensagens (`docs/pendencias.md`).
-- Os preços e envelopes dos pagos acima são os da produção; o `PlanCatalogSeeder` (instalações novas) ainda repete o
-  catálogo de 23/11/2026.
+  planos, o Starter inclusive. **Decisão de 23/12/2026: o gratuito volta a ter teto, de 30 WhatsApp e 30 SMS por mês**; falta mudar
+  na produção, em Superadmin › Planos (`docs/pendencias.md`, item 22). O teto vale também nos códigos (`docs/integracoes/sms.md`).
+- O `PlanCatalogSeeder` e a migração `2026_12_24_100006` (só em instalação ainda sem contas) trazem estes preços e limites, com o teto
+  do gratuito, as **ações em lote em todos os planos** e sem os destaques "Suporte com Agente IA" e "Volume sob medida" (23/12/2026).
 
-## Catálogo de 23/11/2026 (histórico; ainda é o do `PlanCatalogSeeder`)
+## Catálogo de 23/11/2026 (histórico)
 
 Revisto com a pesquisa de mercado da seção 1: os mesmos preços com mais envelopes, recursos básicos descendo para os
 planos de baixo e o **Enterprise**, novo, no topo. Usuários, WhatsApp e armazenamento seguem ilimitados em todos os

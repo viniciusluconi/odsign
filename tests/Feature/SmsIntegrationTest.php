@@ -432,6 +432,6 @@ class SmsIntegrationTest extends TestCase
         $this->put(route('superadmin.accounts.update', $account), ['name' => $account->name, 'plan_id' => $plan->id, 'custom_limits' => ['max_sms_month' => 3]])->assertSessionHas('success');
         $this->assertSame(3, $account->fresh()->limit('max_sms_month'));
         $this->get(route('superadmin.accounts.show', $account))->assertInertia(fn ($p) => $p->where('usage.sms_month', 0)->where('usage.max_sms_month', 3));
-        $this->assertSame(0, collect(PlanCatalogSeeder::catalog())->firstWhere('name', 'Team')['max_sms_month'], 'o catálogo à venda não tem cota de SMS');
+        $this->assertSame([30, null], [collect(PlanCatalogSeeder::catalog())->firstWhere('name', 'Starter')['max_sms_month'], collect(PlanCatalogSeeder::catalog())->firstWhere('name', 'Team')['max_sms_month']], 'teto só no gratuito');
     }
 }

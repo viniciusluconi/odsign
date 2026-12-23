@@ -18,7 +18,7 @@ baixar antes (`docs/modulos/envelopes-send.md`).
 | `EnvelopeService::destroy` → `App\Services\Erasure::envelope` | Mesmas regras do um por vez: em curso (`sent`, `delivered`, `correct`) não é excluído (`ValidationException`, contado como "em curso"); o envelope sai de vez, com a trilha e os arquivos, e o envio já feito continua contando no limite do mês (`DeletedEnvelopeSend`). |
 | `resources/js/Pages/Envelopes/Index.vue` | Caixas de seleção (linha e **Selecionar todos** da página), faixa "N envelopes selecionados" com **Mover para pasta** (com `folders`), **Excluir** (com a confirmação) e **Limpar seleção**. Tudo só com `has('bulk_actions')`. Excluir fica desativado até a resposta (um clique só). |
 | `resources/js/Components/MoveDialog.vue` | Janela **Mover para pasta**: com um envelope usa `envelopes.move`; com vários, `envelopes.bulk` `action=move`. |
-| Catálogo | `FeatureManager::CATALOG`, `PlanLocks::KEYS` (cadeado), `config/plans.php`, `PlanCatalogSeeder`. |
+| Catálogo (em todos os planos desde 23/12/2026) | `FeatureManager::CATALOG`, `PlanLocks::KEYS` (cadeado), `config/plans.php`, `PlanCatalogSeeder`. |
 | Central de ajuda | artigos `acoes-em-lote` e `pastas` da central de ajuda (`docs/site-e-ajuda.md`). |
 
 ## Regras importantes

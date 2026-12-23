@@ -32,8 +32,8 @@ está na própria linha.
 | Corporate | R$ 141,67 | R$ 119,00 | 120 |
 | Enterprise | R$ 226,19 | R$ 190,00 | 300 |
 
-WhatsApp e SMS sem limite nos cinco. Quem manda é o Superadmin › Planos: o `PlanCatalogSeeder` ainda traz os preços e
-volumes de 23/11/2026 (item 22).
+WhatsApp e SMS sem limite nos cinco. Quem manda é o Superadmin › Planos. Falta levar para lá o que o dono decidiu em 23/12/2026
+(item 22).
 
 ### Funcionalidades e integrações
 
@@ -88,7 +88,6 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
   digitalmente e com os documentos concluídos antes das correções; por quanto tempo guardar as fotos de quem recusou.
 - **Envio e avisos:** salvar o rascunho sozinho em Preparar; lembretes só em horário comercial; aviso da correção esquecida; ler a
   devolução de e-mail; o ritmo do envio em massa pelo número do QR Code.
-- **Planos e cobrança:** teto contra abuso no WhatsApp e no SMS e ações em lote também no Team (hoje o Starter tem e ele não).
 
 ### No servidor e nos painéis
 
@@ -125,8 +124,9 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
 
 21. **API v1:** chave de idempotência, ambiente de testes, escopos de contatos e webhooks, assinatura incorporada e tela de
     cadastro de aplicativos no Superadmin (`integracoes/oauth.md`, `estrategia-concorrencia.md`).
-22. **Catálogo do código:** o `PlanCatalogSeeder`, que só vale em instalação nova, ainda traz os preços, os volumes e os recursos
-    por plano de 23/11/2026. Alinhar aos planos à venda depende do dono.
+22. **Planos na produção**, em Superadmin › Planos (decisões de 23/12/2026; a instalação nova já nasce assim): no Starter, 30 WhatsApp
+    e 30 SMS por mês; no Team, ligar as **Ações em lote**; tirar dos destaques "Suporte com Agente IA" (Team) e "Volume sob medida
+    acima de 1.000 envelopes" (Enterprise), se ainda estiverem lá.
 23. **Conta e segurança:** a conta criada pelo Orvya ainda não traz a versão dos Termos (o Orvya mostrar os Termos e mandar
     `terms_version`, `integracoes/oauth.md`); aviso de novo acesso e lista de
     sessões; CSP nas telas do app; rotação do segredo dos webhooks.
