@@ -8,10 +8,11 @@ import UiSpinner from './ui/UiSpinner.vue';
 /**
  * Leitor de PDF. Cada folha tem a caixa do tamanho certo desde a abertura, e só as que estão perto da tela ficam desenhadas:
  * com todas, um contrato longo esgota a memória do celular. `scale` é a escala pedida; a folha que passaria de `room` (a
- * largura livre) encolhe até caber. O slot "overlay" recebe { page, width, height, scale } para posicionar campos em
- * coordenadas PDF (pontos, origem no canto superior esquerdo) × a escala da folha. `status` diz se dá para confiar no que
- * está na tela: abrindo, pronto ou com falha (o documento não abriu ou uma folha não apareceu por inteiro); `refused`, que o
- * servidor não entrega mais o arquivo para esta página.
+ * largura livre) encolhe até caber. O texto de cada folha vai ao lado do desenho, só para o leitor de tela. O slot "overlay"
+ * recebe { page, width, height, scale } para posicionar campos em coordenadas PDF (pontos, origem no canto superior
+ * esquerdo) × a escala da folha. `status` diz se dá para confiar no que está na tela: abrindo, pronto ou com falha (o
+ * documento não abriu ou uma folha não apareceu por inteiro); `refused`, que o servidor não entrega mais o arquivo para esta
+ * página.
  */
 const props = defineProps<{ url: string; documentId: number; scale: number; room: number }>();
 const emit = defineEmits<{ loaded: [sizes: SheetSize[]]; status: [status: 'opening' | 'ready' | 'failed']; refused: [] }>();
@@ -24,6 +25,8 @@ interface Sheet extends SheetSize {
     near: boolean;
     drawn: boolean;
     broken: boolean;
+    /** O que o leitor de tela lê no lugar do desenho; null até a folha chegar perto da tela. */
+    text: string | null;
 }
 const root = ref<HTMLElement | null>(null);
 const sheets = ref<Sheet[]>([]);
@@ -50,7 +53,7 @@ async function load() {
         const opened = await openPdf(props.url);
         if (mine !== turn) return opened.close();
         file = opened;
-        sheets.value = file.sizes.map((size) => ({ ...size, near: false, drawn: false, broken: false }));
+        sheets.value = file.sizes.map((size) => ({ ...size, near: false, drawn: false, broken: false, text: null }));
         emit('loaded', file.sizes);
         await nextTick();
         boxes = Array.from(root.value!.querySelectorAll<HTMLElement>('[data-page]'));
@@ -140,6 +143,7 @@ async function draw() {
         }
         if (mine === turn && !job.left) {
             show(index, el, scale);
+            void read(index);
             // O pdf.js segue em frente sem a imagem que não conseguiu ler: a folha saiu incompleta.
             if (source.undecoded() > undecoded) sheets.value[index].broken = true;
         }
@@ -153,6 +157,16 @@ async function draw() {
     if (mine !== turn) return;
     drawing = null;
     void draw();
+}
+async function read(index: number) {
+    const mine = turn;
+    if (sheets.value[index].text !== null) return;
+    try {
+        const { items } = await (await file!.page(index + 1)).getTextContent();
+        if (mine === turn) sheets.value[index].text = items.map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : '')).join('').trim();
+    } catch {
+        // Sem o texto, o leitor de tela ainda diz o número da página.
+    }
 }
 /** A folha saiu de perto da tela enquanto era desenhada. */
 function leave() {
@@ -236,7 +250,8 @@ defineExpose({ settled });
             :data-document="documentId"
         >
             <!-- O canvas entra aqui (show) -->
-            <div class="absolute inset-0" />
+            <div class="absolute inset-0" role="img" :aria-label="`Página ${i + 1} de ${sheets.length}`" />
+            <p v-if="s.text !== null" class="sr-only">{{ s.text || 'Esta página é uma imagem, sem texto para o leitor de tela.' }}</p>
             <div v-if="s.near && !s.drawn && !s.broken" class="absolute inset-0 flex items-start justify-center py-16"><UiSpinner class="sticky top-1/2" decorative /></div>
             <slot name="overlay" :page="i + 1" :width="s.w" :height="s.h" :scale="scaleOf(s)" />
             <div v-if="s.broken" class="absolute inset-0 flex items-start justify-center p-4">

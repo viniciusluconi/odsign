@@ -177,6 +177,8 @@ Envio em massa em detalhe (pontos de entrada, regras da conferência, da confirm
 - **Cada folha cabe na largura** (22/12/2026). A deitada, a A3 e as de tamanhos misturados encolhem até caber, com os campos
   na escala de cada uma. Girar o aparelho refaz os tamanhos e mantém o ponto da leitura; no zoom dos dedos, o que está à
   vista é desenhado de novo, nítido.
+- **O leitor de tela lê o documento** (23/12/2026). Cada folha é uma imagem com o nome "Página 1 de 3", e o texto dela
+  (`getTextContent`) fica logo depois, só para ele. A digitalização sem texto diz que é uma imagem.
 - **O que não aparece não se assina** (22/12/2026). Assinar espera todos os documentos abrirem e o que está na tela terminar
   de aparecer. Quando o documento não abre, ou o pdf.js não consegue ler uma imagem da folha (ele só escreve isso no console;
   `lib/pdfWorker.ts` avisa a página), a folha diz o que houve e oferece **Tentar de novo**.

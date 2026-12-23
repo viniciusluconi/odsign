@@ -15,6 +15,20 @@ test('mensagem com um link comprido: a página fica na largura do celular, com o
     await expect(signButton(page)).toBeInViewport({ ratio: 1 });
 });
 
+test('leitor de tela: o texto de cada página vem antes do botão Assinar', async ({ visit }) => {
+    const [link] = await sendEnvelope({ documents: ['contrato-teste.pdf', 'digitalizado-fax-g4.pdf'] });
+    const page = await visit(DESKTOP);
+    await page.goto(link);
+    await expect(page.getByRole('img', { name: 'Página 1 de 2' })).toBeVisible();
+    await page.locator('[data-page]').last().scrollIntoViewIfNeeded();
+    await expect(page.getByText('Esta página é uma imagem, sem texto para o leitor de tela.')).toBeAttached();
+    const heard = await page.locator('main').ariaSnapshot();
+    const [text, button] = [heard.indexOf('Contrato de Teste - Pagina 1'), heard.lastIndexOf('button "Assinar"')];
+    expect(text).toBeGreaterThan(heard.indexOf('Página 1 de 2'));
+    expect(button).toBeGreaterThan(text);
+    expect(await sideways(page)).toBe(0);
+});
+
 test('campos no celular: a folga em volta vale como toque, e a rubrica pequena fica só com o ícone', async ({ visit }) => {
     const field = { page: 1, x: 60, width: 140, height: 18, required: false };
     const [link] = await sendEnvelope({
