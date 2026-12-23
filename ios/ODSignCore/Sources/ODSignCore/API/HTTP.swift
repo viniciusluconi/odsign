@@ -44,6 +44,8 @@ public enum APIError: Error, Equatable, Sendable {
     case unauthorized
     /// Conta ou usuário parado: o aparelho continua conectado e o app mostra o aviso.
     case inactive(String)
+    /// O app está abaixo da versão mínima: só atualizando na loja (o servidor manda como conta parada, com `update: true`).
+    case updateRequired(String)
     case forbidden(String)
     /// `403` com `code: two_factor`: o login pede o código da verificação em duas etapas (as entradas do `APIClient`
     /// devolvem como `AuthResult.twoFactor`).
@@ -61,7 +63,7 @@ public enum APIError: Error, Equatable, Sendable {
     public var message: String {
         switch self {
         case .unauthorized: return "Sua sessão terminou. Entre de novo."
-        case .inactive(let text), .forbidden(let text), .notFound(let text), .rateLimited(let text): return text
+        case .inactive(let text), .updateRequired(let text), .forbidden(let text), .notFound(let text), .rateLimited(let text): return text
         case .validation(let text, let errors): return errors.filter { $0.key != Self.codeKey }.values.first?.first ?? text
         case .server(_, let text): return text
         case .twoFactor(let challenge): return challenge.message.isEmpty ? "Digite o código da verificação em duas etapas." : challenge.message

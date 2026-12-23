@@ -6,7 +6,7 @@ enum class SessionStage {
     STARTING,
     SIGNED_OUT,
 
-    /** Conta ou usuário parado: volta quando a conta for reativada. */
+    /** Conta ou usuário parado, ou app desatualizado: volta quando a conta for reativada ou o app, atualizado. */
     SUSPENDED,
 
     /** Entrou sem rede: as telas abrem, mas a conta ainda não carregou. */

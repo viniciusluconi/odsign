@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -42,6 +43,7 @@ import br.com.odsign.app.AppModel
 import br.com.odsign.app.GoogleSignIn
 import br.com.odsign.app.R
 import br.com.odsign.app.SessionState
+import br.com.odsign.app.design.StorePage
 import br.com.odsign.app.ui.auth.AuthFlow
 import br.com.odsign.app.ui.components.ButtonKind
 import br.com.odsign.app.ui.components.IconCircle
@@ -67,6 +69,7 @@ fun RootScreen(app: AppModel, google: GoogleSignIn, onUnlock: () -> Unit) {
                         SessionState.Launching -> LaunchScreen()
                         SessionState.SignedOut -> AuthFlow(app.auth, google)
                         is SessionState.Inactive -> InactiveScreen(app, state.message)
+                        is SessionState.UpdateRequired -> UpdateScreen(app, state.message)
                         SessionState.SignedIn -> Workspace(app)
                     }
                 }
@@ -119,18 +122,33 @@ private fun StatusPage(icon: String, title: String, message: String, modifier: M
 /** Conta ou usuário parado: sem caminho de contratação (o app não vende), só o aviso para falar com o administrador. */
 @Composable
 fun InactiveScreen(app: AppModel, message: String) {
-    var retrying by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     StatusPage("Lock", "Acesso suspenso", message) {
-        OdsButton("Tentar de novo", {
-            retrying = true
-            scope.launch {
-                app.retryInactive()
-                retrying = false
-            }
-        }, Modifier.fillMaxWidth(), loading = retrying)
+        RetryButton(app, ButtonKind.PRIMARY)
         OdsButton("Sair desta conta", app::signOut, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY)
     }
+}
+
+/** App abaixo da versão mínima: a loja resolve. Sem o Sair, que só faria a pessoa entrar de novo depois de atualizar. */
+@Composable
+fun UpdateScreen(app: AppModel, message: String) {
+    val context = LocalContext.current
+    StatusPage("Download", "Atualize o ODSign", message) {
+        OdsButton("Atualizar", { StorePage.open(context) }, Modifier.fillMaxWidth(), testTag = "update-app")
+        RetryButton(app, ButtonKind.SECONDARY)
+    }
+}
+
+@Composable
+private fun RetryButton(app: AppModel, kind: ButtonKind) {
+    var retrying by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    OdsButton("Tentar de novo", {
+        retrying = true
+        scope.launch {
+            app.retryInactive()
+            retrying = false
+        }
+    }, Modifier.fillMaxWidth(), kind = kind, loading = retrying)
 }
 
 /** Bloqueio pela biometria (opcional, em Configurações › Segurança): aparece ao voltar ao app depois de um tempo fora. */

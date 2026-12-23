@@ -579,6 +579,7 @@ public final class APIClient: Sendable {
         struct Body: Decodable {
             let message: String?
             let code: String?
+            let update: Bool?
             let errors: [String: [String]]?
         }
         let body = try? JSONDecoder().decode(Body.self, from: data)
@@ -589,7 +590,8 @@ public final class APIClient: Sendable {
             if body?.code == "two_factor", let challenge = try? JSONCoding.decoder().decode(TwoFactorChallenge.self, from: data) {
                 return .twoFactor(challenge)
             }
-            return body?.code == "inactive" ? .inactive(message) : .forbidden(message)
+            guard body?.code == "inactive" else { return .forbidden(message) }
+            return body?.update == true ? .updateRequired(message) : .inactive(message)
         case 404: return .notFound(message)
         case 413: return .server(status, APIError.tooLarge)
         case 422:

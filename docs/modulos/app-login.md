@@ -197,7 +197,8 @@ Vale para os apps que mandam `X-ODSign-Session: firebase` (iOS 1.4.0 e Android 1
 Definida em Superadmin › Configurações › Apps do celular. Abaixo dela, toda rota `/api/app/*` responde
 `403 {code: "inactive", update: true, minimum, message}`, com a mensagem para atualizar na loja (`EnsureAppVersion`,
 pela versão do User-Agent). Todas as versões publicadas mostram esse `inactive` na tela cheia de acesso suspenso, com a
-mensagem do servidor.
+mensagem do servidor. As que leem o `update` (22/12/2026) mostram **Atualize o ODSign**, com o Atualizar, que abre a loja, e o
+Tentar de novo, sem o Sair: a sessão continua guardada. Vale também antes de entrar, nas opções da entrada.
 
 ## No servidor
 

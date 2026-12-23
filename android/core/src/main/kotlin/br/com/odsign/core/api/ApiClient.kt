@@ -48,6 +48,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
@@ -622,6 +623,7 @@ class ApiClient(
                 401 -> ApiError.Unauthorized
                 // Recusas do login (conta, bloqueado, suspensa, plano, celular, refused): o texto do servidor vale; sem ele, o do app.
                 403 -> when {
+                    code == "inactive" && body?.get("update")?.jsonPrimitive?.booleanOrNull == true -> ApiError.UpdateRequired(message)
                     code == "inactive" -> ApiError.Inactive(message)
                     // Verificação em duas etapas: o desafio; sem ele legível, a mensagem do servidor (pede para atualizar).
                     code == "two_factor" -> twoFactorChallenge(body)?.let { ApiError.TwoFactorRequired(it) } ?: ApiError.Forbidden(message, code)

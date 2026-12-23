@@ -38,6 +38,9 @@ sealed class SessionState {
 
     /** Conta ou usuário parado: o aparelho continua conectado e volta quando a conta for reativada. */
     data class Inactive(val message: String) : SessionState()
+
+    /** O app está abaixo da versão mínima: só atualizando na loja. */
+    data class UpdateRequired(val message: String) : SessionState()
 }
 
 /** Páginas da gaveta lateral (os itens do menu lateral do web, 16/12/2026). */
@@ -156,7 +159,7 @@ class AppModel(
     var preview by mutableStateOf<PreviewDocument?>(null)
 
     /** Telas de login, cadastro e senha nova (sem navegador); a entrada termina em [signedIn]. */
-    val auth = AuthModel(api, { platform.deviceUpdate }, ::signedIn)
+    val auth = AuthModel(api, { platform.deviceUpdate }, ::signedIn, ::stopped)
 
     var toast by mutableStateOf<Toast?>(null)
 
@@ -225,9 +228,8 @@ class AppModel(
             registerForPushIfAllowed()
         } catch (_: ApiError.Unauthorized) {
             sessionEnded()
-        } catch (error: ApiError.Inactive) {
-            state = SessionState.Inactive(error.text)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (stopped(error)) return
             // Sem rede: entra com o que der; as telas mostram o erro e tentam de novo, e a conta também (ensureAccount).
             state = SessionState.SignedIn
             openWaiting()
@@ -325,16 +327,28 @@ class AppModel(
         summary = fresh.notifications
     }
 
-    /** Tela de conta parada: tenta de novo. */
+    /** Conta parada e app desatualizado trocam de tela, já com o motivo. */
+    private fun stopped(error: Throwable): Boolean {
+        state = when (error) {
+            is ApiError.Inactive -> SessionState.Inactive(error.text)
+            is ApiError.UpdateRequired -> SessionState.UpdateRequired(error.text)
+            else -> return false
+        }
+        return true
+    }
+
+    /** Tela de conta parada ou de atualização: tenta de novo. */
     suspend fun retryInactive() {
         try {
-            loadMe()
-            state = SessionState.SignedIn
-            openWaiting()
-        } catch (_: ApiError.Unauthorized) {
-            sessionEnded()
-        } catch (error: ApiError.Inactive) {
-            state = SessionState.Inactive(error.text)
+            if (hasSession) {
+                loadMe()
+                state = SessionState.SignedIn
+                openWaiting()
+            } else {
+                // Sem conta no aparelho, a versão é conferida nas opções de entrar.
+                api.authOptions(PLATFORM)
+                state = SessionState.SignedOut
+            }
         } catch (error: Exception) {
             show(error)
         }
@@ -345,11 +359,7 @@ class AppModel(
         // A tela mudou e o pedido dela foi cancelado: não é erro, e quem chamou termina aqui.
         if (error is CancellationException) throw error
         if (error is ApiError) {
-            when (error) {
-                is ApiError.Unauthorized -> sessionEnded()
-                is ApiError.Inactive -> state = SessionState.Inactive(error.text)
-                else -> Unit
-            }
+            if (error is ApiError.Unauthorized) sessionEnded() else stopped(error)
             return error.message
         }
         return "Algo deu errado. Tente de novo."
@@ -363,8 +373,8 @@ class AppModel(
 
     fun show(error: Throwable) {
         val text = message(error)
-        // Sessão encerrada e conta parada trocam de tela, já com o motivo.
-        if (error !is ApiError.Unauthorized && error !is ApiError.Inactive) show(text, isError = true)
+        val changedScreen = error is ApiError.Unauthorized || error is ApiError.Inactive || error is ApiError.UpdateRequired
+        if (!changedScreen) show(text, isError = true)
     }
 
     fun show(message: String, isError: Boolean = false) {
@@ -419,7 +429,7 @@ class AppModel(
         get() = when (state) {
             SessionState.Launching -> SessionStage.STARTING
             SessionState.SignedOut -> SessionStage.SIGNED_OUT
-            is SessionState.Inactive -> SessionStage.SUSPENDED
+            is SessionState.Inactive, is SessionState.UpdateRequired -> SessionStage.SUSPENDED
             SessionState.SignedIn -> if (me == null) SessionStage.WITHOUT_ACCOUNT else SessionStage.READY
         }
 

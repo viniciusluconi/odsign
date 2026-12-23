@@ -2,7 +2,7 @@ import ODSignCore
 import SwiftUI
 import UIKit
 
-/// Escolhe a tela pela sessão: abertura, boas-vindas (entrar e criar conta), conta parada ou a área da conta (com o
+/// Escolhe a tela pela sessão: abertura, boas-vindas (entrar e criar conta), conta parada, atualização ou a área da conta (com o
 /// bloqueio pela biometria por cima, que o `LockWindow` leva também para cima das folhas e telas apresentadas). As
 /// confirmações (alerta do sistema) e o aviso rápido ficam aqui, por cima de tudo.
 struct RootView: View {
@@ -18,6 +18,8 @@ struct RootView: View {
                 WelcomeView()
             case .inactive(let message):
                 InactiveView(message: message)
+            case .updateRequired(let message):
+                UpdateView(message: message)
             case .signedIn:
                 WorkspaceView()
             }
@@ -53,27 +55,11 @@ struct LaunchView: View {
 struct InactiveView: View {
     @Environment(AppModel.self) private var app
     let message: String
-    @State private var retrying = false
-
-    init(message: String) {
-        self.message = message
-    }
 
     var body: some View {
         AuthScreen(leading: .none, action: {}, icon: "lock", title: "Acesso suspenso", subtitle: message) {
             VStack(spacing: 12) {
-                Button {
-                    retrying = true
-                    Task {
-                        await app.retryInactive()
-                        retrying = false
-                    }
-                } label: {
-                    ButtonLabel("Tentar de novo", loading: retrying)
-                }
-                .pill(.filled, fullWidth: true)
-                .disabled(retrying)
-                .accessibilityIdentifier("inactive-retry")
+                RetryButton(kind: .filled)
                 Button("Sair desta conta") {
                     Task { await app.signOut() }
                 }
@@ -81,6 +67,50 @@ struct InactiveView: View {
                 .accessibilityIdentifier("inactive-sign-out")
             }
         }
+    }
+}
+
+/// App abaixo da versão mínima: a loja resolve. Sem o Sair, que só faria a pessoa entrar de novo depois de atualizar.
+struct UpdateView: View {
+    @Environment(\.openURL) private var openURL
+    let message: String
+
+    var body: some View {
+        AuthScreen(leading: .none, action: {}, icon: "arrow.down.circle", title: "Atualize o ODSign", subtitle: message) {
+            VStack(spacing: 12) {
+                Button("Atualizar") {
+                    openURL(AppConfig.storeURL)
+                }
+                .pill(.filled, fullWidth: true)
+                .accessibilityIdentifier("update-app")
+                RetryButton(kind: .outlined)
+            }
+        }
+    }
+}
+
+private struct RetryButton: View {
+    @Environment(AppModel.self) private var app
+    let kind: PillKind
+    @State private var retrying = false
+
+    init(kind: PillKind) {
+        self.kind = kind
+    }
+
+    var body: some View {
+        Button {
+            retrying = true
+            Task {
+                await app.retryInactive()
+                retrying = false
+            }
+        } label: {
+            ButtonLabel("Tentar de novo", loading: retrying)
+        }
+        .pill(kind, fullWidth: true)
+        .disabled(retrying)
+        .accessibilityIdentifier("inactive-retry")
     }
 }
 

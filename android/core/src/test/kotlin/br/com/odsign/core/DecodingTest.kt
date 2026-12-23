@@ -77,6 +77,11 @@ class DecodingTest {
         assertTrue(started.signup.isNotEmpty())
         assertFalse(started.identity)
 
+        // Abaixo da versão mínima, o código da conta parada com o `update`.
+        val outdated = "Esta versão do app ODSign não funciona mais. Atualize o app na App Store para continuar."
+        assertEquals(ApiError.UpdateRequired(outdated), ApiClient.error(403, fixture("update-required").toByteArray()))
+        assertEquals(ApiError.Inactive("Suspenso."), ApiClient.error(403, """{"message":"Suspenso.","code":"inactive"}""".toByteArray()))
+
         val invalid = ApiClient.error(422, fixture("auth-invalid").toByteArray()) as ApiError.Validation
         assertEquals("E-mail ou senha incorretos.", invalid.errors["email"]?.first())
         assertEquals("exists", (ApiClient.error(422, fixture("signup-exists").toByteArray()) as ApiError.Validation).code)

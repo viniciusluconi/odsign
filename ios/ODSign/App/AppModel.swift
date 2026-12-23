@@ -13,6 +13,8 @@ enum SessionState: Equatable {
     case signedIn
     /// Conta ou usuário parado: o aparelho continua conectado e volta quando a conta for reativada.
     case inactive(String)
+    /// O app está abaixo da versão mínima: só atualizando na loja.
+    case updateRequired(String)
 }
 
 /// Páginas da gaveta lateral (o menu lateral do web, 16/12/2026): Início, Envelopes (com a situação ou a pasta),
@@ -205,9 +207,8 @@ final class AppModel {
             await registerForPushIfAllowed()
         } catch APIError.unauthorized {
             sessionEnded()
-        } catch APIError.inactive(let message) {
-            state = .inactive(message)
         } catch {
+            guard !stopped(by: error) else { return }
             // Sem rede: entra com o que der; as telas mostram o erro e tentam de novo, e a conta também (ensureAccount).
             state = .signedIn
             openWaiting()
@@ -231,8 +232,11 @@ final class AppModel {
 
     /// O que a tela de login mostra (Google, Apple, cadastro), lido do servidor ao abrir o login.
     func loadAuthOptions() async {
-        if let options = try? await api.authOptions(platform: "ios") {
-            authOptions = options
+        do {
+            authOptions = try await api.authOptions(platform: "ios")
+        } catch {
+            // Sem elas, valem as que já estavam; o app desatualizado não entra, e a tela já é a de atualizar.
+            stopped(by: error)
         }
     }
 
@@ -346,16 +350,29 @@ final class AppModel {
         await updateBadge()
     }
 
-    /// Tela de conta parada: tenta de novo.
+    /// Conta parada e app desatualizado trocam de tela, já com o motivo.
+    @discardableResult
+    private func stopped(by error: Error) -> Bool {
+        switch error as? APIError {
+        case .inactive(let message)?: state = .inactive(message)
+        case .updateRequired(let message)?: state = .updateRequired(message)
+        default: return false
+        }
+        return true
+    }
+
+    /// Tela de conta parada ou de atualização: tenta de novo.
     func retryInactive() async {
         do {
-            try await loadMe()
-            state = .signedIn
-            openWaiting()
-        } catch APIError.unauthorized {
-            sessionEnded()
-        } catch APIError.inactive(let message) {
-            state = .inactive(message)
+            if isMock || tokens.value != nil {
+                try await loadMe()
+                state = .signedIn
+                openWaiting()
+            } else {
+                // Sem conta no aparelho, a versão é conferida nas opções de entrar.
+                authOptions = try await api.authOptions(platform: "ios")
+                state = .signedOut
+            }
         } catch {
             show(error)
         }
@@ -365,13 +382,10 @@ final class AppModel {
     @discardableResult
     func message(for error: Error) -> String {
         if let error = error as? APIError {
-            switch error {
-            case .unauthorized:
+            if error == .unauthorized {
                 sessionEnded()
-            case .inactive(let message):
-                state = .inactive(message)
-            default:
-                break
+            } else {
+                stopped(by: error)
             }
             return error.message
         }
@@ -387,7 +401,7 @@ final class AppModel {
     func show(_ error: Error) {
         let text = message(for: error)
         switch error as? APIError {
-        case .unauthorized?, .inactive?: break // Trocam de tela, já com o motivo.
+        case .unauthorized?, .inactive?, .updateRequired?: break // Trocam de tela, já com o motivo.
         default: toast = Toast(message: text, isError: true)
         }
     }
@@ -566,7 +580,7 @@ final class AppModel {
         switch state {
         case .launching: return .starting
         case .signedOut: return .signedOut
-        case .inactive: return .suspended
+        case .inactive, .updateRequired: return .suspended
         case .signedIn: return me == nil ? .withoutAccount : .ready
         }
     }

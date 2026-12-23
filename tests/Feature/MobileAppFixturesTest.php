@@ -17,6 +17,7 @@ use App\Services\FeatureManager;
 use App\Services\Firebase\FirebaseDeviceSessions;
 use App\Services\Firebase\FirebaseMirror;
 use App\Services\IntegrationConfigurator;
+use App\Services\Mobile\AppVersions;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
@@ -139,6 +140,15 @@ class MobileAppFixturesTest extends TestCase
         $this->assertSame(0, $report['data']['totals']['sent']);
         $this->assertNull($report['data']['totals']['completion_rate']);
         $this->assertNull($report['data']['totals']['avg_hours']);
+    }
+
+    /** App abaixo da versão mínima: o `update` diz que é o caso de atualizar, e não de conta parada. */
+    public function test_app_below_the_minimum_version(): void
+    {
+        app(AppVersions::class)->setMinimum('ios', '9.0.0');
+        $refused = $this->save('update-required', $this->getJson('/api/app/auth/options?platform=ios', ['User-Agent' => 'ODSign-iOS/1.5.0 (150; iOS 26.1)'])->assertForbidden());
+        $this->assertSame('inactive', $refused['code']);
+        $this->assertTrue($refused['update']);
     }
 
     /** WhatsApp ligado com a ação da verificação em duas etapas pronta e a Meta falsa (nunca chamada de verdade). */

@@ -177,6 +177,8 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(notFound, .notFound("Não há assinatura sua aguardando neste envelope."))
         XCTAssertEqual(APIClient.error(status: 401, data: Data()), .unauthorized)
         XCTAssertEqual(APIClient.error(status: 403, data: Data(#"{"message":"Suspenso.","code":"inactive"}"#.utf8)), .inactive("Suspenso."))
+        // Abaixo da versão mínima, o mesmo código com o `update`.
+        XCTAssertEqual(APIClient.error(status: 403, data: try fixture("update-required")), .updateRequired("Esta versão do app ODSign não funciona mais. Atualize o app na App Store para continuar."))
         XCTAssertEqual(APIClient.error(status: 403, data: Data(#"{"message":"Sem acesso."}"#.utf8)), .forbidden("Sem acesso."))
         if case .server(500, let text) = APIClient.error(status: 500, data: Data("<html>".utf8)) {
             XCTAssertTrue(text.contains("servidor"))

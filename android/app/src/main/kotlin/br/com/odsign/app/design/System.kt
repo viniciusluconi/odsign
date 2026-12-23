@@ -41,6 +41,19 @@ object WebPages {
     }
 }
 
+/** A página do ODSign no Google Play, no aplicativo da loja ou, sem ele, no navegador. */
+object StorePage {
+    private const val URL = "https://play.google.com/store/apps/details?id=br.com.odsign.app"
+
+    fun open(context: Context) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, URL.toUri()).setPackage("com.android.vending"))
+        } catch (_: ActivityNotFoundException) {
+            WebPages.open(context, URL)
+        }
+    }
+}
+
 /** Arquivo temporário para a prévia ou para compartilhar, com um nome legível; sai do aparelho ao sair da conta e ao abrir o app. */
 object TemporaryFiles {
     private fun folder(context: Context) = File(context.cacheDir, "shared")
