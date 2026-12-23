@@ -53,12 +53,11 @@ Envio: `POST /superadmin/integracoes/selo/certificado` (permissão `superadmin:i
 2. É a **última operação antes do SHA-256**: `final_sha256`, o carimbo FreeTSA e a verificação pública cobrem o arquivo
    já assinado, e o leitor de PDF ou o VALIDAR do ITI (validar.iti.gov.br) mostram a assinatura da operadora no
    documento.
-3. Trilha: o bloco de validade diz "Documento assinado digitalmente com certificado ICP-Brasil." e "Assinatura digital de
-   {razão social} (CNPJ …), certificado emitido por {AC}, aplicada a este PDF como última operação: confira no leitor de
-   PDF ou em validar.iti.gov.br.", seguido de como conferir e da nota "As assinaturas dos participantes são eletrônicas
-   … (Lei 14.063/2020, MP 2.200-2/2001 art. 10 § 2º); a assinatura digital ICP-Brasil identifica quem emitiu este
-   arquivo e garante a sua integridade. Nenhum participante assinou com o próprio certificado ICP-Brasil.". No
-   comprovante, o mesmo bloco abre com "Comprovante selado digitalmente com certificado ICP-Brasil." e a prova
+3. Trilha: o bloco de validade, um parágrafo só desde 23/12/2026, diz "Documento assinado digitalmente com certificado
+   ICP-Brasil de {razão social} (CNPJ …), emitido por {AC}, que garante a integridade do arquivo. As assinaturas eletrônicas
+   dos participantes têm validade pela Lei nº 14.063/2020 (art. 4º) e pela
+   Medida Provisória nº 2.200-2/2001 (art. 10, § 2º) …", com os Termos de Uso e onde conferir. No
+   comprovante, o mesmo parágrafo abre com "Comprovante selado digitalmente com certificado ICP-Brasil" e a prova
    "Contrato final" registra que o documento foi assinado na conclusão, antes do SHA-256.
 4. Auditoria: o evento `completed` leva `icp: true` no `meta`, e `document_sealed` ("Documento assinado com certificado
    ICP-Brasil") registra a razão social e o CNPJ ("— credencial de desenvolvimento" com a `DevPki`).

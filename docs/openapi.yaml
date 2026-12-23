@@ -2976,7 +2976,7 @@ components:
           description: "Os papéis como aparecem na trilha (`Parte e fiador`, `Testemunha`, `Aprovar`)."
         initials:
           type: "boolean"
-          description: "Rubrica todas as páginas (um clique antes de assinar; as iniciais saem na margem lateral de cada página do documento assinado)."
+          description: "Rubrica todas as páginas (um clique antes de assinar; o primeiro nome sai na margem lateral de cada página do documento assinado)."
         initialed_at:
           type:
             - "string"

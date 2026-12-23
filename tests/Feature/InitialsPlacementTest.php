@@ -32,6 +32,9 @@ class InitialsPlacementTest extends TestCase
     /** @var array{stamp: list<int>, initials: array<int, list<int>>} do último documento montado */
     protected array $noRoom;
 
+    /** @var list<list<string>> a segunda linha de cada rubrica, por página */
+    protected array $ids;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -45,6 +48,8 @@ class InitialsPlacementTest extends TestCase
         // Margem de 1,27 cm (a "Estreita" do Word) e texto até o pé da página.
         [$slots] = $this->render('margem-estreita', fn (OdsFpdi $pdf) => $this->text($pdf, 36, 36));
         $this->assertColumn($slots, 10, self::W - 34);
+        // Embaixo do nome, os 6 primeiros caracteres do ID da assinatura; sem ID (registro antigo), "Rubrica".
+        $this->assertSame([[...array_map(fn (int $i) => "ID C1041{$i}...", range(0, 8)), 'Rubrica']], $this->ids);
     }
 
     public function test_margin_content_is_skipped(): void
@@ -66,7 +71,7 @@ class InitialsPlacementTest extends TestCase
     {
         [$slots] = $this->render('margem-esquerda', fn (OdsFpdi $pdf) => $this->text($pdf, 71, 10));
         $this->assertColumn($slots, 10, 7);
-        $this->assertLessThanOrEqual(self::H - 28, end($slots)['y'] + 22, 'acima do carimbo do envelope');
+        $this->assertLessThanOrEqual(self::H - 24, end($slots)['y'] + 22, 'acima do carimbo do envelope');
     }
 
     /** Sem lugar (23/12/2026): a rubrica não é desenhada por cima do texto nem encolhe; a trilha diz a página. */
@@ -85,6 +90,78 @@ class InitialsPlacementTest extends TestCase
         $this->assertCount(70 - count($slots), $this->noRoom['initials']);
         $this->assertGreaterThanOrEqual(16, min(array_column($slots, 'y')));
         $this->assertSame([], $this->noRoom['stamp']);
+    }
+
+    /** O primeiro nome (23/12/2026); repetido entre quem rubrica, a primeira letra e o último sobrenome. */
+    public function test_the_rubric_is_the_first_name_or_the_letter_and_the_surname_when_it_repeats(): void
+    {
+        $env = Envelope::withoutGlobalScopes()->forceCreate(['account_id' => ($u = User::factory()->create())->account_id, 'sender_id' => $u->id, 'subject' => 'Nomes', 'status' => 'sent']);
+        $add = fn (string $name, bool $initials = true) => Recipient::create(['envelope_id' => $env->id, 'type' => 'signer', 'name' => $name, 'email' => 'p@example.com', 'initials' => $initials, 'status' => 'sent']);
+        $texts = fn () => Recipient::where('envelope_id', $env->id)->where('initials', true)->orderBy('id')->get()->map->initialsText()->all();
+        foreach (['Fabio Moura', 'FÁBIO DE SOUZA', 'SERGIO NUNES', 'bruno.teste@example.com', 'Dra. Élida Regina de Castro Prado', 'ÍTALO RENATO DE CASTRO FILHO', 'Italo', 'Laura McArthur'] as $name) {
+            $add($name);
+        }
+        $add('Sergio Alves', false); // não rubrica: não conta como repetido
+        $this->assertSame(['F Moura', 'F Souza', 'Sergio', 'Bruno', 'Élida', 'Í Castro Filho', 'Italo', 'Laura'], $texts());
+
+        // Quem já rubricou continua com o que confirmou; quem entra depois é que muda.
+        $laura = Recipient::where('name', 'Laura McArthur')->sole();
+        $laura->forceFill(['initialed_at' => now()])->save();
+        $this->travel(5)->minutes();
+        $add('Laura Regina Pires');
+        $this->assertSame(['Laura', 'L Pires'], array_slice($texts(), 7));
+    }
+
+    /** O nome na Ms Madi cabe no espaço que as iniciais tinham: a tinta não passa de 27 × 10 pontos. */
+    public function test_the_name_never_leaves_the_space_of_the_rubric(): void
+    {
+        foreach (['Jo', 'Fabio', 'Ângela', 'Í Castro Filho', 'Maximiliano', 'Guilherme', 'F Moura', 'Yggy', str_repeat('W', 24)] as $name) {
+            $fit = PdfFont::rubric($name, PdfService::INITIALS_W, PdfService::INITIALS_NAME_H);
+            $box = imagettfbbox($fit['size'] * 75, 0, resource_path('fonts/web/ms-madi/MsMadi-Regular.ttf'), $name); // 100 px por ponto
+            $this->assertGreaterThanOrEqual(-0.05, $fit['x'] + $box[0] / 100, $name);
+            $this->assertLessThanOrEqual(PdfService::INITIALS_W + 0.05, $fit['x'] + $box[2] / 100, $name);
+            $this->assertGreaterThanOrEqual(-0.05, $fit['y'] + $box[7] / 100, $name);
+            $this->assertLessThanOrEqual(PdfService::INITIALS_NAME_H + 0.05, $fit['y'] + $box[1] / 100, $name);
+        }
+        $this->assertNull(PdfFont::rubric('—ƀ', 27, 10), 'letra que a Ms Madi não tem: sai na Arial');
+    }
+
+    /** Rodapé com faixa de cor ou imagem (23/12/2026): o carimbo vai por cima, com fundo branco, sem cobrir o texto do documento. */
+    public function test_the_stamp_goes_over_a_colored_or_image_footer_but_never_over_text(): void
+    {
+        $photo = function (): string {
+            $im = imagecreatetruecolor(600, 200);
+            for ($x = 0; $x < 600; $x++) {
+                for ($y = 0; $y < 200; $y++) {
+                    imagesetpixel($im, $x, $y, imagecolorallocate($im, ($x * 7 + $y * 13) % 200, ($x * 3 + $y * 5) % 160, ($x + $y * 11) % 220));
+                }
+            }
+            ob_start();
+            imagepng($im);
+
+            return '@'.ob_get_clean();
+        };
+        $band = function (OdsFpdi $pdf) {
+            $pdf->Rect(0, self::H - 110, self::W, 110, 'F', [], [0, 32, 80]);
+            $pdf->SetTextColor(255, 255, 255);
+            $pdf->Text(60, self::H - 80, 'Cidade - UF');
+        };
+        $this->render('rodape-de-cor', $band, 1);
+        $this->assertSame([], $this->noRoom['stamp'], 'faixa de cor');
+        $this->render('rodape-de-imagem', fn (OdsFpdi $pdf) => $pdf->Image($photo(), 0, self::H - 150, self::W, 150), 1);
+        $this->assertSame([], $this->noRoom['stamp'], 'imagem');
+        $this->render('pagina-inteira-de-imagem', fn (OdsFpdi $pdf) => $pdf->Image($photo(), 0, 0, self::W, self::H), 1);
+        $this->assertSame([], $this->noRoom['stamp'], 'página inteira de imagem');
+
+        // Texto do documento em todo o pé da faixa: nenhum lugar, e a trilha diz a página.
+        $this->render('rodape-de-texto', function (OdsFpdi $pdf) use ($band) {
+            $band($pdf);
+            $pdf->SetFont('helvetica', '', 7);
+            for ($y = 45; $y > 5; $y -= 7) {
+                $pdf->Text(4, self::H - $y, str_repeat('Endereço e telefones do escritório ', 6));
+            }
+        }, 1);
+        $this->assertSame([1], $this->noRoom['stamp'], 'só texto');
     }
 
     /** A camada que só some na impressão aparece na tela e no documento assinado: conta como conteúdo. */
@@ -173,9 +250,12 @@ class InitialsPlacementTest extends TestCase
         {
             public array $slots = [];
 
+            public array $ids = [];
+
             protected function initials(OdsFpdi $pdf, Collection $people, array $slots, string $tz): void
             {
                 $this->slots[] = $slots;
+                $this->ids[] = $people->map(fn (Recipient $r) => self::initialsId($r))->all();
                 parent::initials($pdf, $people, $slots, $tz);
             }
         };
@@ -184,13 +264,14 @@ class InitialsPlacementTest extends TestCase
         $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [UploadedFile::fake()->createWithContent("{$name}.pdf", $source->Output('', 'S'))]])->assertOk();
         $env->forceFill(['envelope_id_stamping' => true, 'status' => 'sent'])->save();
-        $names = ['Ricardo', 'João Freitas Zanetti', 'Ângela Gomes Prado', 'Álvaro Assis Ferreira', 'Paulo Farias Vieira', 'Olga Barros Zanetti', 'Gustavo Campos', 'Pedro Freitas Zanetti', 'Júlia Farias Zanetti', 'Ana Dias Zanetti'];
+        $names = ['Ricardo', 'João Freitas Zanetti', 'Ângela Gomes Prado', 'Álvaro Assis Ferreira', 'Paulo Farias Vieira', 'Olga Barros Zanetti', 'Gustavo Campos', 'Pedro Freitas Zanetti', 'Pedro Farias Moura', 'Ana Dias Zanetti'];
         for ($i = 0; $i < $people; $i++) {
             Recipient::create(['envelope_id' => $env->id, 'type' => 'signer', 'name' => $names[$i % 10], 'email' => "p{$i}@example.com", 'channel' => 'email', 'auth_method' => 'link',
-                'routing_order' => $i + 1, 'status' => 'signed', 'signed_at' => now(), 'initials' => true])->forceFill(['initialed_at' => now()])->save();
+                'routing_order' => $i + 1, 'status' => 'signed', 'signed_at' => now(), 'signature_hash' => $i === 9 ? null : sprintf('C1041%dAB57F3', $i), 'initials' => true])->forceFill(['initialed_at' => now()])->save();
         }
         $final = $spy->renderFinal($env->fresh());
         $this->noRoom = $spy->noRoom;
+        $this->ids = $spy->ids;
         if ($out = getenv('INITIALS_SAMPLE_OUT')) {
             file_put_contents("{$out}/{$name}.pdf", $final);
         }

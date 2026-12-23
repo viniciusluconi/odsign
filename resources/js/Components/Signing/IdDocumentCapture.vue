@@ -8,6 +8,7 @@ import CaptureHandoff from '@/Components/Signing/CaptureHandoff.vue';
 import CaptureStuck from '@/Components/Signing/CaptureStuck.vue';
 import CaptureTips from '@/Components/Signing/CaptureTips.vue';
 import DocTypeChoice from '@/Components/Signing/DocTypeChoice.vue';
+import type { RubricFit } from '@/types';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import RestartButton from '@/Components/Signing/RestartButton.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
@@ -51,7 +52,7 @@ const props = defineProps<{
     /** Botão da confirmação final (padrão "Concluir assinatura"; "Rubricar e assinar" com a rubrica junto). */
     confirmLabel?: string;
     /** Rubrica pedida pelo remetente: a prévia vai na confirmação final, junto com a assinatura. */
-    initials?: { text: string; pages: number; date: string } | null;
+    initials?: { text: string; fit?: RubricFit | null; pages: number; date: string } | null;
 }>();
 const emit = defineEmits<{ close: []; done: [] }>();
 
@@ -365,7 +366,7 @@ const TIPS = computed(() => [
                             <UiButton variant="link" class="mt-1 gap-1 text-xs" :loading="opening && side === s" :disabled="opening" :aria-label="`Fotografar ${s === 'front' ? 'a frente' : 'o verso'} de novo`" @click="redo(s)"><RotateCcw v-if="!(opening && side === s)" :size="16" />Fotografar de novo</UiButton>
                         </div>
                     </div>
-                    <InitialsNote v-if="initials" class="mt-5" :text="initials.text" :pages="initials.pages" :date="initials.date" />
+                    <InitialsNote v-if="initials" class="mt-5" :text="initials.text" :fit="initials.fit" :pages="initials.pages" :date="initials.date" />
                     <UiButton variant="primary" size="lg" block class="mt-6" @click="emit('done')">{{ confirmLabel ?? 'Concluir assinatura' }}</UiButton>
                 </template>
 

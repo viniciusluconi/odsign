@@ -84,6 +84,10 @@ final class Trail
             'completed' => "Processo de assinatura concluído para o envelope número {$id}",
             default => rtrim((string) $a->description, '. '),
         };
+        if ($a->action === 'signed') {
+            // Registros de até 23/12/2026: "assinou o envelope como vendedor (link pessoal)". A mesma informação, na ordem de hoje.
+            $text = (string) preg_replace('/ assinou o envelope como (.+?)((?: \([^()]*\))?)$/u', ' assinou como $1 o envelope$2', $text);
+        }
         if ($a->action === 'sent') {
             $text = str_starts_with($text, 'Convite enviado a ') ? $text.self::invitation($a, $e) : 'O envelope foi enviado para assinatura'.self::deadline($a, $e);
         }
@@ -163,11 +167,86 @@ final class Trail
     }
 
     /**
+     * Linhas do histórico. No comprovante ($compact false), uma por registro. Na trilha (23/12/2026), as etapas de quem assinou
+     * (termo, CPF, fotos, código, rubrica) vão embaixo da linha da assinatura, e o envio pelo celular, embaixo do convite: cada uma com
+     * o seu horário e, quando é outro, o seu IP. Só a última de cada etapa: a que foi refeita continua na linha dela.
+     *
+     * @return Collection<int, array{when: CarbonInterface, text: string, ip: string|null, signed: bool, steps: list<string>}>
+     */
+    public static function history(Envelope $e, string $tz, bool $compact): Collection
+    {
+        $steps = $folded = [];
+        if ($compact) {
+            $events = $e->auditEvents->values();
+            foreach ($events as $i => $a) {
+                if (! $a->recipient_id) {
+                    continue;
+                }
+                $mine = fn (AuditEvent $x) => $x->recipient_id === $a->recipient_id;
+                if ($a->action === 'signed') {
+                    $last = [];
+                    foreach ($events->take($i)->filter($mine) as $x) {
+                        if ($label = self::step($x)) {
+                            unset($last[$label]); // refeita: fica a última, na ordem em que aconteceu
+                            $last[$label] = $x;
+                        }
+                    }
+                } elseif (in_array($a->action, ['whatsapp_sent', 'sms_sent'], true) && str_starts_with((string) $a->description, 'Convite enviado por ')) {
+                    $invite = $events->take($i)->last(fn (AuditEvent $x) => $mine($x) && $x->action === 'sent');
+                    if (! $invite || isset($steps[$invite->id])) {
+                        continue;
+                    }
+                    $last = [$a->action === 'sms_sent' ? 'SMS enviado' : 'WhatsApp enviado' => $a];
+                    $a = $invite;
+                } else {
+                    continue;
+                }
+                foreach ($last as $label => $x) {
+                    $folded[$x->id] = true;
+                    $day = $x->created_at->copy()->timezone($tz)->isSameDay($a->created_at->copy()->timezone($tz));
+                    $ip = self::ip($x, $e);
+                    $steps[$a->id][] = $label.' '.($day ? $x->created_at->copy()->timezone($tz)->format('H:i:s') : self::datetime($x->created_at, $tz))
+                        .($ip && $ip !== self::ip($a, $e) ? " (IP {$ip})" : '');
+                }
+            }
+        }
+
+        return $e->auditEvents->reject(fn (AuditEvent $a) => isset($folded[$a->id]))->values()->map(fn (AuditEvent $a) => [
+            'when' => $a->created_at, 'text' => self::describe($a, $e, false), 'ip' => self::ip($a, $e), 'signed' => $a->action === 'signed', 'steps' => $steps[$a->id] ?? [],
+        ]);
+    }
+
+    /** Nome curto da etapa que vai junto da assinatura; null para o que fica sempre na própria linha (falha, correção, recusa...). */
+    protected static function step(AuditEvent $a): ?string
+    {
+        $text = (string) $a->description;
+
+        return match ($a->action) {
+            'consented' => 'Aceite do termo',
+            'tax_id_informed' => str_contains($text, 'CNPJ') ? 'CNPJ informado' : 'CPF informado',
+            'identity_document_captured' => match (true) {
+                str_starts_with($text, 'Frente') => 'Frente do documento',
+                str_starts_with($text, 'Verso') => 'Verso do documento',
+                str_starts_with($text, 'Selfie') => 'Selfie',
+                default => null,
+            },
+            'email_code_sent' => 'Código enviado por e-mail',
+            'sms_code_sent' => 'Código enviado por SMS',
+            'whatsapp_code_sent' => 'Código enviado pelo WhatsApp',
+            'signature_token_verified' => 'Código confirmado',
+            'initialed' => 'Rubrica',
+            default => null,
+        };
+    }
+
+    /**
      * Texto do histórico com os nomes dos participantes e do remetente em negrito (escapado antes: só o <b> é HTML).
+     *
+     * $role: a linha é a de quem assinou, e o papel dela ("assinou como vendedor o envelope") também vai em negrito.
      *
      * @param  iterable<string|null>  $names
      */
-    public static function emphasize(string $text, iterable $names): HtmlString
+    public static function emphasize(string $text, iterable $names, bool $role = false): HtmlString
     {
         $names = collect($names)->filter(fn ($n) => is_string($n) && mb_strlen(trim($n)) > 1)->map(fn ($n) => e(trim($n)))->unique()
             ->sortByDesc(fn ($n) => mb_strlen($n))->map(fn ($n) => preg_quote($n, '/'))->values();
@@ -175,6 +254,9 @@ final class Trail
         if ($names->isNotEmpty()) {
             // O espaço depois do nome vai junto: fora do negrito, o DomPDF o perde quando o nome é comprido e quebra de linha.
             $html = (string) preg_replace('/(?<![\p{L}\p{N}])('.$names->implode('|').')(?![\p{L}\p{N}])( ?)/u', '<b>$1$2</b>', $html);
+        }
+        if ($role) {
+            $html = (string) preg_replace('/(assinou como )(.+)( )(?=o envelope(?: \([^()]*\))?\.?$)/u', '$1<b>$2$3</b>', $html);
         }
 
         return new HtmlString($html);
@@ -268,23 +350,25 @@ final class Trail
         };
     }
 
-    /** "Assinou como parte e fiador", "Aprovou o documento"...; null sem papel. */
+    /** Papel de quem assinou, para "Assinou como Parte e fiador em ..."; null sem papel e nas ações (roleLine). */
+    public static function signedAs(Recipient $r): ?string
+    {
+        return $r->signKind() === 'sign' ? $r->signAsLabel() : null;
+    }
+
+    /** "Aprovou o documento", "Homologou o documento"...; null para quem assina (o papel vai na linha da data, signedAs). */
     public static function roleLine(Recipient $r): ?string
     {
-        if (! $r->signAsLabel()) {
-            return null;
-        }
-
         return match ($r->signKind()) {
             'approve' => 'Aprovou o documento',
             'ratify' => 'Homologou o documento',
             'receipt' => 'Acusou o recebimento do documento',
-            default => 'Assinou como '.mb_strtolower($r->signAsLabel()),
+            default => null,
         };
     }
 
     /**
-     * "Rubricou as 12 páginas (iniciais MSS) em 15/11/2026 10:02:11"; null sem rubrica. $noRoom: as páginas do documento assinado em
+     * "Rubricou as 12 páginas" e, quando não foi junto com a assinatura, " em 15/11/2026 10:02:11"; null sem rubrica. $noRoom: as páginas do documento assinado em
      * que ela não foi desenhada, para não cobrir o conteúdo.
      *
      * @param  list<int>  $noRoom
@@ -296,7 +380,7 @@ final class Trail
         }
         $pages = (int) $e->documents->sum('pages');
 
-        return 'Rubricou '.($pages === 1 ? 'a página' : "as {$pages} páginas").' (iniciais '.$r->initialsText().') em '.self::datetime($r->initialed_at, $tz)
+        return 'Rubricou '.($pages === 1 ? 'a página' : "as {$pages} páginas").($r->signed_at?->equalTo($r->initialed_at) ? '' : ' em '.self::datetime($r->initialed_at, $tz))
             .($noRoom ? '. '.self::withoutRoom($noRoom, $pages).', a rubrica fica só na trilha de assinaturas' : '');
     }
 

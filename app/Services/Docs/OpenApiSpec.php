@@ -756,7 +756,7 @@ class OpenApiSpec
                     'sign_as' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/SignAs'], 'description' => 'Papéis na assinatura ("assinar como"). Vazio = assina sem papel.'],
                     'sign_as_label' => ['type' => ['string', 'null'], 'description' => 'Texto do papel `other`.'],
                     'sign_as_text' => ['type' => ['string', 'null'], 'description' => 'Os papéis como aparecem na trilha (`Parte e fiador`, `Testemunha`, `Aprovar`).'],
-                    'initials' => ['type' => 'boolean', 'description' => 'Rubrica todas as páginas (um clique antes de assinar; as iniciais saem na margem lateral de cada página do documento assinado).'],
+                    'initials' => ['type' => 'boolean', 'description' => 'Rubrica todas as páginas (um clique antes de assinar; o primeiro nome sai na margem lateral de cada página do documento assinado).'],
                     'initialed_at' => $date('Quando rubricou as páginas.'),
                     'attachment_requests' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/AttachmentRequest'], 'description' => 'Documentos pedidos a quem assina, enviados antes de assinar. Os arquivos ficam no app, com quem gerencia o envelope; a trilha lista o nome e o SHA-256 de cada um.'],
                     'color_index' => ['type' => ['integer', 'null'], 'description' => 'Cor do destinatário no app.'],

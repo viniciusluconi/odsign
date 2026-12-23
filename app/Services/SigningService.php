@@ -9,6 +9,8 @@ use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Services\Identity\IdDocumentService;
 use App\Services\Notifications\EnvelopeAlerts;
+use App\Services\Pdf\PdfFont;
+use App\Services\Pdf\PdfService;
 use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
@@ -99,7 +101,7 @@ class SigningService
 
         return hash('sha256', serialize([
             $e->documents()->orderBy('id')->get()->map(fn (Document $d) => [$d->id, $d->sha256])->all(),
-            $e->subject, $r->name, $r->type, $r->signAsLabel(), $r->initialsAllPages(), $r->authMethods(), $r->requiresTaxId(),
+            $e->subject, $r->name, $r->type, $r->signAsLabel(), $r->initialsAllPages() ? $r->initialsText() : false, $r->authMethods(), $r->requiresTaxId(),
             array_map(fn (array $a) => [$a['name'], $a['help'], $a['required']], SignerAttachments::requests($r)),
         ]));
     }
@@ -382,7 +384,9 @@ class SigningService
         // A data da prévia é a mesma que sai no canto das páginas (o fuso de quem enviou, como no PdfService).
         $tz = $r->envelope->sender?->timezone ?: Dates::tz();
 
-        return ['text' => $r->initialsText(), 'pages' => (int) $r->envelope->documents->sum('pages'), 'done' => (bool) $r->initialed_at,
+        $text = $r->initialsText();
+
+        return ['text' => $text, 'fit' => PdfFont::rubric($text, PdfService::INITIALS_W, PdfService::INITIALS_NAME_H), 'pages' => (int) $r->envelope->documents->sum('pages'), 'done' => (bool) $r->initialed_at,
             'date' => ($r->initialed_at?->copy() ?? now())->timezone($tz)->format('d/m/Y')];
     }
 
@@ -466,7 +470,7 @@ class SigningService
             ]);
             if ($rubricate) {
                 $pages = (int) $e->documents->sum('pages');
-                $this->audit->log($e, 'initialed', "{$r->name} rubricou ".($pages === 1 ? 'a página' : "as {$pages} páginas").' do documento (iniciais '.$r->initialsText().')', $r, ['pages' => $pages]);
+                $this->audit->log($e, 'initialed', "{$r->name} rubricou ".($pages === 1 ? 'a página' : "as {$pages} páginas").' do documento (rubrica: '.$r->initialsText().')', $r, ['pages' => $pages]);
             }
             $how = $r->authLabel() ? ' ('.mb_strtolower($r->usedAuthLabel()).')' : '';
             $this->audit->log($e, 'signed', "{$r->name} {$r->signedSentence()}{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod(), 'auth_methods' => count($r->authMethods()) > 1 ? $r->authMethods() : null, 'sign_as' => $r->signAs() ?: null]));

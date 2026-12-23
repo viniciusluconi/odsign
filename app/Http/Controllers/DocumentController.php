@@ -83,7 +83,7 @@ class DocumentController extends Controller implements HasMiddleware
     {
         abort_unless($document->envelope_id === $envelope->id, 404);
         abort_unless($request->user()->isAdmin() || $envelope->sender_id === $request->user()->id, 403);
-        $key = "margin-room:{$document->id}:{$document->sha256}";
+        $key = "margin-room:2:{$document->id}:{$document->sha256}";
         $pages = Cache::get($key);
         if ($pages === null) {
             $pages = $pdf->marginRoom($envelope, $document);

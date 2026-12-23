@@ -24,7 +24,7 @@ use Tests\TestCase;
 
 /**
  * Papel na assinatura ("assinar como" parte, testemunha, fiador; ações Aprovar, Homologar e Acusar recebimento), rubrica
- * de todas as páginas (um clique antes de assinar, iniciais na margem de cada página) e documentos pedidos a quem assina
+ * de todas as páginas (um clique antes de assinar, primeiro nome na margem de cada página) e documentos pedidos a quem assina
  * (enviados antes de assinar, cifrados, abertos só por quem gerencia o envelope). docs/estrategia-concorrencia.md, 1.1,
  * 1.2 e 1.5.
  */
@@ -90,11 +90,12 @@ class SignatureRolesAndAttachmentsTest extends TestCase
             $this->post(route('signing.finish', $t))->assertSessionHasNoErrors();
         }
         $signed = AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->orderBy('id')->pluck('description')->all();
-        $this->assertSame(['Maria Teste assinou o envelope como parte e fiador (link pessoal)', 'Diretora aprovou o envelope (link pessoal)'], $signed);
+        $this->assertSame(['Maria Teste assinou como parte e fiador o envelope (link pessoal)', 'Diretora aprovou o envelope (link pessoal)'], $signed);
         $env->refresh()->load('recipients');
         $this->assertSame('completed', $env->status);
         [$ra, $rb] = $env->recipients->sortBy('id')->values()->all();
-        $this->assertSame('Assinou como parte e fiador', Trail::roleLine($ra));
+        $this->assertSame(['Parte e fiador', null], [Trail::signedAs($ra), Trail::roleLine($ra)]);
+        $this->assertNull(Trail::signedAs($rb), 'ação não é papel de quem assina');
         $this->assertSame('Aprovou o documento', Trail::roleLine($rb));
         $this->assertSame('Aprovado eletronicamente', Trail::sealLabel($rb));
         // O convite por e-mail já dizia o papel e o verbo.
@@ -121,7 +122,7 @@ class SignatureRolesAndAttachmentsTest extends TestCase
         [$t] = $this->send($env, [$this->signer(['name' => 'Maria da Silva Souza', 'initials' => true])]);
         $pages = (int) $env->fresh()->documents->sum('pages');
 
-        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('initials.text', 'MSS')->where('initials.pages', $pages)->where('initials.done', false));
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('initials.text', 'Maria')->has('initials.fit.size')->where('initials.pages', $pages)->where('initials.done', false));
         // A rubrica não é um passo à parte: vai na mesma confirmação da assinatura, depois do termo de uso.
         $this->post(route('signing.finish', $t), ['initials' => true])->assertSessionHasErrors('consent');
         $this->post(route('signing.consent', $t));
@@ -129,13 +130,13 @@ class SignatureRolesAndAttachmentsTest extends TestCase
         $this->assertSame(0, AuditEvent::where('envelope_id', $env->id)->where('action', 'initialed')->count(), 'sem a assinatura, nada de rubrica');
         $this->post(route('signing.finish', $t), ['initials' => true])->assertSessionHasNoErrors();
         $this->assertSame(['initialed', 'signed'], AuditEvent::where('envelope_id', $env->id)->whereIn('action', ['initialed', 'signed'])->orderBy('id')->pluck('action')->all());
-        $this->assertStringContainsString("rubricou as {$pages} páginas do documento (iniciais MSS)", AuditEvent::where('action', 'initialed')->value('description'));
+        $this->assertStringContainsString("rubricou as {$pages} páginas do documento (rubrica: Maria)", AuditEvent::where('action', 'initialed')->value('description'));
 
         $env->refresh()->load(['recipients', 'documents']);
         $this->assertSame('completed', $env->status);
         $this->assertCount($pages, $spy->pages, 'uma rubrica em cada página dos documentos (a trilha não leva)');
-        $this->assertSame(['MSS'], $spy->pages[0]);
-        $this->assertStringStartsWith("Rubricou as {$pages} páginas (iniciais MSS) em ", Trail::initialsLine($env->recipients->first(), $env, 'America/Sao_Paulo'));
+        $this->assertSame(['Maria'], $spy->pages[0]);
+        $this->assertSame("Rubricou as {$pages} páginas", Trail::initialsLine($env->recipients->first(), $env, 'America/Sao_Paulo'));
     }
 
     public function test_requested_documents_are_sent_before_signing_without_photo_metadata_and_only_managers_open_them(): void

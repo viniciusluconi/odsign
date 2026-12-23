@@ -432,7 +432,7 @@ class Recipient extends Model
     }
 
     /**
-     * Frase da trilha para a parte concluída: "assinou o envelope como parte e fiador", "aprovou o envelope",
+     * Frase da trilha para a parte concluída: "assinou como parte e fiador o envelope", "aprovou o envelope",
      * "homologou o envelope", "acusou o recebimento do envelope", "visualizou e concluiu o envelope".
      */
     public function signedSentence(): string
@@ -445,7 +445,7 @@ class Recipient extends Model
             'approve' => 'aprovou o envelope',
             'ratify' => 'homologou o envelope',
             'receipt' => 'acusou o recebimento do envelope',
-            default => 'assinou o envelope'.$this->signAsPhrase(),
+            default => 'assinou'.$this->signAsPhrase().' o envelope',
         };
     }
 
@@ -474,17 +474,56 @@ class Recipient extends Model
         return $this->signs() && $this->initials === true;
     }
 
+    /** Partículas que não contam como sobrenome, tratamentos que não são o nome e o que só acompanha o sobrenome (Castro Filho). */
+    protected const NAME_PARTICLES = ['da', 'das', 'de', 'do', 'dos', 'e'];
+
+    protected const NAME_TITLES = ['dr', 'dra', 'sr', 'sra'];
+
+    protected const NAME_SUFFIXES = ['filho', 'filha', 'neto', 'neta', 'junior', 'jr', 'sobrinho', 'sobrinha'];
+
     /**
-     * Iniciais da rubrica: a primeira letra de até três nomes ("Maria da Silva Souza" → "MSS"), sem "da", "de" nem o que a fonte do
-     * PDF não desenha (emoji).
+     * O nome que sai na rubrica (23/12/2026; antes, as iniciais): o primeiro nome ("Fabio"). Quando outra pessoa que rubrica o
+     * envelope tem o mesmo primeiro nome, a primeira letra dele e o último sobrenome ("F Moura"). Quem já rubricou continua com o
+     * que confirmou: pessoa posta depois, numa correção, não muda a rubrica dela. Sem nenhuma letra que o PDF desenhe, "—".
      */
     public function initialsText(): string
     {
-        $words = collect(preg_split('/\s+/u', trim(PdfFont::drawable((string) Text::nfc($this->name)))) ?: [])
-            ->filter(fn ($w) => $w !== '' && ! in_array(mb_strtolower($w), ['da', 'das', 'de', 'do', 'dos', 'e'], true))->values();
-        $picked = $words->count() > 3 ? collect([$words->first(), $words->get(1), $words->last()]) : $words;
+        $words = $this->nameWords();
+        if (! $words) {
+            return '—';
+        }
+        $key = fn (string $w) => Str::lower(Str::ascii($w));
+        $same = count($words) > 1 && $this->envelope?->recipients->contains(fn (self $r) => $r->getKey() !== $this->getKey() && $r->initialsAllPages()
+            && ! ($this->initialed_at && $r->created_at?->gt($this->initialed_at)) && $key($r->nameWords()[0] ?? '') === $key($words[0]));
+        if (! $same) {
+            return mb_substr($words[0], 0, 24);
+        }
+        $last = array_pop($words);
+        if (count($words) > 1 && in_array(rtrim($key($last), '.'), self::NAME_SUFFIXES, true)) {
+            $last = array_pop($words).' '.$last;
+        }
 
-        return mb_strtoupper($picked->map(fn ($w) => mb_substr($w, 0, 1))->implode('')) ?: '—';
+        return mb_substr($words[0], 0, 1).' '.mb_substr($last, 0, 24);
+    }
+
+    /**
+     * Palavras do nome para a rubrica, sem partículas nem tratamento: "SERGIO DE NUNES" → Sergio, Nunes. Nome que é um e-mail vale até o @.
+     *
+     * @return list<string>
+     */
+    protected function nameWords(): array
+    {
+        $name = trim(PdfFont::drawable((string) Text::nfc($this->name)));
+        if (preg_match('/^([^\s@]+)@\S+$/u', $name, $m)) {
+            $name = (string) preg_replace('/[._+\-\d]+/u', ' ', $m[1]);
+        }
+        $words = array_values(array_filter(preg_split('/\s+/u', $name) ?: [], fn ($w) => preg_match('/\p{L}/u', $w) && ! in_array(mb_strtolower($w), self::NAME_PARTICLES, true)));
+        if (count($words) > 1 && in_array(rtrim(mb_strtolower($words[0]), '.'), self::NAME_TITLES, true)) {
+            array_shift($words);
+        }
+
+        // Tudo em maiúsculas ou em minúsculas: só a primeira letra maiúscula, para a letra cursiva; "McArthur" fica como está.
+        return array_map(fn ($w) => in_array($w, [mb_strtoupper($w), mb_strtolower($w)], true) ? mb_convert_case($w, MB_CASE_TITLE) : $w, $words);
     }
 
     /** Documentos enviados por quem assina (pedidos em Preparar). */

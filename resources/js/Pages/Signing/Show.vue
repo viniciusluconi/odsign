@@ -36,7 +36,7 @@ import { signingHttp } from '@/lib/signing';
 import { codeHint } from '@/lib/validation';
 import type { AuthMethod } from '@/types';
 import { toast } from '@/lib/toast';
-import type { DocumentInfo, FieldInfo, SignerRequestInfo } from '@/types';
+import type { DocumentInfo, FieldInfo, RubricFit, SignerRequestInfo } from '@/types';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 
 const appName = computed(() => usePage().props.app?.name ?? 'ODSign');
@@ -87,7 +87,7 @@ const props = defineProps<{
     /** Papel na assinatura ("assinar como") e o verbo do botão (null: quem não assina). */
     signAs?: { label: string | null; kind: 'sign' | 'approve' | 'ratify' | 'receipt'; action: string; witness: boolean } | null;
     /** Rubrica de todas as páginas pedida pelo remetente (null: não pediu). */
-    initials?: { text: string; pages: number; done: boolean; date: string } | null;
+    initials?: { text: string; fit?: RubricFit | null; pages: number; done: boolean; date: string } | null;
     /** Documentos pedidos pelo remetente, com os arquivos já enviados. */
     attachments?: SignerRequestInfo[];
     envelope: { id: string; subject: string; message: string | null; sender: { name: string; email: string }; status: string; void_reason: string | null; has_final: boolean; has_signers: boolean; final_url?: string | null; expires_at: string | null; proofs?: { package: boolean; timestamp_issued: boolean } | null };
@@ -460,7 +460,7 @@ const howText = computed(() => {
     }
 });
 // ---------------------------------------------------------------- rubrica de todas as páginas
-// Vai junto com a assinatura: a janela final mostra as iniciais e o botão diz "Rubricar e assinar" (sem passo à parte).
+// Vai junto com a assinatura: a janela final mostra a rubrica e o botão diz "Rubricar e assinar" (sem passo à parte).
 const initialsPending = computed(() => !!props.initials && !props.initials.done);
 /** Verbo da frase da confirmação ("você assina X", "você aprova X", "você confirma o recebimento de X"). */
 const CONFIRM_VERBS: Record<string, string> = { approve: 'aprova', ratify: 'homologa', receipt: 'confirma o recebimento de' };
@@ -538,7 +538,7 @@ const stepsText = computed(() => {
 const consentExtras = computed(() => {
     const parts: string[] = [];
     if (props.signAs?.label && props.signAs.kind === 'sign') parts.push(`assine como ${props.signAs.label.toLowerCase()}`);
-    if (props.initials) parts.push('rubrique as páginas (as suas iniciais e a data saem na margem lateral de cada uma, onde houver espaço em branco)');
+    if (props.initials) parts.push('rubrique as páginas (o seu primeiro nome, o ID da assinatura e a data saem na margem lateral de cada uma, onde houver espaço em branco)');
     if (requests.value.length) parts.push(`envie ${requests.value.length === 1 ? 'o documento pedido' : 'os documentos pedidos'} (${requests.value.map((q) => q.name).join(', ')}), que só o remetente e os administradores da conta dele abrem`);
     if (!parts.length) return null;
     const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}` : parts[0];
@@ -721,7 +721,7 @@ async function submitFinish(code?: string) {
             return;
         }
     }
-    // A rubrica (quando pedida) vai na mesma confirmação: a janela final mostrou as iniciais.
+    // A rubrica (quando pedida) vai na mesma confirmação: a janela final mostrou a rubrica.
     router.post(route('signing.finish', props.token), { ...(code ? { code } : {}), ...(initialsPending.value ? { initials: true } : {}) }, {
         ...outcome('assinatura', () => (finishing.value = false)),
         // Com erro (token errado, documento faltando), a janela do token continua aberta.
@@ -1104,7 +1104,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <!-- Adotar assinatura (aberta pelo Assinar: o botão já conclui a assinatura, com a rubrica junto quando pedida) -->
         <UiModal v-model:open="adoptOpen" :title="has('signature') ? 'Assinatura na tela' : 'Adotar sua assinatura'" size="lg" @update:open="(v) => !v && (finishAfterAdopt = false)">
             <SignatureAdopt ref="adopter" :name="(method !== 'signature' && savedSignature?.full_name) || recipient.name" :initials="(method !== 'signature' && savedSignature?.initials) || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" :saved="method === 'signature' ? savedDrawing : null" :with-initials="hasInitialsField" />
-            <InitialsNote v-if="finishAfterAdopt && initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
+            <InitialsNote v-if="finishAfterAdopt && initialsPending && initials" class="mt-4" :text="initials.text" :fit="initials.fit" :pages="initials.pages" :date="initials.date" />
             <p class="mt-4 text-xs text-on-surface-variant">Ao selecionar {{ adoptButton }}, {{ adoptTerms }}</p>
             <template #footer>
                 <UiButton variant="ghost" @click="adoptOpen = false">Cancelar</UiButton>
@@ -1118,7 +1118,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 Ao confirmar, você {{ confirmVerb }} <b class="font-semibold">{{ envelope.subject }}</b> eletronicamente{{ signAs?.kind === 'sign' && signAs.label ? ` como ${signAs.label.toLowerCase()}` : '' }}, em nome de {{ recipient.name }}. O registro vai para a
                 trilha de assinaturas, no fim do documento.
             </p>
-            <InitialsNote v-if="initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
+            <InitialsNote v-if="initialsPending && initials" class="mt-4" :text="initials.text" :fit="initials.fit" :pages="initials.pages" :date="initials.date" />
             <template #footer>
                 <UiButton variant="ghost" @click="linkConfirmOpen = false">Cancelar</UiButton>
                 <UiButton variant="primary" :loading="finishing" @click="submitFinish()">{{ confirmLabel }}</UiButton>
@@ -1135,7 +1135,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <UiCodeInput id="sign-token" v-model="tokenCode" autofocus :error="tokenError" :help="tokenHelp" />
                 <UiResendButton class="mt-1" :wait="tokenWait" :sending="tokenSending" :sent="tokenSent" @resend="sendToken" />
             </form>
-            <InitialsNote v-if="initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
+            <InitialsNote v-if="initialsPending && initials" class="mt-4" :text="initials.text" :fit="initials.fit" :pages="initials.pages" :date="initials.date" />
             <p class="mt-4 border-t border-outline-variant pt-3 text-xs break-words text-on-surface-variant">Não reconhece {{ tokenMethod === 'email' ? 'este e-mail' : 'este número' }}? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
             <template #footer>
                 <UiButton variant="ghost" @click="tokenOpen = false">Cancelar</UiButton>

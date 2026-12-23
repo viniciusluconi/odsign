@@ -128,8 +128,8 @@ class TrailLayoutTest extends TestCase
             foreach ($list as $i => $p) {
                 $this->assertStringContainsString(self::packed("{$p['name']} · pessoa{$i}@example.com"), $text, "participante {$i}");
             }
-            // O IP inteiro no bloco de cada pessoa e em cada linha do histórico que é dela.
-            $own = $env->auditEvents()->whereNotIn('action', ['created', 'sent'])->count();
+            // O IP inteiro no bloco de cada pessoa e em cada linha do histórico que é dela (na trilha, o aceite vai na linha da assinatura).
+            $own = $env->auditEvents()->whereNotIn('action', ['created', 'sent', ...($certificate ? [] : ['consented'])])->count();
             $this->assertSame($people + $own, substr_count($text, self::IPV6));
             $pages = max(array_column($letters, 'page'));
             foreach (range(1, $pages) as $page) {
@@ -155,10 +155,11 @@ class TrailLayoutTest extends TestCase
             ['name' => 'Fábio'],
         ]));
         $block = mb_substr($text, mb_strpos($text, 'Assinaturas6de6'), mb_strpos($text, 'Histórico') - mb_strpos($text, 'Assinaturas6de6'));
-        foreach (['Assinoucomolocador', 'Assinoucomoparteefiador', 'Assinoucomotestemunha', 'Assinoucomosíndicodocondomínio', 'Aprovouodocumento'] as $role) {
+        foreach (['AssinoucomoLocadorem', 'AssinoucomoParteefiadorem', 'AssinoucomoTestemunhaem', 'AssinoucomoSíndicodocondomínioem', 'Aprovouodocumento'] as $role) {
             $this->assertSame(1, substr_count($block, $role), $role);
         }
         $this->assertSame(4, substr_count($block, 'Assinoucomo'), 'sem papel, nada a mais');
+        $this->assertSame(2, substr_count($block, 'Assinouem'), 'sem papel ou com ação, só a data');
     }
 
     // ---------------------------------------------------------------- textos compridos
@@ -174,7 +175,7 @@ class TrailLayoutTest extends TestCase
         ], [$name], extra: ['subject' => 'Assunto_'.$word(92)], sender: ['name' => $word(120)], account: $word(150));
         [$text, $letters] = $this->render($env);
         $this->assertStringContainsString("{$name}Concluído", $text, 'o título inteiro');
-        $this->assertSame(2 + 6, substr_count($text, self::IPV6));
+        $this->assertSame(2 + 4, substr_count($text, self::IPV6));
         $this->render($env, certificate: true);
     }
 
@@ -184,7 +185,7 @@ class TrailLayoutTest extends TestCase
         $env = $this->envelope([['name' => 'Maria Aparecida de Oliveira Santos Albuquerque de Mendonça e Vasconcelos Figueiredo da Conceição'], ['name' => str_repeat('Associacaobeneficente', 7)]]);
         $words = $this->words(app(PdfService::class)->trail($env, now()));
         foreach (['Conceição', 'beneficente'] as $end) {
-            foreach (['abriu o', 'aceitou o', 'assinou o'] as $next) {
+            foreach (['abriu o', 'assinou o'] as $next) {
                 $this->assertStringContainsString("{$end} {$next}", $words);
             }
         }
@@ -244,7 +245,7 @@ class TrailLayoutTest extends TestCase
             $this->assertStringContainsString(self::packed(Phone::mask('5511977776666').' assinou o envelope'), $text);
         }
         $this->assertSame('Ana 👩‍💻 Souza ❤️', $env->recipients()->orderBy('id')->first()->name, 'o nome guardado não muda');
-        $this->assertSame(['AS', '—', '—', 'ŁÇ'], $env->recipients()->orderBy('id')->get()->map->initialsText()->all());
+        $this->assertSame(['Ana', '—', '—', 'Łukasz'], $env->recipients()->orderBy('id')->get()->map->initialsText()->all());
 
         // Preparar avisa pelo mesmo conjunto de letras.
         preg_match_all('/\\\\u\{([0-9a-f]+)\}(?:-\\\\u\{([0-9a-f]+)\})?/', PdfFont::pattern(), $runs, PREG_SET_ORDER);

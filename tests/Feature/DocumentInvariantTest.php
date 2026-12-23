@@ -615,7 +615,8 @@ class DocumentInvariantTest extends TestCase
             $this->assertSame($people - min($people, $room[$page - 1]['initials']), count(array_filter($initials, fn (array $pages) => in_array($page, $pages, true))));
         }
         if (in_array($sheet, ['cheia', 'paisagem cheia', 'digitalizada escura'], true)) {
-            $this->assertSame([[1, 2], $people], [$stamp, count($initials)], 'nenhum lugar');
+            // O carimbo, com fundo branco, sai em cima do papel escuro da digitalização; de texto e de linha, nunca (23/12/2026).
+            $this->assertSame([$sheet === 'digitalizada escura' ? [] : [1, 2], $people], [$stamp, count($initials)], 'nenhum lugar');
         }
     }
 

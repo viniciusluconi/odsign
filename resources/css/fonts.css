@@ -8,3 +8,12 @@
  */
 @import '@fontsource-variable/google-sans-flex/wght.css';
 @import '@fontsource/roboto-mono/400.css';
+
+/* Ms Madi (Robert Leuschke, SIL Open Font License 1.1), só no nome da rubrica (InitialsNote), como no PDF. */
+@font-face {
+    font-family: 'Ms Madi';
+    font-style: normal;
+    font-weight: 400;
+    font-display: block;
+    src: url('../fonts/web/ms-madi/MsMadi-Regular.ttf') format('truetype');
+}
