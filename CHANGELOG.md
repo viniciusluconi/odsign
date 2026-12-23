@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## [2.0.0] — 23/12/2026
+
+### Notas da revisão
+
+O app, a assinatura e as páginas públicas têm nova fonte. No Superadmin, a IA agora pode escrever as notas e as alterações na troca de versão.
+
+### Alterações realizadas
+
+- Nova fonte no app, no Superadmin, na assinatura e nas páginas públicas
+- Troca de versão: IA escreve notas e alterações para conferir antes de confirmar
+
 ## [1.6.0] — 23/12/2026
 
 ### Notas da revisão
