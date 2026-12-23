@@ -38,6 +38,22 @@ test('quem só visualiza: a barra diz para ler e concluir, sem falar em campos',
     await expect(signButton(page)).toHaveText('Concluir');
 });
 
+for (const [screen, name] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as const)
+    test(`${name}: quem só visualiza não tem Recusar; quem aprova tem`, async ({ visit }) => {
+        const [viewer, approver] = await sendEnvelope({ people: [{ type: 'viewer' }, { sign_as: ['approve'] }] });
+        const page = await visit(screen);
+        const items = page.getByRole('menuitem');
+        for (const [link, texts] of [[viewer, ['Terminar mais tarde']], [approver, ['Terminar mais tarde', 'Recusar assinatura']]] as const) {
+            await page.goto(link);
+            await page.getByRole('button', { name: 'Outras ações' }).click();
+            await expect(items).toHaveText([...texts]);
+        }
+        await page.goto(viewer);
+        await page.getByRole('button', { name: 'termo de uso' }).first().click();
+        await expect(page.getByRole('dialog')).toContainText('Você pode solicitar uma cópia em papel ao remetente.');
+        expect(await sideways(page)).toBe(0);
+    });
+
 test('campos no celular: a folga em volta vale como toque, e a rubrica pequena fica só com o ícone', async ({ visit }) => {
     const field = { page: 1, x: 60, width: 140, height: 18, required: false };
     const [link] = await sendEnvelope({

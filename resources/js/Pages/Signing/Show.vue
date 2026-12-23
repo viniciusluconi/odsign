@@ -257,6 +257,11 @@ const phoneGate = computed(() => {
 const sendPhoneCode = () => phoneGate.value?.send();
 const verifyPhoneCode = () => phoneGate.value?.verify();
 const declineForm = useForm({ reason: '' });
+/** Quem só visualiza não recusa: a recusa encerra o envelope de todos. */
+const menu = computed(() => [
+    { label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.', 'info') },
+    ...(props.signAs ? [{ label: 'Recusar assinatura', action: () => (declineOpen.value = true), danger: true }] : []),
+]);
 const hasSignature = ref(props.recipient.has_signature);
 // ---------------------------------------------------------------- forma de autenticação
 const method = computed<AuthMethod | null>(() => props.auth?.method ?? null);
@@ -838,10 +843,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     @click="sign"
                     >{{ actionLabel }}</UiButton
                 >
-                <UiRowMenu
-                    label="Outras ações"
-                    :items="[{ label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.', 'info') }, { label: 'Recusar assinatura', action: () => (declineOpen = true), danger: true }]"
-                />
+                <UiRowMenu label="Outras ações" :items="menu" />
             </div>
         </header>
 
@@ -1073,7 +1075,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <p v-if="has('selfie')" class="mt-2">Para confirmar a assinatura, você vai tirar uma selfie segurando um documento pessoal com foto, pela câmera da frente deste aparelho. A foto fica guardada com segurança e é anexada à trilha de assinaturas do documento assinado, que as partes recebem.</p>
                 <p v-if="taxId" class="mt-2">Antes de assinar, você vai digitar o seu CPF{{ signAs?.witness ? '' : ' (ou o CNPJ, se assinar por uma empresa)' }}, que constará na trilha de assinaturas.</p>
                 <p v-if="consentExtras" class="mt-2">{{ consentExtras }}</p>
-                <p class="mt-2">Você pode recusar a assinatura a qualquer momento pelo menu "Outras ações" e solicitar uma cópia em papel ao remetente.</p>
+                <p class="mt-2">Você pode {{ signAs ? 'recusar a assinatura a qualquer momento pelo menu "Outras ações" e ' : '' }}solicitar uma cópia em papel ao remetente.</p>
                 <p v-if="legal?.terms_url || legal?.privacy_url" class="mt-2">
                     {{ envelope.sender.name }} é responsável pelo documento e pelos dados pedidos nele; o {{ appName }} trata esses dados em nome do remetente, só para viabilizar a assinatura. Saiba mais
                     <template v-if="legal.terms_url">nos <a :href="legal.terms_url" target="_blank" rel="noopener" class="text-accent-600 underline">Termos de uso<span class="sr-only"> (abre em outra aba)</span></a></template><template v-if="legal.terms_url && legal.privacy_url"> e </template><template v-if="legal.privacy_url">na <a :href="legal.privacy_url" target="_blank" rel="noopener" class="text-accent-600 underline">Política de privacidade<span class="sr-only"> (abre em outra aba)</span></a></template>.

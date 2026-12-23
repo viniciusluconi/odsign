@@ -62,6 +62,22 @@ class SigningPageTest extends TestCase
         $this->assertSame(['signed' => 1, 'declined' => 1], array_intersect_key(array_count_values($this->trail($env)), ['signed' => 0, 'declined' => 0]));
     }
 
+    /** A recusa encerra o envelope de todos: só de quem assina, aprova ou testemunha. */
+    public function test_who_only_views_or_gets_a_copy_cannot_decline(): void
+    {
+        [$env, [$viewer, $copy, $approver]] = $this->envelope(
+            $this->person('Vera', 'vera@example.com', extra: ['type' => 'viewer']), $this->person('Caio', 'caio@example.com', extra: ['type' => 'cc']),
+            $this->person('Ana', 'ana@example.com', extra: ['sign_as' => ['approve']]),
+        );
+        foreach ([$viewer, $copy] as $token) {
+            $this->post(route('signing.decline', $token), ['reason' => 'Não concordo.'])->assertSessionHasErrors('reason');
+        }
+        $this->assertSame([true, 0, []], [$env->fresh()->isInProgress(), $env->recipients()->where('status', 'declined')->count(), array_values(array_intersect($this->trail($env), ['declined']))]);
+
+        $this->post(route('signing.decline', $approver), ['reason' => 'Não concordo.'])->assertSessionHasNoErrors();
+        $this->assertSame('declined', $env->fresh()->status);
+    }
+
     public function test_the_signature_stands_when_only_what_comes_after_it_fails(): void
     {
         [$env, [$ana]] = $this->envelope($this->person('Ana', 'ana@example.com'), $this->person('Beto', 'beto@example.com'));

@@ -38,6 +38,9 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   quem chegou primeiro, e o outro recebe a mensagem certa. A assinatura e o registro dela na trilha entram na mesma
   transação, e o segundo toque em Assinar não assina de novo. A mesma trava protege destinatários e documentos: o pedido de
   envio que chega duas vezes não troca quem já foi convidado.
+- **Recusar é só de quem assina** (23/12/2026), aprova ou testemunha (`Recipient::signs`): a recusa encerra o envelope de
+  todos. Quem só visualiza ou recebe uma cópia não vê o Recusar em Outras ações, e o servidor não aceita
+  (`SigningService::decline`).
 - **O prazo vale o dia inteiro** (22/12/2026): as mensagens dizem só a data, e o envelope aceita assinatura até o fim desse
   dia em Brasília (`Envelope::deadline`), também nos enviados antes.
 - **O link diz o que houve** (22/12/2026): em curso, ele vale enquanto der para assinar, sem validade própria; prazo
