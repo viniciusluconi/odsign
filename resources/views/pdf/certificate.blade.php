@@ -47,6 +47,8 @@
     $fmt = fn ($d) => $d ? $d->copy()->timezone($tz)->format('d/m/Y H:i:s') : '—';
     $completedMeta = $events->firstWhere('action', 'completed')?->meta ?? [];
     $trailEmbedded = (bool) ($completedMeta['trail'] ?? false);
+    // Páginas em que o carimbo ou a rubrica não foi desenhado, para não cobrir o conteúdo (PdfService::$noRoom).
+    $noRoom = $isTrail ? ($noRoom ?? []) : ($completedMeta['no_room'] ?? []);
     // Assinatura digital ICP-Brasil da operadora: no documento (trilha, $icp) ou no comprovante a selar ($seal).
     $icpSeal = $isTrail ? ($icp ?? null) : ($seal ?? null);
     $showBrand = $icpSeal && empty($icpSeal['development']) && ($isTrail ? ! empty($icpSeal['brand']) : \App\Services\Proofs\SealService::showBrand());
@@ -225,6 +227,7 @@
                 <tr><td class="k">Remetente</td><td>{{ $envelope->sender?->name }}@if ($envelope->account?->name) · {{ $envelope->account->name }}@endif</td></tr>
                 <tr><td class="k">Criado em</td><td>{{ $at($envelope->created_at) }}</td></tr>
                 <tr><td class="k">Páginas</td><td>{{ $pages }} do documento + @if ($isTrail)<span data-numero="total" style="visibility: hidden">88 desta trilha</span>@else{{ $trailEmbedded ? 'trilha de assinaturas' : '—' }}@endif</td></tr>
+                @if (! empty($noRoom['stamp']))<tr><td class="k">Carimbo</td><td>{{ Trail::withoutRoom($noRoom['stamp'], $pages) }}, o número do envelope fica só na trilha de assinaturas</td></tr>@endif
                 <tr><td class="k">SHA-256 original</td><td class="hash">{{ $envelope->original_sha256 ?? '—' }}</td></tr>
                 @unless ($isTrail)<tr><td class="k">SHA-256 assinado</td><td class="hash">{{ $envelope->final_sha256 ?? '—' }}</td></tr>@endunless
             </table>
@@ -252,7 +255,7 @@
             ($role = Trail::roleLine($r)) ? [null, $role] : null,
             ['Autenticação', $auth],
             $r->tax_id ? [\App\Support\TaxId::label($r->tax_id), \App\Support\TaxId::format($r->tax_id)] : null,
-            ($rub = Trail::initialsLine($r, $envelope, $tz)) ? [null, $rub] : null,
+            ($rub = Trail::initialsLine($r, $envelope, $tz, $noRoom['initials'][$r->id] ?? [])) ? [null, $rub] : null,
             ($docsSent = Trail::attachmentsLine($r)) ? ['Documentos', $docsSent] : null,
             $isTrail ? null : ['Método', $r->methodLabel()],
         ])->filter();

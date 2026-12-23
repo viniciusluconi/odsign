@@ -14,6 +14,6 @@ defineProps<{ text: string; pages: number; date: string }>();
             <p>Rubrica</p>
             <p>{{ date }}</p>
         </div>
-        <p class="min-w-0 text-sm text-on-surface-variant">Suas iniciais vão na margem lateral {{ pages === 1 ? 'da página' : `das ${pages} páginas` }} do documento assinado.</p>
+        <p class="min-w-0 text-sm text-on-surface-variant">Suas iniciais vão na margem lateral {{ pages === 1 ? 'da página' : `das ${pages} páginas` }} do documento assinado, onde houver espaço em branco.</p>
     </div>
 </template>

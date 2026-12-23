@@ -29,6 +29,9 @@ class InitialsPlacementTest extends TestCase
 
     protected const H = 841.89;
 
+    /** @var array{stamp: list<int>, initials: array<int, list<int>>} do último documento montado */
+    protected array $noRoom;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -66,15 +69,22 @@ class InitialsPlacementTest extends TestCase
         $this->assertLessThanOrEqual(self::H - 28, end($slots)['y'] + 22, 'acima do carimbo do envelope');
     }
 
-    public function test_full_page_image_and_crowds_stay_in_the_right_margin_inside_the_page(): void
+    /** Sem lugar (23/12/2026): a rubrica não é desenhada por cima do texto nem encolhe; a trilha diz a página. */
+    public function test_who_does_not_fit_stays_only_in_the_trail(): void
     {
         [$slots] = $this->render('pagina-cheia', fn (OdsFpdi $pdf) => $this->text($pdf, 2, 2));
-        $this->assertColumn($slots, 10, self::W - 34);
+        $this->assertLessThanOrEqual(4, count($slots), 'só acima e abaixo do texto');
+        foreach ($slots as $s) {
+            $this->assertTrue($s['y'] + 22 <= 38 || $s['y'] >= 782);
+        }
+        $this->assertCount(10 - count($slots), $this->noRoom['initials']);
+        $this->assertSame([[1]], array_values(array_unique($this->noRoom['initials'], SORT_REGULAR)));
 
         [$slots] = $this->render('multidao', fn (OdsFpdi $pdf) => $this->text($pdf, 71, 71), 70);
-        $this->assertCount(70, $slots);
+        $this->assertGreaterThan(50, count($slots));
+        $this->assertCount(70 - count($slots), $this->noRoom['initials']);
         $this->assertGreaterThanOrEqual(16, min(array_column($slots, 'y')));
-        $this->assertLessThan(1, $slots[0]['scale']);
+        $this->assertSame([], $this->noRoom['stamp']);
     }
 
     /** A camada que só some na impressão aparece na tela e no documento assinado: conta como conteúdo. */
@@ -96,11 +106,33 @@ class InitialsPlacementTest extends TestCase
         }
     }
 
-    public function test_without_ghostscript_the_column_stays_in_the_right_margin(): void
+    /** Sem o Ghostscript não dá para saber onde há conteúdo: nada é desenhado às cegas. */
+    public function test_without_ghostscript_nothing_is_drawn_blindly(): void
     {
         config(['services.ghostscript.binary' => '/nao/existe/gs']);
         [$slots] = $this->render('sem-ghostscript', fn (OdsFpdi $pdf) => $this->text($pdf, 71, 71));
-        $this->assertColumn($slots, 10, self::W - 34);
+        $this->assertSame([], $slots);
+        $this->assertSame([1], $this->noRoom['stamp']);
+        $this->assertCount(10, $this->noRoom['initials']);
+    }
+
+    /** O que mal se vê também é conteúdo: um fio, um texto cinza-claro, letra branca numa faixa de cor. */
+    public function test_faint_content_is_not_blank_space(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'odt');
+        file_put_contents($file, (new SamplePdf)->page("0 G .1 w 60 700.3 m 200 700.3 l S\n.85 g ".SamplePdf::text(60, 600, 'texto cinza-claro', 8)
+            .'q .7 g 40 480 200 60 re f 1 g '.SamplePdf::text(60, 505, 'letra branca na faixa', 8).'Q')->bytes());
+        try {
+            $ink = PageInk::open($file);
+            foreach ([700 => 'fio', 604 => 'texto claro', 508 => 'letra branca'] as $y => $what) {
+                $this->assertFalse($ink->blank(1, self::W, self::H, 62, self::H - $y - 5, 60, 10), $what);
+            }
+            $this->assertTrue($ink->blank(1, self::W, self::H, 62, self::H - 665, 60, 40));
+            $this->assertFalse($ink->blank(2, self::W, self::H, 62, 100, 60, 40), 'página que não foi lida');
+        } finally {
+            unlink($file);
+            isset($ink) && $ink->close();
+        }
     }
 
     /** Mesmo x em todas e uma embaixo da outra, sem encostar. */
@@ -126,7 +158,7 @@ class InitialsPlacementTest extends TestCase
         $pdf->Rect($left, 780, self::W - $left - $right, 2, 'F', [], [0, 0, 0]);
     }
 
-    /** @return list<list<array{x: float, y: float, scale: float}>> os lugares das rubricas de cada página */
+    /** @return list<list<array{x: float, y: float}>> os lugares das rubricas de cada página */
     protected function render(string $name, callable $draw, int $people = 10): array
     {
         $source = new OdsFpdi('P', 'pt');
@@ -158,6 +190,7 @@ class InitialsPlacementTest extends TestCase
                 'routing_order' => $i + 1, 'status' => 'signed', 'signed_at' => now(), 'initials' => true])->forceFill(['initialed_at' => now()])->save();
         }
         $final = $spy->renderFinal($env->fresh());
+        $this->noRoom = $spy->noRoom;
         if ($out = getenv('INITIALS_SAMPLE_OUT')) {
             file_put_contents("{$out}/{$name}.pdf", $final);
         }

@@ -525,7 +525,7 @@ const stepsText = computed(() => {
 const consentExtras = computed(() => {
     const parts: string[] = [];
     if (props.signAs?.label && props.signAs.kind === 'sign') parts.push(`assine como ${props.signAs.label.toLowerCase()}`);
-    if (props.initials) parts.push('rubrique as páginas (as suas iniciais e a data saem na margem lateral de cada uma)');
+    if (props.initials) parts.push('rubrique as páginas (as suas iniciais e a data saem na margem lateral de cada uma, onde houver espaço em branco)');
     if (requests.value.length) parts.push(`envie ${requests.value.length === 1 ? 'o documento pedido' : 'os documentos pedidos'} (${requests.value.map((q) => q.name).join(', ')}), que só o remetente abre`);
     if (!parts.length) return null;
     const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}` : parts[0];
