@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Services\Notifier;
 use App\Services\Sms\SmsService;
 use App\Support\Dates;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -78,7 +77,7 @@ class BillingReminders
         $out = ['before' => 0, 'overdue' => 0];
         if ($s['before_enabled'] && $this->sms->ready('billing_reminder')) {
             foreach ($s['before_days'] as $d) {
-                $payments = $this->owed(['pending'])->whereDate('due_date', $today->copy()->addDays($d)->toDateString())->get();
+                $payments = Payment::with(['account.plan', 'subscription'])->where('status', 'pending')->whereDate('due_date', $today->copy()->addDays($d)->toDateString())->get();
                 foreach ($payments as $p) {
                     if (! self::automatic($p)) {
                         $out['before'] += $this->send($p, 'billing_reminder', "before:{$d}", $d);
@@ -89,7 +88,7 @@ class BillingReminders
         if ($s['overdue_enabled'] && $this->sms->ready('billing_overdue')) {
             foreach ($s['overdue_days'] as $d) {
                 // Cobranças só locais não mudam para "vencida" sozinhas: pendente com vencimento passado também conta.
-                $payments = $this->owed(['overdue', 'pending'])->whereDate('due_date', $today->copy()->subDays($d)->toDateString())->get();
+                $payments = Payment::with(['account.plan', 'subscription'])->whereIn('status', ['overdue', 'pending'])->whereDate('due_date', $today->copy()->subDays($d)->toDateString())->get();
                 foreach ($payments as $p) {
                     $out['overdue'] += $this->send($p, 'billing_overdue', "overdue:{$d}", $d);
                 }
@@ -97,19 +96,6 @@ class BillingReminders
         }
 
         return $out;
-    }
-
-    /**
-     * Cobranças em aberto de quem deve de fato: a de um pedido que nunca foi pago (contratação aberta e abandonada) fica fora,
-     * porque o plano nem mudou (a mesma regra da suspensão e do sino, BillingService::countingOverdue).
-     *
-     * @param  list<string>  $statuses
-     * @return Builder<Payment>
-     */
-    protected function owed(array $statuses): Builder
-    {
-        return Payment::with(['account.plan', 'subscription'])->whereIn('status', $statuses)
-            ->where(fn ($q) => $q->whereNull('subscription_id')->orWhereHas('subscription', fn ($s) => $s->where('status', '<>', 'pending')));
     }
 
     /** Envia a etapa ($reference) da cobrança para os administradores; devolve quantos SMS foram para a fila. */
