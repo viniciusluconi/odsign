@@ -47,11 +47,12 @@ async function camera(page: Page, { video, photo, at, mirrored }: Scene): Promis
 const shutter = (page: Page) => page.getByRole('button', { name: 'Tirar a foto', exact: true });
 const again = (page: Page) => page.getByRole('button', { name: 'Tentar de novo' });
 
-/** Abre a assinatura com esta forma de autenticação, até a tela que oferece a câmera. */
-async function start(page: Page, method: 'document' | 'selfie'): Promise<void> {
-    const [link] = await sendEnvelope({ people: [{ auth_method: method }] });
+/** Abre a assinatura com esta forma de autenticação (ou um link já enviado), até a tela que oferece a câmera; devolve o link. */
+async function start(page: Page, method: 'document' | 'selfie', sent?: string): Promise<string> {
+    const link = sent ?? (await sendEnvelope({ people: [{ auth_method: method }] }))[0];
     await page.goto(link);
     await signButton(page).click();
+    return link;
 }
 async function openCamera(page: Page, method: 'document' | 'selfie', scene: Scene): Promise<void> {
     await camera(page, scene);
@@ -168,9 +169,10 @@ test('celular com a câmera bloqueada: o link é copiado para abrir no Safari ou
     await Promise.all([denied.waitForEvent('load'), denied.getByRole('button', { name: 'Recarregar a página' }).click()]);
 });
 
-test('Continuar no celular: uma consulta que falha não tira o QR Code da tela, e a próxima traz o que mudou', async ({ visit }) => {
+test('Continuar no celular: uma consulta que falha não tira o QR Code da tela, e a selfie do celular aparece no computador', async ({ visit }) => {
+    test.slow(); // a consulta é a cada 4 s
     const page = await visit(DESKTOP);
-    await start(page, 'document');
+    const link = await start(page, 'selfie');
     await page.getByRole('button', { name: 'Continuar no celular' }).click();
     const qr = page.getByRole('img', { name: 'QR Code do seu link pessoal' });
     await expect(qr).toBeVisible();
@@ -184,4 +186,12 @@ test('Continuar no celular: uma consulta que falha não tira o QR Code da tela, 
     await page.waitForResponse((r) => /\/assinar\/\w+$/.test(r.url()) && r.ok(), { timeout: 20_000 });
     expect(failed).toBe(failures.length);
     await expect(qr).toBeVisible();
+
+    const phone = await visit(PHONE);
+    await camera(phone, selfieScene('selfie_pele_clara'));
+    await start(phone, 'selfie', link);
+    await phone.getByRole('button', { name: 'Abrir a câmera' }).click();
+    await expect(phone.getByText('Tudo certo: toque em Tirar a foto')).toBeVisible();
+    await shutter(phone).click();
+    await expect(page.getByRole('heading', { name: 'Selfie aceita' })).toBeVisible();
 });
