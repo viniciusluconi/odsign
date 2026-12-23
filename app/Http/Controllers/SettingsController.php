@@ -172,7 +172,7 @@ class SettingsController extends Controller
         $u = $request->user();
         $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
-            'email' => ['required', 'email', 'max:190', Rule::unique('users')->ignore($u->id)],
+            'email' => ['required', 'email:filter', 'max:190', Rule::unique('users')->ignore($u->id)],
             'current_password' => ['required', 'string'],
         ], ['current_password.required' => 'Confirme com a sua senha atual.']);
         if (! auth()->guard()->getProvider()->validateCredentials($u, ['password' => $data['current_password']])) {
@@ -301,7 +301,7 @@ class SettingsController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'document' => ['nullable', 'string', 'max:20'],
-            'email' => ['nullable', 'email'],
+            'email' => ['nullable', 'email:filter', 'max:190'],
             'reminders.enabled' => ['boolean'],
             'reminders.delay' => ['integer', 'min:1', 'max:60'],
             'reminders.frequency' => ['integer', 'min:1', 'max:60'],
@@ -359,7 +359,7 @@ class SettingsController extends Controller
         $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'email', 'max:190', 'unique:users,email'],
+            'email' => ['required', 'email:filter', 'max:190', 'unique:users,email'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
         ]);
         // Senha aleatória até a pessoa criar a dela pelo link do convite (ninguém a conhece).
@@ -380,15 +380,16 @@ class SettingsController extends Controller
      * Nome, papel, situação e contatos de um usuário da conta. O e-mail de login e o celular são canais de entrada e de
      * recuperação da senha: os próprios trocam só em Meu perfil, e ninguém os troca no "acessar como". O e-mail de outra
      * pessoa só vale depois que ela confirma pelo link enviado a ele (EmailChanges); o do convite que ninguém aceitou é
-     * corrigido na hora, porque só entra quem abrir o link do convite.
+     * corrigido na hora, porque só entra quem abrir o link do convite, que sai de novo para o endereço certo.
      */
-    public function updateUser(Request $request, User $user, EmailChanges $changes)
+    public function updateUser(Request $request, User $user, EmailChanges $changes, PasswordLinks $links)
     {
         $this->authorizeManaging($request, $user);
         $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'email', Rule::unique('users')->ignore($user->id)],
+            // O endereço já guardado passa como está: bloquear alguém não depende de corrigi-lo.
+            'email' => ['required', $request->input('email') === $user->email ? 'string' : 'email:filter', 'max:190', Rule::unique('users')->ignore($user->id)],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'status' => ['required', 'in:active,blocked'],
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
@@ -422,6 +423,9 @@ class SettingsController extends Controller
         }
         // A senha é só da pessoa: no lugar de defini-la, o administrador envia o link para criar uma nova.
         $user->update($data);
+        if ($email && isset($data['email'])) {
+            $message .= ' '.$links->reinvite($user, $request->user());
+        }
 
         return back()->with('success', $message);
     }

@@ -131,6 +131,41 @@ class UserInviteTest extends TestCase
         $this->post(route('settings.users.password-link', $never->id))->assertNotFound();
     }
 
+    /** O link leva o endereço: com ele corrigido, só um convite novo serve, e sai na hora, sem o intervalo entre dois envios. */
+    public function test_correcting_the_address_of_an_invite_sends_it_again(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->post(route('settings.users.store'), ['name' => 'Bruno Lima', 'email' => 'bruno@empressa.test', 'role' => 'sender'])->assertSessionHasNoErrors();
+        $bruno = User::where('email', 'bruno@empressa.test')->sole();
+        $old = (string) $this->mailsTo('bruno@empressa.test')->sole()->actionUrl;
+        $save = fn (array $changes = []) => $this->actingAs($admin)->put(route('settings.users.update', $bruno), $changes + ['name' => 'Bruno Lima', 'email' => 'bruno@empresa.test', 'role' => 'sender', 'status' => 'active']);
+        $opens = fn (string $url) => $this->get($url)->viewData('page')['props']['action'] !== null;
+
+        $save()->assertSessionHas('success', 'Usuário atualizado. Enviamos o convite para bruno@empresa.test; o link do anterior não vale mais.');
+        $this->assertSame([false, true], [$opens($old), $opens((string) $this->mailsTo('bruno@empresa.test')->sole()->actionUrl)]);
+        $this->assertSame('sent', PasswordLinks::inviteStatus($bruno->fresh()));
+
+        // Sem trocar o endereço, nada é enviado de novo.
+        $save(['name' => 'Bruno de Lima', 'email' => 'Bruno@Empresa.test'])->assertSessionHas('success', 'Usuário atualizado.');
+        $this->assertCount(1, $this->mailsTo('bruno@empresa.test'));
+
+        // Bloqueado não recebe convite, e a lista não diz que ele foi enviado.
+        $save(['email' => 'bruno.lima@empresa.test', 'status' => 'blocked'])->assertSessionHas('success', 'Usuário atualizado. O convite não foi enviado: desbloqueie a pessoa e envie pelo menu de ações.');
+        $this->assertCount(0, $this->mailsTo('bruno.lima@empresa.test'));
+        $this->assertNull(PasswordLinks::inviteStatus($bruno->fresh()));
+    }
+
+    /** Também quando a equipe corrige o endereço pelo Superadmin. */
+    public function test_the_team_correcting_the_address_of_an_invite_sends_it_again(): void
+    {
+        $admin = User::factory()->create();
+        $bruno = User::factory()->role('sender')->create(['account_id' => $admin->account_id, 'email' => 'bruno@empressa.test', 'email_verified_at' => null, 'invited_at' => now()]);
+        $this->actingAs(User::factory()->superadmin()->create())
+            ->put(route('superadmin.users.update', $bruno), ['name' => 'Bruno', 'email' => 'bruno@empresa.test', 'account_id' => $admin->account_id, 'role' => 'sender', 'status' => 'active'])
+            ->assertSessionHas('success', 'Usuário atualizado. Enviamos o convite para bruno@empresa.test; o link do anterior não vale mais.');
+        $this->assertCount(1, $this->mailsTo('bruno@empresa.test'));
+    }
+
     public function test_profile_sends_the_link_to_the_own_email_but_not_while_impersonating(): void
     {
         $user = User::factory()->create(['last_login_at' => now()]);

@@ -13,6 +13,7 @@ use App\Models\Envelope;
 use App\Models\Feature;
 use App\Models\User;
 use App\Models\UserDevice;
+use App\Services\Auth\PasswordLinks;
 use App\Services\Auth\UserSessions;
 use App\Services\Erasure;
 use App\Services\FeatureManager;
@@ -160,7 +161,7 @@ class UserController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'email', 'max:190', 'unique:users,email'],
+            'email' => ['required', 'email:filter', 'max:190', 'unique:users,email'],
             'account_id' => ['required', 'integer', 'exists:accounts,id'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'phone' => [app(PhoneVerification::class)->required() ? 'required' : 'nullable', 'string', 'max:30', Phone::rule()],
@@ -171,11 +172,11 @@ class UserController extends Controller
         return back()->with('success', 'Usuário criado.');
     }
 
-    public function update(Request $request, User $user, UserSessions $sessions, Erasure $erasure)
+    public function update(Request $request, User $user, UserSessions $sessions, Erasure $erasure, PasswordLinks $links)
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'email', Rule::unique('users')->ignore($user->id)],
+            'email' => ['required', mb_strtolower(trim((string) $request->input('email'))) === $user->email ? 'string' : 'email:filter', 'max:190', Rule::unique('users')->ignore($user->id)],
             'account_id' => ['required', 'integer', 'exists:accounts,id'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'status' => ['required', 'in:active,blocked'],
@@ -201,6 +202,7 @@ class UserController extends Controller
         }
         $move = (int) $data['account_id'] !== (int) $user->account_id;
         $from = $user->account?->name;
+        $invited = $user->invited_at && PasswordLinks::isInvite($user) && ! isset($data['password']);
         $heir = DB::transaction(function () use ($user, $data, $move, $erasure) {
             $heir = $move ? $erasure->moveUser($user, Account::findOrFail($data['account_id'])) : null;
             $user->update($data);
@@ -213,7 +215,8 @@ class UserController extends Controller
             $sessions->end($user, devices: false);
         }
 
-        return back()->with('success', 'Usuário atualizado.'.($heir ? " Os envelopes e modelos ficaram em {$from}, com {$heir->name}." : ''));
+        return back()->with('success', 'Usuário atualizado.'.($heir ? " Os envelopes e modelos ficaram em {$from}, com {$heir->name}." : '')
+            .($invited && $user->wasChanged('email') ? ' '.$links->reinvite($user, $request->user()) : ''));
     }
 
     public function sendReset(User $user)

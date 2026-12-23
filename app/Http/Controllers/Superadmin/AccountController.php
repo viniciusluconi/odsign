@@ -247,7 +247,7 @@ class AccountController extends Controller
         return [
             'name' => ['required', 'string', 'max:150'],
             'document' => ['nullable', 'string', 'max:20'],
-            'email' => ['nullable', 'email', 'max:190'],
+            'email' => ['nullable', 'email:filter', 'max:190'],
             'plan_id' => ['nullable', 'integer', 'exists:plans,id'],
             'custom_limits' => ['nullable', 'array'],
             ...Arr::prependKeysWith(array_fill_keys(array_keys(Plan::LIMITS), ['nullable', 'integer', 'min:0', 'max:'.Plan::MAX_LIMIT]), 'custom_limits.'),
@@ -259,7 +259,7 @@ class AccountController extends Controller
     {
         $data = $request->validate($this->rules() + [
             'admin_name' => ['nullable', 'string', 'max:150'],
-            'admin_email' => ['nullable', 'required_with:admin_name', 'email', 'unique:users,email'],
+            'admin_email' => ['nullable', 'required_with:admin_name', 'email:filter', 'max:190', 'unique:users,email'],
             'admin_password' => ['nullable', 'required_with:admin_email', Password::defaults()],
             // Celular do administrador: exigido quando a confirmação pelo WhatsApp é obrigatória para usar o app.
             'admin_phone' => ['nullable', app(PhoneVerification::class)->required() ? 'required_with:admin_email' : 'nullable', 'string', 'max:30', Phone::rule()],

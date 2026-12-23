@@ -162,6 +162,8 @@ return [
 
     'custom' => [
         'recipients.*.email' => ['email' => 'O e-mail do destinatário :position não é válido.'],
+        'email' => ['email' => 'Informe um e-mail válido.'],
+        'admin_email' => ['email' => 'Informe um e-mail válido.'],
     ],
 
     'attributes' => [

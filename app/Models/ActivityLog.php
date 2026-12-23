@@ -26,7 +26,7 @@ class ActivityLog extends Model
 
     /** Fora do registro automático (LogsActivity): o que tem registro próprio (duas etapas, troca de e-mail) e o que o app grava sozinho. */
     public const SKIPPED = [
-        'updated_at', 'last_login_at', 'remember_token', 'tokens_valid_after', 'firebase_uid', 'firebase_synced_at', 'pending_email', 'pending_email_at',
+        'updated_at', 'last_login_at', 'invited_at', 'remember_token', 'tokens_valid_after', 'firebase_uid', 'firebase_synced_at', 'pending_email', 'pending_email_at',
         'two_factor_method', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at', 'two_factor_last_step', 'two_factor_firebase_id',
     ];
 

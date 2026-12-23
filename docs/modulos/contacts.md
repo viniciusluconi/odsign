@@ -6,7 +6,8 @@ plano; o plano não liga nem desliga, só o padrão global e os ajustes de conta
 Agenda de contatos **da conta**: não há contato pessoal nem compartilhado. Todos os usuários da conta (inclusive
 visualizadores) veem, usam, editam e excluem qualquer contato; `contacts.user_id` só registra quem
 cadastrou. Só o **Nome** é obrigatório; **E-mail**, **Celular** (`App\Support\Phone`, dígitos com o DDI), **CPF ou
-CNPJ** (`App\Support\TaxId`, sem pontuação, aceita o CNPJ alfanumérico) e **Empresa** são opcionais. A agenda também
+CNPJ** (`App\Support\TaxId`, sem pontuação, aceita o CNPJ alfanumérico) e **Empresa** são opcionais. O e-mail segue a
+regra do envio (`email:filter`): sem o fim do domínio, volta na hora, e não só no primeiro envelope. A agenda também
 se completa sozinha no envio pela tela Preparar e depois da assinatura.
 
 ## Pontos de entrada

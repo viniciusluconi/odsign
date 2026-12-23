@@ -91,7 +91,7 @@ class PartnerController extends Controller
                     $fail('Informe um CPF ou CNPJ válido.');
                 }
             }],
-            'email' => ['nullable', 'email', 'max:190'],
+            'email' => ['nullable', 'email:filter', 'max:190'],
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
             'code' => ['required', 'regex:'.Coupon::CODE_PATTERN, Rule::unique('partners', 'code')->ignore($partner?->id)],
             'coupon_id' => ['nullable', 'integer', Rule::exists('coupons', 'id')],

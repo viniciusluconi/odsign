@@ -166,7 +166,7 @@ class ContactController extends Controller implements HasMiddleware
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['nullable', 'email', 'max:190'],
+            'email' => ['nullable', 'email:filter', 'max:190'],
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
             'tax_id' => ['nullable', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail) {
                 if (! TaxId::valid((string) $value)) {

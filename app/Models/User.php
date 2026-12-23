@@ -100,6 +100,10 @@ class User extends Authenticatable
                     $u->{$verified} = null;
                 }
             }
+            // O convite foi para o endereço antigo, e o link dele não vale mais (PasswordLinks::stamp).
+            if ($u->isDirty('email') && ! $u->isDirty('invited_at')) {
+                $u->invited_at = null;
+            }
         });
     }
 

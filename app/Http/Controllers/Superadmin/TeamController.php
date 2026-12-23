@@ -97,7 +97,7 @@ class TeamController extends Controller
         } else {
             $data = $request->validate([
                 'name' => ['required', 'string', 'max:150'],
-                'email' => ['required', 'email', 'max:190', 'unique:users,email'],
+                'email' => ['required', 'email:filter', 'max:190', 'unique:users,email'],
                 'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
                 'password' => ['required', Password::defaults()],
             ] + $modules, [], ['phone' => 'celular']);

@@ -297,7 +297,8 @@ class ProfileSecurityTest extends TestCase
         // Convite com o e-mail errado, que ninguém aceitou: é corrigido na hora, e quem confirma é o link do convite.
         $admin = User::factory()->create();
         $invited = User::factory()->role('sender')->unverified()->create(['account_id' => $admin->account_id, 'email' => 'errado@empresa.test']);
-        $this->actingAs($admin)->put(route('settings.users.update', $invited), $this->userFields($invited, ['email' => 'certo@empresa.test']))->assertSessionHas('success', 'Usuário atualizado.');
+        $this->actingAs($admin)->put(route('settings.users.update', $invited), $this->userFields($invited, ['email' => 'certo@empresa.test']))
+            ->assertSessionHas('success', 'Usuário atualizado. Enviamos o convite para certo@empresa.test; o link do anterior não vale mais.');
         $this->assertSame('certo@empresa.test', $invited->fresh()->email);
         $this->assertNull($invited->fresh()->email_verified_at);
         $this->assertFalse(PasswordLinks::valid($invited->fresh(), PasswordLinks::stamp($invited)), 'o convite do endereço errado deixa de valer');

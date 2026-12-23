@@ -105,7 +105,7 @@ class PublicSiteController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'max:190'],
+            'email' => ['required', 'email:filter', 'max:190'],
             'phone' => ['nullable', 'string', 'max:30'],
             'company' => ['nullable', 'string', 'max:120'],
             'subject' => ['required', Rule::in(array_keys(self::CONTACT_SUBJECTS))],
