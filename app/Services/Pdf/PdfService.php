@@ -128,7 +128,7 @@ class PdfService
      */
     public function delivered(string $bytes, bool $strict = false): string
     {
-        if (! preg_match('~/EmbeddedFiles\b|/Subtype\s*/(?:'.implode('|', PageAnnotations::TYPES).')\b~', $bytes)) {
+        if (! preg_match('~/EmbeddedFiles\b|/Subtype\s*/(?:'.implode('|', PageAnnotations::TYPES).')\b~', $bytes) && ! preg_match(PageAnnotations::EMBEDDED, $bytes)) {
             return $bytes;
         }
         $path = $this->tempFile('odc');

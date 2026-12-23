@@ -142,6 +142,20 @@ class OriginalDocumentTest extends TestCase
         $this->get(route('envelopes.download', [$env, 'original']))->assertOk();
     }
 
+    /** O mesmo sem reenviar: a correção parada ou o envelope anulado também não guardam o documento retirado. */
+    public function test_a_removed_document_leaves_no_copy_when_the_correction_is_not_sent(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentWith($sender, 2);
+        $joined = fn () => array_values(array_filter(Storage::disk('local')->files("envelopes/{$env->account_id}/{$env->id}"), fn (string $path) => str_starts_with(basename($path), 'original-')));
+        $this->post(route('envelopes.correct', $env));
+        $this->assertCount(1, $joined(), 'sem mudar nada, ainda dá para desistir da correção');
+        $this->delete(route('documents.destroy', [$env, $env->documents()->orderByDesc('id')->firstOrFail()]))->assertSessionHasNoErrors();
+        $this->assertSame([], $joined());
+        $this->post(route('envelopes.void', $env), ['reason' => 'Documento errado'])->assertSessionHasNoErrors();
+        $this->get(route('envelopes.download', [$env, 'original']))->assertOk();
+    }
+
     /** Enviado antes da mudança e ainda em curso: o número da trilha sai certo na conclusão. */
     #[DataProvider('documents')]
     public function test_an_envelope_sent_before_gets_the_right_number_when_it_is_completed(int $documents): void
