@@ -17,6 +17,7 @@ use App\Services\Sms\SmsService;
 use App\Services\WhatsApp\PlainTexts;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\Qr\QrSender;
+use App\Services\WhatsApp\Qr\WahaClient;
 use App\Services\WhatsApp\WhatsAppCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Services\WhatsApp\WhatsAppSigning;
@@ -323,7 +324,8 @@ class WhatsAppQrTest extends TestCase
         ]);
         $this->postJson(route('superadmin.whatsapp.qr.start'))->assertOk()->assertJsonPath('qr', 'data:image/png;base64,iVBORw0KGgo=')->assertJsonPath('connection.status', 'SCAN_QR_CODE');
         Http::assertSent(fn (HttpRequest $r) => $r->url() === 'http://waha:3000/api/sessions' && $r['config']['webhooks'][0]['events'] === ['session.status', 'message.ack']
-            && $r['config']['webhooks'][0]['hmac']['key'] === $i->credential('webhook_secret') && $r['config']['webhooks'][0]['url'] === route('webhooks.whatsapp-qr'));
+            && $r['config']['webhooks'][0]['hmac']['key'] === $i->credential('webhook_secret') && $r['config']['webhooks'][0]['url'] === route('webhooks.whatsapp-qr')
+            && $r['config']['gows']['storage'] === WahaClient::STORAGE_OFF);
 
         // O celular leu o QR Code: o webhook traz a sessão conectada e o método pode ser ligado.
         app(QrConnection::class)->remember(['status' => 'WORKING', 'number' => '5511900001111']);
@@ -336,5 +338,39 @@ class WhatsAppQrTest extends TestCase
             ->where('qr.number', fn ($n) => str_contains((string) $n, '90000-1111'))
             ->where('actions', fn ($actions) => collect($actions)->firstWhere('key', 'signing_invite')['ready'] === true
                 && str_contains((string) collect($actions)->firstWhere('key', 'signing_invite')['text_preview'], '/s/k3J9xQ2mWv')));
+    }
+
+    /** O motor do WAHA guarda as mensagens da sessão por padrão: a sessão diz que não, ao nascer e ao ser atualizada. */
+    public function test_the_session_never_stores_what_passes_by_the_number(): void
+    {
+        $this->qrReady();
+        $config = ['webhooks' => [['url' => route('webhooks.whatsapp-qr'), 'events' => WahaClient::EVENTS, 'hmac' => ['key' => self::HOOK]]]];
+        Http::fake([
+            'waha:3000/api/sessions/odsign' => function (HttpRequest $r) use (&$config) {
+                $config = $r->method() === 'PUT' ? $r['config'] : $config;
+
+                return Http::response(['name' => 'odsign', 'status' => 'WORKING', 'me' => ['id' => '5511900001111@c.us'], 'config' => $config]);
+            },
+            'waha:3000/*' => Http::response([]),
+        ]);
+        $puts = fn () => Http::recorded(fn (HttpRequest $r) => $r->method() === 'PUT')->count();
+        $start = fn () => app(QrConnection::class)->client()->start(route('webhooks.whatsapp-qr'), self::HOOK);
+
+        // Sessão criada antes, que ainda guarda: a conferência avisa e não mexe nela.
+        $this->artisan('whatsapp:qr-check')->expectsOutputToContain('O WAHA guarda as mensagens')->assertSuccessful();
+        $this->assertSame(0, $puts());
+
+        $start();
+        $this->assertSame(1, $puts());
+        $this->assertSame(['messages', 'groups', 'chats', 'labels', 'contacts', 'messageSecrets'], array_keys($config['gows']['storage'], false, true));
+        $this->artisan('whatsapp:qr-check')->doesntExpectOutputToContain('O WAHA guarda as mensagens')->assertSuccessful();
+
+        // Já configurada: atualizar de novo reiniciaria a sessão à toa.
+        $start();
+        $this->assertSame(1, $puts());
+        // Uma opção que falta vale como ligada.
+        unset($config['gows']['storage']['contacts']);
+        $start();
+        $this->assertSame(2, $puts());
     }
 }

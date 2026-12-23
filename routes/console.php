@@ -82,6 +82,9 @@ Artisan::command('whatsapp:qr-check', function (QrConnection $qr) {
     }
     $state = $qr->refresh();
     $this->info('Sessão: '.($state['status']).($state['error'] ? ' · erro: '.$state['error'] : ''));
+    if ($state['stores']) {
+        $this->warn('O WAHA guarda as mensagens que passam por este número. Desconecte e conecte de novo em Superadmin › WhatsApp › Conexão: o que ele guardou sai, e nada mais fica.');
+    }
 })->purpose('Confere o número do WhatsApp por QR Code');
 
 Artisan::command('billing:sms-reminders', function (BillingReminders $reminders) {

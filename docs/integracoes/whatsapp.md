@@ -116,6 +116,12 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   só assina `session.status` e `message.ack` (entregue e lida); o evento `message` (o que chega ao número) nem é
   pedido e, se viesse, seria ignorado. `whatsapp:qr-check` (a cada 5 min) relê a sessão, o bloqueio e a cota, só
   leitura.
+- **O que chega não fica no WAHA** (22/12/2026): a sessão é criada e atualizada com o armazenamento do motor GOWS desligado
+  (mensagens, conversas, contatos e o resto de `config.gows.storage`, `WahaClient::STORAGE_OFF`; no WAHA, desligar todas as
+  opções vale desde a versão 2026.8.1). Nem o envio nem a situação das mensagens dependem dele. A sessão que já existia antes
+  de uma mudança dessas é refeita em Conexão, uma vez e fora de um bloqueio (463): Desconectar, que apaga os dados dela no
+  WAHA, Conectar pelo QR Code e Usar o QR Code. Para conferir, `php artisan whatsapp:qr-check` avisa quando a sessão em uso
+  guarda mensagens; ou mande uma ao número e veja que `GET /api/{sessão}/chats` do WAHA não a traz.
 - **Registro:** `whatsapp_messages.provider` (`cloud` ou `qr`), sem o texto, como antes; a cota do plano conta igual.
 - **Instalar:** no `.env` do host, `WAHA_API_KEY=sha512:<hash da chave>`; `docker compose --profile waha up -d waha`; em
   Conexão › QR Code, o endereço `http://waha:3000`, a chave em claro e Salvar; Conectar pelo QR Code com o celular do
