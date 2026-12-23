@@ -130,6 +130,9 @@ export interface SelfieReport {
     cardOk: boolean;
 }
 
+/** Na moldura do documento, rosto a partir desta fração da largura da foto enviada é o da pessoa. */
+const FACE_IN_CARD = 0.25;
+
 const NO_FACE: FaceReport = { found: false, x: 0, y: 0, size: 0, ratio: 0, dx: 0, dy: 0, brightness: 0, frame: 0, move: 0 };
 
 const inside = (x: number, y: number, r: Rect) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
@@ -226,8 +229,9 @@ export class SelfieAnalyzer {
 
     /**
      * Rosto no quadro todo, desenhado espelhado como na tela (as medidas já saem no sentido da tela). Entre os rostos
-     * achados, o da pessoa é o mais perto da oval, fora da moldura do documento (a foto do titular impressa nele também é
-     * um rosto) e com pelo menos 30% da oval (rostos pequenos ao fundo ficam de fora).
+     * achados, o da pessoa é o mais perto da oval e com pelo menos 30% dela (rostos pequenos ao fundo ficam de fora). Dentro
+     * da moldura do documento, só conta um rosto grande demais para ser a foto do titular impressa nele: a pessoa segura o
+     * documento com a outra mão (a regra do servidor, IdDocumentService::SELFIE_FACE_IN_CARD).
      */
     private face(video: HTMLVideoElement, guides: SelfieGuides, mirrored: boolean, area: Rect): FaceReport {
         if (!this.detect || !area.w || !area.h) return NO_FACE;
@@ -241,8 +245,9 @@ export class SelfieAnalyzer {
         const toScreen = (f: Face) => ({ x: area.x + f.x / k, y: area.y + f.y / k });
         const ocx = guide.x + guide.w / 2;
         const ocy = guide.y + guide.h / 2;
+        const inCard = ((FACE_IN_CARD * selfieCrop(video, guides, mirrored).w) / video.videoWidth) * area.w * k;
         const found = this.detect(px, w, h)
-            .filter((f) => f.size >= ovalW * 0.3 && !inside(toScreen(f).x, toScreen(f).y, guides.card))
+            .filter((f) => f.size >= ovalW * 0.3 && (f.size >= inCard || !inside(toScreen(f).x, toScreen(f).y, guides.card)))
             .map((f) => ({ f, d: Math.hypot((toScreen(f).x - ocx) / guide.w, (toScreen(f).y - ocy) / guide.h) }))
             .sort((a, b) => a.d - b.d)[0]?.f;
         let frame = 0;
@@ -300,8 +305,32 @@ export function selfieGuidance(r: SelfieReport | null, detector: boolean): strin
     return detector ? 'Tudo certo: toque em Tirar a foto' : 'Rosto e documento nas molduras? Toque em Tirar a foto';
 }
 
+/** Menor lado do recorte enviado, com folga sobre os 360 px que o servidor pede. */
+const MIN_SIDE = 380;
+
 /**
- * Recorte das duas molduras (com folga) do quadro atual, sem espelhar, em JPEG de até `maxSide` pixels no lado maior.
+ * Recorte enviado, em pixels do vídeo: as duas molduras com folga. Webcam simples em janela grande deixa a moldura com
+ * poucos pixels do vídeo: a folga cresce até o menor lado chegar a MIN_SIDE, sem mudar nada na tela.
+ */
+export function selfieCrop(video: HTMLVideoElement, guides: SelfieGuides, mirrored: boolean): Rect {
+    const f = toVideoRect(video, guides.face, mirrored, 'contain', VIDEO_POS_Y);
+    const c = toVideoRect(video, guides.card, mirrored, 'contain', VIDEO_POS_Y);
+    const x0 = Math.min(f.x, c.x);
+    const y0 = Math.min(f.y, c.y);
+    const union = { x: x0, y: y0, w: Math.max(f.x + f.w, c.x + c.w) - x0, h: Math.max(f.y + f.h, c.y + c.h) - y0 };
+    const crop = expand(union, 0.1, 0.12, video.videoWidth, video.videoHeight);
+    const w = Math.max(crop.w, Math.min(MIN_SIDE, video.videoWidth));
+    const h = Math.max(crop.h, Math.min(MIN_SIDE, video.videoHeight));
+    return {
+        x: Math.min(Math.max(0, crop.x - (w - crop.w) / 2), video.videoWidth - w),
+        y: Math.min(Math.max(0, crop.y - (h - crop.h) / 2), video.videoHeight - h),
+        w,
+        h,
+    };
+}
+
+/**
+ * Recorte das duas molduras (selfieCrop) do quadro atual, sem espelhar, em JPEG de até `maxSide` pixels no lado maior.
  * `guides` vai em frações da foto, já no sentido da foto (o cartão que estava à esquerda da tela fica à direita).
  */
 export async function captureSelfie(
@@ -312,10 +341,7 @@ export async function captureSelfie(
 ): Promise<{ blob: Blob; width: number; height: number; guides: { face: number[]; card: number[] } }> {
     const f = toVideoRect(video, guides.face, mirrored, 'contain', VIDEO_POS_Y);
     const c = toVideoRect(video, guides.card, mirrored, 'contain', VIDEO_POS_Y);
-    const x0 = Math.min(f.x, c.x);
-    const y0 = Math.min(f.y, c.y);
-    const union = { x: x0, y: y0, w: Math.max(f.x + f.w, c.x + c.w) - x0, h: Math.max(f.y + f.h, c.y + c.h) - y0 };
-    const crop = expand(union, 0.1, 0.12, video.videoWidth, video.videoHeight);
+    const crop = selfieCrop(video, guides, mirrored);
     const scale = Math.min(1, maxSide / Math.max(crop.w, crop.h));
     const width = Math.max(1, Math.round(crop.w * scale));
     const height = Math.max(1, Math.round(crop.h * scale));

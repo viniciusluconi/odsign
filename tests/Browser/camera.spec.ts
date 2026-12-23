@@ -13,8 +13,10 @@ interface Scene {
     at?: [number, number, number, number];
     mirrored?: boolean;
 }
-/** Documento na moldura de um celular de 390 × 700. */
+/** Documento na moldura de um celular de 390 × 700 e selfie nas duas molduras dele. */
 const documentScene = (photo: string): Scene => ({ video: [1170, 2100], photo, at: [6, 580, 1158, 730] });
+const selfieScene = (photo: string, mirrored = false): Scene => ({ video: [1080, 1440], photo, at: [0, 240, 1080, 816], mirrored });
+
 /** Troca a câmera do aparelho por um vídeo parado com a cena. */
 async function camera(page: Page, { video, photo, at, mirrored }: Scene): Promise<void> {
     const src = photo && `data:image/jpeg;base64,${readFileSync(new URL(`../Fixtures/camera/${photo}.jpg`, import.meta.url)).toString('base64')}`;
@@ -66,6 +68,7 @@ for (const [method, what, message] of [
         ['no computador', DESKTOP, [[1280, 585], [1366, 607], [1366, 657], [1440, 789]]],
     ] as const) {
         test(`${what} ${where}: os botões aparecem inteiros e recebem o toque`, async ({ visit }) => {
+            test.slow(); // sem nada na moldura, o disparador só libera 3 s depois de cada Tentar de novo
             const page = await visit(device);
             await page.route('**/documento-pessoal', (route) => route.fulfill({ json: { accepted: false, side: 'front', reason: 'blur', message } }));
             await openCamera(page, method, { video: [1280, 720] });
@@ -87,6 +90,47 @@ test('documento: com o RG aberto sobre a mesa, a moldura fica verde e a mesma fo
     await expect(page.getByText('Documento detectado: toque em Tirar a foto')).toBeVisible();
     await shutter(page).click();
     await expect(page.getByText('Frente reconhecida')).toBeVisible();
+});
+
+test('selfie: com o documento na outra mão, as molduras trocam de lado sozinhas', async ({ visit }) => {
+    const page = await visit(PHONE);
+    await openCamera(page, 'selfie', selfieScene('selfie_pele_clara', true));
+    const label = page.locator('svg text', { hasText: 'Documento' });
+    const side = async () => ((await label.boundingBox())!.x < 195 ? 'esquerda' : 'direita');
+    expect(await side()).toBe('esquerda');
+    await expect.poll(side).toBe('direita');
+    await expect(page.getByText('Tudo certo: toque em Tirar a foto')).toBeVisible();
+});
+
+test('selfie: webcam simples em janela grande manda uma foto do tamanho que o servidor aceita', async ({ visit }) => {
+    for (const [video, viewport] of [[[640, 480], { width: 1920, height: 937 }], [[1280, 720], { width: 2560, height: 1289 }]] as const) {
+        const page = await visit({ viewport });
+        await openCamera(page, 'selfie', { video: [...video] });
+        await expect(shutter(page)).toBeEnabled();
+        const [request] = await Promise.all([page.waitForRequest('**/documento-pessoal'), shutter(page).click()]);
+        // Altura e largura no cabeçalho do JPEG (marcador SOF0), dentro do formulário enviado.
+        const body = request.postDataBuffer()!;
+        const frame = body.indexOf(Buffer.from([0xff, 0xc0]), body.indexOf('image/jpeg'));
+        expect(Math.min(body.readUInt16BE(frame + 5), body.readUInt16BE(frame + 7))).toBeGreaterThanOrEqual(360);
+    }
+});
+
+test('selfie: a câmera abre sem esperar o detector de rosto baixar', async ({ visit }) => {
+    const page = await visit(PHONE);
+    let arrive = () => {};
+    const slow = new Promise<void>((resolve) => (arrive = resolve));
+    await page.route('**/*.bin', async (route) => {
+        await slow;
+        await route.continue();
+    });
+    await openCamera(page, 'selfie', selfieScene('selfie_pele_clara'));
+    await expect(shutter(page)).toBeEnabled();
+    // Sem ele, o documento já é conferido, mas o rosto ainda não: a moldura do rosto não fica verde.
+    const green = page.locator('.stroke-success-600');
+    await expect(green).toHaveCount(1);
+    arrive();
+    await expect(page.getByText('Tudo certo: toque em Tirar a foto')).toBeVisible();
+    await expect(green).toHaveCount(2);
 });
 
 test('celular com a câmera bloqueada: o link é copiado para abrir no Safari ou no Chrome, e recarregar pede a permissão de novo', async ({ visit }) => {

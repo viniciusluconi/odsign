@@ -373,7 +373,9 @@ class CameraCaptureTest extends TestCase
         $this->assertGreaterThanOrEqual(IdDocumentService::FILL_DENSITY, $this->onPage('idCapture', 'fillDensity'));
         $this->assertLessThan(IdDocumentService::BLUR_MAX, $this->onPage('idCapture', 'maxBlur'));
         $this->assertGreaterThan(ImageAnalyzer::TOLERANT[1], $this->onPage('idCapture', 'SHOT_PEAK'));
+        $this->assertGreaterThan(IdDocumentService::SELFIE_MIN_SIDE, $this->onPage('selfieCapture', 'MIN_SIDE'));
         // O mesmo recorte, do mesmo jeito.
+        $this->assertSame((float) IdDocumentService::SELFIE_FACE_IN_CARD, $this->onPage('selfieCapture', 'FACE_IN_CARD'));
         $this->assertSame((float) ImageAnalyzer::WIDTH, $this->onPage('idCapture', 'SHOT_WIDTH'));
         $this->assertStringContainsString('const BANDS = ['.implode(', ', ImageAnalyzer::BANDS).'];', (string) file_get_contents(resource_path('js/lib/idCapture.ts')));
     }
@@ -388,6 +390,8 @@ class CameraCaptureTest extends TestCase
                 $this->assertStringContainsString($needed, $m[1], $name);
             }
         }
+        // A câmera não espera o detector de rosto baixar.
+        $this->assertStringNotContainsString('Promise.all([openCamera', $read('SelfieCapture'));
         // A consulta do Continuar no celular passa por uma falha sem tirar o QR Code da tela.
         $this->assertMatchesRegularExpression('/onHttpException:.*429.*false/', $read('CaptureHandoff'));
         $this->assertStringContainsString('onNetworkError: () => false', $read('CaptureHandoff'));

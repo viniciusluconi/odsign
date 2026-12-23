@@ -81,6 +81,9 @@ class IdDocumentService
     /** Selfie: nitidez mínima da foto inteira (rosto e parede lisa têm bem menos detalhe que um documento). */
     public const SELFIE_SHARPNESS_MIN = 12;
 
+    /** Selfie: menor lado da foto, em pixels. A página envia mais (MIN_SIDE em selfieCapture.ts). */
+    public const SELFIE_MIN_SIDE = 360;
+
     /** Selfie: menor rosto aceito, em fração da largura da foto (mais longe, o documento ao lado fica ilegível). */
     public const SELFIE_FACE_MIN = 0.18;
 
@@ -281,7 +284,7 @@ class IdDocumentService
             return $this->reject($r, $side, 'Não conseguimos ler a foto. Tente de novo.', 'unreadable');
         }
         [$w, $h] = [imagesx($img), imagesy($img)];
-        if (min($w, $h) < 360) {
+        if (min($w, $h) < self::SELFIE_MIN_SIDE) {
             return $this->reject($r, $side, 'A foto ficou pequena. Tire a selfie de novo pela câmera desta página.', 'small');
         }
         if ($w / $h < 0.45 || $w / $h > 2.4) {

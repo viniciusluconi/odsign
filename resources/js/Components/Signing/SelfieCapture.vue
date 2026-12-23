@@ -99,10 +99,11 @@ async function start(deviceId?: string | null) {
     rejection.value = null;
     try {
         stopCamera(camera.value);
-        const [handle, loaded] = await Promise.all([openCamera(deviceId, 'user'), analyzer.ready ? Promise.resolve(true) : analyzer.load()]);
+        const handle = await openCamera(deviceId, 'user');
         if (unmounted) return stopCamera(handle);
         camera.value = handle;
-        detector.value = loaded;
+        // Sem esperar o detector de rosto: numa internet lenta, a câmera abre e a orientação do rosto entra quando ele chegar.
+        loadDetector();
         cameras.value = await listCameras();
         step.value = 'camera';
         await nextTick();
@@ -124,6 +125,11 @@ async function start(deviceId?: string | null) {
     } finally {
         opening.value = false;
     }
+}
+
+/** Baixa o detector de rosto (204 KB) uma vez; se falhou, a próxima abertura da câmera tenta de novo. */
+function loadDetector() {
+    if (!analyzer.ready) void analyzer.load().then((ok) => (detector.value = ok));
 }
 
 function stop() {
@@ -173,7 +179,7 @@ async function switchCamera() {
 }
 
 // ---------------------------------------------------------------- foto e verificação no servidor
-const faceOk = computed(() => !!report.value?.faceOk || (!detector.value && !!report.value));
+const faceOk = computed(() => !!report.value?.faceOk);
 const cardOk = computed(() => !!report.value?.cardOk);
 const ready = computed(() => faceOk.value && cardOk.value);
 /** Disparo manual: com rosto e documento bem enquadrados ou, depois de 3 s tentando, sempre (o servidor confere). */
@@ -308,8 +314,8 @@ onMounted(() => {
     window.addEventListener('keydown', onKey);
     document.addEventListener('visibilitychange', onVisibility);
     clock = setInterval(() => (now.value = Date.now()), 500);
-    // A cascata do detector (240 KB) já vai baixando enquanto a pessoa lê as orientações.
-    void analyzer.load().then((ok) => (detector.value = ok));
+    // Já vai baixando enquanto a pessoa lê as orientações.
+    loadDetector();
 });
 onBeforeUnmount(() => {
     unmounted = true;
