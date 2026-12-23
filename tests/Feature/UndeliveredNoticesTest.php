@@ -275,6 +275,42 @@ class UndeliveredNoticesTest extends TestCase
         $this->assertCount(1, $this->bell());
     }
 
+    /** Reenviar diz para corrigir a forma de envio, e a pessoa corrige na hora: a mensagem que falhou pelo canal antigo não vira aviso. */
+    #[TestWith(['email'])]
+    #[TestWith(['sms'])]
+    public function test_invite_moved_to_another_channel_after_failing_is_not_reported(string $channel): void
+    {
+        $this->blockedFor(30);
+        Http::fake(['smsmais.com/send' => fn (HttpRequest $r) => Http::response([['id' => 1001, 'to' => $r['messages'][0]['destinations'][0]['to'], 'msg' => $r['messages'][0]['msg'], 'externalId' => $r['messages'][0]['id']]])]);
+        $this->smsReady(['signing_invite']);
+        $env = $this->sent($this->sender, [$this->person('Bruno', null, '(11) 98765-4321')], ['subject' => 'Proposta']);
+        $this->work();
+        $this->assertSame('failed', WhatsappMessage::sole()->status);
+        $this->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $this->travel(1)->minutes();
+        $contact = $channel === 'email' ? ['email' => 'bruno@teste.test', 'phone' => null] : ['phone' => '(11) 98765-4321'];
+        $this->sendFromScreen($env->fresh(), $this->screenPayload($env, [$env->recipients[0]->id => ['channel' => $channel] + $contact]))->assertSessionHasNoErrors();
+        $this->hours(1);
+        $this->assertSame(1, $channel === 'email' ? $this->mailsTo('bruno@teste.test')->count() : SmsMessage::where('status', 'accepted')->count());
+        $this->assertSame([], $this->bell());
+    }
+
+    /** O convite falhou e, antes da varredura, a correção abriu e ficou dias aberta: ao desistir dela, a pessoa é chamada. */
+    public function test_invite_that_failed_just_before_the_correction_goes_out_when_it_is_abandoned(): void
+    {
+        $this->blockedFor(30);
+        $env = $this->sent($this->sender, [$this->person('Bruno', null, '(11) 98765-4321')], ['subject' => 'Proposta']);
+        $this->work();
+        $this->assertSame('failed', WhatsappMessage::sole()->status);
+        $this->travel(2)->minutes();
+        $this->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $this->travel(3)->days();
+        $this->post(route('envelopes.correct.cancel', $env))->assertSessionHasNoErrors();
+        $this->hours(1);
+        $this->assertSame(['failed', 'accepted'], WhatsappMessage::orderBy('id')->pluck('status')->all());
+        $this->assertSame([], $this->bell());
+    }
+
     /** O convite venceu na fila com a correção aberta por dias: quem desiste dela chama a pessoa de novo. */
     #[TestWith(['whatsapp'])]
     #[TestWith(['sms'])]
