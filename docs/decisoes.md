@@ -98,6 +98,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Limite de plano mudado no Superadmin: a tela diz quantas contas mudam antes de salvar, e o limite menor, para quem já paga, só vale na renovação | `docs/superadmin.md` |
 | 23/12/2026 | Excluir conta com envelope em curso: ele é anulado antes, com o aviso de sempre a quem ia assinar | `docs/superadmin.md` |
 | 23/12/2026 | Cobranças de conta excluída: ficam só o valor, a data e o CPF ou CNPJ do pagador, por 5 anos | `docs/superadmin.md` |
+| 23/12/2026 | Arrependimento de 7 dias: a janela Cancelar plano diz que dá para receber o valor de volta, até quando e onde pedir (Fale conosco) | `docs/modulos/contratacao-online.md` |
 
 ## Decisões substituídas
 

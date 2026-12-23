@@ -79,7 +79,8 @@ const props = defineProps<{
     freePeriod: { until: string; days_left: number | null; ended: boolean } | null;
     awaitingPlan: { reason: string | null; plan: string | null } | null;
     // Cancelar plano: até quando o plano segue (o vencimento já pago; com a mensalidade vencida, hoje) e o que vem depois.
-    cancellation: { ends_at: string; unpaid: boolean; fallback: string | null; pending: string | null } | null;
+    // refund: nos 7 dias do arrependimento, até quando pedir o valor de volta, e onde.
+    cancellation: { ends_at: string; unpaid: boolean; fallback: string | null; pending: string | null; refund: { until: string; url: string } | null } | null;
     // Plano já cancelado, ainda em vigor até `until` (sem renovação); `resumable`: dá para desfazer (até o último dia), com a
     // próxima cobrança de `value` em `resume_due`.
     canceled: { plan: string | null; until: string | null; canceled_at: string | null; fallback: string | null; resumable: boolean; resume_due: string; value: number } | null;
@@ -574,6 +575,10 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 </p>
                 <p class="text-on-surface-variant">
                     {{ cancellation.fallback ? `Depois dessa data, a conta vai para o plano ${cancellation.fallback}.` : 'Depois dessa data, o envio de envelopes para até você contratar um plano. Seus envelopes, documentos e modelos continuam disponíveis.' }}
+                </p>
+                <p v-if="cancellation.refund">
+                    Contratou há menos de 7 dias e se arrependeu? Você tem direito ao valor de volta: peça até {{ formatDate(cancellation.refund.until) }} no
+                    <UiButton variant="link" external :href="cancellation.refund.url" target="_blank" rel="noopener">Fale conosco<span class="sr-only"> (abre em outra aba)</span></UiButton>.
                 </p>
                 <p v-if="scheduled" class="text-on-surface-variant">A mudança marcada para o plano {{ scheduled.plan }} também é cancelada.</p>
                 <p v-if="cancellation.pending" class="text-on-surface-variant">O pedido do plano {{ cancellation.pending }} que aguarda pagamento também é cancelado.</p>

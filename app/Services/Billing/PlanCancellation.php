@@ -69,6 +69,18 @@ class PlanCancellation
         return $sub;
     }
 
+    /** Direito de arrependimento de quem contrata pela internet (Código de Defesa do Consumidor, art. 49). */
+    public const WITHDRAWAL_DAYS = 7;
+
+    /** Até quando dá para pedir o valor de volta: 7 dias do primeiro pagamento da assinatura (a renovação não conta); null: já passou. */
+    public static function withdrawalUntil(Subscription $sub): ?string
+    {
+        $paid = $sub->payments()->whereNull('asaas_reference')->where('status', 'received')->orderBy('due_date')->orderBy('id')->first()?->paid_at;
+        $until = Dates::local($paid)?->copy()->addDays(self::WITHDRAWAL_DAYS)->toDateString();
+
+        return $until && $until >= Dates::today() ? $until : null;
+    }
+
     /** A assinatura cancelada que ainda dá para desfazer: em vigor, até o último dia (ends_at, inclusive). */
     public function resumable(Account $account): ?Subscription
     {

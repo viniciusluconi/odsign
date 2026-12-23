@@ -431,6 +431,26 @@ class PlanCancellationTest extends TestCase
         $this->actingAs($admin->fresh())->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('awaitingPlan.reason', 'canceled')->where('awaitingPlan.plan', 'Team'));
     }
 
+    /** Direito de arrependimento: nos 7 dias da contratação, a janela Cancelar plano diz que dá para receber o valor de volta e onde pedir. */
+    public function test_in_the_first_seven_days_the_window_tells_how_to_get_the_money_back(): void
+    {
+        config(['site.domain' => 'odsign.test']);
+        [$admin, $sub] = $this->subscribed();
+        $refund = fn () => $this->actingAs($admin->fresh())->get(route('settings.plan'))->viewData('page')['props']['cancellation']['refund'];
+        Payment::where('asaas_payment_id', 'pay_0')->update(['paid_at' => '2026-11-14 01:00:00']); // 13/11 em Brasília
+
+        Carbon::setTestNow('2026-11-16 12:00:00');
+        $this->assertSame(['until' => '2026-11-20', 'url' => 'https://odsign.test/contato?assunto=cobranca'], $refund());
+        Carbon::setTestNow('2026-11-21 02:00:00'); // 20/11 em Brasília: ainda é o 7º dia
+        $this->assertNotNull($refund());
+        Carbon::setTestNow('2026-11-21 12:00:00');
+        $this->assertNull($refund());
+        // A renovação não reabre o prazo.
+        Payment::where('asaas_payment_id', 'pay_1')->update(['status' => 'received', 'paid_at' => '2026-12-13 12:00:00']);
+        Carbon::setTestNow('2026-12-14 12:00:00');
+        $this->assertNull($refund());
+    }
+
     public function test_free_days_still_valid_send_the_account_back_to_the_free_plan(): void
     {
         [$admin, $sub] = $this->subscribed(['next_due_date' => '2026-11-25'], ['free_until' => '2026-12-10']);

@@ -38,6 +38,12 @@ outras só o administrador entrava, e só em Plano e cobrança.
   (`Account::blocked`): ninguém entra, e a API e os apps param. Para fechar uma conta que está só com os envios parados, a equipe usa
   Reativar e depois Suspender.
 
+## Arrependimento em 7 dias (23/12/2026)
+
+Nos 7 dias do primeiro pagamento da assinatura, a janela **Cancelar plano** diz que a pessoa tem direito ao valor de volta, até quando e
+onde pedir (Fale conosco; `PlanCancellation::withdrawalUntil`). A renovação não reabre o prazo. O pedido é atendido pela equipe, com o
+estorno no Asaas, que encerra o plano sozinho.
+
 ## Trocar de plano (23/12/2026)
 
 - **Plano maior:** contratação, como sempre: paga e começa na hora. A página de pagamento avisa antes que os dias já pagos do plano

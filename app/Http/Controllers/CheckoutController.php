@@ -27,6 +27,7 @@ use App\Services\Billing\TrialService;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
+use App\Support\SiteLinks;
 use App\Support\TaxId;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
@@ -160,6 +161,8 @@ class CheckoutController extends Controller
                 'unpaid' => PlanCancellation::unpaid($cancelable),
                 'fallback' => TrialService::freePlanFor($account, Carbon::parse(PlanCancellation::endsAt($cancelable))->addDay()->toDateString(), (int) $cancelable->plan_id)?->name,
                 'pending' => $pending?->plan?->name,
+                // Arrependimento (7 dias da contratação): até quando pedir o valor de volta, e onde.
+                'refund' => ($until = PlanCancellation::withdrawalUntil($cancelable)) && ($contact = SiteLinks::contact('cobranca') ?? self::supportUrl()) ? ['until' => $until, 'url' => $contact] : null,
             ] : null,
             // Plano já cancelado, ainda em vigor: até quando, o que acontece depois e o desfazer (até o último dia), com o
             // valor e o vencimento da próxima cobrança se a renovação voltar.
