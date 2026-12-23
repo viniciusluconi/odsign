@@ -375,7 +375,8 @@ class OutboundWebhookTest extends TestCase
     protected function withServer(): Webhook
     {
         $this->useQueue();
-        $this->freezeTime();
+        // De manhã: as 6 horas de tentativas não atravessam a meia-noite de Brasília, que separa os avisos por dia.
+        $this->travelTo(now()->setTime(12, 0));
         Http::fake(function (ClientRequest $r) {
             if (! str_contains(strtolower($r->url()), 'mudo.cliente.test')) {
                 return Http::response('ok');
