@@ -42,3 +42,20 @@ test('nome sem espaço na página do envelope: quebra na coluna dele, sem cobrir
         }
     }
 });
+
+test('digitar na pesquisa e abrir outra página: a lista não puxa a pessoa de volta', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    await enter(page, await newOwner(), '/modelos');
+    const visits: string[] = [];
+    page.on('request', (r) => r.headers()['x-inertia'] && visits.push(new URL(r.url()).pathname));
+    await page.getByRole('searchbox', { name: 'Pesquisar modelos' }).pressSequentially('ana');
+    await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Relatórios' }).click();
+    await expect(page.getByRole('heading', { name: 'Relatórios' })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(visits).toEqual(['/relatorios']);
+
+    // Na própria lista, a pesquisa segue como antes.
+    await page.goto('/modelos');
+    await page.getByRole('searchbox', { name: 'Pesquisar modelos' }).pressSequentially('ana');
+    await expect(page).toHaveURL(/\/modelos\?.*q=ana/);
+});

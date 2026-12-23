@@ -46,6 +46,14 @@ router.on('flash', (event) => {
     if (challenge) void startFirebaseSms(challenge);
 });
 
+// As listas se atualizam trocando a própria página (`replace`), e a pesquisa delas espera 350 ms sem digitar. Quem já saiu para
+// outra página, ou está saindo, não é puxado de volta.
+let leaving = false;
+const elsewhere = (url: URL) => url.pathname !== window.location.pathname;
+router.on('start', ({ detail: { visit } }) => void (visit.async || (leaving = elsewhere(visit.url))));
+router.on('finish', ({ detail: { visit } }) => void (visit.async || (leaving = false)));
+router.on('before', ({ detail: { visit } }) => (visit.replace && (leaving || elsewhere(visit.url)) ? false : undefined));
+
 // Sem internet, ou com o pedido barrado antes do app (a resposta não é uma página do Inertia): um aviso em português, no lugar
 // de nada ou da página de erro de quem barrou. As atualizações de fundo (assíncronas) falham em silêncio e tentam de novo.
 let asked = 0;
