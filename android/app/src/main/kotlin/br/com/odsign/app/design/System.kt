@@ -18,6 +18,7 @@ import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import br.com.odsign.core.domain.FileNames
 import br.com.odsign.core.models.UploadFile
 import com.google.android.play.core.review.ReviewManagerFactory
 import java.io.ByteArrayOutputStream
@@ -50,8 +51,7 @@ object TemporaryFiles {
 
     fun write(context: Context, data: ByteArray, filename: String): File {
         val folder = folder(context).apply { mkdirs() }
-        val safe = filename.replace("/", "-").replace(":", "-").replace("\\", "-").ifBlank { "documento.pdf" }
-        val file = File(folder, safe)
+        val file = File(folder, FileNames.onDisk(filename))
         file.writeBytes(data)
         return file
     }

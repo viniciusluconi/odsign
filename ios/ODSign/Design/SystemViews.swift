@@ -161,8 +161,7 @@ enum TemporaryFiles {
     static func write(_ data: Data, named filename: String) throws -> URL {
         let folder = Self.folder
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let safe = filename.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        let url = folder.appendingPathComponent(safe.isEmpty ? "documento.pdf" : safe)
+        let url = folder.appendingPathComponent(FileNames.onDisk(filename))
         try? FileManager.default.removeItem(at: url)
         try data.write(to: url, options: [.atomic, .completeFileProtection])
         return url

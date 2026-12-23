@@ -3,6 +3,7 @@ package br.com.odsign.core
 import br.com.odsign.core.domain.AuthMethod
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.EmailAddress
+import br.com.odsign.core.domain.FileNames
 import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.Formatting
 import br.com.odsign.core.domain.PagePreview
@@ -78,6 +79,18 @@ class DomainTest {
         assertEquals(emptyList<String>(), ana.problems(null))
         assertEquals(listOf("Confira o celular de Ana, com o DDD."), ana.copy(phone = "98765-4321").problems(null))
         assertEquals(listOf("Informe um celular válido com DDD para Ana."), ana.copy(phone = "98765-4321", channel = Channel.WHATSAPP).problems(null))
+    }
+
+    /** O nome longo é cortado para o aparelho gravar, com a extensão; o que cabe não muda. */
+    @Test
+    fun fileNamesFitTheDevice() {
+        assertEquals("Contrato de locação.pdf", FileNames.onDisk("Contrato de locação.pdf"))
+        assertEquals("Contrato- obra 1-2.pdf", FileNames.onDisk("Contrato: obra 1/2.pdf"))
+        for (empty in listOf("", "  ", "..", ".pdf")) assertEquals("documento.pdf", FileNames.onDisk(empty))
+        assertEquals("documento.docx", FileNames.onDisk(".docx"))
+        assertEquals("ã".repeat(98) + ".pdf", FileNames.onDisk("ã".repeat(150) + ".pdf"))
+        assertEquals("a".repeat(200), FileNames.onDisk("a".repeat(300)))
+        assertEquals("o ponto no meio do nome não é a extensão", "Aditivo n. 2 ao contrato de locação", FileNames.onDisk("Aditivo n. 2 ao contrato de locação"))
     }
 
     /** A página na largura da tela; a muito comprida encolhe na mesma proporção, para caber na memória. */

@@ -60,6 +60,19 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(ana.problems(capabilities: nil), ["Informe um celular válido com DDD para Ana."])
     }
 
+    /// O nome longo é cortado para o aparelho gravar, com a extensão; o que cabe não muda.
+    func testFileNamesFitTheDevice() {
+        XCTAssertEqual(FileNames.onDisk("Contrato de locação.pdf"), "Contrato de locação.pdf")
+        XCTAssertEqual(FileNames.onDisk("Contrato: obra 1/2.pdf"), "Contrato- obra 1-2.pdf")
+        for empty in ["", "  ", "..", ".pdf"] {
+            XCTAssertEqual(FileNames.onDisk(empty), "documento.pdf")
+        }
+        XCTAssertEqual(FileNames.onDisk(".docx"), "documento.docx")
+        XCTAssertEqual(FileNames.onDisk(String(repeating: "ã", count: 150) + ".pdf"), String(repeating: "ã", count: 98) + ".pdf")
+        XCTAssertEqual(FileNames.onDisk(String(repeating: "a", count: 300)), String(repeating: "a", count: 200))
+        XCTAssertEqual(FileNames.onDisk("Aditivo n. 2 ao contrato de locação"), "Aditivo n. 2 ao contrato de locação", "o ponto no meio do nome não é a extensão")
+    }
+
     /// A página digitalizada cabe numa A4 a 200 dpi, de pé ou deitada, na mesma proporção.
     func testScannedPageIsReducedToA4At200Dpi() {
         func pixels(_ width: Double, _ height: Double) -> [Double] {

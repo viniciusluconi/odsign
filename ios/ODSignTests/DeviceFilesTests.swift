@@ -44,6 +44,14 @@ final class DeviceFilesTests: XCTestCase {
         XCTAssertTrue(files.fileExists(atPath: own.path))
     }
 
+    func testLongNamesCanBeSaved() async throws {
+        for name in [String(repeating: "a", count: 300), String(repeating: "Locação ", count: 40)] {
+            let url = try TemporaryFiles.write(Data("um".utf8), named: name + ".pdf")
+            XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "um")
+            XCTAssertEqual(url.pathExtension, "pdf")
+        }
+    }
+
     func testCopiedSecretCanBePasted() {
         SecretClipboard.copy("JBSWY3DPEHPK3PXP")
         XCTAssertEqual(UIPasteboard.general.string, "JBSWY3DPEHPK3PXP")

@@ -31,6 +31,13 @@ class DeviceFilesTest {
     }
 
     @Test
+    fun longNamesCanBeSaved() {
+        for (name in listOf("a".repeat(300) + ".pdf", "Locação ".repeat(40) + ".pdf")) {
+            assertEquals("um", TemporaryFiles.write(context, "um".toByteArray(), name).readText())
+        }
+    }
+
+    @Test
     fun copiedSecretsAreMarkedAsSensitive() {
         SecretClipboard.copy(context, "Chave do ODSign", "JBSWY3DPEHPK3PXP")
         val clip = context.getSystemService(ClipboardManager::class.java).primaryClip!!
