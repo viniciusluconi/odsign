@@ -94,7 +94,8 @@ class UploadedFilesTest extends TestCase
         if (! $qpdf = PdfService::qpdf()) {
             $this->markTestSkipped('qpdf não instalado.');
         }
-        [$in, $out] = [tempnam(sys_get_temp_dir(), 'odt'), tempnam(sys_get_temp_dir(), 'odt')];
+        // Com o final .pdf: no Ubuntu do CI, o qpdf só abre arquivos assim.
+        [$in, $out] = [app(PdfService::class)->tempFile('odt'), app(PdfService::class)->tempFile('odt')];
         try {
             file_put_contents($in, $pdf);
             (new Process([$qpdf, '--encrypt', $open, $owner, '256', ...$options, '--', $in, $out]))->mustRun();
