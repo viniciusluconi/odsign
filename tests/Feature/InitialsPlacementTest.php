@@ -149,7 +149,7 @@ class InitialsPlacementTest extends TestCase
         };
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [UploadedFile::fake()->createWithContent("{$name}.pdf", $source->Output('', 'S'))]])->assertOk();
         $env->forceFill(['envelope_id_stamping' => true, 'status' => 'sent'])->save();
         $names = ['Ricardo', 'João Freitas Zanetti', 'Ângela Gomes Prado', 'Álvaro Assis Ferreira', 'Paulo Farias Vieira', 'Olga Barros Zanetti', 'Gustavo Campos', 'Pedro Freitas Zanetti', 'Júlia Farias Zanetti', 'Ana Dias Zanetti'];

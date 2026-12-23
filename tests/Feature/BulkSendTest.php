@@ -31,7 +31,7 @@ class BulkSendTest extends TestCase
     protected function template(User $sender): Envelope
     {
         $this->actingAs($sender)->post(route('templates.store'))->assertRedirect();
-        $tpl = Envelope::templates()->latest()->first();
+        $tpl = Envelope::templates()->latest()->latest('id')->first();
         $this->postJson(route('documents.store', $tpl), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $tpl), ['template_name' => 'Prestação de serviços', 'subject' => 'Contrato de prestação de serviços', 'recipients' => [
             ['type' => 'signer', 'role_name' => 'Cliente', 'name' => null, 'email' => null, 'routing_order' => 1, 'channel' => 'email', 'auth_method' => 'link', 'require_tax_id' => false, 'sign_as' => ['contractor']],
@@ -300,7 +300,7 @@ class BulkSendTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('templates.store'))->assertRedirect();
-        $tpl = Envelope::templates()->latest()->first();
+        $tpl = Envelope::templates()->latest()->latest('id')->first();
         $this->post(route('batches.preview', $tpl), ['file' => $this->csv("Nome;E-mail\nAna;ana@teste.test\n")], ['Accept' => 'application/json'])
             ->assertStatus(422)->assertJsonPath('errors.file.0', 'Este modelo não tem documento. Edite o modelo e adicione o documento antes de enviar em massa.');
     }

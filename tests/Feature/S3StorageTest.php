@@ -40,7 +40,7 @@ class S3StorageTest extends TestCase
     protected function sentEnvelope(User $sender, ?string $accessCode = null): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Contrato S3',
@@ -118,7 +118,7 @@ class S3StorageTest extends TestCase
     protected function sentWithAuth(User $sender, string $method = 'signature'): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Contrato S3',
@@ -336,7 +336,7 @@ class S3StorageTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         // O original grava; o PDF convertido (`{base}.pdf`) é recusado.
         $this->failingDisk('local', ['/\/[A-Za-z0-9]{12}\.pdf$/']);
 
@@ -461,7 +461,7 @@ class S3StorageTest extends TestCase
     {
         $owner = User::factory()->create();
         $this->actingAs($owner)->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $colleague = User::factory()->role('sender')->create(['account_id' => $owner->account_id]);
 
         $this->actingAs($colleague)->putJson(route('documents.reorder', $env), ['ids' => []])->assertForbidden();

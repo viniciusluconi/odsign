@@ -20,7 +20,7 @@ class DownloadNamesTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
 
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf('Contrato de Locação: Ana.pdf')]])
             ->assertOk()->assertJsonPath('subject', 'Contrato de Locação: Ana');
@@ -30,7 +30,7 @@ class DownloadNamesTest extends TestCase
 
         // Nome já escolhido fica; nos modelos, nada é sugerido.
         $this->post(route('envelopes.store'));
-        $named = Envelope::query()->whereKeyNot($env->id)->latest('created_at')->first();
+        $named = Envelope::query()->whereKeyNot($env->id)->latest('created_at')->latest('id')->first();
         $named->update(['subject' => 'Locação do apartamento 12']);
         $this->postJson(route('documents.store', $named), ['files' => [$this->fixturePdf('contrato.pdf')]])->assertOk();
         $this->assertSame('Locação do apartamento 12', $named->fresh()->subject);
@@ -43,7 +43,7 @@ class DownloadNamesTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf('Contrato de Locação: Ana.pdf'), $this->fixturePdf('Anexo I.pdf')]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Locação do apartamento 12',

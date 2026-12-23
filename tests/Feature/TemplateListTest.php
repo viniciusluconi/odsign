@@ -20,7 +20,7 @@ class TemplateListTest extends TestCase
     protected function template(User $user, string $name, bool $document = true): Envelope
     {
         $this->actingAs($user)->post(route('templates.store'))->assertRedirect();
-        $tpl = Envelope::templates()->where('sender_id', $user->id)->latest()->first();
+        $tpl = Envelope::templates()->where('sender_id', $user->id)->latest()->latest('id')->first();
         $tpl->update(['template_name' => $name, 'subject' => $name]);
         if ($document) {
             $this->postJson(route('documents.store', $tpl), ['files' => [$this->fixturePdf()]])->assertOk();
