@@ -133,7 +133,8 @@ struct ContactsView: View {
         let search = search
         list.want(search)
         loading = true
-        defer { loading = false }
+        // A busca de antes termina depois desta começar: só a que a tela quer desliga o carregando.
+        defer { if list.wanted == search { loading = false } }
         do {
             let page = try await app.api.contacts(search: search)
             if Task.isCancelled { return }

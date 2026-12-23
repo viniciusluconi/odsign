@@ -239,6 +239,18 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(fill.body, TemplateUseRecipient(id: 1, name: "Bruno", email: nil, phone: "+5511987654321", channel: "whatsapp"))
         fill.channel = .email
         XCTAssertEqual(fill.problems(capabilities: nil), ["Informe um e-mail válido para Bruno."])
+        // Só o campo da forma de envio aparece: o pedaço que ficou no outro não vai nem trava o envio, e o que está inteiro continua indo.
+        fill.email = "bruno@x.test"
+        XCTAssertEqual(fill.body.phone, "+5511987654321")
+        fill.phone = "(11) 9876"
+        XCTAssertTrue(fill.problems(capabilities: nil).isEmpty)
+        XCTAssertNil(fill.body.phone)
+        fill.channel = .whatsapp
+        fill.phone = "(11) 98765-4321"
+        XCTAssertEqual(fill.body.email, "bruno@x.test")
+        fill.email = "bruno@"
+        XCTAssertTrue(fill.problems(capabilities: nil).isEmpty)
+        XCTAssertNil(fill.body.email)
     }
 
     /// O modelo só com o documento, sem papéis, começa com uma pessoa em branco; quem não tem papel vai sem o `id`, que o

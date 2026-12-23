@@ -83,7 +83,8 @@ struct TemplatesView: View {
         let search = search
         list.want(search)
         loading = true
-        defer { loading = false }
+        // A busca de antes termina depois desta começar: só a que a tela quer desliga o carregando.
+        defer { if list.wanted == search { loading = false } }
         do {
             let page = try await app.api.templates(search: search)
             if Task.isCancelled { return }
@@ -326,6 +327,8 @@ struct UseTemplateView: View {
                     app.open(.envelope(sent.id))
                 } onNew: {
                     self.sent = nil
+                    // Outro documento é outro envio: com a chave de antes, o servidor devolveria o envelope que já saiu.
+                    sendKey = SendKey()
                     attempted = false
                     if let template {
                         fills = template.fills(capabilities: capabilities)

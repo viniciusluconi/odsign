@@ -22,7 +22,8 @@ final class EnvelopeListModel {
         let query = Query(scope: scope, search: search)
         list.want(query)
         loading = !list.answered
-        defer { loading = false }
+        // A busca de antes termina depois desta começar: só a que a tela quer desliga o carregando.
+        defer { if list.wanted == query { loading = false } }
         do {
             let page = try await app.api.envelopes(scope: scope, search: query.search, page: 1)
             if Task.isCancelled {

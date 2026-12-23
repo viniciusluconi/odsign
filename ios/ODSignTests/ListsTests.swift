@@ -73,4 +73,25 @@ final class ListsTests: XCTestCase {
         XCTAssertEqual(model.items.first?.subject, "completed 1")
         XCTAssertNil(model.error)
     }
+
+    /// Digitou "con" e completou "contrato": a primeira busca termina, e a tela segue carregando em vez de dizer que não há nada.
+    func testTheListKeepsLoadingWhenTheOldSearchEnds() async {
+        let server = TestServer(total: 45)
+        let app = await signedIn(server)
+        let model = EnvelopeListModel()
+        server.close("GET envelopes")
+        model.search = "con"
+        let old = Task { await model.reload(app, scope: .situation(.all)) }
+        await wait("a primeira busca foi pedida") { server.calls.filter { $0 == "GET envelopes" }.count == 1 }
+        old.cancel()
+        model.search = "contrato"
+        let new = Task { await model.reload(app, scope: .situation(.all)) }
+        await wait("a segunda busca foi pedida") { server.calls.filter { $0 == "GET envelopes" }.count == 2 }
+        await old.value
+        XCTAssertTrue(model.loading)
+        server.open("GET envelopes")
+        await new.value
+        XCTAssertFalse(model.loading)
+        XCTAssertEqual(model.items.count, 20)
+    }
 }

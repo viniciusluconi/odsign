@@ -27,6 +27,8 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(PhoneNumber.typing("+351 91"), "+35191")
         XCTAssertEqual(PhoneNumber.typing("5511987654321"), "(11) 98765-4321", "colou com o 55 na frente")
         XCTAssertEqual(PhoneNumber.typing("55991234567"), "(55) 99123-4567", "55 também é um DDD")
+        XCTAssertEqual(PhoneNumber.typing("(55) 99123-45678"), "(55) 99123-4567", "um dígito a mais não troca o número")
+        XCTAssertEqual(PhoneNumber.typing("(55) 11 3333-4444"), "(11) 3333-4444", "colou com o código do país entre parênteses")
     }
 
     /// Os documentos somados cabem num envio: o limite que o servidor informa ou, sem ele, um pouco menos que os 30 MB.
