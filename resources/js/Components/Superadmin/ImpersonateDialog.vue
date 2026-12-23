@@ -34,7 +34,7 @@ function go() {
     <UiModal v-model:open="open" :title="target ? `Acessar como ${target.name}?` : 'Acessar como'" size="sm" :dismissible="!busy">
         <div v-if="target" class="space-y-3 text-sm">
             <p>Você entra no app como <b class="font-medium">{{ target.name }}</b><template v-if="target.email"> ({{ target.email }})</template> e vê o que essa pessoa vê.</p>
-            <p>Tudo o que fizer fica no log em seu nome, marcado como “acessar como”. O acesso termina sozinho em 60 minutos e você volta para esta tela.</p>
+            <p>É só para consulta: nada pode ser enviado, assinado, mudado ou excluído no lugar do cliente. O acesso fica em Atividades, em seu nome, termina sozinho em 60 minutos e volta para esta tela.</p>
             <UiTextarea id="impersonate-reason" v-model="reason" label="Motivo (opcional)" :rows="2" maxlength="300" placeholder="Ex.: chamado de suporte, conferir um envio" help="Fica em Atividades, junto com o acesso." />
         </div>
         <template #footer>

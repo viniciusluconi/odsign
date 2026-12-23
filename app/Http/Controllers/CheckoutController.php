@@ -593,14 +593,10 @@ class CheckoutController extends Controller
 
     /**
      * POST /configuracoes/plano/cancelar-plano: o administrador cancela o plano quando quiser. A cobrança recorrente é
-     * cancelada na hora (a assinatura sai do Asaas) e o plano segue até o fim do período pago (PlanCancellation). No
-     * "acessar como", não: cancelar é decisão do próprio cliente.
+     * cancelada na hora (a assinatura sai do Asaas) e o plano segue até o fim do período pago (PlanCancellation).
      */
     public function cancelPlan(Request $request, PlanCancellation $cancellation): RedirectResponse
     {
-        if ($request->session()->has('impersonator_id')) {
-            return redirect()->route('settings.plan')->with('error', 'No acesso como, só o administrador da conta pode cancelar o plano.');
-        }
         try {
             $sub = $cancellation->cancel($request->user()->account, $request->user());
         } catch (RuntimeException $e) {
@@ -614,13 +610,10 @@ class CheckoutController extends Controller
 
     /**
      * POST /configuracoes/plano/desfazer-cancelamento: até o último dia do plano cancelado, a renovação volta como antes
-     * (PlanCancellation::resume). No "acessar como", não.
+     * (PlanCancellation::resume).
      */
     public function resumePlan(Request $request, PlanCancellation $cancellation): RedirectResponse
     {
-        if ($request->session()->has('impersonator_id')) {
-            return redirect()->route('settings.plan')->with('error', 'No acesso como, só o administrador da conta pode desfazer o cancelamento.');
-        }
         try {
             [$sub, $viaLink] = $cancellation->resume($request->user()->account, $request->user());
         } catch (RuntimeException $e) {

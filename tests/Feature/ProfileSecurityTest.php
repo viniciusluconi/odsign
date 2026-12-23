@@ -174,8 +174,8 @@ class ProfileSecurityTest extends TestCase
         $as()->post(route('settings.profile.email.request'), ['email' => 'invasor@exemplo.com', 'current_password' => 'senha-atual'])->assertForbidden();
         $as()->post(route('settings.profile.email.confirm'), ['code' => '123456'])->assertForbidden();
         $this->assertNull($u->fresh()->pending_email);
-        $as()->put(route('settings.profile.update'), $this->profile($u, ['name' => 'Ana Corrigida']))->assertSessionHasNoErrors();
-        $this->assertSame('Ana Corrigida', $u->fresh()->name, 'o nome e o fuso seguem editáveis');
+        $as()->put(route('settings.profile.update'), $this->profile($u, ['name' => 'Ana Corrigida']))->assertForbidden();
+        $this->assertSame($u->name, $u->fresh()->name, 'só consulta (ReadOnlyImpersonationTest)');
         $as()->delete(route('settings.profile.email.cancel'))->assertForbidden();
         $as()->put(route('settings.phone.update'), ['phone' => '(21) 99999-0000'])->assertForbidden();
         $as()->post(route('phone.send'), ['phone' => '(21) 99999-0000', 'current_password' => 'senha-atual'])->assertForbidden();
@@ -236,8 +236,8 @@ class ProfileSecurityTest extends TestCase
             $this->put(route('settings.users.update', $user), $this->userFields($user, ['phone' => '(21) 99999-0000']))->assertForbidden();
             $this->assertSame([$user->email, $user->phone, null], [$user->fresh()->email, $user->fresh()->phone, $user->fresh()->pending_email]);
         }
-        $this->put(route('settings.users.update', $colleague), $this->userFields($colleague, ['name' => 'Bia Corrigida']))->assertSessionHasNoErrors();
-        $this->assertSame('Bia Corrigida', $colleague->fresh()->name);
+        $this->put(route('settings.users.update', $colleague), $this->userFields($colleague, ['name' => 'Bia Corrigida']))->assertForbidden();
+        $this->assertSame($colleague->name, $colleague->fresh()->name);
         Mail::assertNothingSent();
     }
 

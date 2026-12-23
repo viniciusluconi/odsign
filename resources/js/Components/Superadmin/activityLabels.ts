@@ -10,6 +10,7 @@ export const ACTION_LABELS: Record<string, string> = {
     deleted: 'excluiu',
     restored: 'restaurou',
     impersonate_start: 'acessou como',
+    envelope_downloaded: 'baixou o',
     impersonate_stop: 'encerrou o acesso como',
     impersonate_expired: 'teve encerrado depois de 60 minutos o acesso como',
     permissions_updated: 'alterou permissões de',

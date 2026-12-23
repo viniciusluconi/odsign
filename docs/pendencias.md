@@ -90,7 +90,7 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
   devolução de e-mail; o ritmo do envio em massa pelo número do QR Code.
 - **Planos e cobrança:** troca de plano, estorno, arrependimento (item 6), trocar o cartão, teto contra abuso no WhatsApp e no SMS, mudança de
   limite de um plano em uso e ações em lote também no Team (hoje o Starter tem e ele não).
-- **Conta e equipe:** o alcance do Acessar como, excluir a conta com envelopes em curso e o que guardar depois de excluir.
+- **Conta e equipe:** excluir a conta com envelopes em curso e o que guardar depois de excluir.
 
 ### No servidor e nos painéis
 

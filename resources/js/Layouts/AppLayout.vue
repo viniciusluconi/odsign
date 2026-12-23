@@ -200,7 +200,7 @@ const folderModal = ref(false);
     <WorkspaceLayout :home="route('home')">
         <template #notice>
             <div v-if="imp" class="ods-impersonation">
-                <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }})<template v-if="imp.since"> desde {{ formatTime(imp.since) }}; termina sozinho às {{ formatTime(imp.until ?? imp.since) }}</template>.</span>
+                <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }}), só para consulta<template v-if="imp.since"> desde {{ formatTime(imp.since) }}; termina sozinho às {{ formatTime(imp.until ?? imp.since) }}</template>.</span>
                 <UiButton variant="ghost" size="sm" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</UiButton>
             </div>
         </template>

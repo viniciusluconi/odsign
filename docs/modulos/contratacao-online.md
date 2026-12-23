@@ -162,5 +162,5 @@ Escopo: `CheckoutController` (`start`, `show`, `payment`, `pay`, `status`, `canc
 
 **Observações**
 - `PUT /customers/{id}` segue a referência atual da API v3 ("Atualizar cliente existente"); confirmar com a API key sandbox junto com o restante da pendência do Asaas (`docs/pendencias.md`).
-- `cancel` continua liberado no "acessar como" (desistir de um pedido não pago não muda o plano); cancelar o plano e desfazer seguem bloqueados nele.
+- Desde 23/12/2026, no "acessar como" nada disso passa: ele é só consulta (`ReadOnlyImpersonation`).
 

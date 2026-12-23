@@ -15,6 +15,7 @@ use App\Http\Middleware\EnsureTokenScope;
 use App\Http\Middleware\ExpireImpersonation;
 use App\Http\Middleware\FirebaseSession;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ReadOnlyImpersonation;
 use App\Http\Middleware\RecordAccess;
 use App\Http\Middleware\ScanUploads;
 use App\Http\Middleware\SetTenant;
@@ -99,6 +100,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // Sessão pelo Firebase (auth.firebase.web): confere o cookie do Firebase e reabre a sessão expirada.
             FirebaseSession::class,
             ExpireImpersonation::class,
+            ReadOnlyImpersonation::class,
             SuperadminViteDevServer::class,
             SetTenant::class,
             HandleInertiaRequests::class,

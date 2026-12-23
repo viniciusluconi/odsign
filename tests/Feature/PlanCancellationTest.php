@@ -363,9 +363,9 @@ class PlanCancellationTest extends TestCase
         // "Acessar como": cancelar e desfazer são decisões do próprio cliente.
         $impersonator = User::factory()->superadmin()->create()->id;
         $this->actingAs($admin)->withSession(['impersonator_id' => $impersonator])
-            ->post(route('settings.plan.cancel-subscription'))->assertSessionHas('error', 'No acesso como, só o administrador da conta pode cancelar o plano.');
+            ->post(route('settings.plan.cancel-subscription'))->assertForbidden();
         $this->actingAs($admin)->withSession(['impersonator_id' => $impersonator])
-            ->post(route('settings.plan.resume'))->assertSessionHas('error', 'No acesso como, só o administrador da conta pode desfazer o cancelamento.');
+            ->post(route('settings.plan.resume'))->assertForbidden();
         $this->assertNull($sub->fresh()->canceled_at);
         Http::assertNothingSent();
 

@@ -10,8 +10,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * "Acessar como": a equipe do Superadmin entra como um usuário de cliente (só leitura nos pontos sensíveis, ver
- * docs/superadmin.md), com o motivo opcional no log, a volta para a tela de onde saiu e o fim sozinho depois de
+ * "Acessar como": a equipe do Superadmin entra como um usuário de cliente, só para consulta
+ * (ReadOnlyImpersonation), com o motivo opcional no log, a volta para a tela de onde saiu e o fim sozinho depois de
  * MINUTES minutos (ExpireImpersonation).
  */
 class ImpersonationController extends Controller
@@ -37,7 +37,7 @@ class ImpersonationController extends Controller
         Auth::login($user);
         $request->session()->put(['impersonator_id' => $admin->id, 'impersonation_started_at' => now()->toIso8601String(), 'impersonation_return' => $return]);
 
-        return redirect()->route('home')->with('success', "Você está acessando como {$user->name}. O acesso termina sozinho em ".self::MINUTES.' minutos.');
+        return redirect()->route('home')->with('success', "Você está acessando como {$user->name}, só para consulta. O acesso termina sozinho em ".self::MINUTES.' minutos.');
     }
 
     /** Por que não dá para acessar como a pessoa agora (null: dá). */

@@ -58,6 +58,11 @@ só volta pelo backup (`docs/backup.md`). Serviço central: `App\Services\Erasur
 
 ### Conta e contatos de cada um (22/12/2026)
 
+- **"Acessar como" é só consulta** (23/12/2026, `App\Http\Middleware\ReadOnlyImpersonation`, no grupo web): a equipe vê o que a pessoa vê, e todo
+  pedido que grava algo é recusado com "O "Acessar como" é só para consulta…": assinar, enviar, anular, excluir, mudar dados,
+  usuários, plano, token ou webhook. A página de assinatura também não abre, porque só de abrir a trilha diria que o cliente viu o
+  documento, e o download da equipe vai para Atividades (`envelope_downloaded`), não para a trilha. Sair, a verificação pública e o
+  sino continuam. O `ReadOnlyImpersonationTest` percorre todas as rotas: rota nova que grava já nasce recusada.
 - **Senha, e-mail de login e celular** são da própria pessoa: não mudam no "acessar como" (em Meu perfil, em Segurança nem
   em Configurações › Usuários), e o Superadmin troca os próprios em Configurações, com a senha atual, e não em Superadmin ›
   Usuários.

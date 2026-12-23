@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\NeedsAccount;
+use App\Models\ActivityLog;
 use App\Models\Contact;
 use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
@@ -838,7 +839,10 @@ class EnvelopeController extends Controller implements HasMiddleware
             $file = $package->file($envelope, $kind);
             abort_unless($file, 404, $kind === 'timestamp' ? 'O carimbo do tempo ainda não foi emitido.' : 'O comprovante ainda não está disponível.');
         }
-        app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
+        // No "acessar como", quem baixou foi a equipe: fica em Atividades, e a trilha não diz que foi o cliente.
+        $this->impersonating()
+            ? ActivityLog::record('envelope_downloaded', $envelope, ['arquivo' => $kind])
+            : app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
 
         return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => Downloads::disposition($file['name'])]);
     }
