@@ -178,7 +178,8 @@ O `php -S` não é recomendado para produção (um processo por worker, sem limi
 reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer, numa janela de manutenção):
 
 1. Imagem com `php:8.3-fpm` (as mesmas extensões e o Tesseract do `docker/php/Dockerfile`), com
-   OPcache ligado e `pm = dynamic` (comece com `pm.max_children = 12`, `pm.max_requests = 500`).
+   OPcache ligado, sem o JIT (`opcache.jit=disable`, como em `docker/php/php.ini`: com ele, o PHP 8.5 erra a conta do QR Code
+   do comprovante e nenhum envelope conclui), e `pm = dynamic` (comece com `pm.max_children = 12`, `pm.max_requests = 500`).
 2. Serviço `app` com `php-fpm` (porta 9000 só na rede interna) e o Caddy com `root * /var/www/html/public`,
    `php_fastcgi app:9000` e `file_server` (o Caddy precisa montar `public/` só para leitura).
 3. Com o OPcache, o código novo só vale depois de reiniciar o FPM (`docker compose restart app`, no agente de troca de

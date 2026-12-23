@@ -41,6 +41,9 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
   (`DocumentConverter::PROTECTED`). O que só não deixa editar, copiar ou imprimir entra, e Preparar avisa, embaixo do nome,
   que a restrição não vai para o documento assinado (`documents.restricted`, também no documento da API v1). O app não
   mostra o aviso: ele envia os arquivos junto com o envelope.
+- **Arquivo incompleto** (`PdfService::isComplete`, 23/12/2026): o PDF ou a foto cortados no caminho (um download interrompido)
+  são recusados (`PdfService::INCOMPLETE`). Eles ainda abrem, e o qpdf 12 remonta o PDF só com as páginas que chegaram, sem
+  aviso; o qpdf 11 recusa. Por isso a conferência é pelo próprio arquivo, e não pela versão do qpdf.
 - **O nome digitado não sai do servidor nem vai ao disco**: o conversor recebe `documento.<ext>`; o nome do documento
   no envelope é o do arquivo com `.pdf`.
 - **Falhas**: o conversor recusou ou devolveu algo que não é PDF → `DocumentConverter::FAILED` ("Falha ao converter o
@@ -66,7 +69,7 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
   limite, perfil próprio, pasta apagada no sucesso e na falha, nova tentativa única no código 81), API (a funcionalidade
   conferida, sem rascunho pela metade) e app do iPhone (`file_types`, a funcionalidade pelo conteúdo e pelo nome).
 - `tests/Feature/UploadedFilesTest.php`: o conteúdo acima do nome, a foto de pé nas oito orientações, imagem grande,
-  transparente ou com defeito, e o PDF com senha ou só com restrição.
+  transparente ou com defeito, o arquivo incompleto e o PDF com senha ou só com restrição.
 - Arquivo solto no Início com PDF: `EnvelopeUxTest::test_dropping_a_file_on_home_starts_the_envelope_and_a_blank_draft_is_discarded`.
 - Upload de PDF nos fluxos gerais: `EnvelopeFlowTest`, `S3StorageTest::test_upload_failure_shows_clear_error_and_creates_no_document`.
 
