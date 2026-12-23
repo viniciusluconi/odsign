@@ -166,7 +166,7 @@ class UserController extends Controller
             'phone' => [app(PhoneVerification::class)->required() ? 'required' : 'nullable', 'string', 'max:30', Phone::rule()],
             'password' => ['required', Password::defaults()],
         ], [], ['phone' => 'celular']);
-        User::create($data + ['status' => 'active', 'email_verified_at' => now(), 'is_superadmin' => false]);
+        User::create(['phone' => Phone::normalize($data['phone'] ?? null)] + $data + ['status' => 'active', 'email_verified_at' => now(), 'is_superadmin' => false]);
 
         return back()->with('success', 'Usuário criado.');
     }
@@ -183,9 +183,12 @@ class UserController extends Controller
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
             'password' => ['nullable', Password::defaults()],
         ], [], ['phone' => 'celular']);
+        if (array_key_exists('phone', $data)) {
+            $data['phone'] = Phone::normalize($data['phone']);
+        }
         // Os próprios e-mail, celular e senha trocam só em Configurações, que pede a senha atual.
         if ($user->id === $request->user()->id && (mb_strtolower($data['email']) !== mb_strtolower($user->email) || ! empty($data['password'])
-            || (array_key_exists('phone', $data) && Phone::normalize($data['phone']) !== $user->phone))) {
+            || (array_key_exists('phone', $data) && $data['phone'] !== $user->phone))) {
             return back()->with('error', 'Troque o seu e-mail e o seu celular em Meu perfil e a sua senha em Segurança.');
         }
         if ($user->id === $request->user()->id && (! ($data['is_superadmin'] ?? true) || $data['status'] !== 'active')) {

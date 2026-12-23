@@ -12,7 +12,7 @@ import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
-import { phoneError } from '@/lib/phone';
+import { phoneError, phoneFieldValue } from '@/lib/phone';
 import { preloadFirebaseSms, submitSmsCode } from '@/lib/firebaseSms';
 
 /**
@@ -38,7 +38,7 @@ const props = defineProps<{
     impersonating: boolean;
 }>();
 
-const phoneForm = useForm({ phone: props.changing ? '' : (props.phone ?? ''), channel: (props.channel ?? 'whatsapp') as Channel, current_password: '' });
+const phoneForm = useForm({ phone: props.changing ? '' : phoneFieldValue(props.phone), channel: (props.channel ?? 'whatsapp') as Channel, current_password: '' });
 const by = computed(() => (phoneForm.channel === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
 const sentBy = computed(() => (props.via === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
 const ChannelIcon = computed(() => (props.via === 'sms' ? Sms : WhatsAppIcon));
@@ -64,7 +64,7 @@ function send() {
     phoneForm.post(route('phone.send'), { preserveScroll: true, onSuccess: () => codeForm.reset() });
 }
 function resend() {
-    phoneForm.phone = props.phone ?? phoneForm.phone;
+    phoneForm.phone = phoneFieldValue(props.phone) || phoneForm.phone;
     send();
 }
 function verify() {

@@ -76,6 +76,8 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   continua número). Os Relatórios contam os dias no horário de Brasília. Testes em `SpreadsheetExportTest`.
 - **Celular de outro país** (22/12/2026): o que a pessoa digita passa uma vez só por `Phone::normalize`, que precisa do "+".
   O número já guardado (dígitos com o DDI) vai por `Phone::stored` na cópia e nos envios: lido de novo, viraria brasileiro.
+  O celular de quem usa a conta segue a mesma regra: o formulário lê, o modelo guarda com `Phone::stored`, e o campo já
+  preenchido mostra o de outro país com o "+" (`phoneFieldValue`, `resources/js/lib/phone.ts`).
 
 ## Excluir (exclusão definitiva, 02/12/2026)
 

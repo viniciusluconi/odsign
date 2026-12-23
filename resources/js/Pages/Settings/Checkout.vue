@@ -17,7 +17,7 @@ import { formatDate, money } from '@/lib/format';
 import { http, HttpError } from '@/lib/http';
 import { toast } from '@/lib/toast';
 import { BRAND_LABELS, cardBrand, cvvLength, expiryValid, luhn, maskCardNumber, maskCep, maskExpiry, type CardBrand } from '@/lib/card';
-import { normalizePhone } from '@/lib/phone';
+import { normalizePhone, phoneFieldValue } from '@/lib/phone';
 import { maskTaxId, taxIdValid } from '@/lib/taxId';
 
 /**
@@ -114,7 +114,7 @@ const form = reactive({
     holder_document: maskTaxId(props.account.document, true),
     holder_postal_code: '',
     holder_address_number: '',
-    holder_phone: props.payer.phone ?? '',
+    holder_phone: phoneFieldValue(props.payer.phone),
 });
 const errors = reactive<Record<string, string>>({});
 const failure = ref<string | null>(null);

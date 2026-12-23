@@ -21,6 +21,7 @@ import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import { money } from '@/lib/format';
+import { phoneFieldValue } from '@/lib/phone';
 import { useConfirm } from '@/composables/useConfirm';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 
@@ -72,7 +73,7 @@ const form = useForm({ name: '', document: '', email: '', phone: '', code: '', c
 function edit(p?: Partner) {
     editing.value = p ?? null;
     form.clearErrors();
-    Object.assign(form, p ? { name: p.name, document: p.document ?? '', email: p.email ?? '', phone: p.phone ?? '', code: p.code, coupon_id: p.coupon_id, commission_pct: p.commission_pct, status: p.status, notes: p.notes ?? '' } : { name: '', document: '', email: '', phone: '', code: '', coupon_id: null, commission_pct: '', status: 'active', notes: '' });
+    Object.assign(form, p ? { name: p.name, document: p.document ?? '', email: p.email ?? '', phone: phoneFieldValue(p.phone), code: p.code, coupon_id: p.coupon_id, commission_pct: p.commission_pct, status: p.status, notes: p.notes ?? '' } : { name: '', document: '', email: '', phone: '', code: '', coupon_id: null, commission_pct: '', status: 'active', notes: '' });
     open.value = true;
 }
 function save() {

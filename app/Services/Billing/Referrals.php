@@ -347,7 +347,7 @@ class Referrals
         if ($domains($ea)->intersect($domains($eb))->isNotEmpty()) {
             return 'domain';
         }
-        $phones = fn (Account $x) => User::where('account_id', $x->id)->pluck('phone')->map(fn ($p) => Phone::normalize($p))->filter()->unique();
+        $phones = fn (Account $x) => User::where('account_id', $x->id)->pluck('phone')->map(fn ($p) => Phone::stored($p))->filter()->unique();
         if ($phones($a)->intersect($phones($b))->isNotEmpty()) {
             return 'phone';
         }

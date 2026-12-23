@@ -15,6 +15,7 @@ import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
+import { phoneFieldValue } from '@/lib/phone';
 
 /**
  * Meu perfil, em três cartões: Dados pessoais (com a foto), Celular e Medição de anúncios (salva na hora). A
@@ -108,7 +109,7 @@ function tzLabel(tz: string): string {
 const timezoneOptions = computed(() => props.timezones.map((t) => ({ value: t, label: tzLabel(t) })));
 
 // Sem WhatsApp da plataforma para enviar o código, o celular é editado direto (fica "não confirmado").
-const phoneForm = useForm({ phone: props.phone.number ?? '' });
+const phoneForm = useForm({ phone: phoneFieldValue(props.phone.number) });
 
 // Foto de perfil: enviada assim que escolhida; o servidor recorta em quadrado e devolve a URL nova em auth.user.
 const me = computed(() => page.props.auth.user);

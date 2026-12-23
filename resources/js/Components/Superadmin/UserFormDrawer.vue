@@ -4,7 +4,7 @@ import { useForm, usePage } from '@inertiajs/vue3';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
-import { normalizePhone } from '@/lib/phone';
+import { normalizePhone, phoneFieldValue } from '@/lib/phone';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -33,7 +33,7 @@ watch(open, (v) => {
     if (!v) return;
     const u = props.user;
     account.value = (u ? picked(u.account_id, u.account) : null) ?? props.fixedAccount ?? props.defaultAccount ?? null;
-    form.defaults({ name: u?.name ?? '', email: u?.email ?? '', phone: u?.phone ?? '', account_id: account.value?.id ?? null, role: u?.role ?? 'sender', status: u?.status ?? 'active', password: '' });
+    form.defaults({ name: u?.name ?? '', email: u?.email ?? '', phone: phoneFieldValue(u?.phone), account_id: account.value?.id ?? null, role: u?.role ?? 'sender', status: u?.status ?? 'active', password: '' });
     form.reset();
     form.clearErrors();
 });

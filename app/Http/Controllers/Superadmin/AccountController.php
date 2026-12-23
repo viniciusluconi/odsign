@@ -267,7 +267,7 @@ class AccountController extends Controller
         DB::transaction(function () use ($data) {
             $account = Account::create(collect($data)->only(['name', 'document', 'email', 'plan_id', 'custom_limits'])->all() + ['status' => 'active']);
             if (! empty($data['admin_email'])) {
-                User::create(['account_id' => $account->id, 'name' => $data['admin_name'] ?: $data['admin_email'], 'email' => $data['admin_email'], 'phone' => $data['admin_phone'] ?? null, 'password' => $data['admin_password'], 'role' => 'admin', 'status' => 'active', 'email_verified_at' => now()]);
+                User::create(['account_id' => $account->id, 'name' => $data['admin_name'] ?: $data['admin_email'], 'email' => $data['admin_email'], 'phone' => Phone::normalize($data['admin_phone'] ?? null), 'password' => $data['admin_password'], 'role' => 'admin', 'status' => 'active', 'email_verified_at' => now()]);
             }
         });
 

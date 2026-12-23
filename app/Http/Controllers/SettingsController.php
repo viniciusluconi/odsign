@@ -220,7 +220,7 @@ class SettingsController extends Controller
         abort_if($request->session()->has('impersonator_id'), 403, 'O celular é da própria pessoa: não pode ser alterado no "acessar como".');
         abort_if(app(PhoneVerification::class)->available(), 422, 'Confirme o novo número pelo código enviado ao celular.');
         $data = $request->validate(['phone' => ['nullable', 'string', 'max:30', Phone::rule()]], [], ['phone' => 'celular']);
-        $request->user()->update(['phone' => $data['phone'] ?? null]);
+        $request->user()->update(['phone' => Phone::normalize($data['phone'] ?? null)]);
 
         return back()->with('success', 'Celular atualizado.');
     }
@@ -398,7 +398,10 @@ class SettingsController extends Controller
             return back()->with('error', 'Você não pode remover seu próprio acesso de administrador.');
         }
         $email = Notifier::sameEmail($data['email'], $user->email) ? null : $data['email'];
-        $phone = array_key_exists('phone', $data) && Phone::normalize($data['phone']) !== $user->phone;
+        if (array_key_exists('phone', $data)) {
+            $data['phone'] = Phone::normalize($data['phone']);
+        }
+        $phone = array_key_exists('phone', $data) && $data['phone'] !== $user->phone;
         abort_if(($email || $phone) && $request->session()->has('impersonator_id'), 403, 'O e-mail de login e o celular são da própria pessoa: não podem ser alterados no "acessar como".');
         if ($self && ($email || $phone)) {
             throw ValidationException::withMessages(array_filter([

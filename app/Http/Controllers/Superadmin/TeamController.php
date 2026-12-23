@@ -102,7 +102,7 @@ class TeamController extends Controller
                 'password' => ['required', Password::defaults()],
             ] + $modules, [], ['phone' => 'celular']);
             $user = User::create([
-                'name' => $data['name'], 'email' => $data['email'], 'phone' => $data['phone'] ?? null, 'password' => $data['password'], 'account_id' => $request->user()->account_id,
+                'name' => $data['name'], 'email' => $data['email'], 'phone' => Phone::normalize($data['phone'] ?? null), 'password' => $data['password'], 'account_id' => $request->user()->account_id,
                 'role' => 'admin', 'status' => 'active', 'is_superadmin' => true, 'email_verified_at' => now(),
             ]);
             $msg = 'Superadmin criado.';
