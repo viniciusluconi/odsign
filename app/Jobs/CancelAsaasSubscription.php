@@ -41,11 +41,12 @@ class CancelAsaasSubscription implements ShouldQueue
 
     public function handle(AsaasClient $asaas): void
     {
-        if ($this->waitsForAsaas($asaas, new self($this->subscriptionId, $this->customer))) {
+        $customer = $this->customer ?? null; // `??`: também a remoção posta na fila antes de 23/12/2026
+        if ($this->waitsForAsaas($asaas, new self($this->subscriptionId, $customer))) {
             return;
         }
         $ids = str_starts_with($this->subscriptionId, 'sub:')
-            ? $asaas->subscriptionsByReference((string) $this->customer, $this->subscriptionId)->pluck('id')
+            ? $asaas->subscriptionsByReference((string) $customer, $this->subscriptionId)->pluck('id')
             : collect([$this->subscriptionId]);
         foreach ($ids as $id) {
             if (! Subscription::where('asaas_subscription_id', $id)->where('status', '<>', 'canceled')->whereNull('canceled_at')->exists()) {
