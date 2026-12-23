@@ -21,18 +21,18 @@ Funcionamento e fluxos especificados a partir de engenharia reversa observaciona
 | Domínio | O que serve |
 |---|---|
 | `odsign.com.br` | site público e referência da API (`/ajuda/api`), hospedados separadamente |
-| `ajuda.odsign.com.br` | central de ajuda (central "odsign" do Libredesk deste servidor, pelo nginx do host) |
+| `ajuda.odsign.com.br` | central de ajuda, desligada por decisão de 22/12/2026 (era a central "odsign" do Libredesk, pelo nginx do host; `docs/integracoes/atendimento.md`) |
 | `app.odsign.com.br` | app, login, assinatura, links curtos e API |
 | `verificar.odsign.com.br` | verificação pública dos documentos (`routes/verify.php`) |
 
 ## Serviços (docker-compose.yml)
 
-`app` (PHP 8.5 com qpdf, Ghostscript e Tesseract), `queue` (filas `default` e `slow`: e-mails, envios, webhooks e
-provas), `scheduler`, `postgres`, `gotenberg` (Word → PDF) e, com o WhatsApp por QR Code, `waha` (profile `waha`). Na
-produção (`docker-compose.override.yml`), o nginx do servidor termina o TLS e encaminha ao `waf`; `caddy` (profile `caddy`,
-para um servidor só do ODSign) e `vite` (profile `hmr`) ficam desligados. `mailpit` e `s3` são de desenvolvimento
-(`docker-compose.dev.yml`). Os agentes do host (redeploy, host e backup) ficam em `scripts/` e são instalados pelo systemd
-(`docs/instalacao.md`).
+`app` (PHP 8.5 com qpdf, Ghostscript e Tesseract), `queue` (todas as filas: conclusão, e-mails, envios, webhooks e provas),
+`queue-fast` (só a `default`, para códigos e convites não esperarem), `scheduler`, `postgres`, `gotenberg` (Word → PDF) e, com o
+WhatsApp por QR Code, `waha` (profile `waha`). Na produção (`docker-compose.override.yml`), o nginx do servidor termina o TLS e
+encaminha ao `waf`; `caddy` (profile `caddy`, para um servidor só do ODSign) e `vite` (profile `hmr`) ficam desligados.
+`mailpit` e `s3` são de desenvolvimento (`docker-compose.dev.yml`). Os agentes do host (redeploy, host e backup) ficam em
+`scripts/` e são instalados pelo systemd (`docs/instalacao.md`).
 
 ## Estrutura
 

@@ -70,11 +70,11 @@ class CodeChannelTest extends TestCase
         $this->assertSame(['sms_code_sent', 'sms_code_failed', 'signature_token_verified', 'signed'], $trail->keys()->all());
         $this->assertStringNotContainsStringIgnoringCase('whatsapp', $trail->implode(' '));
         $r = $env->recipients->first()->fresh();
-        $this->assertStringContainsString('Token de 6 dígitos enviado por SMS', (string) $r->authEvidence());
-        $this->assertStringContainsString('token enviado por SMS', $r->methodLabel());
+        $this->assertStringContainsString('Código de 6 dígitos enviado por SMS', (string) $r->authEvidence());
+        $this->assertStringContainsString('confirmada por código enviado por SMS', $r->methodLabel());
 
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->fresh()->completed_at])->render();
-        $this->assertStringContainsString('Token de 6 dígitos enviado por SMS', $html);
+        $this->assertStringContainsString('Código de 6 dígitos enviado por SMS', $html);
         $this->assertStringNotContainsString('enviado pelo WhatsApp', $html);
     }
 

@@ -89,6 +89,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 22/12/2026 | Reenvio, lembrete, aviso de expiração e correção que não mudou a pessoa deixam de invalidar o link do convite (`Recipient::repeatToken`: levam o link para compartilhar), e o link que não vale mais diz para abrir o convite mais recente; selfie: rosto e documento em lados trocados também valem | `docs/integracoes/mail.md`, `docs/modulos/reminders.md`, `docs/modulos/auth-selfie.md` |
 | 22/12/2026 | Links públicos de teste do documento pessoal e da selfie com documento (`signing:test-links`): envelopes de verdade na mesma página, só com o ícone Começar de novo a mais, sem nenhum aviso; nos envelopes dos clientes nada muda na tela | `docs/modulos/auth-document.md` |
 | 22/12/2026 | Nome do destinatário em Preparar: as sugestões acham o contato sem diferença de acentos e com as palavras em qualquer ordem (`NameSearch`, também na lista de Contatos, na busca global e nos apps), só pelo nome quando o texto tem só letras, com o e-mail e o celular embaixo do nome; depois dos contatos, quem já recebeu envelopes, também só com celular e pela API (o administrador, de toda a conta; os demais, dos próprios envios); sem ninguém com o nome, nada abre | `docs/modulos/contacts.md` |
+| 22/12/2026 | Chat, assistente e central de ajuda do Libredesk desligados por enquanto, por configuração e com o código mantido para religar; a ajuda passa a ser o Fale conosco do site | `docs/integracoes/atendimento.md`, `docs/site-e-ajuda.md` |
 
 ## Decisões substituídas
 
@@ -102,7 +103,7 @@ Para não seguir uma linha antiga por engano. Na dúvida, vale a decisão mais n
 | Design system | 26/11 (volta ao desenho anterior), 01/12 (preset shadcn-vue) | 04/12 e 08/12: Material 3 do console do Firebase, com componentes próprios |
 | Apps do celular | 30/11 e 04/12 (telas próprias, Material 3), 05/12 (Liquid Glass no iPhone), 02/12 (Superadmin no iPhone, fora desde 07/12), "nenhum plano no app" (30/11) | 16/12: layout do app web nos dois, com Plano e cobrança pela página do site |
 | Verificação em duas etapas | 04/12 (por SMS) e 07/12 (só o app autenticador) | 11/12: app autenticador (03/12 e 07/12) ou código pelo WhatsApp, uma forma por vez |
-| Códigos por SMS | 04/12 (Firebase em todos; Comtele) | 04/12 e 07/12: Firebase só na confirmação do celular e, a partir de 07/01/2027, no token do signatário; SMS Mais no resto e de reserva |
+| Códigos por SMS | 04/12 (Firebase em todos; Comtele) | 04/12 e 07/12: Firebase só na confirmação do celular e, a partir de 07/01/2027, no código do signatário; SMS Mais no resto e de reserva |
 | Cadastro | Celular e confirmação pelo WhatsApp ou por SMS (antes de 07/12) | 07/12: só o e-mail e o código enviado a ele |
 | Plano gratuito | 30/11 (10 envelopes; WhatsApp 0), 02/12 (30 mensagens de WhatsApp) | 11/12: 5 envelopes por mês; WhatsApp e SMS sem limite em todos os planos (configuração da produção em 22/12/2026) |
 | Volume do Enterprise | 23/11 (1.000 envelopes) | O cadastrado em Superadmin › Planos |
@@ -113,4 +114,5 @@ Para não seguir uma linha antiga por engano. Na dúvida, vale a decisão mais n
 | Menu lateral | 09/12 (38 px), 12/12 (32 px), 08/12 (plano só em Configurações) | 16/12: 36 px em pílula, com o texto no peso 400 (12/12); Plano e cobrança no menu, para o administrador (12/12) |
 | Últimos envelopes no Início | 02/12 | Fora do site (12/12) e dos apps (16/12) |
 | Funcionalidades que nasceram desligadas | `referral` (02/12), `envelopes.ai_recipients` e `whatsapp_signing` (11/12), `two_factor.whatsapp` (11/12), WhatsApp por QR Code e texto comum com a conversa aberta (15/12), `auth.firebase.web` e `auth.firebase.apps` (16/12) | Todas ligadas na produção em 22/12/2026; desligadas só `login.sms` e `auth.firebase.mfa` |
+| Convite a quem assinou sem conta | 02/12 (na tela e numa linha do e-mail de concluído) | 07/12: só na tela depois de assinar, porque as mensagens servem só ao funcionamento do aplicativo |
 | Atendimento | 11/12 (chat, assistente e central no Libredesk) | 22/12: o dono decidiu desligar o Libredesk por enquanto (`docs/integracoes/atendimento.md`) |

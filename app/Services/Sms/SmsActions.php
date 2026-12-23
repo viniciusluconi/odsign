@@ -2,6 +2,7 @@
 
 namespace App\Services\Sms;
 
+use App\Services\CompletionService;
 use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppActions;
 
@@ -90,7 +91,7 @@ final class SmsActions
         'signing_code' => [
             'group' => 'signing',
             'label' => 'Código do signatário',
-            'description' => 'Token de assinatura (forma de autenticação "Código por SMS", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
+            'description' => 'Código de assinatura (forma de autenticação "Código por SMS", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
             'variables' => ['app', 'codigo', 'minutos', 'nome', 'remetente', 'empresa', 'documento'],
             'quota' => true,
             'force' => true,
@@ -123,7 +124,7 @@ final class SmsActions
             'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'link'],
             'quota' => true,
             'required' => ['link'],
-            'default' => '{{app}}: o documento "{{documento}}" foi assinado por todos. Baixe a via assinada: {{link}}',
+            'default' => '{{app}}: o documento "{{documento}}" foi concluído. Baixe em até '.CompletionService::LINK_DAYS.' dias: {{link}}',
         ],
         'billing_reminder' => [
             'group' => 'billing',

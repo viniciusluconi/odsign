@@ -2,21 +2,29 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApiToken;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
+use App\Models\Plan;
 use App\Models\Recipient;
+use App\Models\SmsAction;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Models\UserDevice;
 use App\Models\UserNotification;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Services\Notifications\NotificationCatalog;
+use App\Services\Sms\SmsService;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\FakesSms;
 use Tests\Concerns\RunsTheQueue;
 use Tests\Concerns\SendsEnvelopes;
@@ -222,6 +230,8 @@ class UndeliveredNoticesTest extends TestCase
         WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511911112222', 'provider' => 'qr', 'status' => 'accepted', 'sent_at' => now()->subMinutes(5)]);
         $this->number('FAILED');
         $this->assertSame([], $this->bell());
+        // A que ficou sem confirmação na queda não diz que a fila anda.
+        WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511911113333', 'provider' => 'qr', 'status' => 'uncertain', 'sent_at' => now()]);
         $this->travel(26)->minutes();
         $this->assertCount(1, $this->bell());
     }
@@ -242,6 +252,153 @@ class UndeliveredNoticesTest extends TestCase
         $this->work();
         $this->assertSame(['Os convites do envio em massa “Alunos 2027” ainda não saíram | O envio por WhatsApp está parado. A mensagem sai sozinha quando ele voltar.'], $this->bell());
         $this->assertSame(route('batches.show', $batch, false), NotificationCatalog::present(UserNotification::where('user_id', $this->sender->id)->where('type', 'envelope.delivery_failed')->sole())['url']);
+    }
+
+    // ---------------------------------------------------------------- na hora de lembrar e de reenviar
+
+    /** @return array{0: string, 1: string} token da API v1 e do aparelho com o app do remetente */
+    protected function tokens(): array
+    {
+        [$device, $app] = ApiToken::issue($this->sender, 'App do celular (iPhone)', 'device');
+        UserDevice::create(['user_id' => $this->sender->id, 'api_token_id' => $device->id, 'name' => 'iPhone']);
+
+        return [ApiToken::issue($this->sender, 'teste')[1], $app];
+    }
+
+    protected function resendByApi(string $base, string $token, Envelope $env): TestResponse
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->withHeader('Authorization', "Bearer {$token}")->postJson("{$base}/envelopes/{$env->id}/resend");
+    }
+
+    /** Com o número fora, o aviso espera na fila: quem clicou sabe que ele ainda não saiu, na tela, na API e nos apps. */
+    public function test_reminding_while_the_number_is_down_says_that_it_goes_out_later(): void
+    {
+        $this->whatsappReady();
+        $env = $this->sent($this->sender, [$this->person('Bruno', null, '(11) 98765-4321')], ['subject' => 'Proposta']);
+        $this->work();
+        $remind = fn () => $this->travel(10)->minutes() ?? $this->post(route('envelopes.recipients.remind', [$env, $env->recipients->first()]));
+        $remind()->assertSessionHas('success', 'Lembrete enviado a Bruno.');
+        $this->work();
+        $stopped = 'O envio por WhatsApp está parado. A mensagem sai sozinha quando ele voltar.';
+        $sent = 2;
+        foreach (['FAILED', 'MISSING', 'UNREACHABLE', 'bloqueado'] as $down) {
+            app(QrConnection::class)->remember($down === 'bloqueado' ? ['paused_until' => now()->addHours(2)->toIso8601String()] : ['status' => $down]);
+            $remind()->assertSessionHas('success', "O lembrete ainda não saiu para Bruno. {$stopped}");
+            $this->work();
+            $this->assertCount($sent, $this->whatsappTexts());
+            // Voltou: sai, como a tela disse.
+            $this->number('WORKING');
+            $this->travel(3)->hours();
+            $this->work();
+            $this->assertCount(++$sent, $this->whatsappTexts(), $down);
+        }
+
+        // Na API, a frase vem na resposta; os apps publicados só a mostram numa recusa.
+        [$api, $app] = $this->tokens();
+        $this->number('FAILED');
+        $this->travel(10)->minutes();
+        $this->resendByApi('/api/v1', $api, $env)->assertOk()->assertJsonPath('message', "O convite ainda não saiu para Bruno. {$stopped}");
+        WhatsappMessage::where('status', 'queued')->delete();
+        $this->travel(10)->minutes();
+        $this->resendByApi('/api/app', $app, $env)->assertStatus(422)->assertJsonPath('errors.envelope.0', "O convite ainda não saiu para Bruno. {$stopped}");
+        $this->assertSame(1, WhatsappMessage::where('status', 'queued')->count(), 'e ele está na fila');
+
+        $this->number('WORKING');
+        $this->travel(3)->hours();
+        $this->work();
+        $this->resendByApi('/api/v1', $api, $env)->assertOk()->assertJsonPath('message', 'Reenviado.');
+        $this->travel(10)->minutes();
+        $this->work();
+        $this->resendByApi('/api/app', $app, $env)->assertOk()->assertJsonPath('message', 'Reenviado para quem ainda não assinou.');
+    }
+
+    /** O canal foi desligado ou a cota acabou: não sai, e a resposta é o motivo, com o que fazer. */
+    public function test_reminding_through_a_channel_that_does_not_send_says_why(): void
+    {
+        $this->whatsappReady();
+        $this->smsReady(['signing_invite', 'signing_reminder']);
+        $plan = Plan::factory()->create(['max_whatsapp_month' => null, 'max_sms_month' => null]);
+        $this->sender->account->update(['plan_id' => $plan->id]);
+        $env = $this->sent($this->sender, [$this->person('Bruno', null, '(11) 98765-4321'), $this->person('Bia', null, '(11) 91234-5678', ['channel' => 'sms'])], ['subject' => 'Proposta']);
+        $this->work();
+        $service = 'não conseguimos enviar agora. Reenvie mais tarde, corrija a forma de envio ou copie o link de assinatura no envelope.';
+        $quota = 'a cota mensal do plano acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.';
+        $off = function (bool $active): void {
+            foreach ([WhatsappAction::class, SmsAction::class] as $model) {
+                $model::query()->update(['active' => $active]);
+            }
+            app(WhatsAppService::class)->forget();
+            app(SmsService::class)->forget();
+        };
+        foreach ([[$service, fn () => $off(false)], [$quota, fn () => $off(true) ?? $plan->update(['max_whatsapp_month' => 1, 'max_sms_month' => 1])]] as [$why, $break]) {
+            $break();
+            $this->travel(10)->minutes();
+            foreach (['Bruno' => 'WhatsApp', 'Bia' => 'SMS'] as $name => $channel) {
+                $this->post(route('envelopes.recipients.remind', [$env, $env->recipients->firstWhere('name', $name)]))
+                    ->assertSessionHas('error', "O lembrete não saiu para {$name}. Por {$channel}: {$why}")->assertSessionMissing('success');
+            }
+            foreach (array_combine(['/api/v1', '/api/app'], $this->tokens()) as $base => $token) {
+                $this->resendByApi($base, $token, $env)->assertStatus(422)->assertJsonPath('errors.envelope.0', "O convite não saiu para Bruno. Por WhatsApp: {$why} O convite não saiu para Bia. Por SMS: {$why}");
+            }
+        }
+        $this->work();
+        $this->assertSame([1, 1], [$this->whatsappTexts()->count(), count($this->smsTexts())], 'só o convite');
+    }
+
+    /** Reenviar a várias pessoas: a tela diz quem não recebe agora, e os outros recebem. */
+    public function test_resending_names_who_does_not_receive_now(): void
+    {
+        $this->whatsappReady();
+        $this->smsReady(['signing_invite']);
+        $env = $this->sent($this->sender, [$this->person('Ana', 'ana@teste.test'), $this->person('Bruno', null, '(11) 98765-4321'), $this->person('Caio', null, '(11) 98765-4322'),
+            $this->person('Bia', null, '(11) 91234-5678', ['channel' => 'sms']),
+            $this->person('Duda', 'duda@teste.test', '(11) 91111-2222', ['channel' => 'whatsapp'])], ['subject' => 'Proposta']); // a Duda recebe também por e-mail
+        // Entre um clique e outro, a fila anda no ritmo do número.
+        $resend = function () use ($env) {
+            for ($i = 0; $i < 10; $i++) {
+                $this->work();
+                $this->travel(1)->minutes();
+            }
+
+            return $this->post(route('envelopes.resend', $env));
+        };
+        $resend()->assertSessionHas('success', '"Proposta" foi reenviado aos destinatários.');
+        $resend();
+        $this->number('FAILED');
+        WhatsappMessage::where('status', 'queued')->delete();
+        $held = '"Proposta" foi reenviado, mas ainda não saiu para Bruno e Caio. O envio por WhatsApp está parado. A mensagem sai sozinha quando ele voltar.';
+        $resend()->assertSessionHas('success', $held);
+        $resend()->assertSessionHas('success', $held); // o de antes ainda está na fila
+
+        SmsAction::query()->update(['active' => false]);
+        app(SmsService::class)->forget();
+        $resend()->assertSessionHas('success', "{$held} O convite não saiu para Bia. Por SMS: não conseguimos enviar agora. Reenvie mais tarde, corrija a forma de envio ou copie o link de assinatura no envelope.");
+        $this->assertCount(6, $this->mailsTo('ana@teste.test'));
+    }
+
+    /** Quem nunca foi chamado (o processo caiu no meio dos convites), com o número fora: um convite só na fila, e a tela diz que ele espera. */
+    #[TestWith(['envelopes.resend', '"Proposta" foi reenviado, mas ainda não saiu para Bruno.'])]
+    #[TestWith(['envelopes.recipients.remind', 'O convite ainda não saiu para Bruno.'])]
+    public function test_the_invite_that_never_left_also_waits_for_the_number(string $route, string $message): void
+    {
+        $this->whatsappReady();
+        $env = $this->sent($this->sender, [$this->person('Ana', 'ana@teste.test'), $this->person('Bruno', null, '(11) 98765-4321')], ['subject' => 'Proposta']);
+        $bruno = $env->recipients->firstWhere('name', 'Bruno');
+        $bruno->forceFill(['status' => 'created', 'sent_at' => null, 'token_hash' => null])->save();
+        DB::table('jobs')->delete();
+        WhatsappMessage::query()->delete();
+        $this->travel(10)->minutes();
+        $this->number('FAILED');
+
+        $this->post(route($route, str_ends_with($route, 'remind') ? [$env, $bruno] : $env))
+            ->assertSessionHas('success', "{$message} O envio por WhatsApp está parado. A mensagem sai sozinha quando ele voltar.");
+        $this->assertSame(['signing_invite'], WhatsappMessage::pluck('action')->all());
+        $this->number('WORKING');
+        $this->travel(3)->hours();
+        $this->work();
+        $this->assertCount(1, $this->whatsappTexts());
     }
 
     /** WhatsApp sem resposta do serviço: pode ter saído, mas ninguém confirmou. */

@@ -118,8 +118,9 @@ class SuperadminTest extends TestCase
         $this->postJson(route('webhooks.asaas'), ['event' => 'PAYMENT_OVERDUE', 'payment' => ['id' => 'pay_abc', 'value' => 40, 'dueDate' => now()->subDays(10)->toDateString()]], ['asaas-access-token' => 'tok-123'])->assertOk();
         $this->assertSame('overdue', $p2->fresh()->status);
 
-        // Suspensão automática após N dias (0 desliga)
-        config(['services.asaas.overdue_days' => 0]);
+        // Suspensão automática após N dias (0 desliga), com a cobrança conferida no Asaas
+        Http::fake(['*/payments/pay_abc' => Http::response(['id' => 'pay_abc', 'status' => 'OVERDUE', 'value' => 40])]);
+        config(['services.asaas.key' => 'k', 'services.asaas.environment' => 'sandbox', 'services.asaas.overdue_days' => 0]);
         $this->artisan('billing:suspend-overdue');
         $this->assertSame('active', $acc->fresh()->status);
         config(['services.asaas.overdue_days' => 5]);
@@ -170,7 +171,16 @@ class SuperadminTest extends TestCase
         $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->has('system.errors', 0));
         $this->assertDatabaseHas('activity_log', ['action' => 'system_clear-errors']);
 
-        @unlink($dir.'/logs/laravel.log');
+        // Com um arquivo por dia (LOG_STACK=daily), os mais novos primeiro, e limpar esvazia todos.
+        foreach (['2026-01-02' => 'Ontem', '2026-01-03' => 'Hoje'] as $day => $message) {
+            file_put_contents($files[] = "{$dir}/logs/laravel-{$day}.log", "[{$day} 10:00:00] testing.ERROR: {$message}\n");
+            touch(end($files), strtotime($day));
+        }
+        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->where('system.errors.0.message', 'Hoje')->where('system.errors.1.message', 'Ontem'));
+        $this->delete(route('superadmin.system.errors.clear'));
+        $this->assertSame('', implode('', array_map('file_get_contents', $files)));
+
+        array_map('unlink', [...$files, $dir.'/logs/laravel.log']);
         @rmdir($dir.'/logs');
         @rmdir($dir);
     }

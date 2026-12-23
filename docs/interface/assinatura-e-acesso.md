@@ -1,5 +1,8 @@
 # Assinatura e acesso
 
+> **Histórico, não use para mexer nas telas.** A área foi revista até novembro de 2026, antes do Material 3 (04/12/2026), do
+> menu lateral atual e dos nomes de hoje. As regras em vigor estão em [`docs/design-system.md`](../design-system.md).
+
 Área `ui.signing` das Revisões de IA (Superadmin › Revisões de IA › Interface; ver `docs/interface/README.md`). Revisão de
 interface (UI/UX) transversal ao produto: as telas públicas, de quem assina sem conta e de quem entra no ODSign,
 principalmente no celular de 390 px.

@@ -10,7 +10,10 @@ use App\Models\EnvelopeProof;
 use App\Models\SealCertificate;
 use App\Models\User;
 use App\Services\Erasure;
+use App\Services\Pdf\PdfService;
+use App\Services\Proofs\CompletionCertificate;
 use App\Services\Proofs\ProofException;
+use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\TimestampService;
 use App\Services\Storage\DocumentStorage;
 use Illuminate\Http\UploadedFile;
@@ -126,6 +129,48 @@ class CompletionCertificateTest extends TestCase
         $this->assertTrue($this->check($before)['valid'], 'o comprovante de antes continua reconhecido');
         $this->assertTrue($this->check($after)['valid']);
         $this->assertSame($env->final_sha256, $env->fresh()->final_sha256);
+    }
+
+    /** O armazenamento cai entre o carimbo e o comprovante: a rotina refaz o comprovante, sem pedir outro carimbo. */
+    public function test_a_certificate_that_could_not_be_updated_is_tried_again(): void
+    {
+        $this->requireGhostscript();
+        $this->enableProofIntegrations(freetsa: true, seal: false);
+        $this->tsaDown = true;
+        $env = $this->completedEnvelope(User::factory()->create());
+        $this->tsaDown = false;
+        $down = true;
+        $this->app->bind(CompletionCertificate::class, function ($app) use (&$down) {
+            return new class($down, $app->make(PdfService::class), $app->make(DocumentStorage::class)) extends CompletionCertificate
+            {
+                public function __construct(protected bool $down, PdfService $pdf, DocumentStorage $storage)
+                {
+                    parent::__construct($pdf, $storage);
+                }
+
+                public function write(Envelope $envelope): string
+                {
+                    return $this->down ? throw new \RuntimeException('Armazenamento fora do ar.') : parent::write($envelope);
+                }
+            };
+        });
+        IssueTimestamp::dispatchSync($env->proof('timestamp')->id);
+        $issued = $env->fresh()->proof('timestamp');
+        $this->assertSame('issued', $issued->status);
+        $this->assertStringContainsString('Pendente', $this->words($this->download($env, 'certificate')));
+        $this->artisan('proofs:sweep');
+        $this->travel(11)->minutes();
+        $this->artisan('proofs:sweep');
+        $this->assertStringContainsString('Pendente', $this->words($this->download($env, 'certificate')), 'ainda fora do ar');
+
+        $down = false;
+        $this->travel(11)->minutes();
+        $this->artisan('proofs:sweep');
+        $words = $this->words($this->download($env->fresh(), 'certificate'));
+        $this->assertStringNotContainsString('Pendente', $words);
+        $this->assertStringContainsString('Emitido em '.$issued->issued_at->format('d/m/Y H:i:s').' UTC', $words);
+        $this->assertSame([$issued->path, null], [$env->fresh()->proof('timestamp')->path, $env->fresh()->proof('timestamp')->next_attempt_at]);
+        $this->assertSame(0, app(ProofManager::class)->sweep());
     }
 
     public function test_a_proof_that_fails_for_good_is_told_in_the_certificate(): void

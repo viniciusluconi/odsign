@@ -10,6 +10,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import br.com.odsign.core.api.NetworkException
 import br.com.odsign.core.domain.EnvelopeFilter
 import org.junit.Assert.assertEquals
@@ -19,6 +21,11 @@ import org.junit.Test
 
 /** As listas e as páginas com o servidor que pagina, demora e cai: cancelar não é erro, e a lista vazia só depois da resposta. */
 class ListsScreenTest : ScreenTest() {
+    private companion object {
+        /** Um envelope dos dados de exemplo (o detalhe). */
+        const val SAMPLE = "0b9c6a52-1f0e-4f6d-9a77-3c2b8d1e5a01"
+    }
+
     private fun TestServer.pages(route: String) = calls("GET $route").map { it.query["page"] ?: "1" }
 
     /** Rola até o fim de verdade: cada página é pedida quando ele se aproxima, uma vez só. */
@@ -134,6 +141,43 @@ class ListsScreenTest : ScreenTest() {
         compose.onNodeWithTag("home-all-tasks").performClick()
         waitForTag("row-${TestServer.envelopeId(1)}")
         assertEquals("action", server.calls("GET envelopes").last().query["filter"])
+    }
+
+    /** Voltar de um envelope: a lista vem de novo com as páginas que já tinha, e a pessoa continua onde estava. */
+    @Test
+    fun comingBackFromAnEnvelopeKeepsThePlaceInTheList() {
+        val server = TestServer()
+        val app = launch(server)
+        waitFor("Visão geral")
+        compose.runOnIdle { app.showEnvelopes(EnvelopeFilter.ALL) }
+        waitForTag("row-${TestServer.envelopeId(1)}")
+        val last = "row-${TestServer.envelopeId(45)}"
+        scrollToTheEnd("envelopes", last)
+        compose.runOnIdle { app.push(Route.Envelope(SAMPLE)) }
+        waitForTag("envelope")
+        compose.runOnIdle { app.back() }
+        waitUntil { server.pages("envelopes").size == 6 }
+        live(600)
+        assertTrue("o último envelope continua na tela", hasTag(last))
+        assertEquals(listOf("1", "2", "3", "1", "2", "3"), server.pages("envelopes"))
+    }
+
+    /** Atualizar um envelope sem rede: o que já estava na tela fica, com o erro e o Tentar de novo. */
+    @Test
+    fun envelopeThatDoesNotRefreshSaysSoAndKeepsWhatIsThere() {
+        val server = TestServer()
+        val app = launch(server)
+        waitFor("Visão geral")
+        compose.runOnIdle { app.push(Route.Envelope(SAMPLE)) }
+        waitForTag("envelope")
+        server.offline = true
+        compose.onNodeWithTag("envelope").performTouchInput { swipeDown() }
+        waitFor("Sem conexão com a internet")
+        assertTrue(has("Destinatários"))
+        server.offline = false
+        compose.onNodeWithText("Tentar de novo").performClick()
+        waitUntil { !has("Sem conexão com a internet") }
+        assertTrue(has("Destinatários"))
     }
 
     /** Trocar de situação, de período ou de página antes de a resposta chegar não é erro. */

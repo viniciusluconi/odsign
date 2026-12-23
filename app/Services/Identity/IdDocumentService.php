@@ -224,7 +224,8 @@ class IdDocumentService
     /**
      * Há um documento na foto? No recorte da página, a forma dele na moldura (looksLikeDocument). $whole: a foto inteira da
      * câmera do WhatsApp, sem a moldura, onde ele pode estar no meio. $relaxed: depois de STRIKES recusas, vale também o
-     * documento no meio da moldura (longe) e o que mostra só duas bordas fracas (gasto ou da cor da mesa).
+     * documento no meio da moldura (longe), o que mostra só duas bordas fracas (gasto ou da cor da mesa) e, do mesmo jeito, o que
+     * está em pé (aberto).
      *
      * @param  array{sides: int, coverage: int, density: float}  $quality
      */
@@ -232,7 +233,7 @@ class IdDocumentService
     {
         return $this->looksLikeDocument($quality)
             || (($whole || $relaxed) && $this->hasCard($img))
-            || ($relaxed && $this->analyzer->faintSides($img) >= 2);
+            || ($relaxed && ($this->analyzer->faintSides($img) >= 2 || $this->analyzer->standing($img)));
     }
 
     /**

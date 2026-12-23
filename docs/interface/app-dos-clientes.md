@@ -1,5 +1,8 @@
 # App dos clientes
 
+> **Histórico, não use para mexer nas telas.** A área foi revista até novembro de 2026, antes do Material 3 (04/12/2026), do
+> menu lateral atual e dos nomes de hoje. As regras em vigor estão em [`docs/design-system.md`](../design-system.md).
+
 Área `ui.app` das Revisões de IA (Superadmin › Revisões de IA › Interface; ver `docs/interface/README.md`). Revisão de
 interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de entrar, no computador e no celular de 390 px.
 

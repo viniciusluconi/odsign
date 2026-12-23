@@ -286,7 +286,7 @@ class AuthMethodTest extends TestCase
         $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'sms'])])->assertSessionHasErrors('envelope');
         $errors = session('errors')->get('envelope')[0];
         $this->assertStringContainsString('Informe o celular de Maria Teste', $errors);
-        $this->assertStringContainsString('O token por SMS está indisponível', $errors);
+        $this->assertStringContainsString('O código por SMS está indisponível', $errors);
         $this->assertSame('created', $env->fresh()->status);
 
         // Documento pessoal não depende do reconhecimento pelo texto (OCR): envia mesmo sem o Tesseract instalado.
@@ -443,7 +443,7 @@ class AuthMethodTest extends TestCase
 
         $this->assertSame('completed', $env->fresh()->status);
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'signature_token_verified')->exists());
-        $this->assertStringContainsString('token enviado por SMS', $r->fresh()->methodLabel());
+        $this->assertStringContainsString('confirmada por código enviado por SMS', $r->fresh()->methodLabel());
     }
 
     public function test_sms_token_goes_only_by_sms_mais_until_google_is_a_subprocessor(): void
@@ -549,7 +549,7 @@ class AuthMethodTest extends TestCase
         $this->assertSame('completed', $env->fresh()->status);
         $r->refresh();
         $evidence = (string) $r->authEvidence();
-        foreach (['Assinatura desenhada na tela', 'Documento pessoal', 'Token de 6 dígitos enviado por SMS'] as $text) {
+        foreach (['Assinatura desenhada na tela', 'Documento pessoal', 'Código de 6 dígitos enviado por SMS'] as $text) {
             $this->assertStringContainsString($text, $evidence);
         }
         $this->assertSame(['signature', 'document', 'sms'], AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->value('meta')['auth_methods']);
@@ -592,7 +592,7 @@ class AuthMethodTest extends TestCase
         $this->assertSame('completed', $env->fresh()->status);
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'email_code_sent')->exists());
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'signature_token_verified')->where('meta->channel', 'email')->exists());
-        $this->assertStringContainsString('token enviado por e-mail', $r->fresh()->methodLabel());
+        $this->assertStringContainsString('confirmada por código enviado por e-mail', $r->fresh()->methodLabel());
         $this->assertStringContainsString('ma***@teste.test', (string) $r->fresh()->authEvidence());
     }
 

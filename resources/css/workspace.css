@@ -32,7 +32,7 @@
     .ods-frame--focus { width: min(calc(100% - 2rem), calc(100dvh * 4 / 3)); }
 
     /* ------------------------------------------------------------------ menu lateral (navigation drawer) */
-    /* O menu do Firebase: 0 8px, itens de 38 px (6px 14px, raio 16, ícone de 20 a 16 px do texto 14/20 500) com 1 px entre
+    /* O menu do Firebase: 0 8px, itens de 36 px em pílula (4px 14px, ícone de 24 a 8 px do texto 14/20 400) com 1 px entre
        eles; hover e página atual em on-surface a 4%, a atual com o texto e o ícone em on-surface. O grupo (UiNavGroup) tem
        o `chevron_right` à direita e abre o submenu ao lado do menu. */
     .ods-nav {
@@ -96,7 +96,7 @@
     .ods-nav-chevron { margin-left: auto; margin-right: -.375rem; transition: transform var(--motion-standard); }
     .ods-nav-dot { position: absolute; top: .25rem; left: calc(50% + .375rem); width: .375rem; height: .375rem; border-radius: 50%; background: var(--destructive); }
     /* Submenu do grupo, o do Firebase: encostado ao menu, 236 px, raio 16, surface, elevação 1, 12px 4px e os mesmos itens
-       de 38 px a 2 px um do outro. O topo vem do UiNavGroup, que o mantém dentro da janela. */
+       de 36 px a 2 px um do outro. O topo vem do UiNavGroup, que o mantém dentro da janela. */
     .ods-nav-flyout {
         position: fixed;
         left: var(--nav-now);

@@ -14,7 +14,7 @@ interface Attention { key: string; label: string; count: number; detail: string 
 
 /**
  * Hoje: os indicadores curtos e o que precisa de atenção agora, conforme os módulos de quem vê; cada item leva à lista já
- * filtrada. Uso da VPS, saúde e versões ficam no Dashboard.
+ * filtrada. Uso da VPS, saúde e versões ficam no Painel.
  */
 defineProps<{ kpis: Kpi[]; attention: Attention[] }>();
 const ICONS: Record<string, Component> = { AlarmClock, Ban, BarChart3, Clock, FileKey, MessageCircle, MessageSquareText, Plug, Receipt, TriangleAlert };

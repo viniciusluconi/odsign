@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
 use App\Models\FeatureOverride;
 use App\Models\Plan;
@@ -81,6 +82,12 @@ class ErrorPageTest extends TestCase
         FeatureOverride::create(['scope' => 'account', 'scope_id' => $admin->account_id, 'feature_key' => 'contacts', 'enabled' => false]);
         app(FeatureManager::class)->flush();
         $this->get(route('contacts.index'))->assertForbidden()->assertInertia(fn (Assert $p) => $p->where('message', 'Este recurso não está disponível para a sua conta.')->where('outsidePlan', false)->where('plansUrl', null));
+
+        // As pastas estão em todos os planos: desligadas, a recusa também não fala de plano.
+        FeatureOverride::create(['scope' => 'account', 'scope_id' => $admin->account_id, 'feature_key' => 'folders', 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $envelope = Envelope::create(['account_id' => $admin->account_id, 'sender_id' => $admin->id, 'subject' => 'Contrato', 'status' => 'created']);
+        $this->putJson(route('envelopes.move', $envelope), ['folder_id' => 1])->assertForbidden()->assertJsonPath('message', 'Este recurso não está disponível para a sua conta.');
     }
 
     public function test_too_many_requests_while_signing_goes_back_to_the_signing_page(): void

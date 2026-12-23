@@ -69,12 +69,18 @@ class ProofManager
         return $proof->kind === 'timestamp' ? new IssueTimestamp($proof->id) : new SealCompletionCertificate($proof->id);
     }
 
-    /** Provas pendentes sem tentativa recente (fila perdida, worker reiniciado): de volta à fila. */
+    /**
+     * Provas pendentes sem tentativa recente (fila perdida, worker reiniciado): de volta à fila. E as já resolvidas cujo comprovante
+     * não pôde ser refeito, por uma semana (ProcessesProof::updateCertificate).
+     */
     public function sweep(): int
     {
         $n = 0;
-        EnvelopeProof::withoutGlobalScopes()->where('status', 'pending')
-            ->where(fn ($q) => $q->whereNull('next_attempt_at')->where('updated_at', '<', now()->subMinutes(10))->orWhere('next_attempt_at', '<', now()->subMinutes(10)))
+        EnvelopeProof::withoutGlobalScopes()
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('status', 'pending')
+                    ->where(fn ($q) => $q->whereNull('next_attempt_at')->where('updated_at', '<', now()->subMinutes(10))->orWhere('next_attempt_at', '<', now()->subMinutes(10))))
+                ->orWhere(fn ($q) => $q->where('status', '!=', 'pending')->where('next_attempt_at', '<', now())->where('created_at', '>', now()->subWeek())))
             ->each(function (EnvelopeProof $p) use (&$n) {
                 $this->queue($p);
                 $n++;

@@ -203,7 +203,7 @@ class BulkSend
 
     /**
      * Cotas de WhatsApp e de SMS do mês: cada linha leva os convites dela, na ordem da planilha, e a que não cabe já fica com o
-     * erro na conferência.
+     * erro na conferência, sem gastar o saldo das seguintes.
      *
      * @param  list<array<string, mixed>>  $rows
      * @param  array{remaining: array{whatsapp: int|null, sms: int|null}}  $channels
@@ -211,15 +211,17 @@ class BulkSend
      */
     protected function withinQuota(array $rows, array $channels): array
     {
-        foreach (['whatsapp' => 'mensagens por WhatsApp', 'sms' => 'SMS'] as $channel => $what) {
-            $left = $channels['remaining'][$channel];
-            foreach ($left === null ? [] : array_keys($rows) as $i) {
-                $needed = $rows[$i]['errors'] ? 0 : count(array_filter($rows[$i]['people'], fn ($p) => $p['channel'] === $channel));
-                if ($needed > $left) {
+        $left = array_filter($channels['remaining'], fn ($n) => $n !== null);
+        foreach ($rows as $i => $row) {
+            $needed = $row['errors'] ? [] : array_count_values(array_column($row['people'], 'channel'));
+            foreach ($left as $channel => $n) {
+                if (($needed[$channel] ?? 0) > $n) {
+                    $what = $channel === 'sms' ? 'SMS' : 'mensagens por WhatsApp';
                     $rows[$i]['errors'][] = "O limite mensal de {$what} do seu plano não comporta os convites desta linha. Use o e-mail ou envie menos linhas.";
-                } else {
-                    $left -= $needed;
                 }
+            }
+            foreach ($rows[$i]['errors'] ? [] : $left as $channel => $n) {
+                $left[$channel] = $n - ($needed[$channel] ?? 0);
             }
         }
 
@@ -586,11 +588,11 @@ class BulkSend
                 $errors[] = "{$who}: informe o nome e o e-mail ou o celular.";
             }
             if ($required && $channel && $channel !== $required) {
-                $errors[] = $required === 'email' ? "{$who}: o token por e-mail do modelo exige o e-mail." : "{$who}: informe o celular: neste modelo, a assinatura é pelo WhatsApp.";
+                $errors[] = $required === 'email' ? "{$who}: o código por e-mail do modelo exige o e-mail." : "{$who}: informe o celular: neste modelo, a assinatura é pelo WhatsApp.";
             }
             foreach (['sms' => 'por SMS', 'whatsapp' => 'pelo WhatsApp'] as $method => $via) {
                 if (in_array($method, $auth, true) && ! $phone) {
-                    $errors[] = "{$who}: informe o celular, que recebe o token {$via}.";
+                    $errors[] = "{$who}: informe o celular, que recebe o código {$via}.";
                 }
             }
             $people[] = ['index' => $role['index'], 'role' => $who, 'name' => $name, 'email' => $validEmail ? $email : null, 'phone' => $phone, 'channel' => $channel ?? 'email'];

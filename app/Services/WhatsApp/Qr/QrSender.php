@@ -14,17 +14,17 @@ use Illuminate\Support\Sleep;
  *
  * - Freio: com a sessão fora do ar, o bloqueio temporário de contatos novos (463) ou a cota do número (475), nada sai;
  *   os códigos vão pela reserva e os avisos esperam na fila. Nunca reinicia nem pareia de novo sozinho.
- * - Ritmo: limite por hora e por dia (o que saiu pelo QR) e, entre avisos, um intervalo aleatório, como faz quem escreve
- *   de verdade: reservado ao entrar na fila (nextSlot) e conferido na hora de sair (claimTurn), porque depois de um
- *   bloqueio, de uma queda ou da fila parada vários vencem juntos; os códigos não esperam o intervalo, mas contam nos
- *   limites.
+ * - Ritmo: limite por hora e por dia (o que saiu pelo QR ou pode ter saído) e, entre avisos, um intervalo aleatório, como
+ *   faz quem escreve de verdade: reservado ao entrar na fila (nextSlot) e conferido na hora de sair (claimTurn), porque
+ *   depois de um bloqueio, de uma queda ou da fila parada vários vencem juntos; os códigos não esperam o intervalo, mas
+ *   contam nos limites.
  * - "Digitando..." por um instante antes de cada aviso (nunca nos códigos, que têm pressa).
  * - O número só recebe se tiver WhatsApp (check-exists, que também acerta o 9º dígito); a resposta fica guardada.
  */
 class QrSender
 {
-    /** Situações em que a mensagem já saiu pelo número (contam nos limites). */
-    public const SENT = ['accepted', 'sent', 'delivered', 'read'];
+    /** Situações em que a mensagem saiu pelo número, ou pode ter saído (contam nos limites). */
+    public const SENT = ['accepted', 'sent', 'delivered', 'read', 'uncertain'];
 
     /** error_code da mensagem para um número sem WhatsApp. */
     public const NO_WHATSAPP = 'no_whatsapp';
@@ -137,7 +137,7 @@ class QrSender
                 $this->qr->refresh(); // a situação guardada estava velha: relê, avisa o Superadmin e segura os próximos
             }
             $code = $e->noWhatsApp ? self::NO_WHATSAPP : ($e->restriction ?? ($e->status ?: null));
-            $message->update(['status' => $e->unconfirmed ? 'uncertain' : $message->status, 'error_code' => $code === null ? null : (string) $code, 'error' => $e->getMessage()]);
+            $message->update(($e->unconfirmed ? ['status' => 'uncertain', 'sent_at' => now()] : []) + ['error_code' => $code === null ? null : (string) $code, 'error' => $e->getMessage()]);
             Log::warning('Falha no envio pelo WhatsApp por QR Code', ['message_id' => $message->id, 'action' => $message->action, 'error' => $e->getMessage()]);
 
             throw $e;

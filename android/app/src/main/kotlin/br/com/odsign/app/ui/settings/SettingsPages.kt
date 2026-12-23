@@ -392,7 +392,7 @@ private fun Security(app: AppModel, model: ProfileModel) {
             val pending = setup
             when {
                 twoFactor == null -> LoadingView(Modifier.height(80.dp))
-                recovery.isNotEmpty() -> RecoveryCodes(recovery, onDone = { recovery = emptyList() })
+                recovery.isNotEmpty() -> RecoveryCodes(app, recovery, onDone = { recovery = emptyList() })
                 pending != null -> {
                     if (pending.method == "totp") {
                         Text("1. No app autenticador (Google Authenticator, Microsoft Authenticator…), adicione o ODSign com a chave:", style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
@@ -492,7 +492,7 @@ private fun Security(app: AppModel, model: ProfileModel) {
 
 /** Os códigos de recuperação, mostrados uma vez só: copiar, compartilhar e Já guardei. */
 @Composable
-private fun RecoveryCodes(codes: List<String>, onDone: () -> Unit) {
+private fun RecoveryCodes(app: AppModel, codes: List<String>, onDone: () -> Unit) {
     val c = Ods.colors
     val context = LocalContext.current
     val text = codes.joinToString("\n")
@@ -509,6 +509,7 @@ private fun RecoveryCodes(codes: List<String>, onDone: () -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         OdsButton("Copiar", {
             SecretClipboard.copy(context, "Códigos de recuperação do ODSign", text)
+            app.show("Códigos copiados.")
         }, kind = ButtonKind.SECONDARY, icon = "Copy")
         OdsButton("Compartilhar", {
             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Códigos de recuperação"))

@@ -113,11 +113,12 @@ class LinksTest extends TestCase
     /** @return list<string> endereços dos links de um PDF */
     protected function pdfLinks(string $pdf): array
     {
-        $in = tempnam(sys_get_temp_dir(), 'odt');
+        $in = sys_get_temp_dir().'/'.uniqid('odt', true).'.pdf'; // no Ubuntu do CI, o qpdf só abre nomes terminados em .pdf
         file_put_contents($in, $pdf);
         $process = new Process(['qpdf', '--qdf', '--object-streams=disable', $in, '-']);
         $process->run();
         @unlink($in);
+        $this->assertContains($process->getExitCode(), [0, 3], $process->getErrorOutput()); // 3: aberto com avisos
         preg_match_all('~/URI \((.*?)(?<!\\\\)\)~s', $process->getOutput(), $m);
 
         return array_values(array_unique(array_map(fn (string $u) => stripslashes($u), $m[1])));

@@ -89,7 +89,7 @@ class DashboardController extends Controller
             if ($since) {
                 $q->where('created_at', '>=', $since);
             }
-            if ($s = trim((string) $request->input('q'))) {
+            if (($s = trim((string) $request->input('q'))) !== '') {
                 $q->where(fn ($w) => $w->whereLike('action', "%{$s}%")->orWhereLike('description', "%{$s}%")->orWhereLike('target_type', "%{$s}%")->orWhereLike('ip', "%{$s}%"));
             }
             // Quem fez (?actor=, o link "Ver atividade" da Equipe; ?user= dos links antigos) e a conta (?account=).

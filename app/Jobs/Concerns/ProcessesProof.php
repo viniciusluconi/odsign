@@ -30,6 +30,9 @@ trait ProcessesProof
     {
         $proof = EnvelopeProof::withoutGlobalScopes()->find($this->proofId);
         if (! $proof || $proof->status !== 'pending') {
+            // Já resolvida: falta só o comprovante que não pôde ser refeito na hora.
+            $proof?->next_attempt_at && $this->updateCertificate($proof);
+
             return;
         }
         $proof->forceFill(['attempts' => $proof->attempts + 1, 'last_attempt_at' => now()])->save();
@@ -55,7 +58,20 @@ trait ProcessesProof
             // Falhou de vez: a equipe (módulo Sistema) é avisada no sino para reemitir no Painel.
             app(PlatformAlerts::class)->proofFailed($proof);
         }
-        // Emitida ou falhou de vez: o comprovante sem selo passa a dizer isso. A prova já está gravada e não depende dele.
-        rescue(fn () => app(CompletionCertificate::class)->refresh($proof));
+        $this->updateCertificate($proof);
+    }
+
+    /**
+     * Emitida ou falhou de vez: o comprovante sem selo passa a dizer isso. A prova já está gravada e não depende dele: se não der
+     * agora (armazenamento fora do ar), a rotina tenta de novo (ProofManager::sweep).
+     */
+    protected function updateCertificate(EnvelopeProof $proof): void
+    {
+        $done = rescue(function () use ($proof) {
+            app(CompletionCertificate::class)->refresh($proof);
+
+            return true;
+        }, false);
+        $proof->forceFill(['next_attempt_at' => $done ? null : now()->addMinutes(10)])->save();
     }
 }

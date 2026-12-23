@@ -113,12 +113,6 @@ class Notifier
         ];
     }
 
-    /** Alguém assina neste envelope? O que só tem cópias ou visualizadores é concluído sem assinatura nenhuma. */
-    protected static function anyoneSigned(Envelope $e): bool
-    {
-        return $e->recipients->contains(fn (Recipient $r) => $r->signs());
-    }
-
     /** Até quando o link do documento concluído funciona, para a pessoa guardar a cópia dela a tempo. */
     protected static function linkUntil(?Recipient $r): array
     {
@@ -136,9 +130,7 @@ class Notifier
     /** Duas pessoas com o mesmo e-mail (casal, sócios) recebem um convite cada: o nome diz de quem é cada link. */
     protected static function recipientName(Envelope $e, Recipient $r): array
     {
-        $shared = $e->recipients->contains(fn (Recipient $other) => $other->id !== $r->id && self::sameEmail($other->email, $r->email));
-
-        return $shared ? [['label' => 'Para', 'value' => $r->name]] : [];
+        return $e->sharesContact($r) ? [['label' => 'Para', 'value' => $r->name]] : [];
     }
 
     /** Botão do convite, do lembrete ou do prazo acabando, com o verbo da pessoa. */
@@ -274,14 +266,14 @@ class Notifier
         $mail = new EnvelopeNotification(
             'Concluído: '.$e->subject,
             $r ? 'O documento foi concluído' : 'Seu documento foi concluído',
-            self::anyoneSigned($e)
+            $e->hasSigners()
                 ? ["Todas as partes concluíram a assinatura de “{$e->subject}”.", 'Baixe o documento assinado, com a trilha de assinaturas, pelo botão acima.']
                 : ["“{$e->subject}” foi enviado e está disponível para todos.", 'Baixe o documento pelo botão acima.'],
             'Ver documento concluído',
             $url,
             $r ? self::DO_NOT_FORWARD : null,
             icon: 'concluido',
-            lead: self::anyoneSigned($e) ? 'Todas as partes assinaram. A versão final do documento já está disponível.' : 'A versão final do documento já está disponível.',
+            lead: $e->hasSigners() ? 'Todas as partes assinaram. A versão final do documento já está disponível.' : 'A versão final do documento já está disponível.',
             fromName: $r ? $e->sender->name : null,
             fromEmail: $r ? $e->sender->email : null,
             details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)], ...self::linkUntil($r)]),
@@ -302,7 +294,7 @@ class Notifier
         $this->send($r->email, (new EnvelopeNotification(
             'Cópia: '.$e->subject,
             'Você recebeu uma cópia',
-            [self::anyoneSigned($e)
+            [$e->hasSigners()
                 ? "{$e->sender->name} incluiu você como destinatário de cópia de “{$e->subject}”, já assinado por todas as partes."
                 : "{$e->sender->name} enviou a você uma cópia de “{$e->subject}”."],
             'Ver documento concluído',

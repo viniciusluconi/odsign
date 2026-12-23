@@ -6,6 +6,7 @@ use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Services\Pdf\OdsFpdi;
+use App\Services\Pdf\PageInk;
 use App\Services\Pdf\PdfFont;
 use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
@@ -13,6 +14,7 @@ use App\Support\Hosting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Tests\Support\SamplePdf;
 use Tests\TestCase;
 
 /**
@@ -73,6 +75,25 @@ class InitialsPlacementTest extends TestCase
         $this->assertCount(70, $slots);
         $this->assertGreaterThanOrEqual(16, min(array_column($slots, 'y')));
         $this->assertLessThan(1, $slots[0]['scale']);
+    }
+
+    /** A camada que só some na impressão aparece na tela e no documento assinado: conta como conteúdo. */
+    public function test_content_hidden_only_in_printing_is_not_blank_space(): void
+    {
+        $pdf = new SamplePdf;
+        $layer = $pdf->add('<< /Type /OCG /Name (SoTela) /Usage << /Print << /PrintState /OFF >> >> >>');
+        $pdf->catalog['OCProperties'] = "<< /OCGs [{$layer} 0 R] /D << /ON [{$layer} 0 R] /AS [<< /Event /Print /Category [/Print] /OCGs [{$layer} 0 R] >>] >> >>";
+        $pdf->page("/OC /L1 BDC\n0 0 0 rg 500 400 60 60 re f\nEMC\n", resources: "/Properties << /L1 {$layer} 0 R >>");
+        $file = tempnam(sys_get_temp_dir(), 'odt');
+        file_put_contents($file, $pdf->bytes());
+        try {
+            $ink = PageInk::open($file);
+            $this->assertFalse($ink->blank(1, self::W, self::H, 500, self::H - 460, 60, 60));
+            $this->assertTrue($ink->blank(1, self::W, self::H, 100, self::H - 460, 60, 60));
+        } finally {
+            unlink($file);
+            isset($ink) && $ink->close();
+        }
     }
 
     public function test_without_ghostscript_the_column_stays_in_the_right_margin(): void

@@ -48,7 +48,7 @@ class AccountAlerts
     public function channelQuota(Account $account, string $channel): void
     {
         NotificationCenter::safely(function () use ($account, $channel) {
-            $ym = now()->format('Y-m');
+            $ym = Dates::monthStart()->format('Y-m');
             $limit = $account->limit($channel === 'sms' ? 'max_sms_month' : 'max_whatsapp_month');
             $this->center->send($this->admins($account), 'plan.channel_quota', ['channel' => $channel, 'limit' => $limit, 'month' => $ym], 'account', $account->id, "quota:{$channel}:{$ym}", once: true);
         });

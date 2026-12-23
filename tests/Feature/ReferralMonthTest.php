@@ -65,6 +65,17 @@ class ReferralMonthTest extends TestCase
         $this->assertSame(['applied', 29.9, '2027-01-22'], [$reward->status, (float) $reward->amount, $reward->payment->due_date->toDateString()]);
     }
 
+    /** Assinatura antiga, sem o número do Asaas: o mês grátis espera, e a avulsa em aberto continua sendo cobrada. */
+    public function test_without_the_number_of_the_subscription_the_one_off_charge_is_still_owed(): void
+    {
+        $this->contract($this->referrer, 'Team')->update(['asaas_subscription_id' => null]);
+        $this->actingAs(User::factory()->superadmin()->create())->post(route('superadmin.billing.one-off'), ['account_id' => $this->referrer->account_id, 'value' => 500, 'due_date' => '2026-12-30', 'description' => 'Treinamento', 'billing_type' => 'BOLETO'])->assertSessionHas('success');
+        $this->refer('beta');
+
+        $this->assertSame('pending', Payment::where('description', 'Treinamento')->sole()->status);
+        $this->assertSame('pending', ReferralReward::where('account_id', $this->referrer->account_id)->sole()->status);
+    }
+
     public function test_only_the_first_fee_of_the_plan_grants_the_month(): void
     {
         $this->contract($this->referrer, 'Team');

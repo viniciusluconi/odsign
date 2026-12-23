@@ -28,7 +28,7 @@ use Psr\Http\Message\ResponseInterface;
 use Tests\TestCase;
 
 /**
- * Envio com IA (11/12/2026, docs/integracoes/anthropic.md): a IA lê o documento e sugere só quem assina; a tela confere
+ * Preencher com IA (11/12/2026, docs/integracoes/anthropic.md): a IA lê o documento e sugere só quem assina; a tela confere
  * e envia. Aqui a Anthropic é trocada por um leitor falso (nenhuma chamada sai do teste).
  */
 class AiRecipientsTest extends TestCase
@@ -426,5 +426,19 @@ class AiRecipientsTest extends TestCase
         // Como a tela salva: nenhum texto passa dos limites de Preparar.
         $this->put(route('envelopes.update', $env), ['recipients' => array_map(fn ($r) => ['type' => 'signer', 'name' => $r['name'], 'email' => $r['email'], 'sign_as' => $r['roles'], 'sign_as_label' => $r['role_label'], 'auth_methods' => ['link']], $ai['recipients'])])->assertSessionHasNoErrors();
         $this->assertSame(50, $env->recipients()->count());
+    }
+
+    /** O Superadmin, o site e a conta usam o nome que está em Preparar (o Enviar com IA saiu em 12/12/2026). */
+    public function test_the_option_has_the_same_name_everywhere(): void
+    {
+        DB::table('features')->where('key', 'envelopes.ai_recipients')->update(['name' => 'Envio com IA']);
+        (require database_path('migrations/2026_12_23_900020_rename_ai_feature.php'))->up();
+        $name = 'Preencher com IA';
+        $this->assertSame($name, DB::table('features')->where('key', 'envelopes.ai_recipients')->value('name'));
+        $this->assertSame($name, collect(FeatureManager::CATALOG)->firstWhere('key', 'envelopes.ai_recipients')['name']);
+        $this->assertSame($name, collect(config('plans.included.highlights'))->firstWhere('feature', 'envelopes.ai_recipients')['label']);
+        foreach (['Settings/Account.vue', 'Superadmin/Integrations.vue', 'Envelopes/Prepare.vue', 'Home.vue'] as $page) {
+            $this->assertDoesNotMatchRegularExpression('/(Enviar|Envio) com IA/i', (string) file_get_contents(resource_path('js/Pages/'.$page)), $page);
+        }
     }
 }

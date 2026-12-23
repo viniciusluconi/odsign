@@ -1,8 +1,8 @@
-# Portões do app web, do site e da central de ajuda (os mesmos do CLAUDE.md), a cada push e pull request:
+# Portões do app web (os mesmos do CLAUDE.md), a cada push e pull request:
 # - PHP: testes (SQLite em memória pelo phpunit.xml, nunca o banco real), o Pint e as falhas conhecidas das bibliotecas;
 # - frontend: vue-tsc, ESLint e as falhas conhecidas das bibliotecas;
 # - navegador (só no pull request e na main): o fluxo de assinatura num Chrome de verdade (tests/Browser).
-# O app do iPhone tem o próprio fluxo (ios.yml).
+# Os apps do celular têm o próprio fluxo (ios.yml e android.yml).
 name: Web
 
 on:

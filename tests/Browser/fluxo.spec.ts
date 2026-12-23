@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { CPF, DESKTOP, PHONE, draw, expect, sendEnvelope, signButton, test } from './support';
 
@@ -46,6 +47,18 @@ for (const [size, device] of [['390 px', PHONE], ['1280 px', DESKTOP]] as const)
         await expect(verifier.getByText('Ana Souza')).toBeVisible();
     });
 }
+
+test('PDF maior que o limite do envio: o navegador calcula o SHA-256, e o arquivo não sai do aparelho', async ({ visit }) => {
+    const page = await visit(PHONE);
+    await page.goto('/verificar');
+    const buffer = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(26 * 1024 * 1024, 'a')]);
+    const sent: number[] = [];
+    page.on('request', (request) => sent.push(request.postDataBuffer()?.length ?? 0));
+    await page.locator('input[type=file]').setInputFiles({ name: 'grande.pdf', mimeType: 'application/pdf', buffer });
+    await expect(page).toHaveURL(new RegExp(`/${createHash('sha256').update(buffer).digest('hex')}$`), { timeout: 20_000 });
+    await expect(page.getByText('o SHA-256 foi calculado neste navegador, sem enviar o PDF')).toBeVisible();
+    expect(Math.max(...sent)).toBeLessThan(10_000);
+});
 
 test('documentos pedidos: a janela diz quem abre os arquivos', async ({ visit }) => {
     const [link] = await sendEnvelope({ people: [{ attachment_requests: [{ name: 'Comprovante de residência' }] }] });

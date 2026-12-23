@@ -2556,7 +2556,7 @@
         to { transform: translateX(250%); }
     }
     /*
-     * Envio com IA (11/12/2026): o ícone da IA com um brilho suave enquanto lê, os cartões esqueleto com o brilho passando
+     * Preencher com IA (11/12/2026): o ícone da IA com um brilho suave enquanto lê, os cartões esqueleto com o brilho passando
      * e os campos preenchidos pela IA no tom claro do primary, com a faísca ao lado do rótulo (somem quando a pessoa edita).
      * Com o movimento reduzido, sem brilho: fica só o texto das etapas.
      */
@@ -2689,7 +2689,7 @@
     }
 
     /*
-     * Botão da IA (Preencher com IA em Preparar, 12/12/2026; o Enviar com IA do Início e a janela do Enviar documento
+     * Botão da IA (Preencher com IA em Preparar, 12/12/2026; o botão do Início e a janela do Enviar documento
      * saíram no mesmo dia): o contornado com o contorno em degradê girando, as faíscas do ícone da IA (AiSparkIcon de
      * 20, em azul e sem o fundo) e a sombra no primary com o mouse. Desativado ou lendo: o contorno apagado do M3, sem giro, e
      * as faíscas na cor do texto desativado.

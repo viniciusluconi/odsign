@@ -21,7 +21,7 @@ trait RunsTheQueue
      */
     protected function work(): void
     {
-        Artisan::call('queue:work', ['--stop-when-empty' => true, '--queue' => 'default,slow', '--tries' => 3, '--sleep' => 0, '--memory' => 4096]);
+        Artisan::call('queue:work', ['--stop-when-empty' => true, '--queue' => 'default,slow,webhooks', '--tries' => 3, '--sleep' => 0, '--memory' => 4096]);
     }
 
     /** Integração de e-mail Hostinger ligada, sem o Mail::fake do TestCase: o e-mail passa pelo transporte (Http::fake). */

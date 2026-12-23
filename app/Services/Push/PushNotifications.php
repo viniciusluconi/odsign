@@ -10,6 +10,8 @@ use App\Services\Notifications\NotificationCenter;
 use App\Support\Brand;
 use App\Support\LegalInfo;
 use App\Support\MobileApp;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -25,29 +27,39 @@ class PushNotifications
 {
     public function __construct(protected ApnsClient $apns, protected FcmClient $fcm) {}
 
-    /** Agenda o push do aviso (sem aparelho com push, nada vai para a fila). */
+    /** Agenda o push do aviso, um trabalho por aparelho: a falha passageira de um se repete só para ele. */
     public static function queue(UserNotification $notification): void
     {
         if (! in_array($notification->type, MobileApp::NOTIFICATION_TYPES, true)) {
             return;
         }
-        if (! UserDevice::where('user_id', $notification->user_id)->where('push_enabled', true)->whereNotNull('push_token')->exists()) {
-            return;
+        foreach (self::devices($notification)->pluck('id') as $device) {
+            SendPushNotification::dispatch($notification->id, $device)->afterCommit();
         }
-        SendPushNotification::dispatch($notification->id)->afterCommit();
     }
 
-    /** @return int aparelhos que receberam */
-    public function deliver(UserNotification $notification): int
+    /** @return Builder<UserDevice> os aparelhos da pessoa com o push permitido */
+    protected static function devices(UserNotification $notification): Builder
+    {
+        return UserDevice::where('user_id', $notification->user_id)->where('push_enabled', true)->whereNotNull('push_token');
+    }
+
+    /**
+     * Manda o push do aviso a um aparelho. falso: não havia o que mandar, ou a Apple ou o Google recusou (fica no log), e
+     * outra tentativa daria no mesmo.
+     *
+     * @throws PushUnavailable falha passageira
+     */
+    public function deliver(UserNotification $notification, int $deviceId): bool
     {
         $user = $notification->user;
-        if (! $user || $user->status !== 'active' || $notification->read_at) {
-            return 0;
+        $device = self::devices($notification)->find($deviceId);
+        if (! $user || $user->status !== 'active' || $notification->read_at || ! $device) {
+            return false;
         }
-        $apple = $this->apns->configured();
-        $google = $this->fcm->configured();
-        if (! $apple && ! $google) {
-            return 0;
+        $android = $device->platform === 'android';
+        if (! ($android ? $this->fcm : $this->apns)->configured()) {
+            return false;
         }
         $text = NotificationCatalog::present($notification);
         $envelopeId = MobileApp::envelopeIdFromUrl($text['url'] ?? null);
@@ -64,36 +76,35 @@ class PushNotifications
             'type' => $notification->type,
             'envelope_id' => $envelopeId,
         ];
-        $sent = 0;
-        foreach (UserDevice::where('user_id', $user->id)->where('push_enabled', true)->whereNotNull('push_token')->get() as $device) {
-            $android = $device->platform === 'android';
-            if ($android ? ! $google : ! $apple) {
-                continue;
-            }
-            try {
-                $result = $android
-                    ? $this->fcm->send((string) $device->push_token, self::androidMessage($notification, $envelopeId, $thread, $badge))
-                    : $this->apns->send((string) $device->push_token, $device->push_environment ?: 'production', $payload, ['apns-collapse-id' => 'n'.$notification->id]);
-            } catch (Throwable $e) {
-                // Falha de um aparelho (credencial recusada, rede) não impede os outros nem trava a fila.
-                $result = ['status' => 0, 'reason' => 'erro: '.class_basename($e), 'id' => null];
-            }
-            if ($result['status'] === 200) {
-                $sent++;
-                $device->forceFill(['push_failed_at' => null])->saveQuietly();
+        $passing = false;
+        try {
+            $result = $android
+                ? $this->fcm->send((string) $device->push_token, self::androidMessage($notification, $envelopeId, $thread, $badge))
+                : $this->apns->send((string) $device->push_token, $device->push_environment ?: 'production', $payload, ['apns-collapse-id' => 'n'.$notification->id]);
+            // Token de acesso vencido: o cliente já o descartou, e a próxima tentativa vai com outro.
+            $passing = $result['status'] === 429 || $result['status'] >= 500 || $result['reason'] === 'ExpiredProviderToken' || ($android && $result['status'] === 401);
+        } catch (ConnectionException|PushUnavailable) {
+            $result = ['status' => 0, 'reason' => 'sem resposta'];
+            $passing = true;
+        } catch (Throwable $e) {
+            $result = ['status' => 0, 'reason' => 'erro: '.class_basename($e)]; // a credencial recusada, por exemplo
+        }
+        if ($result['status'] === 200) {
+            $device->forceFill(['push_failed_at' => null])->saveQuietly();
 
-                continue;
-            }
-            if (in_array($result['reason'], $android ? FcmClient::DEAD_TOKEN_REASONS : ApnsClient::DEAD_TOKEN_REASONS, true)) {
-                // O app foi apagado ou o token é de outro ambiente: o app manda um novo quando voltar a abrir.
-                $device->forceFill(['push_token' => null, 'push_failed_at' => now()])->saveQuietly();
-            } else {
-                $device->forceFill(['push_failed_at' => now()])->saveQuietly();
-                Log::warning($android ? 'Push do Android recusado.' : 'Push da Apple recusado.', ['device' => $device->id, 'status' => $result['status'], 'reason' => $result['reason']]);
-            }
+            return true;
+        }
+        // O app foi apagado ou o token é de outro ambiente: o app manda um novo quando voltar a abrir.
+        $gone = in_array($result['reason'], $android ? FcmClient::DEAD_TOKEN_REASONS : ApnsClient::DEAD_TOKEN_REASONS, true);
+        $device->forceFill(($gone ? ['push_token' => null] : []) + ['push_failed_at' => now()])->saveQuietly();
+        if ($passing) {
+            throw new PushUnavailable(($android ? 'Google' : 'Apple').": {$result['reason']} (HTTP {$result['status']})");
+        }
+        if (! $gone) {
+            Log::warning($android ? 'Push do Android recusado.' : 'Push da Apple recusado.', ['device' => $device->id, 'status' => $result['status'], 'reason' => $result['reason']]);
         }
 
-        return $sent;
+        return false;
     }
 
     /**

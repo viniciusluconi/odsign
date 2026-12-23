@@ -58,7 +58,7 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 Versão 1.5.0 (ainda não enviada):
 
 Visual novo, no mesmo desenho do ODSign no computador.
-• Menu lateral com os itens do site: Enviar documento, Início, Envelopes por situação e pastas, Aceite via WhatsApp, Modelos, Contatos e Relatórios
+• Menu lateral com os itens do site: Enviar documento, Início, Envelopes por situação e pastas, Modelos, Contatos e Relatórios
 • Busca, notificações e perfil sempre à mão, no topo de todas as telas
 • Meu perfil, senha e verificação em duas etapas direto no app
 • Sessão mais segura: o acesso do aparelho é renovado automaticamente, sem pedir a senha de novo

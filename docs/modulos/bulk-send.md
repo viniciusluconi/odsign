@@ -34,8 +34,8 @@ As regras gerais do envio ficam em `docs/modulos/envelopes-send.md`.
 - **Conferência**: planilha até 2 MB e 500 linhas preenchidas (linhas em branco, também as só com separadores, não
   contam); modelo sem documento é recusado; faltar as colunas de uma função a preencher é erro da planilha. Por linha:
   nome (até 150 letras), e-mail (até 190) ou celular válidos, a forma de envio que a autenticação do modelo exige ou, sem
-  exigência, a do modelo quando a linha tem o contato dela (senão a outra disponível no plano); token por e-mail exige o
-  e-mail e token por SMS ou WhatsApp exige o celular. Linha igual a outra é avisada, e o topo conta quantas. Só as linhas
+  exigência, a do modelo quando a linha tem o contato dela (senão a outra disponível no plano); código por e-mail exige o
+  e-mail e código por SMS ou WhatsApp exige o celular. Linha igual a outra é avisada, e o topo conta quantas. Só as linhas
   sem erro entram no lote.
 - **A conferência usa as regras do envio** (22/12/2026): depois das regras da linha, `sendProblems` monta em memória o
   envelope com as pessoas dela e chama `EnvelopeService::sendErrorsOf`, o mesmo de `sendErrors`. O que falharia em qualquer

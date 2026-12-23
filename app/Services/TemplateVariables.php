@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Envelope;
+use App\Models\Field;
 
 /**
  * Motor mínimo de variáveis de modelos (roadmap v3, P0.1).
@@ -34,6 +35,14 @@ class TemplateVariables
 
     /** Campos de texto: assinatura, rubrica, data da assinatura, caixas e anexos nunca são preenchidos por variável. */
     protected const FILLABLE = ['name', 'company', 'title', 'text', 'number', 'dropdown', 'note'];
+
+    /** As que são da pessoa que assina, e não do contrato: não passam para outra pessoa no lugar dela (syncRecipients). */
+    protected const PERSON = ['nome', 'cpf', 'cnpj'];
+
+    public static function ofPerson(Field $field): bool
+    {
+        return $field->type === 'name' || in_array(self::normalize((string) $field->label), self::PERSON, true);
+    }
 
     public static function normalize(string $value): string
     {

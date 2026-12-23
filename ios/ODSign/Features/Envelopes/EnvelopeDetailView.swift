@@ -88,6 +88,12 @@ struct EnvelopeDetailView: View {
     private func content(_ detail: EnvelopeDetail) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let error = model.error {
+                    // A atualização falhou: o que está embaixo é de antes.
+                    Callout(error, actionTitle: "Tentar de novo") {
+                        Task { await model.load(app) }
+                    }
+                }
                 header(detail)
                 primaryAction(detail)
                 notices(detail)

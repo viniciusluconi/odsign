@@ -161,7 +161,7 @@ class Presenter
                 'verified_at' => self::date($p->verified_at),
                 'attempts' => $p->attempts,
                 'last_attempt_at' => self::date($p->last_attempt_at),
-                'next_attempt_at' => self::date($p->next_attempt_at),
+                'next_attempt_at' => $p->status === 'pending' ? self::date($p->next_attempt_at) : null,
                 'last_error' => $p->status === 'issued' ? null : $p->last_error,
                 'sha256' => $p->sha256,
                 'serial' => $p->kind === 'timestamp' ? $p->meta('serial') : $p->meta('serial_hex'),

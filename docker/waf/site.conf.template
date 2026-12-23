@@ -66,7 +66,8 @@ server {
         proxy_set_header Forwarded "";
         proxy_set_header Proxy "";
         proxy_set_header Connection "";
-        proxy_buffering off;
+        # O processo do PHP entrega a resposta e segue para o próximo pedido; quem baixa numa internet lenta espera pelo nginx.
+        proxy_buffering on;
         proxy_read_timeout 300s;
     }
 }

@@ -11,7 +11,7 @@ notificações desde 14/12/2026, e o push leva o texto do aviso). Revisar com o 
 | Nome (usuário e destinatários) | Sim | Sim | Não | Funcionalidade do app |
 | E-mail (usuário e destinatários) | Sim | Sim | Não | Funcionalidade do app |
 | Telefone (destinatários com WhatsApp ou SMS) | Sim | Sim | Não | Funcionalidade do app |
-| Outros dados (categoria Other Data: CPF ou CNPJ dos contatos da conta, na tela Contatos, desde a 1.5.0; falta no `PrivacyInfo.xcprivacy`) | Sim | Sim | Não | Funcionalidade do app |
+| Outros dados (categoria Other Data: CPF ou CNPJ dos contatos da conta, na tela Contatos, desde a 1.5.0) | Sim | Sim | Não | Funcionalidade do app |
 | Outro conteúdo do usuário (documentos enviados) | Sim | Sim | Não | Funcionalidade do app |
 | ID do dispositivo (token do push) | Sim | Sim | Não | Funcionalidade do app |
 | Fotos (digitalização e fotos escolhidas viram o documento enviado) | Contam como "outro conteúdo" | Sim | Não | Funcionalidade do app |

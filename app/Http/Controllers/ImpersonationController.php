@@ -85,7 +85,7 @@ class ImpersonationController extends Controller
             Auth::login($admin);
         }
 
-        // Sem a tela de origem, o início do Superadmin: o Dashboard com o módulo Sistema; sem ele, o painel Hoje.
+        // Sem a tela de origem, o início do Superadmin: o Painel com o módulo Sistema; sem ele, a página Hoje.
         return redirect()->to(self::returnPath((string) $return) ?? route(feature('superadmin.system', $admin) ? 'superadmin.system.dashboard' : 'superadmin.dashboard'));
     }
 

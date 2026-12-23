@@ -55,6 +55,29 @@ class ResendIntervalTest extends TestCase
         $this->assertCount(2, $this->mailsTo('ana@teste.test'));
     }
 
+    /** Corrigir e enviar avisa todos de novo: até 5 vezes por hora em cada envelope, e o que foi mudado fica guardado. */
+    public function test_corrections_in_a_row_do_not_flood_who_signs(): void
+    {
+        $env = $this->sent($this->sender, [$this->person('Ana', 'ana@teste.test'), $this->person('Bia', 'bia@teste.test')]);
+        $correct = function (string $subject) use ($env) {
+            $this->travel(10)->seconds();
+            $this->post(route('envelopes.correct', $env));
+
+            return $this->put(route('envelopes.update', $env), ['subject' => $subject, 'send' => true]);
+        };
+        for ($i = 1; $i <= 5; $i++) {
+            $correct("Contrato {$i}")->assertSessionHasNoErrors();
+        }
+        $this->assertSame([6, 6], [$this->mailsTo('ana@teste.test')->count(), $this->mailsTo('bia@teste.test')->count()]);
+
+        $correct('Contrato 6')->assertSessionHasErrors(['envelope' => 'Este envelope já teve 5 correções enviadas na última hora, e cada uma avisa todos de novo. O que você mudou está guardado: envie a partir das 15:31.']);
+        $this->assertSame(['correct', 'Contrato 6', 6], [$env->fresh()->status, $env->fresh()->subject, $this->mailsTo('ana@teste.test')->count()]);
+
+        Carbon::setTestNow('2026-12-22 18:31:00');
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->assertSame(['sent', 7], [$env->fresh()->status, $this->mailsTo('ana@teste.test')->count()]);
+    }
+
     /** Quem recebeu há pouco fica de fora; os outros recebem. O lembrete automático também conta. */
     public function test_only_who_was_not_reached_recently_receives(): void
     {

@@ -452,9 +452,9 @@ E uma linha nova: `Saber se a conversa pelo WhatsApp está aberta, pelo número 
 
 > 5.4. As fotos, inclusive a selfie, ficam guardadas cifradas, só o remetente e os administradores da conta dele podem vê-las (e cada visualização fica registrada na trilha) e são incluídas nos Anexos de autenticação da trilha de assinaturas do documento assinado, que os participantes do envelope recebem.
 
-**Novo, se o prazo não mudar:** no fim, entra `Elas ficam guardadas enquanto o envelope existir.`
+**Novo, se o dono definir o prazo de 30 dias:** no fim, entra `Elas ficam guardadas enquanto o envelope existir. Quando ele termina sem a assinatura (recusado, anulado ou vencido), são apagadas 30 dias depois, e a trilha continua dizendo que a conferência aconteceu.`
 
-**Novo, se o dono definir um prazo de N dias:** no fim, entra `As fotos guardadas à parte são apagadas N dias depois da conclusão; as que estão no documento assinado continuam nele.`
+**Novo, se o prazo não mudar:** no fim, entra `Elas ficam guardadas enquanto o envelope existir.`
 
 **Motivo:** o texto passa a dizer por quanto tempo as fotos ficam.
 
@@ -564,6 +564,19 @@ E uma linha nova: `Saber se a conversa pelo WhatsApp está aberta, pelo número 
 > Encarregado pelo tratamento de dados pessoais (DPO): [NOME], pelo e-mail [E-MAIL] ou pelo canal de privacidade (Fale conosco, assunto "Privacidade e proteção de dados").
 
 **Motivo:** a Política passa a trazer o nome e o contato do encarregado.
+
+### B27. Seções 3.1, 4 e 9: Indique e ganhe (rever com o advogado)
+
+**Novo, na seção 3.1, depois de Origem do cadastro:**
+
+> Indique e ganhe: a conta pode ter um link de indicação. Quando alguém cria uma conta por esse link, guardamos a ligação entre as duas contas (a que indicou e a que se cadastrou) e a situação da indicação, para dar às duas o mês grátis depois do primeiro pagamento. Para ninguém indicar a si mesmo, comparamos, no cadastro e nesse pagamento, o CPF ou CNPJ, os e-mails (também o domínio, quando é próprio) e os celulares das duas contas e dos usuários delas. Quem indicou vê só quantas contas se cadastraram e quantas pagaram, nunca o nome nem o e-mail de quem se cadastrou.
+
+**Linha nova na tabela da seção 4 (finalidades):** `Dar o mês grátis do Indique e ganhe às duas contas e impedir que alguém indique a si mesmo | Execução de contrato (art. 7º, V) e, na comparação das contas, legítimo interesse (art. 7º, IX)`.
+
+**Linha nova na tabela da seção 9 (prazos):** `Indicações do Indique e ganhe (a ligação entre as duas contas e a situação) | Enquanto as duas contas existirem`.
+
+**Motivo:** o programa existe desde 02/12/2026, e o texto só citaria o código da indicação (B3). Nenhum dado novo é pedido: a
+comparação usa os que as contas já têm.
 
 ---
 

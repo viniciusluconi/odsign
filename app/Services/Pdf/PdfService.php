@@ -118,9 +118,35 @@ class PdfService
     }
 
     /**
+     * O documento guardado, pronto para entregar. O enviado desde 22/12/2026 já está (prepare) e volta igual; o de antes ainda
+     * pode levar comentários e outras anotações do arquivo, que a tela não mostra e qualquer leitor de PDF abre. $strict: para um
+     * envelope novo feito dele, como num envio; o que não der para levar assim fica como estava.
+     */
+    public function delivered(string $bytes, bool $strict = false): string
+    {
+        if (! preg_match('~/Subtype\s*/(?:'.implode('|', PageAnnotations::TYPES).')\b~', $bytes)) {
+            return $bytes;
+        }
+        $path = $this->tempFile('odc');
+        try {
+            file_put_contents($path, $bytes);
+            $ready = $this->prepare($path, $strict);
+
+            return (string) file_get_contents($ready);
+        } catch (RuntimeException) {
+            return $bytes;
+        } finally {
+            foreach (array_unique([$path, $ready ?? $path]) as $t) {
+                @unlink($t);
+            }
+        }
+    }
+
+    /**
      * Regrava o PDF sem o conteúdo das camadas desligadas, que nenhum leitor mostra. Só o Ghostscript sabe tirar; as imagens e
      * os links ficam como estavam. PDF 1.4 porque ele não tem camadas: do Ghostscript 10.05 em diante, nas versões seguintes
-     * do formato, elas passam para o arquivo novo em vez de serem aplicadas.
+     * do formato, elas passam para o arquivo novo em vez de serem aplicadas. `Printed=false`: vale a camada como na tela, e não como
+     * na impressão.
      */
     protected function withoutHiddenLayers(string $path): ?string
     {
@@ -130,7 +156,7 @@ class PdfService
         }
         $out = $this->tempFile('odg');
         $images = ['-dAutoFilterColorImages=false', '-dAutoFilterGrayImages=false', '-dColorImageFilter=/FlateEncode', '-dGrayImageFilter=/FlateEncode', '-dDownsampleColorImages=false', '-dDownsampleGrayImages=false', '-dDownsampleMonoImages=false'];
-        $ok = $this->run([$gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.4', '-dAutoRotatePages=/None', '-sColorConversionStrategy=LeaveColorUnchanged', ...$images, "-sOutputFile={$out}", $path], [0]);
+        $ok = $this->run([$gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.4', '-dAutoRotatePages=/None', '-dPrinted=false', '-sColorConversionStrategy=LeaveColorUnchanged', ...$images, "-sOutputFile={$out}", $path], [0]);
         $ready = $ok && filesize($out) > 0 ? $this->normalize($out) : null;
         if ($ready !== $out) {
             @unlink($out);
@@ -741,7 +767,7 @@ class PdfService
     }
 
     /**
-     * Só algumas páginas de um PDF (números a partir de 1, na ordem dada), num PDF novo. Usado no Envio com IA, que lê
+     * Só algumas páginas de um PDF (números a partir de 1, na ordem dada), num PDF novo. Usado no Preencher com IA, que lê
      * só o começo e o fim dos documentos longos.
      *
      * @param  list<int>  $pages

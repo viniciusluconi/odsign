@@ -168,7 +168,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('/envelopes/{envelope}', [EnvelopeController::class, 'show'])->name('envelopes.show');
     Route::post('/envelopes/{envelope}/assinar-agora', [EnvelopeController::class, 'signNow'])->name('envelopes.sign-now');
     Route::get('/envelopes/{envelope}/preparar', [EnvelopeController::class, 'prepare'])->name('envelopes.prepare');
-    // Envio com IA (docs/integracoes/anthropic.md): começar a leitura, consultar e descartar.
+    // Preencher com IA (docs/integracoes/anthropic.md): começar a leitura, consultar e descartar.
     Route::post('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiStart'])->middleware(['can:send', 'throttle:10,1'])->name('envelopes.ai.start');
     Route::get('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiStatus'])->middleware('throttle:120,1')->name('envelopes.ai.status');
     Route::delete('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiDiscard'])->name('envelopes.ai.discard');
@@ -463,7 +463,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/planos/cupons/{coupon}/usos', [Superadmin\CouponController::class, 'redemptions'])->name('coupons.redemptions');
         });
         Route::middleware('superadmin:system')->group(function () {
-            // Dashboard (item próprio do menu, antes a aba Configurações › Sistema): uso da VPS, saúde, versões e a saúde da
+            // Painel (item próprio do menu, antes a aba Configurações › Sistema): uso da VPS, saúde, versões e a saúde da
             // plataforma (jobs com falha e provas). O endereço antigo da aba segue levando para lá.
             Route::get('/dashboard', [Superadmin\SystemController::class, 'dashboard'])->name('system.dashboard');
             Route::redirect('/configuracoes/sistema', '/superadmin/dashboard');

@@ -8,7 +8,7 @@ use Symfony\Component\Process\Process;
 
 /**
  * Onde cada página de um PDF tem conteúdo, para as rubricas saírem só no espaço em branco da margem (22/12/2026). O
- * Ghostscript desenha as páginas em cinza a 36 dpi e a leitura é por contagem de pixels: nada do texto é lido nem
+ * Ghostscript desenha as páginas em cinza a 36 dpi, com as camadas como na tela, e a leitura é por contagem de pixels: nada do texto é lido nem
  * guardado, e as imagens somem com close(). Sem o Ghostscript (opcional na hospedagem compartilhada), open() devolve null.
  */
 class PageInk
@@ -41,7 +41,7 @@ class PageInk
         $dir = sys_get_temp_dir().'/odr'.bin2hex(random_bytes(8));
         File::makeDirectory($dir, 0700);
         $ink = new self($dir);
-        $process = new Process([$gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dUseCropBox', '-sDEVICE=pgmraw', '-r'.self::DPI,
+        $process = new Process([$gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dUseCropBox', '-dPrinted=false', '-sDEVICE=pgmraw', '-r'.self::DPI,
             '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', "-sOutputFile={$dir}/%d.pgm", $pdf], null, null, null, 120);
         try {
             $code = $process->run();

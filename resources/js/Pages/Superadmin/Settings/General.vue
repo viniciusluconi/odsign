@@ -102,7 +102,7 @@ function save() {
                         <UiInput v-model="form.app_name" label="Nome do sistema" required :error="form.errors.app_name" help="Aparece no menu, nos e-mails e na aba do navegador." />
                     </div>
                     <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
-                        <UiField label="Logotipo" for="logo-app" :error="form.errors.logo" help="PNG ou SVG, até 1 MB. Menu, login, assinatura, e-mails (só PNG) e certificado.">
+                        <UiField label="Logotipo" for="logo-app" :error="form.errors.logo" help="PNG ou SVG, até 1 MB. Menu, login, assinatura, e-mails (só PNG) e comprovante.">
                             <LogoUpload id="logo-app" v-model:file="form.logo" v-model:remove="form.remove_logo" :current="settings.logo_url" label="Logotipo do app" />
                         </UiField>
                         <UiField label="Favicon" for="favicon-app" :error="form.errors.favicon" help="PNG, SVG ou ICO, até 1 MB, quadrado (512×512). Sem ele, usa o padrão.">

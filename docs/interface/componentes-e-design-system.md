@@ -1,5 +1,8 @@
 # Componentes e design system
 
+> **Histórico, não use para mexer nas telas.** A área foi revista até novembro de 2026, antes do Material 3 (04/12/2026), do
+> menu lateral atual e dos nomes de hoje. As regras em vigor estão em [`docs/design-system.md`](../design-system.md).
+
 Área `ui.components` das Revisões de IA (Superadmin › Revisões de IA › Interface; ver `docs/interface/README.md`).
 Transversal ao produto: o kit de componentes, os componentes do Superadmin que o embrulham, os tokens e os estilos
 globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).

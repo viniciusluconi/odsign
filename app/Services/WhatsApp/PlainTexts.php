@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Services\CompletionService;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsText;
 use App\Services\Verification\VerificationCodes;
@@ -67,7 +68,7 @@ final class PlainTexts
         'envelope_completed' => [
             'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'link'],
             'required' => ['link'],
-            'default' => "Olá, {{nome}}. O documento *{{documento}}*, enviado por {{remetente}} ({{empresa}}), foi assinado por todos os participantes no *{{app}}*.\n\nPara baixar a via assinada, com a trilha de assinaturas, acesse: {{link}}\n\n".self::PERSONAL,
+            'default' => "Olá, {{nome}}. O documento *{{documento}}*, enviado por {{remetente}} ({{empresa}}), foi concluído no *{{app}}*.\n\nPara baixar o documento, com a trilha de assinaturas, acesse em até ".CompletionService::LINK_DAYS." dias: {{link}}\n\n".self::PERSONAL,
         ],
     ];
 

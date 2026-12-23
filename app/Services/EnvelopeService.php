@@ -14,6 +14,7 @@ use App\Services\Identity\IdDocumentService;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\EnvelopeAlerts;
+use App\Services\Notifications\NotificationCatalog;
 use App\Services\Notifications\QueuedNotices;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
@@ -33,6 +34,7 @@ use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -246,7 +248,7 @@ class EnvelopeService
     public function syncRecipients(Envelope $envelope, array $items, bool $signingOrder): void
     {
         $this->assertEditable($envelope);
-        // Contatos escolhidos que são mesmo da conta do envelope (e não foram eliminados).
+        // Contatos escolhidos que são mesmo da conta do envelope (e não foram excluídos).
         $contactIds = collect($items)->pluck('contact_id')->map(fn ($id) => filter_var($id, FILTER_VALIDATE_INT) ?: null)->filter()->unique()->values();
         $contacts = $contactIds->isEmpty() ? [] : Contact::query()->where('account_id', $envelope->account_id)->whereIn('id', $contactIds)->pluck('id')->all();
         // Correção com assinaturas: ninguém pendente passa à frente de quem já assinou (a ordem mínima é a do último que
@@ -353,22 +355,29 @@ class EnvelopeService
                     continue;
                 }
                 if ($recipient) {
+                    if ($envelope->status === 'correct') {
+                        $data = self::withOtherContact($recipient, $data);
+                    }
                     $newEmail = ($recipient->email || $data['email']) && ! Notifier::sameEmail($recipient->email, $data['email']);
                     $newPhone = array_key_exists('phone', $data) && $recipient->phone !== $data['phone'];
-                    // Já convidado (correção) e mudou e-mail (ou o celular, no envio pelo WhatsApp), tipo ou ordem: o link antigo deixa de valer (não fica com o
-                    // endereço anterior) e ele volta a "Aguardando" para receber um novo convite na vez dele.
-                    if ($recipient->status !== 'created' && ($newEmail || (! $data['email'] && $newPhone)
+                    // Já convidado (correção) e mudou o contato que recebe o convite (o e-mail ou, pelo WhatsApp ou SMS, o
+                    // celular), o tipo ou a ordem: o link antigo deixa de valer (não fica com o endereço anterior) e ele volta a
+                    // "Aguardando" para receber um novo convite na vez dele.
+                    $moved = ($data['channel'] ?? $recipient->channel()) === 'email' ? $newEmail : $newPhone;
+                    if ($recipient->status !== 'created' && ($moved
                         || (array_key_exists('channel', $data) && $recipient->channel() !== $data['channel'])
                         || $recipient->type !== $data['type'] || (int) $recipient->routing_order !== $data['routing_order'])) {
                         $data += ['status' => 'created', 'token_hash' => null, 'token_expires_at' => null];
                     }
                     $reset = (($data['status'] ?? null) === 'created' && $recipient->status !== 'created') || ! self::samePerson($recipient->name, $data['name']);
                     if ($reset) {
-                        // Outra pessoa (ou outro contato): o aceite do termo, o desenho, a rubrica e os campos preenchidos são
-                        // de quem estava antes. Com só o nome trocado, o link do convite continua valendo.
-                        // Papel que ainda não tinha ninguém (rascunho da API feito de um modelo): os valores que vieram no
-                        // pedido continuam nos campos.
-                        $recipient->fields()->where('read_only', false)->update(['value' => filled($recipient->name) ? null : DB::raw('default_value'), 'filled_at' => null]);
+                        // Outra pessoa (ou outro contato): o aceite do termo, o desenho, a rubrica e o que ela digitou nos campos
+                        // são de quem estava antes. Com só o nome trocado, o link do convite continua valendo.
+                        // O valor, a data e a cidade que vieram no pedido da API são do contrato e continuam; o nome e o CPF ou CNPJ,
+                        // só no papel que ainda não tinha ninguém.
+                        foreach ($recipient->fields()->where('read_only', false)->get() as $field) {
+                            $field->update(['value' => filled($recipient->name) && TemplateVariables::ofPerson($field) ? null : $field->default_value, 'filled_at' => null]);
+                        }
                     }
                     if ($reset || self::roleChanged($recipient, $data)) {
                         $data += $this->dropAgreement($recipient);
@@ -425,6 +434,27 @@ class EnvelopeService
             $removed->delete();
             $envelope->update(['signing_order_enabled' => $signingOrder]);
         });
+    }
+
+    /**
+     * Na correção, Preparar manda só o contato da forma de envio. O outro, que a API ou o app tinha guardado, continua com a mesma
+     * pessoa: ninguém o tirou, e a trilha não registra uma troca que não houve.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected static function withOtherContact(Recipient $r, array $data): array
+    {
+        if (! self::samePerson($r->name, $data['name']) || $r->channel() !== ($data['channel'] ?? $r->channel())) {
+            return $data;
+        }
+        if ($r->channel() !== 'email') {
+            $data['email'] ??= $r->phone === ($data['phone'] ?? $r->phone) ? $r->email : null;
+        } elseif (array_key_exists('phone', $data) && ! array_intersect($r->authMethods(), ['sms', 'whatsapp'])) {
+            $data['phone'] ??= Notifier::sameEmail($r->email, $data['email']) ? $r->phone : null;
+        }
+
+        return $data;
     }
 
     /** O mesmo nome, sem contar acento, maiúscula nem espaço a mais: corrigir a grafia não apaga o que a pessoa já fez. */
@@ -557,11 +587,11 @@ class EnvelopeService
         }
         $pending = $envelope->recipients->reject(fn (Recipient $r) => $r->isDone());
         foreach ($pending->filter(fn (Recipient $r) => $r->usesMobileToken() && ! $r->phone) as $r) {
-            $errors[] = "Informe o celular de {$r->name} para o token de assinatura.";
+            $errors[] = "Informe o celular de {$r->name} para o código de assinatura.";
         }
         // Token por e-mail: vai para o e-mail da forma de envio (quem recebe pelo celular não tem e-mail no envelope).
         foreach ($pending->filter(fn (Recipient $r) => $r->hasAuth('email') && ($r->channel() !== 'email' || ! $r->email)) as $r) {
-            $errors[] = "O token por e-mail de {$r->name} exige o e-mail como forma de envio.";
+            $errors[] = "O código por e-mail de {$r->name} exige o e-mail como forma de envio.";
         }
         // Envelope do Aceite via WhatsApp (item do menu lateral, 12/12/2026): quem assina, assina pelo WhatsApp (com o documento pessoal,
         // se marcado), nunca por outra forma.
@@ -576,7 +606,7 @@ class EnvelopeService
         }
         $methods = $pending->toBase()->flatMap(fn (Recipient $r) => $r->authMethods())->intersect(['sms', 'whatsapp', 'document', 'selfie', 'whatsapp_sign'])->unique();
         $auth = $methods->isNotEmpty() ? $this->authOptions($envelope->account) : [];
-        foreach (['sms' => 'O token por SMS', 'whatsapp' => 'O token pelo WhatsApp', 'document' => 'A autenticação por documento pessoal', 'selfie' => 'A autenticação por selfie com documento', 'whatsapp_sign' => 'A assinatura pelo WhatsApp'] as $method => $name) {
+        foreach (['sms' => 'O código por SMS', 'whatsapp' => 'O código pelo WhatsApp', 'document' => 'A autenticação por documento pessoal', 'selfie' => 'A autenticação por selfie com documento', 'whatsapp_sign' => 'A assinatura pelo WhatsApp'] as $method => $name) {
             if ($methods->contains($method) && ! $auth[$method]['available']) {
                 $errors[] = "{$name} está indisponível: {$auth[$method]['reason']} Escolha outra forma de autenticação.";
             }
@@ -667,6 +697,9 @@ class EnvelopeService
         ];
     }
 
+    /** Correções enviadas por hora em cada envelope. */
+    public const CORRECTIONS_PER_HOUR = 5;
+
     public function send(Envelope $envelope): void
     {
         if (! in_array($envelope->status, ['created', 'correct'], true)) {
@@ -676,6 +709,12 @@ class EnvelopeService
             throw ValidationException::withMessages(['envelope' => $errors]);
         }
         $corrected = $envelope->status === 'correct';
+        // Cada correção avisa de novo quem está na vez, sem o intervalo do Reenviar: a pessoa precisa saber que pode assinar.
+        $corrections = "envelope-corrections:{$envelope->id}";
+        if ($corrected && RateLimiter::tooManyAttempts($corrections, self::CORRECTIONS_PER_HOUR)) {
+            throw ValidationException::withMessages(['envelope' => 'Este envelope já teve '.self::CORRECTIONS_PER_HOUR.' correções enviadas na última hora, e cada uma avisa todos de novo. O que você mudou está guardado: envie a partir das '
+                .Dates::local(now()->addSeconds(RateLimiter::availableIn($corrections))->addMinute()->startOfMinute())->format('H:i').'.']);
+        }
         // A correção não é um envelope novo: não conta de novo no limite do mês (com o limite cheio, travaria o reenvio).
         if (! $corrected) {
             $this->assertMonthlyLimit($envelope);
@@ -705,11 +744,12 @@ class EnvelopeService
                 // Novo prazo (envio ou reenvio corrigido): o aviso "expira em breve" vale para ele.
                 'expire_warned' => false,
                 'original_sha256' => $original,
-                // Sugestões da IA (Envio com IA) só valem até o envio: nada do que ela leu fica guardado depois dele.
+                // Sugestões da IA (Preencher com IA) só valem até o envio: nada do que ela leu fica guardado depois dele.
                 'ai_extraction' => null,
             ])->save();
         });
 
+        $corrected && RateLimiter::hit($corrections, 3600);
         $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, ['expires_at' => $envelope->expires_at?->toIso8601String()], $envelope->original_sha256);
         $this->webhooks->envelope($envelope, 'envelope.sent');
         $this->activateRoutingOrder($envelope, corrected: $corrected);
@@ -807,7 +847,13 @@ class EnvelopeService
         return $claimed;
     }
 
-    public function resend(Envelope $envelope): void
+    /**
+     * Reenvia o convite a quem está na vez.
+     *
+     * @return array{sent: bool, held: string|null} se o convite saiu para alguém e o que dizer no lugar de "reenviado", quando o canal
+     *                                              de alguém não envia agora (NotificationCatalog::held)
+     */
+    public function resend(Envelope $envelope): array
     {
         if (! $envelope->isInProgress()) {
             throw ValidationException::withMessages(['envelope' => 'Só é possível reenviar envelopes em curso.']);
@@ -816,39 +862,56 @@ class EnvelopeService
             // Em correção o link mostra "em correção": o novo convite ("Corrigido:") sai ao enviar as correções.
             throw ValidationException::withMessages(['envelope' => 'Envie as correções para reenviar o envelope.']);
         }
-        // Quem está na vez já terminou e o próximo nunca foi chamado (o processo caiu logo depois da assinatura): chama agora.
-        if ($this->resumeOrder($envelope)) {
-            return;
-        }
+        // Alguém nunca foi chamado (o processo caiu logo depois de uma assinatura ou no meio dos convites): chama agora.
+        $resumed = $this->resumeOrder($envelope);
         $envelope->load('recipients');
-        [$sent, $blocked] = [0, null];
+        if (! $envelope->recipients->contains(fn (Recipient $r) => $r->needsAction() && ! $r->isDone())) {
+            throw ValidationException::withMessages(['envelope' => 'Todos já assinaram. O documento final está sendo montado e chega em instantes.']);
+        }
+        $notices = app(QueuedNotices::class);
+        [$sent, $queued, $blocked, $held] = [0, 0, null, []];
         foreach ($envelope->recipients as $r) {
             if (! $r->needsAction() || $r->isDone() || $r->routing_order !== $envelope->current_routing_order) {
                 continue;
             }
+            $obstacle = $notices->obstacle($envelope, $r, 'signing_invite'); // antes de enviar: este mesmo aviso gasta a cota
             // Novo convite: o próximo lembrete conta a partir dele (sent_at), senão poderia sair logo depois.
             if (($why = $this->noticeBlocked($envelope, $r)) || (! $this->claimNotice($r) && $why = $this->noticeBlocked($envelope, $r))) {
                 $blocked ??= $why;
+                // Com o canal parado, o aviso de antes ainda está na fila: a pessoa também não recebeu.
+                if ($obstacle === 'waiting' && $notices->isWaiting($r)) {
+                    $held[$r->channel()][$obstacle][] = $r->name;
+                }
 
                 continue;
             }
             $this->notifier->invitation($envelope, $r, $r->repeatToken(), resent: true);
-            $sent++;
+            if ($obstacle) {
+                $held[$r->channel()][$obstacle][] = $r->name;
+                $queued += (int) ($obstacle === 'waiting');
+            } else {
+                $sent++;
+            }
         }
-        if (! $sent && $blocked) {
-            throw ValidationException::withMessages(['envelope' => $blocked]);
+        // Nenhum aviso novo saiu nem vai sair: a recusa diz por quê.
+        $refused = array_filter($held, fn (array $problems) => array_diff_key($problems, ['waiting' => true]));
+        if (! $sent && ! $queued && ($refused || ($blocked && ! $resumed))) {
+            throw ValidationException::withMessages(['envelope' => $refused ? NotificationCatalog::held($held) : $blocked]);
         }
+
+        return ['sent' => $sent > 0 || ($resumed && ! $held), 'held' => $held ? NotificationCatalog::held($held, resent: $sent ? $envelope->subject : null) : null];
     }
 
     /**
-     * Retoma o envelope parado entre uma ordem e outra: ninguém da vez atual falta assinar, mas há quem falte depois. Acontece
-     * quando o processo é interrompido logo depois de gravar a assinatura. true: a próxima ordem foi chamada.
+     * Retoma o envelope com alguém que nunca foi chamado: ninguém da vez atual falta assinar, mas há quem falte depois, ou parte
+     * da vez atual ficou sem o convite. Acontece quando o processo é interrompido logo depois de gravar a assinatura ou no meio
+     * dos convites. true: quem faltava foi chamado.
      */
     public function resumeOrder(Envelope $envelope): bool
     {
         $pending = $envelope->recipients()->get()->filter(fn (Recipient $r) => $r->needsAction() && ! $r->isDone());
-        if (! in_array($envelope->status, Envelope::SIGNABLE, true) || $pending->isEmpty()
-            || $pending->contains(fn (Recipient $r) => $r->routing_order === $envelope->current_routing_order)) {
+        $turn = $pending->where('routing_order', $envelope->current_routing_order);
+        if (! in_array($envelope->status, Envelope::SIGNABLE, true) || $pending->isEmpty() || ($turn->isNotEmpty() && ! $turn->contains('status', 'created'))) {
             return false;
         }
         $this->activateRoutingOrder($envelope);
@@ -860,8 +923,10 @@ class EnvelopeService
      * Lembrete agora para uma pessoa só (Lembrar, na página do envelope): o convite de novo, pela forma de envio dela,
      * com o texto de lembrete. Só para quem falta assinar na vez atual; o link do convite continua valendo, como no
      * lembrete automático.
+     *
+     * @return string|null o que dizer no lugar de "enviado", quando o canal da pessoa está parado e o lembrete espera na fila
      */
-    public function remind(Envelope $envelope, Recipient $recipient): void
+    public function remind(Envelope $envelope, Recipient $recipient): ?string
     {
         if (! $envelope->isInProgress() || $envelope->status === 'correct') {
             throw ValidationException::withMessages(['envelope' => $envelope->status === 'correct' ? 'Envie as correções para lembrar os destinatários.' : 'Só é possível lembrar em envelopes em curso.']);
@@ -869,10 +934,21 @@ class EnvelopeService
         if ($recipient->envelope_id !== $envelope->id || ! $recipient->needsAction() || $recipient->isDone() || $recipient->routing_order !== $envelope->current_routing_order) {
             throw ValidationException::withMessages(['envelope' => 'Esta pessoa não está aguardando para assinar agora.']);
         }
-        if (($why = $this->noticeBlocked($envelope, $recipient)) || (! $this->claimNotice($recipient) && $why = $this->noticeBlocked($envelope, $recipient))) {
-            throw ValidationException::withMessages(['envelope' => $why]);
+        $first = $recipient->status === 'created';
+        $obstacle = app(QueuedNotices::class)->obstacle($envelope, $recipient, $first ? 'signing_invite' : 'signing_reminder'); // antes: este aviso gasta a cota
+        // Ainda sem o primeiro convite (o processo caiu no meio do envio): é ele que sai, e não um lembrete.
+        if (! $first || ! $this->resumeOrder($envelope)) {
+            if (($why = $this->noticeBlocked($envelope, $recipient)) || (! $this->claimNotice($recipient) && $why = $this->noticeBlocked($envelope, $recipient))) {
+                throw ValidationException::withMessages(['envelope' => $why]);
+            }
+            $this->notifier->invitation($envelope, $recipient, $recipient->repeatToken(), reminder: true);
         }
-        $this->notifier->invitation($envelope, $recipient, $recipient->repeatToken(), reminder: true);
+        if (! $obstacle) {
+            return null;
+        }
+        $held = NotificationCatalog::held([$recipient->channel() => [$obstacle => [$recipient->name]]], reminder: ! $first);
+
+        return $obstacle === 'waiting' ? $held : throw ValidationException::withMessages(['envelope' => $held]);
     }
 
     /**
@@ -1139,11 +1215,14 @@ class EnvelopeService
             foreach ($source->documents as $d) {
                 $base = "envelopes/{$copy->account_id}/{$copy->id}/".Str::random(12);
                 $ext = pathinfo($d->original_path, PATHINFO_EXTENSION);
-                $written[] = $this->storage->put("{$base}.pdf", $this->storage->get($d->pdf_path));
+                $stored = $this->storage->get($d->pdf_path);
+                $bytes = $this->pdf->delivered($stored, strict: true);
+                $written[] = $this->storage->put("{$base}.pdf", $bytes);
                 $written[] = $this->storage->put("{$base}-original.{$ext}", $this->storage->get($d->original_path));
                 $docMap[$d->id] = $copy->documents()->create([
                     'order' => $d->order, 'name' => $d->name, 'original_path' => "{$base}-original.{$ext}", 'pdf_path' => "{$base}.pdf",
-                    'mime' => $d->mime, 'size' => $d->size, 'pages' => $d->pages, 'page_sizes' => $d->page_sizes, 'sha256' => $d->sha256,
+                    'mime' => $d->mime, 'pages' => $d->pages, 'page_sizes' => $d->page_sizes,
+                    ...($bytes === $stored ? ['size' => $d->size, 'sha256' => $d->sha256] : ['size' => strlen($bytes), 'sha256' => hash('sha256', $bytes)]),
                     ...($d->restricted ? ['restricted' => true] : []),
                 ])->id;
             }

@@ -34,11 +34,11 @@ docker build -t postgres:19.0 'https://github.com/docker-library/postgres.git#86
 Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única vez; depois a rota retorna 404).
 Serviços: app :8000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
 :8025 e S3 de teste (s3mock) :9090. Sem porta:
-`queue` (filas `default` e `slow`: conclusão, e-mails, envios, webhooks, provas), `queue-fast` (só a `default`, 22/12/2026),
-`scheduler` (agendador) e `gotenberg` (Word para PDF, numa rede só com o app, as filas e o agendador e sem saída para a internet,
-22/12/2026; para falar com ele fora do Compose: `docker compose exec app curl http://gotenberg:3000/health`). Com os dois
-processos da fila, a conclusão de um envelope grande, um selo ou o sistema de um cliente que não responde não seguram códigos,
-convites e avisos.
+`queue` (filas `default`, `slow` e `webhooks`, nessa prioridade: conclusão, e-mails e envios; provas e lotes; webhooks),
+`queue-fast` (só a `default`, 22/12/2026), `scheduler` (agendador) e `gotenberg` (Word para PDF, numa rede só com o app, as filas e o agendador e sem saída para a internet,
+22/12/2026; para falar com ele fora do Compose: `docker compose exec app curl http://gotenberg:3000/health`). Com os dois processos, a conclusão de um envelope grande ou
+um selo não seguram códigos, convites e avisos; com os webhooks por último, na própria fila (23/12/2026), o sistema de um
+cliente que não responde não segura as provas nem os lotes das outras contas (`docs/integracoes/webhooks.md`).
 
 Os workers (`queue` e `queue-fast`, com `queue:work`) carregam o código, o `.env` e as integrações ao
 iniciar. Depois de mudar o código que roda na fila (jobs, notificações) ou credenciais de integração, reinicie-os
@@ -84,6 +84,9 @@ Logins do DemoSeeder (senha `password`): `superadmin@odsign.test`, `admin@demo.t
 O superadmin entra com a senha, mas a área dele só abre depois de ativar a verificação em duas etapas em Configurações ›
 Segurança; só no desenvolvimento, `SUPERADMIN_TWO_FACTOR=false` no `.env` dispensa.
 Troca de versão pelo painel (Superadmin › Painel › Versões): instale o agente de redeploy uma vez, como root, com `scripts/install-deploy-agent.sh` (detalhes em `docs/superadmin.md`).
+A pasta do projeto é montada ao vivo: o código novo atende desde o `git pull`, antes da migração. Com migração nova, a ordem é
+`php artisan down --retry=60`, `git pull`, `composer install`, o build e `migrate --force`, e só então a troca pelo painel e o
+`php artisan up`. Sem isso, quem usa a parte nova recebe erro por alguns minutos (11/12/2026).
 Nome do host e DNS pelo painel (Superadmin › Configurações › Detalhes da VPS): instale o agente de host uma vez, como root, com `scripts/install-host-agent.sh`.
 
 ### Agentes do host e o que os containers podem alterar
@@ -124,6 +127,10 @@ O que muda em relação ao resto deste documento:
   telas (`@odsign_413`, também no WAF). Um pedido leva até 10.000 valores (`max_input_vars` e `MODSEC_ARGUMENTS_LIMIT`).
   O `UploadLimitsTest` confere que todos concordam. O nginx do host não muda sozinho no deploy: copie para o arquivo dele os
   dois `map $uri $odsign_413_*` e o bloco `error_page 413` do modelo, rode `nginx -t` e `systemctl reload nginx`.
+- **Download lento** (23/12/2026): o WAF guarda a resposta (`proxy_buffering on`) e entrega no ritmo de quem baixa. O processo do
+  PHP fica livre: sem isso, cinco pessoas baixando um documento grande numa internet lenta paravam o site.
+- **Log da aplicação:** um arquivo por dia em `storage/logs`, apagado depois de 14 (`LOG_STACK=daily` e `LOG_DAILY_DAYS` no
+  `.env`, 23/12/2026); as falhas podem trazer dados de pessoas. O Painel do Superadmin lê os mais novos.
 - **Certificado pelo certbot** (`--cert-name odsign-app`, webroot `/var/www/html`, com os dois nomes:
   `certbot certonly --webroot -w /var/www/html --cert-name odsign-app -d app.odsign.com.br -d verificar.odsign.com.br`),
   renovado pelo `certbot.timer` do host, com o gancho que recarrega o nginx.
@@ -174,8 +181,8 @@ do anterior.
 
 A produção roda a Opção A, com o `docker-compose.override.yml` da produção: o nginx do host na frente do WAF, e ele na
 frente do serviço `app`, que é o **servidor embutido do PHP** (`php -S` com 4 workers, `PHP_CLI_SERVER_WORKERS`, o mesmo do
-`artisan serve`, que lê o `.env` a cada requisição, com o roteador `docker/php/server.php`), mais PostgreSQL 19, Gotenberg, o WAHA, o agendador e **um** processo de
-fila, que atende as duas filas (`--queue=default,slow`). E-mail e documentos saem pelas integrações do Superadmin (e-mail
+`artisan serve`, que lê o `.env` a cada requisição, com o roteador `docker/php/server.php`), mais PostgreSQL 19, Gotenberg, o WAHA, o agendador e a
+fila, com **um** processo em 22/12/2026 e dois a partir da versão 1.6.0 (`queue` e `queue-fast`). E-mail e documentos saem pelas integrações do Superadmin (e-mail
 pela Hostinger e S3 na AWS). Assets de `public/build`; o Vite só para o superadmin, pelo profile `hmr` (acima).
 
 Os serviços PHP (`app`, filas e agendador) sobem com `init: true` (28/11/2026): o `php -S` e o `schedule:work` como
@@ -202,9 +209,9 @@ reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer,
 2. `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://seu-dominio`, `DB_CONNECTION=pgsql` (+ credenciais), `QUEUE_CONNECTION=database` (ou redis), `DOCUMENTS_DISK=s3` (+ `AWS_*`), SMTP real.
 3. `php artisan key:generate && php artisan migrate --force --seed && php artisan optimize`
 4. Nginx apontando para `public/`; HTTPS (certbot).
-5. Workers de fila (systemd/supervisor), dois processos: `php artisan queue:work --queue=default,slow --tries=3` e
-   `php artisan queue:work --queue=default --tries=3`. Sem eles, nenhum envelope conclui e nenhum aviso sai. No supervisor,
-   `stopwaitsecs` acima do job mais longo (300 s).
+5. Workers de fila (systemd/supervisor), dois processos: `php artisan queue:work --queue=default,slow,webhooks --tries=3` e
+   `php artisan queue:work --queue=default --tries=3`. Sem eles, nenhum envelope conclui, nenhum aviso sai e nenhum webhook é
+   entregue. No supervisor, `stopwaitsecs` acima do job mais longo (300 s).
    Depois de atualizar o código: `php artisan queue:restart`.
 6. Cron: `* * * * * cd /caminho && php artisan schedule:run >> /dev/null 2>&1` (lembretes/expiração de hora em hora; suspensão por inadimplência diária).
 7. Abra `/instalar`.
@@ -218,11 +225,11 @@ o agente de troca de versão e o backup do banco) e os binários na pasta do usu
 
 ## Site público e central de ajuda (fora deste app)
 
-O site (na Hostinger) e a central de ajuda (no Libredesk do servidor) ficam fora deste repositório e consomem a API pública do
-app (`docs/site-e-ajuda.md`). Aqui só é preciso:
+O site (na Hostinger) e a central de ajuda (no Libredesk do servidor, desligada por decisão de 22/12/2026) ficam fora deste
+repositório e consomem a API pública do app (`docs/site-e-ajuda.md`). Aqui só é preciso:
 
-1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central; sem a central no ar, deixe `DOCS_DOMAIN=` vazio,
-   sem apagar a linha: sem ela, vale o padrão de `config/site.php`) e `SITE_API_KEY` (`openssl rand -hex 32`; a
+1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central; sem a central no ar, `DOCS_DOMAIN=` vazio ou sem a
+   linha, que é o padrão de `config/site.php`) e `SITE_API_KEY` (`openssl rand -hex 32`; a
    mesma chave vai na configuração do site). Depois, `php artisan config:clear` e `optimize`, e reinicie `queue` e
    `scheduler`.
 2. Prestador nos documentos legais do site e no rodapé dos e-mails: `LEGAL_COMPANY`, `LEGAL_CNPJ`, `LEGAL_ADDRESS`,
@@ -231,7 +238,7 @@ app (`docs/site-e-ajuda.md`). Aqui só é preciso:
 
 ### Links curtos da assinatura (sem domínio próprio, 04/12/2026)
 
-Os links de assinatura no SMS e no QR saem em `APP_URL/s/{token}` e a verificação do certificado em
+Os links de assinatura no SMS e no QR saem em `APP_URL/s/{token}` e a verificação do documento em
 `verificar.odsign.com.br/{sha256}` (`App\Support\ShortLink`). O domínio curto próprio saiu em 04/12/2026: não há DNS,
 `.env` nem bloco de servidor a configurar para os links.
 
@@ -334,7 +341,7 @@ O ClamAV atualiza as assinaturas via `clamav-freshclam`. O serviço web recebe o
 
 O Ubuntu instala correções de segurança pelo `unattended-upgrades`. O timer `odsign-security-audit.timer` executa as auditorias do Composer e do npm toda segunda-feira. As mudanças de dependências passam pelos testes antes da publicação.
 
-Consulte o sino do Superadmin com acesso ao módulo Sistema para falhas repetidas de senha no aplicativo, novas permissões administrativas e alertas da VPS. No Painel, **Filas** fica com falha quando um trabalho pronto espera há 10 minutos ou mais, e **Agendador**, quando ele não roda há 5 (`SystemInfo`). O mesmo teste, `php artisan system:check`, roda fora do app, no timer abaixo, porque um agendador parado não avisa que parou. Todo dia, `system:prune` apaga o cache vencido, as falhas da fila com mais de 30 dias, os links de senha vencidos e as cópias temporárias que um processo interrompido deixou.
+Consulte o sino do Superadmin com acesso ao módulo Sistema para falhas repetidas de senha no aplicativo, novas permissões administrativas e alertas da VPS. No Painel, **Filas** fica com falha quando um trabalho pronto espera há 10 minutos ou mais em qualquer uma delas (o texto diz qual), e **Agendador**, quando ele não roda há 5 (`SystemInfo`). O mesmo teste, `php artisan system:check`, roda fora do app, no timer abaixo, porque um agendador parado não avisa que parou. Todo dia, `system:prune` apaga o cache vencido, as falhas da fila com mais de 30 dias, os links de senha vencidos e as cópias temporárias que um processo interrompido deixou.
 
 O S3 tem limite de espera (`IntegrationConfigurator::S3_HTTP`): 5 s para conectar e 10 s de transferência parada, com uma nova tentativa; depois, a tela diz que o armazenamento está fora do ar e o resto do site segue.
 

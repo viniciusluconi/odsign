@@ -61,8 +61,8 @@ const props = defineProps<{
     /** Envelopes que ainda dá para enviar neste mês (null = sem limite, modelo ou correção). */
     remaining?: number | null;
     /**
-     * Envio com IA (null no modelo e na correção): se aparece, se dá para ler agora (o motivo quando não dá), as leituras
-     * que restam no mês e a leitura em curso ou a última (a do Enviar com IA do Início chega aqui já lendo).
+     * Preencher com IA (null no modelo e na correção): se aparece, se dá para ler agora (o motivo quando não dá), as leituras
+     * que restam no mês e a leitura em curso ou a última.
      */
     ai?: { shown: boolean; available: boolean; reason: string | null; remaining: number | null; extraction: AiExtraction | null } | null;
 }>();
@@ -351,9 +351,9 @@ async function autoLink(r: RecipientForm) {
     }
 }
 
-// ---------------------------------------------------------------- envio com IA
+// ---------------------------------------------------------------- Preencher com IA
 /**
- * Envio com IA (11/12/2026, docs/modulos/envelopes-send.md): a IA lê o documento e sugere só quem assina. Enquanto lê, o
+ * Preencher com IA (11/12/2026, docs/modulos/envelopes-send.md): a IA lê o documento e sugere só quem assina. Enquanto lê, o
  * cartão de destinatários mostra as etapas e os esqueletos; o resto da tela segue usável. Ao terminar, as pessoas entram
  * uma a uma, com os campos preenchidos pela IA destacados, e nada sai sem a pessoa conferir e enviar. Falhou ou demorou
  * demais, a tela segue como o envio manual. A forma de envio sai das regras de sempre (pickContact).
@@ -1037,7 +1037,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                 <UiCheckbox v-if="!isTemplate && !waMode" v-model="onlySigner" label="Sou o único signatário" />
                                 <UiCheckbox v-model="form.signing_order_enabled" label="Definir a ordem de assinatura" @update:model-value="setOrder" />
                             </div>
-                            <!-- Envio com IA: lê o documento já anexado e preenche quem assina; o envio sem IA continua o padrão. -->
+                            <!-- Preencher com IA: lê o documento já anexado e preenche quem assina; o envio sem IA continua o padrão. -->
                             <div v-if="aiShown && aiStatus !== 'reading'" class="flex flex-wrap items-center gap-x-3 gap-y-2">
                                 <span v-tooltip="!documents.length ? 'Adicione o documento primeiro.' : !ai?.available ? ai?.reason : null" class="inline-flex">
                                     <UiButton variant="secondary" class="ods-button--ai" :loading="aiStarting" :disabled="!documents.length || !ai?.available" @click="startAi"><AiSparkIcon v-if="!aiStarting" :size="20" />Preencher com IA</UiButton>

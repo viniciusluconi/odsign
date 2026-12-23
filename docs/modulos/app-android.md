@@ -106,7 +106,8 @@ Integração externa nova: nasce desligada dos dois lados.
   50 minutos). Credenciais lidas na hora do envio: integração `fcm` (Superadmin, quando existir a tela) ou
   `config/mobile.php` (`FCM_SERVICE_ACCOUNT` com o JSON colado ou em base64, ou `FCM_SERVICE_ACCOUNT_PATH`, e
   `FCM_PROJECT_ID` opcional). `PushNotifications::deliver` escolhe pelo `user_devices.platform`; respostas
-  `UNREGISTERED` e `SENDER_ID_MISMATCH` tiram o token do aparelho. A falha de um aparelho (credencial recusada, rede) não impede os outros, iPhone incluído.
+  `UNREGISTERED` e `SENDER_ID_MISMATCH` tiram o token do aparelho. A falha de um aparelho (credencial recusada, rede) não impede os outros, iPhone incluído; a
+  passageira é tentada de novo só para ele, como no iPhone ([`docs/modulos/app-ios.md`](app-ios.md) § 3).
 - O texto passa pelo Google, que não está no Acordo de tratamento de dados: o push do Android leva sempre só o tipo do
   aviso ("Destinatário assinou", "Toque para ver no ODSign."), sem assunto nem nomes
   (`PushNotifications::androidMessage`). Mandar o texto completo pede o Google como suboperador nos documentos legais.

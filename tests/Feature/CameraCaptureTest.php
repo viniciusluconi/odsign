@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
@@ -167,6 +168,15 @@ class CameraCaptureTest extends TestCase
         $this->assertSame(['no_document', 'aceita'], $this->insist($token, 'front', $worn, 4));
         $this->assertNull(Cache::get("identity-shape:{$r->id}:front"), 'a conta zera com a foto aceita');
         $this->assertSame(['no_document', 'no_document', 'aceita'], $this->insist($token, 'back', $worn, 4), 'cada lado tem a própria conta');
+    }
+
+    /** Aberto e em pé, o RG ou o passaporte ocupa só o meio da moldura deitada, e a mesa branca esconde as bordas dele. */
+    #[TestWith(['rg_aberto_mesa_branca'])]
+    #[TestWith(['passaporte_aberto_papel'])]
+    public function test_open_document_on_a_white_table_passes_after_two_refusals(string $photo): void
+    {
+        [, , $token] = $this->link('document');
+        $this->assertSame(['no_document', 'no_document', 'aceita'], $this->insist($token, 'front', $this->image($photo), 4));
     }
 
     public function test_what_is_not_a_document_is_refused_however_much_the_person_insists(): void

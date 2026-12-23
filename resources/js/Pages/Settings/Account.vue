@@ -21,7 +21,7 @@ const { has } = useFeature();
 // no outro cartão leva até ele.
 const props = defineProps<{
     account: { name: string; document: string | null; email: string | null; plan: string | null; reminders: { enabled: boolean; delay: number; frequency: number }; expiration: { enabled: boolean; days: number; warn: number }; ai: { enabled: boolean } };
-    /** Envio com IA disponível na plataforma (funcionalidade e integração): só então a opção da conta aparece. */
+    /** Preencher com IA disponível na plataforma (funcionalidade e integração): só então a opção da conta aparece. */
     aiAvailable?: boolean;
 }>();
 const form = useForm({ name: props.account.name, document: props.account.document ?? '', email: props.account.email ?? '', reminders: { ...props.account.reminders }, expiration: { ...props.account.expiration }, ai: { ...props.account.ai } });
@@ -56,9 +56,9 @@ const save = () => form.put(route('settings.account.update'), { preserveScroll: 
                             <UiInput id="reminders-frequency" v-model.number="form.reminders.frequency" type="number" min="1" max="60" inputmode="numeric" label="Repetir a cada (dias)" :error="form.errors['reminders.frequency']" />
                         </div>
                     </div>
-                    <!-- Envio com IA: desligada, nenhum documento da conta vai para a IA (as opções com IA somem para todos). -->
+                    <!-- Preencher com IA: desligada, nenhum documento da conta vai para a IA (a opção some para todos). -->
                     <div v-if="aiAvailable" class="py-4">
-                        <UiSwitch v-model="form.ai.enabled" label="Envio com IA" description="Mostra Enviar com IA e Preencher com IA: a IA da Anthropic lê o documento escolhido e sugere quem assina. Desligado, nenhum documento da conta vai para a IA." />
+                        <UiSwitch v-model="form.ai.enabled" label="Preencher com IA" description="Mostra a opção em Preparar: a IA da Anthropic lê o documento escolhido e sugere quem assina. Desligado, nenhum documento da conta vai para a IA." />
                     </div>
                     <div class="py-4">
                         <UiSwitch v-model="form.expiration.enabled" label="Prazo de validade" description="Os envelopes novos têm prazo para serem concluídos." />

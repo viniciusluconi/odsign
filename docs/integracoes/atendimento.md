@@ -6,8 +6,9 @@ responde primeiro é o **Assistente ODSign**, um agente de IA do Libredesk (mode
 Libredesk já usa). Ele responde pela central de ajuda e resolve na conta da pessoa, com as ferramentas que o ODSign
 expõe. Quando não resolve, passa para a equipe **Suporte ODSign**.
 
-**Desligado desde 22/12/2026, por decisão do dono:** o chat, o assistente e a central de ajuda. O código fica, para poder
-religar: veja "Desligar e religar", no fim.
+**Desligado por decisão do dono de 22/12/2026:** o chat, o assistente e a central de ajuda. O código fica, para poder religar:
+veja "Desligar e religar", no fim. No servidor, o chat ainda estava ligado nessa data, à espera do passo de desligar
+(`docs/pendencias.md`, item 1).
 
 ## Peças
 

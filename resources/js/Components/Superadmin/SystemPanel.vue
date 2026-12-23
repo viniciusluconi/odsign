@@ -22,7 +22,7 @@ import LogOutput from './LogOutput.vue';
 import { useConfirm, type ConfirmRequest } from '@/composables/useConfirm';
 
 /**
- * Blocos do Dashboard (antes a aba Configurações › Sistema): card "Sistema" (versão, status dos serviços em linha,
+ * Blocos do Painel (antes a aba Configurações › Sistema): card "Sistema" (versão, status dos serviços em linha,
  * ações no cabeçalho, configurações em gaveta) com "Integrações" ao lado (nome, marca e VPS ficam em Superadmin > Configurações), e cards "Últimos erros"
  * e "Histórico de versões".
  */
@@ -419,7 +419,7 @@ const showGitFiles = ref(false);
                         >Ao confirmar, o agente da hospedagem instala as dependências, refaz o build do frontend, roda as migrações e refaz o cache no minuto seguinte, sobre o
                         código que está no servidor.</template
                     ><template v-else
-                        >Ao confirmar, todos os containers (app, filas, agendador, Caddy e Gotenberg) são atualizados e recriados com a nova versão. O sistema fica indisponível
+                        >Ao confirmar, os containers do ODSign (app, filas, agendador e Gotenberg) são atualizados e recriados com a nova versão. O sistema fica indisponível
                         por alguns instantes.</template
                     >
                     Em caso de falha, volta para {{ d.details.app_version }}.</UiAlert

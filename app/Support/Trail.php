@@ -56,14 +56,6 @@ final class Trail
         return 'GMT '.$offset.' '.$name;
     }
 
-    public static function version(): string
-    {
-        $file = base_path('VERSION');
-        $v = is_file($file) ? trim((string) file_get_contents($file)) : '';
-
-        return $v !== '' ? 'v'.$v : '';
-    }
-
     /** Quem aparece em "Assinaturas": signatários que assinaram e quem só visualizou e concluiu, na ordem do envelope. */
     public static function participants(Envelope $e): Collection
     {

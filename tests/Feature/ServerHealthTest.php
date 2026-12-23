@@ -8,6 +8,7 @@ use App\Services\IntegrationConfigurator;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\SystemInfo;
+use App\Support\Queues;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -55,7 +56,7 @@ class ServerHealthTest extends TestCase
     {
         config(['queue.default' => 'database']);
         $info = app(SystemInfo::class);
-        $job = fn (int $minutes, ?int $reserved = null) => DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'reserved_at' => $reserved, 'available_at' => now()->subMinutes($minutes)->getTimestamp(), 'created_at' => now()->getTimestamp()]);
+        $job = fn (int $minutes, ?int $reserved = null, string $queue = 'default') => DB::table('jobs')->insert(['queue' => $queue, 'payload' => '{}', 'attempts' => 0, 'reserved_at' => $reserved, 'available_at' => now()->subMinutes($minutes)->getTimestamp(), 'created_at' => now()->getTimestamp()]);
 
         Cache::forever(SystemInfo::SCHEDULER_SEEN, now()->getTimestamp());
         $job(3);
@@ -65,9 +66,22 @@ class ServerHealthTest extends TestCase
         $this->assertTrue($info->health()['scheduler']['ok']);
         $this->artisan('system:check')->assertExitCode(0);
 
-        $job(11);
-        $this->assertFalse($info->health()['queue']['ok']);
-        $this->artisan('system:check')->expectsOutputToContain('há trabalho esperando há 11 min')->assertExitCode(1);
+        // Em qualquer fila: a dos webhooks é a última da vez, e parada também aparece.
+        foreach (['default', Queues::SLOW, Queues::WEBHOOKS] as $queue) {
+            $job(11, null, $queue);
+            $this->assertFalse($info->health()['queue']['ok']);
+            $this->assertSame(4, $info->health()['queue']['pending']);
+            $this->artisan('system:check')->expectsOutputToContain("há trabalho esperando há 11 min na fila {$queue}")->assertExitCode(1);
+            DB::table('jobs')->where('available_at', '<=', now()->subMinutes(11)->getTimestamp())->whereNull('reserved_at')->delete();
+        }
+        DB::table('jobs')->delete();
+
+        // Pego por um processo que morreu no meio: conta desde o fim da reserva, quando volta a estar pronto.
+        $reserve = config('queue.connections.database.retry_after');
+        $job(60, now()->getTimestamp() - $reserve - 9 * 60);
+        $this->assertTrue($info->health()['queue']['ok']);
+        $job(60, now()->getTimestamp() - $reserve - 11 * 60);
+        $this->artisan('system:check')->expectsOutputToContain('há trabalho esperando há 11 min na fila default')->assertExitCode(1);
         DB::table('jobs')->delete();
 
         $this->travel(6)->minutes();
@@ -153,19 +167,20 @@ class ServerHealthTest extends TestCase
         foreach (['velha' => 31, 'nova' => 2] as $uuid => $days) {
             DB::table('failed_jobs')->insert(['uuid' => $uuid, 'connection' => 'database', 'queue' => 'default', 'payload' => '{}', 'exception' => 'x', 'failed_at' => now()->subDays($days)]);
         }
-        $old = tempnam(sys_get_temp_dir(), 'odt');
+        $old = array_map(fn (string $prefix) => tempnam(sys_get_temp_dir(), $prefix), ['odt', 'odp', 'odj']);
         $new = tempnam(sys_get_temp_dir(), 'odt');
-        touch($old, now()->subDays(2)->getTimestamp());
+        foreach ($old as $file) {
+            touch($file, now()->subDays(2)->getTimestamp());
+        }
         try {
             $this->artisan('system:prune')->assertSuccessful();
 
             $this->assertSame(['vale'], DB::table('cache')->whereIn('key', ['vencida', 'vale'])->pluck('key')->all());
             $this->assertSame(['nova'], DB::table('failed_jobs')->pluck('uuid')->all());
-            $this->assertFileDoesNotExist($old);
+            $this->assertSame([], array_values(array_filter($old, 'file_exists')));
             $this->assertFileExists($new);
         } finally {
-            @unlink($old);
-            @unlink($new);
+            array_map(fn (string $file) => @unlink($file), [...$old, $new]);
         }
     }
 }

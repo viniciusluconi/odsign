@@ -24,17 +24,21 @@ por QR Code e os apps do celular no layout do site), e a revisão completa de 22
 
 - Documento assinado: campos, anotações, links e imagens do arquivo enviado aparecem por inteiro no documento final, comparado página a página nos testes; o arquivo que chegou pela metade é recusado
 - Trilha e comprovante com todas as pessoas e o nome inteiro, também com 50 pessoas e 1.000 eventos
+- Selo ICP-Brasil: a última lista de revogação vale até vencer, e a autoridade fora do ar não deixa o documento sem a assinatura
 - A conclusão do envelope e os avisos dela saem pela fila, com um processo só para o que não pode esperar
 - Situações finais nunca mudam, e nenhuma foto, desenho ou campo entra depois da assinatura
 - Assinatura: o leitor mostra o documento inteiro em qualquer aparelho, e a página sempre diz se a assinatura foi registrada
 - Câmera do documento e da selfie: a moldura verde é sempre foto aceita, e ninguém fica preso depois de duas recusas
-- Avisos conferidos na hora de sair, na trilha quando o canal aceita e com aviso a quem enviou quando não chegam
-- Cobrança: pagamento feito sempre vale, sem cobrança em dobro nem plano perdido por falta de resposta do Asaas
+- Avisos conferidos na hora de sair, na trilha quando o canal aceita e com aviso a quem enviou quando não chegam; Lembrar e Reenviar dizem quando o canal está fora, e o push do celular é tentado de novo
+- O que a pessoa digita para assinar chama-se código em toda parte: telas, trilha, avisos, planos e API
+- Cobrança: pagamento feito sempre vale, sem cobrança em dobro nem plano perdido por falta de resposta do Asaas, e quem pagou nunca é suspenso porque o aviso não chegou
 - Excluir apaga também os dados pessoais das outras tabelas; o cadastro guarda a versão dos Termos aceita
 - Superadmin: cada membro da equipe no que é dele, e toda ação registrada sem o valor de senhas e chaves
 - Telas: nada some em 390 px nem com o maior texto, e tudo funciona pelo teclado e pelo leitor de tela
 - Preparar não perde o que foi digitado; listas grandes em páginas, com pesquisa; celular de outro país continua o mesmo
-- API e apps: o envio repetido não cria outro envelope, e o limite de 30 MB é dito antes
+- Apps: o envio repetido não cria outro envelope; na API e nos apps, o limite de 30 MB é dito antes
+- Webhooks em fila própria, com o mesmo X-Delivery em todas as tentativas: o servidor de um cliente que não responde só atrasa as entregas dele
+- Servidor: download lento não segura o site, e o log da aplicação é um arquivo por dia, apagado depois de 14
 - Limites de tentativas por minuto contados por tela: usar uma não bloqueia outra
 - Atendimento e central de ajuda do Libredesk desligados por configuração, com o código mantido
 - Testes num navegador de verdade e a suíte também no PHP 8.5 e no PostgreSQL 19; bibliotecas com falha conhecida atualizadas

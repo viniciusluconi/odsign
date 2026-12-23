@@ -64,9 +64,9 @@ class OpenApiSpec
                     de integridade. Os eventos chegam ao seu sistema pelos webhooks de saída (seção `webhooks`).
 
                     - **Autenticação:** token pessoal no cabeçalho `Authorization: Bearer ods_...`, criado por um
-                      administrador em Configurações › API, aba Tokens, ou o access token de um aplicativo conectado
-                      pelo OAuth 2.0 (`Bearer odat_...`, só com os escopos autorizados; veja o guia de aplicativos
-                      conectados).
+                      administrador em Configurações › API e automações, aba Tokens, ou o access token de um aplicativo
+                      conectado pelo OAuth 2.0 (`Bearer odat_...`, só com os escopos autorizados; veja o guia de
+                      aplicativos conectados).
                     - **Formato:** JSON em UTF-8 (envie `Accept: application/json`); a criação de envelope é
                       `multipart/form-data` (arquivos); downloads devolvem o próprio arquivo.
                     - **Limite de uso:** 120 requisições por minuto para cada usuário, somados os tokens dele (cabeçalhos
@@ -99,7 +99,7 @@ class OpenApiSpec
                         'scheme' => 'bearer',
                         'bearerFormat' => 'ods_ + 48 caracteres',
                         'description' => self::md(<<<'MD'
-                            Token pessoal criado por um administrador em **Configurações › API**, aba **Tokens**
+                            Token pessoal criado por um administrador em **Configurações › API e automações**, aba **Tokens**
                             (exibido uma única vez). Age em nome do usuário que o criou e com o perfil dele: administrador
                             alcança todos os envelopes da conta; os demais perfis, só os que enviaram. Token revogado, usuário
                             bloqueado ou excluído e conta suspensa invalidam o token na hora (`401`).
@@ -187,7 +187,7 @@ class OpenApiSpec
                         listagem confere de tempos em tempos o que possa ter se perdido.
                         MD),
                     'parameters' => [
-                        ['name' => 'status', 'in' => 'query', 'description' => 'Um ou mais estados separados por vírgula (`'.implode('`, `', array_keys(Envelope::STATUS_LABELS)).'`). Estado desconhecido não dá erro: só não traz nada.', 'schema' => ['type' => 'string'], 'example' => 'sent,delivered'],
+                        ['name' => 'status', 'in' => 'query', 'description' => 'Uma ou mais situações separadas por vírgula (`'.implode('`, `', array_keys(Envelope::STATUS_LABELS)).'`). Situação desconhecida não dá erro: só não traz nada.', 'schema' => ['type' => 'string'], 'example' => 'sent,delivered'],
                         ['name' => 'from_date', 'in' => 'query', 'description' => 'Só envelopes alterados a partir desta data (`AAAA-MM-DD`) ou data e hora (ISO 8601, com o fuso). Sem o fuso, vale o UTC.', 'schema' => ['type' => 'string', 'format' => 'date'], 'example' => '2026-11-01'],
                         ['name' => 'per_page', 'in' => 'query', 'description' => 'Itens por página, de 1 a 100 (valores fora da faixa são ajustados).', 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 25], 'example' => 25],
                         ['name' => 'page', 'in' => 'query', 'description' => 'Número da página, a partir de 1.', 'schema' => ['type' => 'integer', 'minimum' => 1, 'default' => 1], 'example' => 1],
@@ -219,7 +219,7 @@ class OpenApiSpec
                         `tax_id` e na trilha de assinaturas.
 
                         **Pendências no envio.** Se `send=1` e algo impedir o envio (signatário sem forma de
-                        autenticação nem campo, token pelo celular sem `phone`, forma indisponível no plano, limite
+                        autenticação nem campo, código pelo celular sem `phone`, forma indisponível no plano, limite
                         mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e nada fica
                         salvo**: corrija o pedido e crie de novo. Para guardar o rascunho mesmo com pendências, crie sem
                         `send` e envie depois.
@@ -293,9 +293,11 @@ class OpenApiSpec
                     'description' => self::md(<<<'MD'
                         Reenvia o convite aos destinatários da vez que ainda não concluíram, pela mesma forma de envio.
                         O link do convite anterior continua funcionando. Quem recebeu um convite ou lembrete há menos de 5
-                        minutos não recebe outro; se ninguém puder receber agora, a resposta é `422`, com o horário a
-                        partir do qual dá para reenviar em `errors.envelope`. Só
-                        vale para envelopes em curso (`sent` ou `delivered`); em correção, envie as correções pelo app.
+                        minutos não recebe outro. Com o envio por WhatsApp ou SMS fora do ar, `message` diz quem não recebeu
+                        agora e se o convite sai sozinho quando ele voltar. Se ninguém puder receber, a resposta é `422`, com
+                        o motivo em `errors.envelope` (no intervalo de 5 minutos, o horário a partir do qual dá para
+                        reenviar). Só vale para envelopes em curso (`sent` ou `delivered`); em correção, envie as correções
+                        pelo app.
                         MD),
                     'parameters' => [$id],
                     'responses' => $ok('Convite reenviado.', ['$ref' => '#/components/schemas/Message'], ['message' => 'Reenviado.']) + $errors('401', '403', '404', '422', '429'),
@@ -381,7 +383,7 @@ class OpenApiSpec
                     'security' => $security('envelopes:read'),
                     'tags' => ['Modelos'],
                     'summary' => 'Listar modelos',
-                    'description' => 'Lista os modelos da conta, do mais recentemente alterado para o mais antigo. Modelos são envelopes com `is_template` e papéis (`role_name`) em vez de destinatários preenchidos; envelopes comuns não aparecem aqui. Exige a funcionalidade `templates` do plano (desde o Team).',
+                    'description' => 'Lista os modelos da conta, do mais recentemente alterado para o mais antigo. Modelos são envelopes com `is_template` e papéis (`role_name`) em vez de destinatários preenchidos; envelopes comuns não aparecem aqui. Exige a funcionalidade `templates` na conta (sem ela, `403`).',
                     'parameters' => [
                         ['name' => 'q', 'in' => 'query', 'description' => 'Busca no nome e na descrição do modelo: todas as palavras, em qualquer ordem, sem diferença de acentos nem de maiúsculas.', 'schema' => ['type' => 'string'], 'example' => 'procuração'],
                         ['name' => 'per_page', 'in' => 'query', 'description' => 'Itens por página, de 1 a 100 (valores fora da faixa são ajustados).', 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 25], 'example' => 25],
@@ -537,11 +539,11 @@ class OpenApiSpec
                         'max_total_mb' => ['type' => 'integer', 'description' => 'Tamanho máximo do pedido de criação inteiro, com todos os arquivos, em MB.'],
                     ]],
                     'features' => ['type' => 'object', 'description' => 'Funcionalidades do plano que mudam o envio.', 'properties' => collect(AccountApiController::FEATURES)->mapWithKeys(fn ($k) => [$k => ['type' => 'boolean']])->all()],
-                    'links' => ['type' => 'object', 'properties' => ['plan' => ['type' => 'string', 'format' => 'uri', 'description' => 'Plano e cobrança no app.'], 'connected_apps' => ['type' => 'string', 'format' => 'uri', 'description' => 'Aplicativos conectados, em Configurações › API.']]],
+                    'links' => ['type' => 'object', 'properties' => ['plan' => ['type' => 'string', 'format' => 'uri', 'description' => 'Plano e cobrança no app.'], 'connected_apps' => ['type' => 'string', 'format' => 'uri', 'description' => 'Aplicativos conectados, em Configurações › API e automações.']]],
                 ],
             ],
-            'EnvelopeStatus' => ['type' => 'string', 'enum' => array_keys(Envelope::STATUS_LABELS), 'description' => 'Estado do envelope: '.$enumDoc(['created' => 'rascunho', 'sent' => 'em curso, ninguém abriu ainda', 'delivered' => 'em curso, alguém já abriu', 'correct' => 'em correção pelo remetente', 'completed' => 'concluído', 'declined' => 'recusado', 'voided' => 'anulado', 'expired' => 'expirado']).'.'],
-            'RecipientStatus' => ['type' => 'string', 'enum' => array_keys(Recipient::STATUS_LABELS), 'description' => 'Estado do destinatário: '.$enumDoc(['created' => 'aguardando a vez', 'sent' => 'convite enviado', 'delivered' => 'abriu o documento', 'signed' => 'assinou (ou visualizou, se viewer)', 'completed' => 'cópia entregue na conclusão (cc)', 'declined' => 'recusou']).'.'],
+            'EnvelopeStatus' => ['type' => 'string', 'enum' => array_keys(Envelope::STATUS_LABELS), 'description' => 'Situação do envelope: '.$enumDoc(['created' => 'rascunho', 'sent' => 'em curso, ninguém abriu ainda', 'delivered' => 'em curso, alguém já abriu', 'correct' => 'em correção pelo remetente', 'completed' => 'concluído', 'declined' => 'recusado', 'voided' => 'anulado', 'expired' => 'expirado']).'.'],
+            'RecipientStatus' => ['type' => 'string', 'enum' => array_keys(Recipient::STATUS_LABELS), 'description' => 'Situação do destinatário: '.$enumDoc(['created' => 'aguardando a vez', 'sent' => 'convite enviado', 'delivered' => 'abriu o documento', 'signed' => 'assinou (ou visualizou, se viewer)', 'completed' => 'cópia entregue na conclusão (cc)', 'declined' => 'recusou']).'.'],
             'RecipientType' => ['type' => 'string', 'enum' => array_keys(Recipient::TYPES), 'description' => 'Papel: '.$enumDoc(['signer' => 'assinatura obrigatória', 'in_person_signer' => 'assinatura presencial', 'cc' => 'apenas cópia (recebe o documento na conclusão)', 'viewer' => 'apenas visualização (precisa abrir, não assina)']).'.'],
             'SignAs' => ['type' => 'string', 'enum' => array_keys(Recipient::SIGN_AS), 'description' => 'Papel na assinatura ("assinar como", os códigos da Clicksign): '.$enumDoc(collect(Recipient::SIGN_AS)->map(fn ($o) => $o['label'].($o['kind'] === 'sign' ? '' : ' (ação: troca o botão de assinar e o verbo da trilha)'))->all()).'.'],
             'AttachmentRequest' => [
@@ -562,7 +564,7 @@ class OpenApiSpec
                     'required' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 1],
                 ],
             ],
-            'AuthMethod' => ['type' => 'string', 'enum' => array_keys(Recipient::AUTH_METHODS), 'description' => 'Forma de autenticação de quem assina: '.$enumDoc(['link' => 'só o acesso pelo link pessoal e a confirmação na tela', 'signature' => 'assinatura desenhada na tela', 'email' => 'token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`)', 'sms' => 'token de 6 dígitos por SMS (exige `phone`)', 'whatsapp' => 'token de 6 dígitos pelo WhatsApp (exige `phone`)', 'document' => 'fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano)', 'selfie' => 'selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (conforme o plano)', 'whatsapp_sign' => 'o PDF vai na conversa do WhatsApp com os botões Assinar e Recusar, e a pessoa confirma com o CPF no próprio WhatsApp (exige `channel=whatsapp`, um documento só e nada a preencher; vale sozinha e quando liberada para a conta)']).'.'],
+            'AuthMethod' => ['type' => 'string', 'enum' => array_keys(Recipient::AUTH_METHODS), 'description' => 'Forma de autenticação de quem assina: '.$enumDoc(['link' => 'só o acesso pelo link pessoal e a confirmação na tela', 'signature' => 'assinatura desenhada na tela', 'email' => 'código de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`)', 'sms' => 'código de 6 dígitos por SMS (exige `phone`)', 'whatsapp' => 'código de 6 dígitos pelo WhatsApp (exige `phone`)', 'document' => 'fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (se a conta tiver o recurso)', 'selfie' => 'selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (se a conta tiver o recurso)', 'whatsapp_sign' => 'o PDF vai na conversa do WhatsApp com os botões Assinar e Recusar, e a pessoa confirma com o CPF no próprio WhatsApp (exige `channel=whatsapp`, um documento só e nada a preencher; vale sozinha ou com `document`, quando liberada para a conta)']).'.'],
             'Channel' => ['type' => 'string', 'enum' => array_keys(Recipient::CHANNELS), 'description' => 'Forma de envio do convite e dos lembretes. Com `whatsapp` ou `sms` (exige `phone` e dispensa o `email`), a mensagem sai pelo número da plataforma e conta na cota do plano.'],
             'EnvelopeSummary' => [
                 'type' => 'object',
@@ -571,7 +573,7 @@ class OpenApiSpec
                     'id' => ['type' => 'string', 'format' => 'uuid'],
                     'subject' => ['type' => 'string'],
                     'status' => ['$ref' => '#/components/schemas/EnvelopeStatus'],
-                    'status_label' => ['type' => 'string', 'description' => 'Nome do estado no app (Rascunho, Em curso, Concluído...).'],
+                    'status_label' => ['type' => 'string', 'description' => 'Nome da situação no app (Rascunho, Em curso, Concluído...).'],
                     'recipients' => ['type' => 'string', 'description' => 'Nomes dos destinatários, separados por vírgula.'],
                     'progress' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 100, 'description' => 'Porcentagem de quem precisa agir e já concluiu.'],
                     'waiting_for' => ['type' => ['string', 'null'], 'description' => 'Nome de quem está na vez (ou `me`, quando é o próprio dono do token); `null` fora de curso.'],
@@ -695,7 +697,7 @@ class OpenApiSpec
                     'sign_as' => ['type' => 'array', 'maxItems' => Recipient::MAX_SIGN_AS, 'items' => ['$ref' => '#/components/schemas/SignAs'], 'description' => 'Papéis na assinatura (ex.: `party` e `surety`, parte e fiador). Até '.Recipient::MAX_SIGN_AS.' qualificações, ou uma ação sozinha (`approve`, `ratify`, `receipt`). `witness` sempre pede o CPF.'],
                     'sign_as_label' => ['type' => 'string', 'maxLength' => 60, 'description' => 'Texto do papel `other` (ex.: `Síndico`).'],
                     'initials' => ['type' => 'boolean', 'default' => false, 'description' => '`true`: rubrica todas as páginas antes de assinar.'],
-                    'attachment_requests' => ['type' => 'array', 'maxItems' => SignerAttachments::MAX_REQUESTS, 'items' => ['$ref' => '#/components/schemas/AttachmentRequestInput'], 'description' => 'Documentos pedidos a quem assina (conforme o plano).'],
+                    'attachment_requests' => ['type' => 'array', 'maxItems' => SignerAttachments::MAX_REQUESTS, 'items' => ['$ref' => '#/components/schemas/AttachmentRequestInput'], 'description' => 'Documentos pedidos a quem assina (se a conta tiver o recurso).'],
                     'whatsapp_auth' => ['type' => 'boolean', 'description' => 'Opção antiga: código pelo WhatsApp para abrir (precisa de `phone`).'],
                     'sms_auth' => ['type' => 'boolean', 'description' => 'Opção antiga: código por SMS para abrir (precisa de `phone`).'],
                     'variables' => ['type' => 'object', 'description' => 'Variáveis só para este papel (valem mais que as gerais de `variables`).', 'additionalProperties' => ['type' => 'string']],
@@ -861,7 +863,7 @@ class OpenApiSpec
                     'sign_as' => ['type' => 'array', 'maxItems' => Recipient::MAX_SIGN_AS, 'items' => ['$ref' => '#/components/schemas/SignAs'], 'description' => 'Papéis na assinatura, como `recipients[0][sign_as][]=party` e `recipients[0][sign_as][]=surety` (parte e fiador). Até '.Recipient::MAX_SIGN_AS.' qualificações, ou uma ação sozinha (`approve`, `ratify`, `receipt`). `witness` sempre pede o CPF.'],
                     'sign_as_label' => ['type' => 'string', 'maxLength' => 60, 'description' => 'Texto do papel `other` (ex.: `Síndico`).'],
                     'initials' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1`: rubrica todas as páginas antes de assinar.'],
-                    'attachment_requests' => ['type' => 'array', 'maxItems' => SignerAttachments::MAX_REQUESTS, 'items' => ['$ref' => '#/components/schemas/AttachmentRequestInput'], 'description' => 'Documentos pedidos a quem assina, como `recipients[0][attachment_requests][0][name]=Comprovante de residência` (conforme o plano).'],
+                    'attachment_requests' => ['type' => 'array', 'maxItems' => SignerAttachments::MAX_REQUESTS, 'items' => ['$ref' => '#/components/schemas/AttachmentRequestInput'], 'description' => 'Documentos pedidos a quem assina, como `recipients[0][attachment_requests][0][name]=Comprovante de residência` (se a conta tiver o recurso).'],
                     'whatsapp_auth' => ['type' => 'integer', 'enum' => [0, 1], 'description' => 'Opção antiga: código pelo WhatsApp para abrir (precisa de `phone`).'],
                     'sms_auth' => ['type' => 'integer', 'enum' => [0, 1], 'description' => 'Opção antiga: código por SMS para abrir (precisa de `phone`).'],
                 ],
@@ -914,7 +916,7 @@ class OpenApiSpec
             ],
             'WebhookPing' => [
                 'type' => 'object',
-                'description' => 'Corpo do botão Testar (Configurações › API, aba Webhooks), assinado da mesma forma.',
+                'description' => 'Corpo do botão Testar (Configurações › API e automações, aba Webhooks), assinado da mesma forma.',
                 'properties' => ['event' => ['type' => 'string', 'const' => 'test.ping'], 'sent_at' => ['type' => 'string', 'format' => 'date-time']],
             ],
         ];
@@ -945,11 +947,12 @@ class OpenApiSpec
                 'description' => self::EVENT_DESCRIPTIONS[$event] ?? $event,
                 'parameters' => [
                     ['name' => 'X-Event', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string', 'const' => $event]],
+                    ['name' => 'X-Delivery', 'in' => 'header', 'required' => true, 'description' => 'Identificador da entrega, o mesmo em todas as tentativas dela: guarde os já processados para não tratar o mesmo evento duas vezes.', 'schema' => ['type' => 'string', 'example' => '48213']],
                     ['name' => 'X-Signature', 'in' => 'header', 'required' => true, 'description' => 'HMAC-SHA256 do corpo bruto com o segredo do webhook, em hexadecimal minúsculo (64 caracteres).', 'schema' => ['type' => 'string', 'pattern' => '^[0-9a-f]{64}$']],
                 ],
                 'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/WebhookEvent'], 'example' => self::exampleWebhook($event)]]],
                 'responses' => [
-                    '2XX' => ['description' => 'Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois).'],
+                    '2XX' => ['description' => 'Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos.'],
                 ],
             ]];
         }

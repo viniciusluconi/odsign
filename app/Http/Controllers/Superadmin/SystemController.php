@@ -33,14 +33,14 @@ class SystemController extends Controller
         'maintenance-off' => 'Desativar modo manutenção',
     ];
 
-    /** O antigo endereço da página Sistema leva ao Dashboard. */
+    /** O antigo endereço da página Sistema leva ao Painel. */
     public function index(): RedirectResponse
     {
         return redirect()->route('superadmin.system.dashboard');
     }
 
     /**
-     * Dashboard (item próprio do menu, antes a aba Configurações › Sistema): uso da VPS (gráficos, consultados a cada 5 s
+     * Painel (item próprio do menu, antes a aba Configurações › Sistema): uso da VPS (gráficos, consultados a cada 5 s
      * em superadmin.resources), saúde dos serviços, integrações, ações, erros e versões e a saúde da plataforma: jobs com
      * falha e provas dos envelopes pendentes ou com falha.
      */
@@ -54,7 +54,7 @@ class SystemController extends Controller
         ]);
     }
 
-    /** Dados de sistema do Dashboard (saúde, versão, ações, erros, versões). Nome, marca e VPS: SettingsController. */
+    /** Dados de sistema do Painel (saúde, versão, ações, erros, versões). Nome, marca e VPS: SettingsController. */
     public static function panelData(SystemInfo $info, ReleaseService $releases): array
     {
         $releases->sync();

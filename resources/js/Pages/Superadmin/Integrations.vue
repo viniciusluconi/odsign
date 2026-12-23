@@ -51,7 +51,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'whatsapp', group: 'messages', name: 'WhatsApp', title: 'WhatsApp (Cloud API da Meta)', description: 'WhatsApp da plataforma: códigos, convites com link pessoal e lembretes. Credenciais em WhatsApp › Conexão.', icon: MessageCircle, page: 'superadmin.whatsapp.index' },
     { type: 'whatsapp_qr', group: 'messages', name: 'WhatsApp por QR Code', title: 'WhatsApp por QR Code (WAHA)', description: 'Número comum conectado pelo QR Code, no lugar da Cloud API (um por vez): as mesmas mensagens, como mensagens comuns. Configuração em WhatsApp › Conexão.', icon: QrCode, page: 'superadmin.whatsapp.index' },
     { type: 'smsmais', group: 'messages', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor do SMS da plataforma: convites, avisos, lembretes de cobrança e a reserva dos códigos do Firebase. Credenciais em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
-    { type: 'firebase_sms', group: 'messages', name: 'Firebase', title: 'Firebase (códigos por SMS)', description: 'Método principal dos códigos digitados no site (confirmação do celular e token do signatário), com a SMS Mais de reserva. Configuração em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
+    { type: 'firebase_sms', group: 'messages', name: 'Firebase', title: 'Firebase (códigos por SMS)', description: 'Método principal dos códigos digitados no site (confirmação do celular e código do signatário), com a SMS Mais de reserva. Configuração em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
     { type: 'asaas', group: 'platform', name: 'Asaas', title: 'Asaas (cobranças)', description: 'Assinaturas, cobranças avulsas, boleto/PIX e suspensão automática por inadimplência.', icon: CreditCard },
     { type: 's3', group: 'platform', name: 'Armazenamento S3', title: 'Armazenamento S3 / compatível', description: 'Documentos e PDFs assinados em AWS S3, MinIO, Cloudflare R2, Wasabi e similares.', icon: HardDrive },
     { type: 'google', group: 'platform', name: 'Google', title: 'Google (Continuar com o Google)', description: 'Entrar e criar conta com a conta Google, pelo OAuth com PKCE: só nome e e-mail, nenhum token guardado.', icon: LogIn },
@@ -61,7 +61,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
     { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site.', icon: BarChart3 },
-    { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Envio com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Preencher com IA.', icon: Sparkles },
+    { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Preencher com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Preencher com IA.', icon: Sparkles },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Consulta do repositório no GitHub (commits a enviar e a receber) antes da troca de versão.', icon: GitBranch },
 ];
 
@@ -146,8 +146,8 @@ const OFF_IMPACT: Record<string, string> = {
     whatsapp: 'nada mais sai pelo WhatsApp: códigos, convites, lembretes e avisos de todas as contas.',
     whatsapp_qr: 'as mensagens do WhatsApp voltam a sair pela Cloud API da Meta (o número do QR Code continua conectado).',
     smsmais: 'nenhum SMS da plataforma sai: códigos de acesso e de assinatura, convites, lembretes e cobranças.',
-    firebase_sms: 'os códigos da confirmação do celular e do token do signatário passam a sair pela SMS Mais.',
-    asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência.',
+    firebase_sms: 'os códigos da confirmação do celular e do signatário passam a sair pela SMS Mais.',
+    asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência. O que já está no Asaas continua cobrando lá, e o que for cancelado aqui só sai de lá quando você ligar de novo.',
     s3: 'os documentos voltam para o disco deste servidor, e os que já estão no S3 ficam inacessíveis pelo ODSign.',
     google: 'o botão Continuar com o Google some do login e do cadastro; quem entrava por ele usa a senha (ou Esqueci minha senha) ou o código por SMS.',
     apple: 'o botão Iniciar sessão com a Apple some do app do iPhone; quem entrava por ele usa a senha (ou Esqueci minha senha).',
@@ -157,7 +157,7 @@ const OFF_IMPACT: Record<string, string> = {
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
     google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
-    anthropic: 'as opções Enviar com IA e Preencher com IA somem; o envio segue como sempre, sem IA.',
+    anthropic: 'a opção Preencher com IA some de Preparar; o envio segue como sempre, sem IA.',
 };
 /** Carimbo, selo e webhooks não têm segredos nem configuração no .env. */
 const NO_SECRETS = ['freetsa', 'digicert', 'icp_seal', 'webhooks'];
@@ -325,7 +325,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <UiDetail stacked label="Custo estimado no mês">US$ {{ Number(ai.month.cost_usd).toFixed(2) }}</UiDetail>
                                 <UiDetail stacked label="Tempo médio">{{ (Number(ai.month.avg_ms) / 1000).toFixed(1) }} s</UiDetail>
                             </dl>
-                            <p class="text-xs text-on-surface-variant">A IA também depende da funcionalidade Envio com IA, ligada em Planos › Funcionalidades (vale em todos os planos), e cada conta pode desligá-la em Configurações › Dados da empresa.</p>
+                            <p class="text-xs text-on-surface-variant">A IA também depende da funcionalidade Preencher com IA, ligada em Planos › Funcionalidades (vale em todos os planos), e cada conta pode desligá-la em Configurações › Dados da empresa.</p>
                         </template>
                         <template v-else-if="current.type === 'google_ads'">
                             <p class="text-sm text-on-surface-variant">
@@ -406,7 +406,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <p class="text-xs text-on-surface-variant">Só nome e e-mail (às vezes o de retransmissão da Apple). Com a integração ligada, o botão Iniciar sessão com a Apple aparece no login e no cadastro do app do iPhone.</p>
                         </template>
                         <template v-else>
-                            <p class="text-sm text-on-surface-variant">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › API, na aba Webhooks. Aqui fica apenas o tempo limite global.</p>
+                            <p class="text-sm text-on-surface-variant">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › API e automações, na aba Webhooks. Aqui fica apenas o tempo limite global.</p>
                             <div class="max-w-xs">
                                 <UiInput v-model="forms.webhooks.credentials.timeout" type="number" min="1" max="60" label="Tempo limite (s)" help="De 1 a 60 segundos." :error="credError('timeout')" />
                             </div>

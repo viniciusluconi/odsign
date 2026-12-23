@@ -189,12 +189,14 @@ class PlanCancellation
     protected function pauseRemote(Subscription $sub): array
     {
         $offline = 'Não foi possível falar com o sistema de pagamentos agora. Nada foi alterado: tente de novo em alguns minutos.';
+        if (CancelAsaasSubscription::of($sub, $sub->account?->asaas_customer_id)) {
+            $this->ensureConfigured();
+        }
         try {
             // Sem o id, a resposta do Asaas pode ter se perdido na contratação: só não há o que parar se ele não a conhece.
             if (! app(BillingService::class)->linkRemote($sub)) {
                 return [[], []];
             }
-            $this->ensureConfigured();
             $id = $sub->asaas_subscription_id;
             $open = $this->openPayments($id);
         } catch (AsaasRequestException) {
@@ -206,6 +208,8 @@ class PlanCancellation
             // Sem resposta ou recusa: confere se ela ficou inativa mesmo assim (ou se já não existe lá).
             $remote = $this->remote($id);
             if (($remote['status'] ?? null) !== 'INACTIVE' && ($remote['deleted'] ?? false) !== true) {
+                // Nem a conferência respondeu: a renovação pode ter parado lá, com o plano valendo aqui sem cobrança nenhuma.
+                $remote ?? app(PlatformAlerts::class)->asaas('cancel', $sub->id.':'.now()->toDateString(), ['account' => $sub->account?->name]);
                 throw new RuntimeException('Não foi possível cancelar a cobrança recorrente agora. Nada foi alterado: tente de novo em alguns minutos.');
             }
         }
@@ -446,8 +450,12 @@ class PlanCancellation
      */
     public function end(int $subscriptionId): bool
     {
-        $result = DB::transaction(function () use ($subscriptionId) {
-            Account::lockForBilling((int) Subscription::whereKey($subscriptionId)->value('account_id'));
+        $accountId = (int) Subscription::whereKey($subscriptionId)->value('account_id');
+        if (! app(BillingService::class)->confirmOrder($accountId)) {
+            return false;
+        }
+        $result = DB::transaction(function () use ($subscriptionId, $accountId) {
+            Account::lockForBilling($accountId);
             $sub = Subscription::find($subscriptionId);
             if (! $sub || ! $sub->canceledButActive() || ! $sub->ends_at || $sub->ends_at->toDateString() >= Dates::today()) {
                 return null;

@@ -78,6 +78,27 @@ class UnpaidOrdersTest extends TestCase
         $this->assertCount(1, $this->asaas->charging());
     }
 
+    /** Pago no boleto, e o aviso do Asaas nunca chegou: o plano entra em vigor no dia seguinte ao vencimento, sem a pessoa abrir a página. */
+    public function test_a_paid_order_without_the_notice_is_found_when_it_is_due(): void
+    {
+        $order = $this->ordered('boleto');
+        $this->nextDay(2);
+        $this->asaas->pay($this->firstCharge($order->id));
+        $this->asaas->events = [];
+        $this->nextDay(2);
+        $this->assertSame(['active', 'Team'], [$order->fresh()->status, $this->admin->account->fresh()->plan->name]);
+    }
+
+    /** A assinatura do pedido foi apagada no painel do Asaas: não há resposta a esperar, e a pessoa pede outro plano na hora. */
+    public function test_an_order_that_no_longer_exists_in_the_asaas_does_not_hold_the_next_one(): void
+    {
+        $order = $this->ordered();
+        $this->asaas->fail = ['GET /subscriptions/{id}/payments' => 404];
+        $new = $this->order($this->admin, 'Business')->assertOk()->json('order.id');
+        $this->assertNotSame($order->id, $new);
+        $this->assertSame(['canceled', 'pending'], [$order->fresh()->status, Subscription::find($new)->status]);
+    }
+
     public function test_coming_back_later_starts_a_new_order_and_paying_it_keeps_the_account_active(): void
     {
         $old = $this->ordered();

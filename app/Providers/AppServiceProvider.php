@@ -44,7 +44,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(GitRepository::class, fn () => GitRepository::fromIntegration());
         // Sem este binding o container montaria AsaasClient sem chave (BillingService injetado nunca falaria com o Asaas).
         $this->app->bind(AsaasClient::class, fn () => AsaasClient::fromConfig());
-        // Envio com IA: quem lê o documento (os testes trocam por um leitor falso).
+        // Preencher com IA: quem lê o documento (os testes trocam por um leitor falso).
         $this->app->bind(DocumentReader::class, AnthropicReader::class);
     }
 

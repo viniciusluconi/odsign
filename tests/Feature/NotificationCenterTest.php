@@ -390,6 +390,18 @@ class NotificationCenterTest extends TestCase
         $this->assertSame(1, UserNotification::where('user_id', $admin->id)->where('type', 'plan.channel_quota')->count());
     }
 
+    /** A cota vira à meia-noite de Brasília: na última noite do mês, o aviso ainda é do mês que termina. */
+    public function test_the_quota_notice_counts_the_month_of_the_quota(): void
+    {
+        $account = User::factory()->create()->account;
+        foreach (['2026-12-01 01:30:00' => '2026-11', '2026-12-01 03:30:00' => '2026-12', '2026-12-20 12:00:00' => '2026-12'] as $at => $month) {
+            $this->travelTo(Carbon::parse($at, 'UTC'));
+            app(AccountAlerts::class)->channelQuota($account, 'whatsapp');
+            $this->assertSame($month, UserNotification::where('type', 'plan.channel_quota')->latest('id')->first()->data['month'], $at);
+        }
+        $this->assertSame(2, UserNotification::where('type', 'plan.channel_quota')->count(), 'um aviso por mês');
+    }
+
     public function test_trial_notices_go_to_the_account_admins_in_the_bell_and_by_email(): void
     {
         Carbon::setTestNow('2026-11-13 15:00:00');
@@ -663,6 +675,21 @@ class NotificationCenterTest extends TestCase
         $this->assertSame('A qualidade do WhatsApp +55 11 4000-0000 caiu para baixa', $low['title']);
         $this->assertSame('danger', $low['tone']);
         $this->assertStringContainsString('a Meta pode limitar os envios deste número', $low['body']);
+    }
+
+    public function test_asaas_problems_reach_the_integrations_team_once_per_period(): void
+    {
+        [$integrations, $noIntegrations] = User::factory()->superadmin()->count(2)->create();
+        FeatureOverride::create(['feature_key' => 'superadmin.integrations', 'scope' => 'user', 'scope_id' => $noIntegrations->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        foreach (['semana 1', 'semana 1', 'semana 2'] as $period) {
+            app(PlatformAlerts::class)->asaas('unconfirmed', $period, ['since' => '2026-12-22', 'total' => 2, 'account' => 'Padaria Aurora', 'status' => 503]);
+        }
+
+        $received = fn (User $u) => UserNotification::where('user_id', $u->id)->where('type', 'platform.asaas')->count();
+        $this->assertSame([2, 0], [$received($integrations), $received($noIntegrations)]);
+        $notice = $this->presented($integrations, 'platform.asaas');
+        $this->assertSame(['2 contas em atraso sem confirmação do Asaas', route('superadmin.integrations.index', ['tab' => 'asaas'], false)], [$notice['title'], $notice['url']]);
     }
 
     public function test_connected_app_notices_reach_the_other_admins_of_the_account(): void

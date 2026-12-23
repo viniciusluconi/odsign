@@ -555,12 +555,12 @@ class SigningService
                 try {
                     $codes->verify('signing', $r, $digits);
                 } catch (RuntimeException $ex) {
-                    $this->audit->log($r->envelope, "{$via}_code_failed", "Token de assinatura incorreto ou expirado informado por {$r->name}", $r);
+                    $this->audit->log($r->envelope, "{$via}_code_failed", "Código de assinatura incorreto ou expirado informado por {$r->name}", $r);
 
                     throw ValidationException::withMessages(['code' => $ex->getMessage()]);
                 }
                 $r->rememberCodeVia('token', $via === $method ? null : $via);
-                $this->audit->log($r->envelope, 'signature_token_verified', "Assinatura de {$r->name} confirmada com o token enviado ".self::tokenVia($via).' ['.$r->tokenDestinationMasked().']', $r, ['channel' => $via]);
+                $this->audit->log($r->envelope, 'signature_token_verified', "Assinatura de {$r->name} confirmada com o código enviado ".self::tokenVia($via).' ['.$r->tokenDestinationMasked().']', $r, ['channel' => $via]);
                 break;
             case 'document':
                 // Pela página, a frente e o verso; pelo WhatsApp (12/12/2026), a foto do lado com a foto basta (o Flow pede
@@ -610,7 +610,7 @@ class SigningService
     {
         $this->assertCanAct($r);
         if (! ($to = $r->tokenDestination())) {
-            throw new RuntimeException('Este documento não usa token de assinatura.');
+            throw new RuntimeException('Este documento não usa código de assinatura.');
         }
         $e = $r->envelope;
         $method = (string) $r->tokenMethod();
@@ -620,7 +620,7 @@ class SigningService
             'nome' => $sms ? SmsService::firstName($r->name) : null, 'remetente' => $e->sender?->name, 'empresa' => $e->account?->name, 'documento' => $e->subject,
         ], fn ($v) => $v !== null));
         $via = $codes->sentVia('signing', $r);
-        $this->audit->log($e, "{$via}_code_sent", 'Token de assinatura enviado '.self::tokenVia($via)." a {$r->name} [".$r->tokenDestinationMasked().']', $r);
+        $this->audit->log($e, "{$via}_code_sent", 'Código de assinatura enviado '.self::tokenVia($via)." a {$r->name} [".$r->tokenDestinationMasked().']', $r);
     }
 
     /**

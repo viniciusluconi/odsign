@@ -19,6 +19,7 @@ use App\Support\Cnpj;
 use App\Support\Dates;
 use App\Support\Trail;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -198,7 +199,15 @@ class CompletionService
             $r->type === 'cc' ? $this->notifier->carbonCopy($envelope, $r, $url, $token) : $this->notifier->completed($envelope, $r, $url, $token);
         }
 
-        $this->notifier->completed($envelope, null, Notifier::url('envelopes.show', $envelope));
+        // O e-mail de quem enviou não fica na trilha, como o dos outros: a marca evita o segundo quando algo abaixo falha e repete tudo.
+        if (Cache::add($mark = "completion-told:{$envelope->id}", true, now()->addDay())) {
+            try {
+                $this->notifier->completed($envelope, null, Notifier::url('envelopes.show', $envelope));
+            } catch (\Throwable $e) {
+                Cache::forget($mark);
+                throw $e;
+            }
+        }
         $this->webhooks->envelope($envelope, 'envelope.completed');
         // Sino: "concluído" para o remetente; os avisos "para você assinar" deste envelope saem das não lidas.
         app(EnvelopeAlerts::class)->completed($envelope);

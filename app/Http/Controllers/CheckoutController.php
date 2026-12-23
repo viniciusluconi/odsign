@@ -656,7 +656,7 @@ class CheckoutController extends Controller
         }
 
         return redirect()->route('settings.plan')->with('success', 'Pedido cancelado. Seu plano atual continua o mesmo.'
-            .($done === false ? ' O sistema de pagamentos não respondeu agora, e a cobrança sai de lá em alguns minutos: se ela ainda chegar, não precisa pagar.' : ''));
+            .($done === false ? ' O sistema de pagamentos não respondeu agora, e a cobrança sai de lá assim que ele voltar: se ela ainda chegar, não precisa pagar.' : ''));
     }
 
     public static function siteUrl(string $path = '/'): string

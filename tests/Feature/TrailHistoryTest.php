@@ -111,6 +111,7 @@ class TrailHistoryTest extends TestCase
             return $count;
         };
         $opened(1);
+        $this->freezeTime(); // o token grava a hora do último uso: virar o segundo não conta
         $queries(); // a primeira visita também enche o cache
         $short = $queries();
         $opened(60);
