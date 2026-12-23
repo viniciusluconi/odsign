@@ -278,8 +278,10 @@ class SmsIntegrationTest extends TestCase
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'sms_sent')->exists());
         $this->assertSame(['limit' => 2, 'used' => 1, 'remaining' => 1], app(SmsService::class)->quota($sender->account->fresh()));
 
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env));
         $this->assertSame(2, SmsMessage::countingQuota($sender->account_id)->count());
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env));
         $this->assertSame('skipped', SmsMessage::latest('id')->first()->status, 'cota esgotada: não enviado');
     }
@@ -291,6 +293,7 @@ class SmsIntegrationTest extends TestCase
         $sender = User::factory()->create(['phone' => '5521999998888', 'phone_verified_at' => now()]);
         $env = $this->sentEnvelope($sender, ['channel' => 'sms', 'email' => null, 'phone' => '(11) 99234-5678']);
         $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHasNoErrors();
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('description', 'like', 'Convite reenviado enviado por SMS%')->exists());
         $env->update(['expires_at' => now()->addDays(2)]);

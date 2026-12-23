@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsApp\Qr;
 
+use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -42,7 +43,8 @@ class WahaClient
         try {
             $res = $this->http($timeout)->{$method}($path, $data);
         } catch (ConnectionException $e) {
-            throw new WahaException('Sem resposta do WAHA ('.$e->getMessage().').');
+            // Conexão que nem abriu: nada chegou ao WAHA. Depois dela, a mensagem pode ter saído.
+            throw new WahaException('Sem resposta do WAHA ('.$e->getMessage().').', unconfirmed: str_starts_with($path, '/api/send') && ! $e->getPrevious() instanceof ConnectException);
         }
 
         return $this->check($res);
@@ -57,13 +59,16 @@ class WahaClient
         // 4xx: {"error": "..."} ou {"message": "..."}; 500: {"exception": {"message": "server returned error 463"}}.
         $text = $res->json('exception.message') ?? $res->json('error') ?? $res->json('message') ?? $res->body();
         $text = is_string($text) ? $text : (string) json_encode($text);
+        // Sessão parada: 422 {"error": "Session status is not as expected...", "status": "STOPPED", "expected": ["WORKING"]}.
+        $stopped = $res->status() === 422 && $res->json('expected') !== null;
         $message = match (true) {
             $res->status() === 401 => 'O WAHA recusou a chave da API.',
             $res->status() === 404 => 'Sessão não encontrada no WAHA: conecte o número de novo.',
+            $stopped => 'O número não está conectado no WAHA.',
             default => 'WAHA respondeu '.$res->status().': '.mb_substr((string) $text, 0, 200),
         };
 
-        throw new WahaException($message, $res->status(), WahaException::restrictionIn((string) $text));
+        throw new WahaException($message, $res->status(), WahaException::restrictionIn((string) $text), sessionDown: $stopped || $res->status() === 404);
     }
 
     // ---------------------------------------------------------------- sessão

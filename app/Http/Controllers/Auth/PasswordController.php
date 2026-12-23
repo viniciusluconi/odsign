@@ -59,14 +59,20 @@ class PasswordController extends Controller
         return redirect()->route('password.code');
     }
 
-    public function codeForm(Request $request): Response|RedirectResponse
+    public function codeForm(Request $request, PhoneVerification $verification): Response|RedirectResponse
     {
         $email = $request->session()->get('password.whatsapp_email');
         if (! $email) {
             return redirect()->route('password.request');
         }
 
-        return Inertia::render('Auth/PasswordCode', ['email' => $email, 'channel' => $request->session()->get('password.channel', 'whatsapp'), 'ttl' => VerificationCodes::TTL_MINUTES, 'resendIn' => VerificationCodes::RESEND_SECONDS]);
+        $channel = $request->session()->get('password.channel', 'whatsapp');
+
+        return Inertia::render('Auth/PasswordCode', [
+            'email' => $email, 'channel' => $channel, 'ttl' => VerificationCodes::TTL_MINUTES, 'resendIn' => VerificationCodes::RESEND_SECONDS,
+            // O canal de verdade diria se a conta existe: o texto cita a reserva sempre que ela pode entrar.
+            'smsReserve' => $channel === 'whatsapp' && $verification->smsReserve('password_reset'),
+        ]);
     }
 
     public function verifyCode(Request $request, PhoneVerification $verification)

@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Auth\EmailUserProvider;
 use App\Http\Middleware\SiteApiKey;
 use App\Models\ActivityLog;
+use App\Models\ApiToken;
 use App\Models\Envelope;
 use App\Models\User;
 use App\Services\Ai\AnthropicReader;
@@ -16,7 +17,6 @@ use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
 use App\Services\Mail\HostingerMailClient;
 use App\Services\Mail\HostingerTransport;
-use App\Services\OAuth\OAuthServer;
 use App\Services\Sms\SmsCodes;
 use Illuminate\Auth\Access\Response as Access;
 use Illuminate\Auth\Events\Login;
@@ -55,14 +55,15 @@ class AppServiceProvider extends ServiceProvider
             new HostingerMailClient((string) ($config['token'] ?? '')),
             (string) ($config['mailbox'] ?? ''),
             (string) ($config['from_name'] ?? config('app.name')),
-            (bool) ($config['fallback'] ?? false),
+            ! empty($config['fallback']) ? fn () => Mail::mailer('smtp')->getSymfonyTransport() : null,
         ));
         // Decisão de produto: senha com no mínimo 6 caracteres e nenhuma outra regra.
         Password::defaults(fn () => Password::min(6));
 
         app(IntegrationConfigurator::class)->apply();
 
-        Route::bind('template', fn ($v) => Envelope::templates()->findOrFail($v));
+        // Só modelos da conta; o que não é um UUID é 404 (o PostgreSQL recusaria a consulta).
+        Route::bind('template', fn ($v) => (new Envelope)->resolveRouteBindingQuery(Envelope::templates(), $v)->firstOrFail());
 
         Gate::define('superadmin', fn (User $u) => $u->is_superadmin);
         // Configurações da conta (dados, usuários, plano e API): o administrador dela. O Superadmin sem conta não tem nenhuma.
@@ -72,15 +73,22 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-user', fn (User $me, User $user) => ! $user->is_superadmin || feature('superadmin.team', $me) ? Access::allow() : Access::deny('Superadmins são gerenciados só em Equipe.'));
 
         RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(strtolower((string) $r->input('email')).'|'.$r->ip()));
+        // Foto do documento, CPF e documentos pedidos na assinatura: conferir custa mais que abrir a página, então o limite é
+        // menor, mas de cada link e de cada coisa. Quem assina ao lado pela mesma internet não conta para ele, e o teto por
+        // rede protege o servidor.
+        RateLimiter::for('signing-proof', fn (Request $r) => [
+            Limit::perMinute(30)->by('prova:'.$r->route()?->getName().':'.hash('sha256', (string) $r->route('token')).'|'.$r->ip()),
+            Limit::perMinute(300)->by('prova-rede:'.$r->ip()),
+        ]);
         // Por link, e não só pela rede: num escritório ou numa assembleia, muita gente assina pela mesma internet. O teto por
         // rede fica alto e segura quem tenta adivinhar links (o código tem 65 bits).
         RateLimiter::for('signing', fn (Request $r) => [
             Limit::perMinute(90)->by('link:'.hash('sha256', (string) $r->route('token')).'|'.$r->ip()),
             Limit::perMinute(1200)->by('rede:'.$r->ip()),
         ]);
-        // API v1 e app: 120 por minuto; o aplicativo conectado (OAuth) tem o balde da conexão, achado pelo próprio access
-        // token (o limitador roda antes do auth.token), para não disputar com o uso da pessoa nem com outro aplicativo.
-        RateLimiter::for('api', fn (Request $r) => Limit::perMinute(120)->by(($c = OAuthServer::connectionIdFor($r)) ? 'oauth:'.$c : ($r->user()?->id ?: $r->ip())));
+        // API v1 e app: 120 por minuto para quem usa o token, e não para a rede: um sistema atende várias contas e um escritório
+        // tem vários celulares pelo mesmo endereço. O limitador roda antes do auth.token, então acha o dono pelo próprio token.
+        RateLimiter::for('api', fn (Request $r) => Limit::perMinute(120)->by(ApiToken::limitKey($r->bearerToken()) ?? $r->ip()));
         // Troca de código, renovação e revogação do OAuth: por aplicativo e IP.
         RateLimiter::for('oauth-token', fn (Request $r) => Limit::perMinute(60)->by('oauth-token:'.mb_substr((string) ($r->getUser() ?: $r->input('client_id')), 0, 64).'|'.$r->ip()));
         // Fale conosco pelo site (pela API pública, com o IP repassado pelo site): 5 a cada 10 minutos por quem está no site.

@@ -27,6 +27,7 @@ use App\Support\Dates;
 use App\Support\DocumentUploads;
 use App\Support\Downloads;
 use App\Support\EnvelopeCsv;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\PlanLocks;
 use App\Support\Presenter;
@@ -95,9 +96,8 @@ class EnvelopeController extends Controller implements HasMiddleware
         if ($batch = (int) $request->input('lote')) {
             $q->where('batch_id', $batch);
         }
-        if ($s = trim((string) $request->input('q'))) {
-            $q->where(fn ($w) => $w->whereLike('subject', "%{$s}%")->when(Str::isUuid($s), fn ($q) => $q->orWhere('id', $s))
-                ->orWhereHas('recipients', fn ($r) => $r->whereLike('name', "%{$s}%")->orWhereLike('email', "%{$s}%")));
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->matching($s);
         }
         // Categoria escolhida em Preparar (filtro da lista e coluna do CSV).
         if ($category = trim((string) $request->input('category'))) {
@@ -127,7 +127,8 @@ class EnvelopeController extends Controller implements HasMiddleware
         $sort = in_array($request->input('sort'), ['subject', 'status', 'updated_at', 'created_at'], true) ? $request->input('sort') : 'updated_at';
         $dir = $request->input('dir') === 'asc' ? 'asc' : 'desc';
 
-        return $q->orderBy($sort, $dir);
+        // O id desempata: sem ele, o PostgreSQL repete e pula envelopes entre as páginas quando vários têm a mesma alteração.
+        return $q->orderBy($sort, $dir)->orderBy('id', $dir);
     }
 
     /**
@@ -136,7 +137,7 @@ class EnvelopeController extends Controller implements HasMiddleware
      */
     protected static function defaultDate(Request $request): string
     {
-        return trim((string) $request->input('q')) !== '' ? 'all' : '6m';
+        return NameSearch::typed($request) !== '' ? 'all' : '6m';
     }
 
     /** Remetente padrão: quem só envia vê o que é seu; os rascunhos, de cada um (o contador do menu conta os seus). */
@@ -163,7 +164,7 @@ class EnvelopeController extends Controller implements HasMiddleware
             ],
             'filters' => [
                 'folder' => $request->input('folder', 'all'),
-                'q' => $request->input('q', ''),
+                'q' => NameSearch::typed($request),
                 'status' => array_values((array) $request->input('status', [])),
                 'date' => $request->input('date', self::defaultDate($request)),
                 'from' => $request->input('date') === 'custom' ? $request->input('from') : null,
@@ -175,17 +176,17 @@ class EnvelopeController extends Controller implements HasMiddleware
                 'lote' => ($batch = (int) $request->input('lote')) ? $batch : null,
                 'category' => $request->input('category') ?: null,
             ],
-            // Categorias já usadas na conta (o filtro só aparece com alguma).
-            'categories' => Envelope::envelopes()->whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->limit(50)->pluck('category'),
-            // Nome do envio em massa filtrado (chip "Envio em massa" na lista).
-            'batch' => ($batch = (int) $request->input('lote')) ? EnvelopeBatch::query()->whereKey($batch)->value('name') : null,
+            // Categorias já usadas nos envelopes que a pessoa vê (o filtro só aparece com alguma).
+            'categories' => Envelope::envelopes()->visibleFor($u)->whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->limit(50)->pluck('category'),
+            // Nome do envio em massa filtrado (chip "Envio em massa" na lista), para quem pode abri-lo.
+            'batch' => ($batch = (int) $request->input('lote')) ? EnvelopeBatch::query()->visibleFor($u)->whereKey($batch)->value('name') : null,
             'folders' => Folder::where('user_id', $u->id)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
     public function export(Request $request): StreamedResponse
     {
-        return EnvelopeCsv::download($this->query($request)->limit(5000)->get());
+        return EnvelopeCsv::download($this->query($request));
     }
 
     public function store(Request $request)
@@ -216,17 +217,24 @@ class EnvelopeController extends Controller implements HasMiddleware
         if ($mode === 'whatsapp') {
             $envelope->forceFill(['sign_mode' => 'whatsapp'])->save();
         }
+        // Conversão do Word que falhou, PDF que não se lê (ValidationException de addDocument) ou armazenamento fora do ar: os
+        // outros arquivos entram, e a pessoa segue para o rascunho, que já existe, com o erro de cada um que ficou de fora.
+        $failed = [];
         foreach ($files as $file) {
-            // Conversão do Word que falhou ou PDF que não se lê (ValidationException de addDocument) e armazenamento fora do
-            // ar: o rascunho já existe, então a pessoa segue para ele com o erro (e os arquivos que entraram), em vez de
-            // voltar ao Início com um rascunho pela metade escondido nos Rascunhos.
             try {
                 $this->service->addDocument($envelope, $file);
-            } catch (ValidationException $e) {
-                return redirect()->route('envelopes.prepare', $envelope)->with('error', collect($e->errors())->flatten()->first());
-            } catch (DocumentStorageException $e) {
-                return redirect()->route('envelopes.prepare', $envelope)->with('error', $e->getMessage());
+            } catch (ValidationException|DocumentStorageException $e) {
+                $reason = $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : $e->getMessage();
+                $failed[] = count($files) > 1 ? $file->getClientOriginalName().': '.$reason : $reason;
             }
+        }
+        $error = implode(' ', $failed) ?: null;
+        // O Início envia um arquivo por requisição: o primeiro cria o envelope aqui e os demais vão por documents.store.
+        if ($request->wantsJson()) {
+            return response()->json(['id' => $envelope->id, 'url' => route('envelopes.prepare', $envelope), 'error' => $error], 201);
+        }
+        if ($error) {
+            return redirect()->route('envelopes.prepare', $envelope)->with('error', $error);
         }
 
         // Início › Enviar com IA: o envelope nasce com o arquivo e Preparar já abre lendo. A leitura que não começa (IA
@@ -272,7 +280,7 @@ class EnvelopeController extends Controller implements HasMiddleware
     public function show(Envelope $envelope): Response
     {
         $this->authorizeView($envelope);
-        $envelope->load(['auditEvents', 'documents', 'recipients.identityDocuments', 'recipients.attachments', 'sender']);
+        $envelope->load(['auditEvents.recipient', 'documents', 'recipients.identityDocuments', 'recipients.attachments', 'sender']);
         $u = auth()->user();
         // Assinar: só com o envelope em curso (anulado, expirado, recusado ou em correção, o destinatário segue "Enviado").
         $myRecipient = in_array($envelope->status, ['sent', 'delivered'], true)
@@ -293,7 +301,7 @@ class EnvelopeController extends Controller implements HasMiddleware
                 'id' => $d->id,
                 'side' => $d->side,
                 'side_label' => $d->sideLabel(),
-                'type_label' => $d->typeLabel(),
+                'type_label' => $d->declaredLabel(),
                 'sha256' => $d->sha256,
                 'captured_at' => Presenter::date($d->created_at),
                 'url' => route('envelopes.identity', [$envelope->id, $d->id]),
@@ -575,9 +583,19 @@ class EnvelopeController extends Controller implements HasMiddleware
     public function resend(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        $this->service->resend($envelope);
+        try {
+            $this->service->resend($envelope);
+        } catch (ValidationException $e) {
+            return $this->refused($e);
+        }
 
         return back()->with('success', "\"{$envelope->subject}\" foi reenviado aos destinatários.");
+    }
+
+    /** Recusa de uma ação sem campo na tela: o motivo sai no aviso do canto. */
+    protected function refused(ValidationException $e)
+    {
+        return back()->withErrors($e->errors())->with('error', collect($e->errors())->flatten()->first());
     }
 
     public function void(Request $request, Envelope $envelope)
@@ -603,7 +621,11 @@ class EnvelopeController extends Controller implements HasMiddleware
         $this->authorizeManage($envelope);
         abort_if($this->impersonating(), 403, 'O acesso como cliente é só para consulta.');
         abort_unless($recipient->envelope_id === $envelope->id, 404);
-        $this->service->remind($envelope, $recipient);
+        try {
+            $this->service->remind($envelope, $recipient);
+        } catch (ValidationException $e) {
+            return $this->refused($e);
+        }
 
         return back()->with('success', "Lembrete enviado a {$recipient->name}.");
     }
@@ -768,7 +790,7 @@ class EnvelopeController extends Controller implements HasMiddleware
             abort_unless($file, 404);
         } else {
             $file = $package->file($envelope, $kind);
-            abort_unless($file, 404, $kind === 'timestamp' ? 'O carimbo do tempo ainda não foi emitido.' : 'O certificado ainda não está disponível.');
+            abort_unless($file, 404, $kind === 'timestamp' ? 'O carimbo do tempo ainda não foi emitido.' : 'O comprovante ainda não está disponível.');
         }
         app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
 

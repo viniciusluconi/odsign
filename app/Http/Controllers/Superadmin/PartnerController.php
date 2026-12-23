@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Coupon;
 use App\Models\Partner;
 use App\Services\Marketing\PartnerCommissions;
+use App\Support\Csv;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\TaxId;
@@ -66,17 +67,10 @@ class PartnerController extends Controller
     public function export(Request $request, PartnerCommissions $commissions): StreamedResponse
     {
         $month = $this->month($request);
-        $rows = $commissions->month($month);
+        $rows = collect($commissions->month($month))
+            ->map(fn (array $r) => [$r['name'], $r['code'], number_format($r['pct'], 2, ',', ''), $r['accounts'], $r['paying'], $r['payments'], number_format($r['revenue'], 2, ',', ''), number_format($r['commission'], 2, ',', '')]);
 
-        return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['Parceiro', 'Código', 'Comissão (%)', 'Contas indicadas', 'Contas que pagaram', 'Pagamentos', 'Receita (R$)', 'Comissão (R$)'], ';');
-            foreach ($rows as $r) {
-                fputcsv($out, [$r['name'], $r['code'], number_format($r['pct'], 2, ',', ''), $r['accounts'], $r['paying'], $r['payments'], number_format($r['revenue'], 2, ',', ''), number_format($r['commission'], 2, ',', '')], ';');
-            }
-            fclose($out);
-        }, "comissao-parceiros-{$month}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Csv::download("comissao-parceiros-{$month}.csv", ['Parceiro', 'Código', 'Comissão (%)', 'Contas indicadas', 'Contas que pagaram', 'Pagamentos', 'Receita (R$)', 'Comissão (R$)'], $rows);
     }
 
     protected function month(Request $request): string

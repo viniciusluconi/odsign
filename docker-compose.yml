@@ -70,10 +70,10 @@ services:
       timeout: 5s
       retries: 30
 
-  # Worker das filas default (e-mails, WhatsApp, SMS, push) e slow (provas, webhooks, lotes; App\Support\Queues), nessa
-  # ordem de prioridade. stop_grace_period acima do job mais longo (SealCompletionCertificate, 180 s): recriar ou
-  # reiniciar o container espera o job em andamento terminar.
-  queue:
+  # Filas do app (App\Support\Queues), em dois processos: este leva a default (conclusão do envelope, e-mails, WhatsApp, SMS e
+  # push) e, sem nada nela, a slow (provas, webhooks e lotes); o queue-fast leva só a default. Assim a conclusão de um envelope
+  # grande, um selo ou o sistema de um cliente que não responde não seguram códigos e convites.
+  queue: &queue
     # init (tini como PID 1): recolhe os processos órfãos (git, qpdf); sem ele viram zumbis e esgotam o
     # limite de processos do container ("Failed to start thread: EAGAIN", signal 6).
     init: true
@@ -90,11 +90,16 @@ services:
       - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
       - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
     command: php artisan queue:work --queue=default,slow --tries=3 --sleep=2
-    stop_grace_period: 190s
+    # Acima do job mais longo (CompleteEnvelope, 300 s): recriar ou reiniciar o container espera ele terminar.
+    stop_grace_period: 310s
     environment:
       GOTENBERG_URL: http://gotenberg:3000
     depends_on: [app]
     restart: unless-stopped
+
+  queue-fast:
+    <<: *queue
+    command: php artisan queue:work --queue=default --tries=3 --sleep=2
 
   scheduler:
     # init (tini como PID 1): recolhe os processos órfãos (git, qpdf); sem ele viram zumbis e esgotam o

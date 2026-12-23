@@ -5,6 +5,7 @@ namespace App\Services\Notifications;
 use App\Models\Account;
 use App\Models\AppRelease;
 use App\Models\Coupon;
+use App\Models\Envelope;
 use App\Models\EnvelopeProof;
 use App\Models\Payment;
 use App\Models\Plan;
@@ -215,6 +216,14 @@ class PlatformAlerts
             'account' => Account::query()->whereKey($proof->account_id)->value('name'),
             'error' => $proof->last_error,
         ], 'envelope_proof', $proof->id, 'proofs-failed'));
+    }
+
+    /** Documento concluído sem a assinatura ICP-Brasil da operadora (CompletionService): junta com as provas que falharam. */
+    public function documentNotSealed(Envelope $envelope, string $error): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.proof_failed', [
+            'kind' => 'selo do documento', 'account' => $envelope->account?->name, 'error' => $error, 'final' => true,
+        ], 'envelope', $envelope->id, 'proofs-failed'));
     }
 
     /**

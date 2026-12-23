@@ -11,8 +11,9 @@ import { useDialogFocus } from '@/composables/useDialogFocus';
  * (padrão), lg e full (histórico, sem a folha do celular). No celular, sm/md/lg sobem da base da tela como folha.
  * `dismissible` false: sem o X, o Esc e o clique fora (enquanto algo é gravado). Slot `header` no lugar do título.
  * O foco entra na janela ao abrir, gira dentro dela e volta para quem abriu (useDialogFocus).
- * Com o teclado do celular aberto, a janela encolhe acima dele e o corpo rola até o campo focado aparecer inteiro, com a
- * borda e o halo do foco (o navegador só rolava até o cursor, e o campo ficava cortado no rodapé).
+ * Com o teclado do celular aberto, a janela encolhe acima dele e rola até o campo focado aparecer inteiro, com a borda e o
+ * halo do foco (o navegador só rolava até o cursor, e o campo ficava cortado no rodapé): o corpo ou, em tela baixa, a janela
+ * inteira, com o título e as ações (components.css).
  */
 const props = withDefaults(defineProps<{ title?: string; size?: 'sm' | 'md' | 'lg' | 'xl' | 'full'; dismissible?: boolean }>(), { size: 'md', dismissible: true });
 const open = defineModel<boolean>('open', { default: false });
@@ -24,10 +25,10 @@ const body = ref<HTMLElement | null>(null);
 const FIELD_MARGIN = 12;
 let settle: ReturnType<typeof setTimeout> | undefined;
 
-/** Rola só o corpo da janela (nunca a página) até o campo focado caber inteiro nele. */
+/** Rola só a janela (nunca a página) até o campo focado caber inteiro nela. */
 function revealField() {
     const el = document.activeElement;
-    const box = body.value;
+    const box = body.value && getComputedStyle(body.value).overflowY === 'visible' ? panel.value : body.value;
     if (!box || !(el instanceof HTMLElement) || !box.contains(el) || !el.matches('input, textarea, select, [contenteditable="true"]')) return;
     const r = el.getBoundingClientRect();
     const b = box.getBoundingClientRect();

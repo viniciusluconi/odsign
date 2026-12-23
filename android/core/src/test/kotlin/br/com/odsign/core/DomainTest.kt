@@ -135,6 +135,17 @@ class DomainTest {
     }
 
     @Test
+    fun documentsTogetherHaveALimit() {
+        val file = { mb: Int -> UploadFile(filename = "contrato.pdf", mimeType = "application/pdf", data = ByteArray(mb * 1024 * 1024)) }
+        val draft = EnvelopeDraft(subject = "Contrato", files = listOf(file(15), file(15)), recipients = listOf(DraftRecipient(name = "Ana", email = "ana@x.com.br")))
+        assertEquals(emptyList<String>(), draft.problems(SampleData.me.capabilities))
+        assertEquals(
+            listOf("Os documentos somam mais de 30 MB. Envie arquivos menores ou em envelopes separados."),
+            draft.copy(files = draft.files + file(1)).problems(SampleData.me.capabilities),
+        )
+    }
+
+    @Test
     fun defaultChannelAndVisibleMethods() {
         fun caps(whatsapp: Boolean) = Capabilities(
             AuthMethod.entries.map { CapabilityOption(it.raw, it.label, it != AuthMethod.WHATSAPP && it != AuthMethod.SELFIE) },

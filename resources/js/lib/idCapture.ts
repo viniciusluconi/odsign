@@ -7,7 +7,8 @@
  * moldura fica verde, mas a foto só sai quando a pessoa toca em "Tirar a foto" (nunca automaticamente). Ao toque, a
  * página tira uma rajada curta e envia o quadro mais nítido (o próprio toque costuma tremer o celular). O servidor refaz
  * a análise com os mesmos critérios e recusa a foto escura, sem a forma de um documento ou borrada
- * (app/Services/Identity/IdDocumentService.php), sem confiar nestas medidas.
+ * (app/Services/Identity/IdDocumentService.php), sem confiar nestas medidas. A página mede também o próprio recorte que
+ * enviaria, com a conta do servidor (`FrameAnalyzer.shot`): moldura verde é foto aceita.
  */
 import { HttpError } from '@/lib/http';
 
@@ -245,17 +246,38 @@ export interface FrameReport {
     motion: number;
     /** Partes da moldura (de 12, numa grade 4 × 3) com bordas fortes: documento maior que a moldura enche quase todas. */
     coverage: number;
-    /** Desfoque do recorte (0 nítido, 1 borrado), medido como no servidor (FrameAnalyzer.blur); null quando não medido. */
-    blur: number | null;
+    /** O recorte que seria enviado agora, medido como no servidor (FrameAnalyzer.shot); null quando não medido. */
+    shot: ShotReport | null;
+}
+
+/** Medidas de uma foto com a conta do servidor (ImageAnalyzer::analyze e ::blur). */
+export interface ShotReport {
+    /** Ponto claro da foto (percentil 97 da luz, 0–255): documento preto com boa luz não é foto escura. */
+    light: number;
+    /** Nitidez (variância do laplaciano). */
+    sharpness: number;
+    density: number;
+    /** Lados com uma borda reta junto à margem do recorte (0–4). */
+    sides: number;
+    coverage: number;
+    /** Desfoque (0 nítida, 1 borrada). */
+    blur: number;
 }
 
 /**
  * Limites da análise ao vivo. Tolerantes de propósito (quem assina pode ter pouca prática com a câmera): o verso claro
  * da CNH/CIN sobre mesa clara mostra poucas bordas, e mão tremendo um pouco é normal. A moldura verde é um pouco mais
- * exigente que o servidor (IdDocumentService: escura abaixo de 40, desfoque até 0,48, conteúdo em 8 partes com 4% de
+ * exigente que o servidor (IdDocumentService: luz a partir de 48, desfoque até 0,48, conteúdo em 8 partes com 4% de
  * bordas), para o quadro verde não ser recusado depois.
  */
-export const LIVE = { minSides: 2, minDensity: 0.01, darkBelow: 45, brightAbove: 250, maxGlare: 0.1, maxBlur: 0.45, fillCoverage: 9, fillDensity: 0.04, maxMotion: 18 };
+export const LIVE = { minSides: 2, minDensity: 0.01, minLight: 52, brightAbove: 250, maxGlare: 0.1, maxBlur: 0.45, fillCoverage: 9, fillDensity: 0.04, maxMotion: 18 };
+
+/** Largura do recorte nas medidas do servidor (ImageAnalyzer::WIDTH) e as faixas em que ele procura as bordas (BANDS). */
+const SHOT_WIDTH = 360;
+const BANDS = [0.24, 0.155];
+
+/** Pico mínimo da borda no recorte: 10 no servidor; um pouco mais aqui, porque o JPEG e a redução mudam a conta. */
+const SHOT_PEAK = 12;
 
 /** Largura do recorte na medida do desfoque: a mesma do servidor (ImageAnalyzer::BLUR_WIDTH). */
 export const BLUR_WIDTH = 480;
@@ -333,22 +355,21 @@ function luminance(px: Uint8ClampedArray, n: number): Float32Array {
 
 /**
  * Há uma borda reta paralela ao lado? O trecho [a0, a1] do lado é dividido em 8 partes; em cada uma, a linha (ou
- * coluna) da faixa [from, to] com maior gradiente médio é o pico. É borda quando ao menos `minSeg` partes (4) têm pico
- * nítido e os picos estão alinhados, a até `tol` (metade da faixa) um do outro. Tolerante, para o verso claro achar a
- * moldura: o servidor usa o mesmo critério no documento pessoal (ImageAnalyzer::edge com `$tolerant`).
+ * coluna) da faixa [from, to] com maior gradiente médio é o pico. É borda quando ao menos 4 partes têm pico nítido e os
+ * picos estão alinhados, a até metade da faixa um do outro. Tolerante, para o verso claro achar a moldura: é o mesmo
+ * critério do servidor no documento pessoal (ImageAnalyzer::edge com TOLERANT).
  */
-function edge(l: Float32Array, w: number, h: number, horizontal: boolean, from: number, to: number, a0: number, a1: number, minSeg = 4, tol?: number): boolean {
+function edge(l: Float32Array, w: number, h: number, horizontal: boolean, from: number, to: number, a0 = 0, a1 = horizontal ? w : h, minPeak = 10): boolean {
     const f = Math.max(1, Math.floor(from));
-    const t = Math.min((horizontal ? h : w) - 2, Math.ceil(to));
+    const t = Math.min((horizontal ? h : w) - 2, Math.floor(to));
     if (t - f < 3) return false;
-    const len = a1 - a0;
-    const start = a0 + len * 0.08;
-    const seg = (len * 0.84) / 8;
+    const start = Math.floor(a0 + (a1 - a0) * 0.08);
+    const seg = Math.max(4, Math.floor((Math.floor(a0 + (a1 - a0) * 0.92) - start) / 8));
     const maxQ = (horizontal ? w : h) - 1;
     const peaks: number[] = [];
     for (let s = 0; s < 8; s++) {
-        const qa = Math.max(1, Math.floor(start + s * seg));
-        const qb = Math.min(maxQ, Math.floor(start + (s + 1) * seg));
+        const qa = Math.max(1, start + s * seg);
+        const qb = Math.min(maxQ, qa + seg);
         const values: number[] = [];
         let best = -1;
         let at = f;
@@ -366,9 +387,51 @@ function edge(l: Float32Array, w: number, h: number, horizontal: boolean, from: 
         }
         values.sort((x, y) => x - y);
         const median = values[values.length >> 1];
-        if (best >= 10 && best >= 1.8 * Math.max(median, 2)) peaks.push(at);
+        if (best >= minPeak && best >= 1.8 * Math.max(median, 2)) peaks.push(at);
     }
-    return peaks.length >= minSeg && Math.max(...peaks) - Math.min(...peaks) <= Math.max(3, tol ?? (t - f) * 0.5);
+    return peaks.length >= 4 && Math.max(...peaks) - Math.min(...peaks) <= Math.max(3, (t - f) * 0.5);
+}
+
+/** As medidas do servidor na luminância `l` da foto reduzida a w × h: ImageAnalyzer::analyze, conta por conta. */
+export function measureShot(l: Float32Array, w: number, h: number): Omit<ShotReport, 'blur'> {
+    const strong = (i: number) => Math.abs(l[i + 1] - l[i - 1]) + Math.abs(l[i + w] - l[i - w]) > 48;
+    // Área interna: sem as faixas das margens (fundo e bordas do cartão).
+    const x0 = Math.max(1, Math.floor(w * 0.12));
+    const x1 = Math.min(w - 2, Math.floor(w * 0.88));
+    const y0 = Math.max(1, Math.floor(h * 0.15));
+    const y1 = Math.min(h - 2, Math.floor(h * 0.85));
+    const levels = new Uint32Array(256);
+    let edges = 0;
+    let lap = 0;
+    let lapSq = 0;
+    for (let y = y0; y < y1; y++) {
+        for (let x = x0, i = y * w + x0; x < x1; x++, i++) {
+            levels[l[i]]++;
+            if (strong(i)) edges++;
+            const v = 4 * l[i] - l[i - 1] - l[i + 1] - l[i - w] - l[i + w];
+            lap += v;
+            lapSq += v * v;
+        }
+    }
+    const n = Math.max(1, (x1 - x0) * (y1 - y0));
+    let light = 255;
+    for (let above = levels[light]; light > 0 && above <= n * 0.03; ) above += levels[--light];
+    let coverage = 0;
+    for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 4; col++) {
+            const xa = Math.max(1, Math.floor(w * 0.08 + (w * 0.84 * col) / 4));
+            const xb = Math.min(w - 1, Math.floor(w * 0.08 + (w * 0.84 * (col + 1)) / 4));
+            const ya = Math.max(1, Math.floor(h * 0.1 + (h * 0.8 * row) / 3));
+            const yb = Math.min(h - 1, Math.floor(h * 0.1 + (h * 0.8 * (row + 1)) / 3));
+            let filled = 0;
+            for (let y = ya; y < yb; y++) for (let x = xa; x < xb; x++) if (strong(y * w + x)) filled++;
+            if (filled >= 0.01 * (xb - xa) * (yb - ya)) coverage++;
+        }
+    }
+    const found = (horizontal: boolean, size: number, end: boolean) =>
+        BANDS.some((b) => edge(l, w, h, horizontal, end ? size * (1 - b) : 0, end ? size : size * b, undefined, undefined, SHOT_PEAK));
+    const sides = [found(true, h, false), found(true, h, true), found(false, w, false), found(false, w, true)].filter(Boolean).length;
+    return { light, sharpness: Math.max(0, lapSq / n - (lap / n) ** 2), density: edges / n, sides, coverage };
 }
 
 export class FrameAnalyzer {
@@ -376,6 +439,8 @@ export class FrameAnalyzer {
     private ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
     private focusCanvas = document.createElement('canvas');
     private focusCtx = this.focusCanvas.getContext('2d', { willReadFrequently: true })!;
+    private shotCanvas = document.createElement('canvas');
+    private shotCtx = this.shotCanvas.getContext('2d', { willReadFrequently: true })!;
     private previous: Float32Array | null = null;
 
     reset(): void {
@@ -409,6 +474,19 @@ export class FrameAnalyzer {
         this.focusCtx.drawImage(source, crop.x + ax * k, crop.y + ay * k, aw * k, ah * k, 0, 0, aw, ah);
         const l = luminance(this.focusCtx.getImageData(0, 0, aw, ah).data, aw * ah);
         return blurEffect(l, aw, ah, x0 - ax, x1 - ax, y0 - ay, y1 - ay);
+    }
+
+    /** O recorte `crop` de `source` medido como o servidor mede a foto recebida (ImageAnalyzer): luz, forma e nitidez. */
+    shot(source: CanvasImageSource, crop: Rect): ShotReport {
+        const w = SHOT_WIDTH;
+        const h = Math.max(3, Math.round((w * crop.h) / crop.w));
+        if (this.shotCanvas.width !== w || this.shotCanvas.height !== h) {
+            this.shotCanvas.width = w;
+            this.shotCanvas.height = h;
+        }
+        this.shotCtx.imageSmoothingQuality = 'high';
+        this.shotCtx.drawImage(source, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
+        return { ...measureShot(luminance(this.shotCtx.getImageData(0, 0, w, h).data, w * h), w, h), blur: this.blur(source, crop) };
     }
 
     /**
@@ -533,7 +611,7 @@ export class FrameAnalyzer {
             close,
             motion,
             coverage,
-            blur: null,
+            shot: null,
         };
     }
 }
@@ -558,11 +636,12 @@ function density(l: Float32Array, w: number, x0: number, y0: number, x1: number,
 }
 
 /**
- * A forma de um documento na moldura, como o servidor confere (IdDocumentService::looksLikeDocument): 2 bordas retas do
- * cartão junto às linhas ou, com o documento maior que a moldura, conteúdo forte em quase toda ela.
+ * A forma de um documento na moldura: 2 bordas retas do cartão junto às linhas ou, com o documento maior que a moldura,
+ * conteúdo forte em quase toda ela. Vale para o que está em volta da moldura e para o próprio recorte que iria ao
+ * servidor, que confere só ele (IdDocumentService::looksLikeDocument).
  */
 function documentShape(r: FrameReport): boolean {
-    return r.sides >= LIVE.minSides || (r.coverage >= LIVE.fillCoverage && r.density >= LIVE.fillDensity);
+    return [r, r.shot].every((m) => !!m && (m.sides >= LIVE.minSides || (m.coverage >= LIVE.fillCoverage && m.density >= LIVE.fillDensity)));
 }
 
 /** O quadro está bom para fotografar (documento enquadrado, nítido, sem reflexo e com luz suficiente)? */
@@ -570,11 +649,11 @@ export function frameOk(r: FrameReport): boolean {
     return (
         r.density >= LIVE.minDensity &&
         documentShape(r) &&
-        r.brightness >= LIVE.darkBelow &&
+        r.shot !== null &&
+        r.shot.light >= LIVE.minLight &&
+        r.shot.blur <= LIVE.maxBlur &&
         r.brightness <= LIVE.brightAbove &&
-        r.glare <= LIVE.maxGlare &&
-        r.blur !== null &&
-        r.blur <= LIVE.maxBlur
+        r.glare <= LIVE.maxGlare
     );
 }
 
@@ -582,12 +661,12 @@ export function frameOk(r: FrameReport): boolean {
 export function guidance(r: FrameReport | null, side: 'front' | 'back'): string {
     const what = side === 'front' ? 'a frente do documento (lado com a foto)' : 'o verso do documento';
     if (!r || r.density < LIVE.minDensity) return `Posicione ${what} dentro da moldura`;
-    if (r.brightness < LIVE.darkBelow) return 'Pouca luz: procure um lugar mais iluminado';
+    if (r.shot && r.shot.light < LIVE.minLight) return 'Pouca luz: procure um lugar mais iluminado';
     if (r.brightness > LIVE.brightAbove || r.glare > LIVE.maxGlare) return 'Reflexo no documento: incline-o um pouco ou afaste da luz';
     if (r.close) return 'Afaste um pouco: o documento precisa caber inteiro na moldura';
     if (r.far) return 'Aproxime o documento até ele preencher a moldura';
     if (!documentShape(r)) return 'Encaixe o documento inteiro na moldura';
-    if (r.blur === null || r.blur > LIVE.maxBlur) return 'Imagem desfocada: segure firme e espere focar';
+    if (!r.shot || r.shot.blur > LIVE.maxBlur) return 'Imagem desfocada: segure firme e espere focar';
     if (r.motion > LIVE.maxMotion) return 'Segure firme…';
     return 'Documento detectado: toque em Tirar a foto';
 }
@@ -640,9 +719,9 @@ export async function captureSharpest(
  * sessão vencida, servidor ou internet fora) a resposta vem em inglês ou vazia, e a pessoa precisa saber só o que fazer.
  */
 export function captureFailure(e: unknown): string {
-    // O fetch sem resposta (sem internet, servidor fora) dá TypeError; o resto falhou antes do envio, ao gerar a foto.
-    if (e instanceof TypeError) return 'Não conseguimos enviar a foto. Confira sua internet e tente de novo.';
+    // O que não vem do http() falhou antes do envio, ao gerar a foto; sem resposta (sem internet, servidor fora), o status é 0.
     if (!(e instanceof HttpError)) return 'Não conseguimos tirar a foto. Tente de novo.';
+    if (e.status === 0) return 'Não conseguimos enviar a foto. Confira sua internet e tente de novo.';
     if (e.status === 422) return e.message;
     if (e.status === 429) return 'Muitas tentativas seguidas. Espere um minuto e tente de novo.';
     if (e.status < 500 && e.status !== 413) return 'Esta página ficou aberta por muito tempo. Atualize a página e tire a foto de novo.';

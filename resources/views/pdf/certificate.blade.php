@@ -12,6 +12,8 @@
      * invisíveis data-numero="rodape" e data-numero="total".
      * Layout minimalista em Arial (02/12/2026): sem caixas, fundos nem o selo com moldura, linhas finas só entre os itens e
      * todo endereço como link (o PdfService importa as anotações de URI para o documento assinado).
+     * Cada título vai num bloco com o primeiro item dele (.keep), para não ficar sozinho no pé da página: o DomPDF não segue
+     * page-break-after no título. Palavra comprida quebra (overflow-wrap), para nada sair da página nem empurrar a coluna do IP.
      */
     $mode = $mode ?? 'certificate';
     $isTrail = $mode === 'trail';
@@ -24,6 +26,9 @@
     $generated = $completedAt ?? now();
     $logo = \App\Support\Branding::logoDataUri() ?? Trail::svg(public_path('brand/odsign-horizontal-cor.svg'));
     $docNames = $envelope->documents->pluck('name')->implode(', ');
+    // Vários documentos de nome comprido: o título é o assunto, e a lista vem embaixo, em letra pequena.
+    $listed = $envelope->documents->count() > 1 && mb_strlen($docNames) > Trail::LONG_LIST;
+    $title = $listed ? ($envelope->subject ?: $envelope->documents->first()->baseName()) : ($docNames ?: $envelope->subject);
     $pages = $envelope->documents->sum('pages');
     $people = Trail::participants($envelope);
     $signers = $envelope->recipients->filter(fn ($r) => $r->signs());
@@ -64,11 +69,35 @@
         return ['uri' => Trail::dataUri('image/png', $bytes), 'sha' => hash('sha256', $bytes)];
     };
     $sigs = $people->mapWithKeys(fn ($r) => [$r->id => $signature($r)]);
-    $annexes = $people->filter(fn ($r) => $r->identityDocuments->isNotEmpty() || $sigs[$r->id]);
     // Documentos pedidos a quem assina: a trilha lista nome e SHA-256; os arquivos ficam só com o remetente.
     $uploads = $people->flatMap(fn ($r) => $r->attachments->map(fn ($a) => ['who' => $r->name, 'what' => collect(\App\Services\SignerAttachments::requests($r))->firstWhere('id', $a->request_id)['name'] ?? 'Documento', 'file' => $a]));
-    $images = $annexes->sum(fn ($r) => $r->identityDocuments->count() + ($sigs[$r->id] ? 1 : 0));
     $plural = fn (int $n, string $one, string $many) => $n.' '.($n === 1 ? $one : $many);
+    // Anexos de autenticação de cada pessoa, na ordem: documento pessoal, selfie e assinatura. $size é a classe da foto.
+    $annexes = $people->flatMap(function ($r) use ($sigs, $at) {
+        $sides = $r->identityDocuments->where('side', '!=', 'selfie')->sortBy(fn ($d) => $d->side === 'back' ? 1 : 0)->values();
+        // Pelo WhatsApp, a foto sai um pouco maior e o cabeçalho diz a câmera do WhatsApp; a página segue igual.
+        $viaWa = ($sides->first()?->analysis['capture']['source'] ?? null) === 'whatsapp';
+        $items = [];
+        if ($sides->isNotEmpty()) {
+            $items[] = ['what' => 'Documento pessoal', 'who' => $r->name, 'how' => 'fotografado pela câmera '.($viaWa ? 'do WhatsApp' : 'do navegador').' em '.$at($sides->first()->created_at), 'size' => $viaWa && $sides->count() === 1 ? 'wa' : '',
+                'photos' => $sides->map(fn ($d) => ['uri' => Trail::photo($d), 'alt' => $d->sideLabel().' do documento pessoal', 'caption' => $d->declaredLabel().' · '.($d->side === 'back' ? 'verso' : 'frente').' · SHA-256 '.Trail::shortHash($d->sha256)])->all()];
+        }
+        foreach ($r->identityDocuments->where('side', 'selfie') as $d) {
+            $items[] = ['what' => 'Selfie com documento', 'who' => $r->name, 'how' => 'tirada pela '.$d->cameraLabel().' em '.$at($d->created_at), 'size' => 'alta',
+                'photos' => [['uri' => Trail::photo($d), 'alt' => 'Selfie com o documento pessoal', 'caption' => 'Selfie · '.$d->declaredLabel().' · SHA-256 '.Trail::shortHash($d->sha256)]]];
+        }
+        if ($sig = $sigs[$r->id]) {
+            [$what, $how] = match ($r->hasAuth('signature') ? 'draw' : $r->signature_type) {
+                'style' => ['Assinatura adotada', 'estilo pré-selecionado, adotado em'],
+                'upload' => ['Assinatura carregada', 'imagem carregada em'],
+                default => ['Assinatura desenhada', 'desenhada na tela em'],
+            };
+            $items[] = ['what' => $what, 'who' => $r->name, 'how' => $how.' '.$at($r->signed_at), 'size' => 'sig',
+                'photos' => [['uri' => $sig['uri'], 'alt' => 'Assinatura de '.$r->name, 'caption' => 'Imagem da assinatura · SHA-256 '.Trail::shortHash($sig['sha'])]]];
+        }
+
+        return $items;
+    })->values();
 @endphp
 @php
     $link = fn (string $url, ?string $text = null) => '<a href="'.e($url).'">'.e($text ?? $bare($url)).'</a>';
@@ -95,6 +124,7 @@
     a { color: #2F4BE3; text-decoration: none; }
     .muted { color: #575D6F; }
     .keep { page-break-inside: avoid; }
+    h1, .meta td, .sig .l, .log .d, .p, .proof, .anx .w { overflow-wrap: anywhere; }
 
     #header { position: fixed; top: -56px; left: 0; right: 0; height: 16px; }
     #header td { vertical-align: middle; }
@@ -112,9 +142,10 @@
     .meta .grid td { padding: 0 10px 4px 0; }
     .meta .k { width: 82px; color: #575D6F; }
     .meta .hash { font-size: 9px; letter-spacing: 0.01em; }
+    .meta .docs { font-size: 9px; line-height: 12px; }
     .meta .qr { width: 64px; padding-left: 16px; }
     .meta .qr img { width: 64px; height: 64px; }
-    .verify { margin-top: 6px; color: #575D6F; }
+    .verify { margin-top: 6px; color: #575D6F; overflow-wrap: normal; }
 
     h2 { margin: 28px 0 0; padding-bottom: 6px; border-bottom: 0.75px solid #0E132F; font-size: 11px; line-height: 14px; font-weight: bold; }
     h2 span { float: right; font-weight: normal; color: #575D6F; }
@@ -181,7 +212,7 @@
     </table>
 </div>
 
-<h1>{{ $docNames ?: $envelope->subject }}</h1>
+<h1>{{ $title }}</h1>
 <div class="sub"><b>{{ $isTrail ? 'Concluído' : $envelope->statusLabel() }}</b> em {{ $at($isTrail ? $generated : $envelope->completed_at) }}@if ($signers->isNotEmpty()) · {{ $signed }} de {{ $plural($signers->count(), 'assinatura', 'assinaturas') }}@endif</div>
 
 <table class="meta">
@@ -189,7 +220,8 @@
         <td>
             <table class="grid">
                 <tr><td class="k">Envelope</td><td>{{ $id }}</td></tr>
-                @if ($envelope->subject && $docNames !== $envelope->subject)<tr><td class="k">Assunto</td><td>{{ $envelope->subject }}</td></tr>@endif
+                @if ($envelope->subject && $title !== $envelope->subject)<tr><td class="k">Assunto</td><td>{{ $envelope->subject }}</td></tr>@endif
+                @if ($listed)<tr><td class="k">Documentos</td><td class="docs">@foreach ($envelope->documents as $doc)<div>{{ $loop->iteration }}. {{ $doc->name }}</div>@endforeach</td></tr>@endif
                 <tr><td class="k">Remetente</td><td>{{ $envelope->sender?->name }}@if ($envelope->account?->name) · {{ $envelope->account->name }}@endif</td></tr>
                 <tr><td class="k">Criado em</td><td>{{ $at($envelope->created_at) }}</td></tr>
                 <tr><td class="k">Páginas</td><td>{{ $pages }} do documento + @if ($isTrail)<span data-numero="total" style="visibility: hidden">88 desta trilha</span>@else{{ $trailEmbedded ? 'trilha de assinaturas' : '—' }}@endif</td></tr>
@@ -202,8 +234,12 @@
     </tr>
 </table>
 
-<h2>Assinaturas @if ($signers->isNotEmpty())<span>{{ $signed }} de {{ $signers->count() }}</span>@endif</h2>
-@forelse ($people as $r)
+@if ($people->isEmpty())
+    <h2>Assinaturas @if ($signers->isNotEmpty())<span>{{ $signed }} de {{ $signers->count() }}</span>@endif</h2>
+    <p class="p">Nenhum participante concluiu.</p>
+@endif
+@foreach ($people as $r)
+    @if ($loop->first)<div class="keep"><h2>Assinaturas @if ($signers->isNotEmpty())<span>{{ $signed }} de {{ $signers->count() }}</span>@endif</h2>@endif
     @php
         $viewer = $r->type === 'viewer';
         $auth = $r->authEvidence() ?? ($viewer ? 'Visualização com link pessoal' : 'Assinatura eletrônica nos campos do documento');
@@ -213,6 +249,7 @@
             ($browser = Trail::browser($r->signed_user_agent)) ? [null, $browser] : null,
         ])->filter();
         $extra = collect([
+            ($role = Trail::roleLine($r)) ? [null, $role] : null,
             ['Autenticação', $auth],
             $r->tax_id ? [\App\Support\TaxId::label($r->tax_id), \App\Support\TaxId::format($r->tax_id)] : null,
             ($rub = Trail::initialsLine($r, $envelope, $tz)) ? [null, $rub] : null,
@@ -233,9 +270,8 @@
             </td>
         </tr>
     </table>
-@empty
-    <p class="p">Nenhum participante concluiu.</p>
-@endforelse
+    @if ($loop->first)</div>@endif
+@endforeach
 
 <div class="keep">
     <h2>Histórico <span>{{ $plural($rows->count(), 'evento', 'eventos') }}</span></h2>
@@ -250,11 +286,13 @@
 </table>
 
 @unless ($isTrail)
-    <h2>Provas de integridade</h2>
-    <div class="proof">
-        <div class="t">Contrato final</div>
-        SHA-256 dos bytes exatos do PDF final entregue (documento e trilha): {{ $envelope->final_sha256 ?? '—' }}
-        @if (! empty($completedMeta['icp']))<br>{{ $events->firstWhere('action', 'document_sealed')?->description ?? 'Documento assinado digitalmente com o certificado ICP-Brasil da operadora' }}, na conclusão, antes do SHA-256 acima (o carimbo do tempo cobre o arquivo já assinado).@endif
+    <div class="keep">
+        <h2>Provas de integridade</h2>
+        <div class="proof">
+            <div class="t">Contrato final</div>
+            SHA-256 dos bytes exatos do PDF final entregue (documento e trilha): {{ $envelope->final_sha256 ?? '—' }}
+            @if (! empty($completedMeta['icp']))<br>{{ $events->firstWhere('action', 'document_sealed')?->description ?? 'Documento assinado digitalmente com o certificado ICP-Brasil da operadora' }}, na conclusão, antes do SHA-256 acima (o carimbo do tempo cobre o arquivo já assinado).@endif
+        </div>
     </div>
     <div class="proof">
         <div class="t">Carimbo do tempo {!! $tsIssued ? '— '.$link($tsa::SITE, $tsa::NAME).' ' : '' !!}(RFC 3161)</div>
@@ -283,21 +321,21 @@
     </div>
 @endunless
 
-@if ($uploads->isNotEmpty())
-    <div class="keep">
-        <h2>Documentos enviados pelos participantes <span>{{ $plural($uploads->count(), 'arquivo', 'arquivos') }}</span></h2>
-        <p class="p">Pedidos pelo remetente e enviados antes da assinatura; os arquivos ficam no envelope, só com o remetente e os administradores da conta.</p>
-    </div>
+@foreach ($uploads as $u)
+    @if ($loop->first)
+        <div class="keep">
+            <h2>Documentos enviados pelos participantes <span>{{ $plural($uploads->count(), 'arquivo', 'arquivos') }}</span></h2>
+            <p class="p">Pedidos pelo remetente e enviados antes da assinatura; os arquivos ficam no envelope, só com o remetente e os administradores da conta.</p>
+    @endif
     <table class="log">
-        @foreach ($uploads as $u)
-            <tr>
-                <td class="t">{{ $at($u['file']->created_at) }}</td>
-                <td class="d"><b>{{ $u['who'] }}</b> · {{ $u['what'] }} · {{ $u['file']->name }} ({{ Trail::size($u['file']->size) }})<br><span class="muted">SHA-256 {{ $u['file']->sha256 }}</span></td>
-                <td class="ip">{{ $u['file']->ip ?? '—' }}</td>
-            </tr>
-        @endforeach
+        <tr>
+            <td class="t">{{ $at($u['file']->created_at) }}</td>
+            <td class="d"><b>{{ $u['who'] }}</b> · {{ $u['what'] }} · {{ $u['file']->name }} ({{ Trail::size($u['file']->size) }})<br><span class="muted">SHA-256 {{ $u['file']->sha256 }}</span></td>
+            <td class="ip">{{ $u['file']->ip ?? '—' }}</td>
+        </tr>
     </table>
-@endif
+    @if ($loop->first)</div>@endif
+@endforeach
 
 <div class="keep">
     <h2>Validade jurídica</h2>
@@ -321,73 +359,28 @@
     </table>
 </div>
 
-@if ($annexes->isNotEmpty())
-    <div>
-        <h2>Anexos de autenticação <span>{{ $plural($images, 'imagem', 'imagens') }}</span></h2>
-        <p class="p">Imagens registradas na autenticação, com o SHA-256 de cada arquivo; as originais ficam guardadas no envelope.</p>
-        @foreach ($annexes as $r)
-            @php
-                $sides = $r->identityDocuments->where('side', '!=', 'selfie')->sortBy(fn ($d) => $d->side === 'back' ? 1 : 0)->values();
-                $selfies = $r->identityDocuments->where('side', 'selfie')->values();
-                $sig = $sigs[$r->id];
-                // Pelo WhatsApp, a foto sai um pouco maior e o cabeçalho diz a câmera do WhatsApp; a página segue igual.
-                $viaWa = ($sides->first()?->analysis['capture']['source'] ?? null) === 'whatsapp';
-                $wa = $viaWa && $sides->count() === 1;
-            @endphp
-            @if ($sides->isNotEmpty())
-                <div class="anx">
-                    <div class="w">Documento pessoal · {{ $r->name }} <span>· fotografado pela câmera {{ $viaWa ? 'do WhatsApp' : 'do navegador' }} em {{ $at($sides->first()->created_at) }}</span></div>
-                    <table class="fotos">
-                        <tr>
-                            @foreach ($sides as $i => $doc)
-                                @if ($i > 0)<td class="gap"></td>@endif
-                                <td class="c{{ $wa ? ' wa' : '' }}">
-                                    <table><tr><td class="img{{ $wa ? ' wa' : '' }}">@if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="{{ $doc->sideLabel() }} do documento pessoal">@endif</td></tr></table>
-                                    <div class="cap">{{ $doc->typeLabel() }} · {{ $doc->side === 'back' ? 'verso' : 'frente' }} · SHA-256 {{ Trail::shortHash($doc->sha256) }}</div>
-                                </td>
-                            @endforeach
-                            @if ($sides->count() === 1)<td class="gap"></td>@if ($wa)<td></td>@else<td class="c"></td>@endif @endif
-                        </tr>
-                    </table>
-                </div>
-            @endif
-            @foreach ($selfies as $doc)
-                <div class="anx">
-                    <div class="w">Selfie com documento · {{ $r->name }} <span>· tirada pela câmera frontal do navegador em {{ $at($doc->created_at) }}</span></div>
-                    <table class="fotos">
-                        <tr>
-                            <td class="c">
-                                <table><tr><td class="img alta">@if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="Selfie com o documento pessoal">@endif</td></tr></table>
-                                <div class="cap">Selfie · {{ $doc->typeLabel() }} · SHA-256 {{ Trail::shortHash($doc->sha256) }}</div>
-                            </td>
-                            <td class="gap"></td><td class="c"></td>
-                        </tr>
-                    </table>
-                </div>
-            @endforeach
-            @if ($sig)
-                @php
-                    [$what, $how] = match ($r->hasAuth('signature') ? 'draw' : $r->signature_type) {
-                        'style' => ['Assinatura adotada', 'estilo pré-selecionado, adotado em'],
-                        'upload' => ['Assinatura carregada', 'imagem carregada em'],
-                        default => ['Assinatura desenhada', 'desenhada na tela em'],
-                    };
-                @endphp
-                <div class="anx">
-                    <div class="w">{{ $what }} · {{ $r->name }} <span>· {{ $how }} {{ $at($r->signed_at) }}</span></div>
-                    <table class="fotos">
-                        <tr>
-                            <td class="c">
-                                <table><tr><td class="img sig"><img src="{{ $sig['uri'] }}" alt="Assinatura de {{ $r->name }}"></td></tr></table>
-                                <div class="cap">Imagem da assinatura · SHA-256 {{ Trail::shortHash($sig['sha']) }}</div>
-                            </td>
-                            <td class="gap"></td><td class="c"></td>
-                        </tr>
-                    </table>
-                </div>
-            @endif
-        @endforeach
+@foreach ($annexes as $a)
+    @if ($loop->first)
+        <div class="keep">
+            <h2>Anexos de autenticação <span>{{ $plural($annexes->sum(fn ($x) => count($x['photos'])), 'imagem', 'imagens') }}</span></h2>
+            <p class="p">Imagens registradas na autenticação, com o SHA-256 de cada arquivo; as originais ficam guardadas no envelope.</p>
+    @endif
+    <div class="anx">
+        <div class="w">{{ $a['what'] }} · {{ $a['who'] }} <span>· {{ $a['how'] }}</span></div>
+        <table class="fotos">
+            <tr>
+                @foreach ($a['photos'] as $photo)
+                    @if (! $loop->first)<td class="gap"></td>@endif
+                    <td class="c {{ $a['size'] === 'wa' ? 'wa' : '' }}">
+                        <table><tr><td class="img {{ $a['size'] }}">@if ($photo['uri'])<img src="{{ $photo['uri'] }}" alt="{{ $photo['alt'] }}">@endif</td></tr></table>
+                        <div class="cap">{{ $photo['caption'] }}</div>
+                    </td>
+                @endforeach
+                @if (count($a['photos']) === 1)<td class="gap"></td><td @class(['c' => $a['size'] !== 'wa'])></td>@endif
+            </tr>
+        </table>
     </div>
-@endif
+    @if ($loop->first)</div>@endif
+@endforeach
 </body>
 </html>

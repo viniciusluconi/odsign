@@ -119,7 +119,7 @@ class Presenter
     public static function template(Envelope $e): array
     {
         return self::envelope($e) + [
-            'roles' => $e->recipients->map(fn (Recipient $r) => $r->role_name)->filter()->values()->all(),
+            'roles' => $e->recipients->map(fn (Recipient $r) => $r->roleLabel())->filter()->values()->all(),
             'uses' => $e->template_use_count,
             'last_used_at' => self::date($e->template_last_used_at),
         ];
@@ -132,7 +132,7 @@ class Presenter
             'id' => $e->id,
             'name' => $e->template_name ?: 'Modelo sem título',
             'description' => $e->template_description,
-            'roles' => $e->recipients->map(fn (Recipient $r) => $r->role_name ?: $r->name)->filter()->values()->all(),
+            'roles' => $e->recipients->map(fn (Recipient $r) => $r->roleLabel())->filter()->values()->all(),
             'documents' => $e->documents->count(),
             'uses' => $e->template_use_count,
             'sender' => $e->sender?->name,
@@ -187,6 +187,7 @@ class Presenter
             'pages' => $d->pages,
             'page_sizes' => $d->page_sizes,
             'size' => $d->size,
+            'restricted' => (bool) $d->restricted,
             'url' => $url ?? route('documents.show', [$d->envelope_id, $d->id]),
         ];
     }
@@ -263,13 +264,17 @@ class Presenter
 
     public static function audit(AuditEvent $a): array
     {
+        // Pelo link, quem agiu é o destinatário. Até 22/12/2026 o registro levava a sessão do ODSign aberta no navegador dele, que
+        // pode ser de outra conta.
+        $signer = $a->user_id && in_array($a->action, Trail::PARTICIPANT_ACTIONS, true) ? $a->recipient : null;
+
         return [
             'id' => $a->id,
             'action' => $a->action,
             'action_label' => AuditEvent::ACTION_LABELS[$a->action] ?? $a->action,
-            'description' => $a->description,
-            'actor_name' => $a->actor_name,
-            'actor_email' => $a->actor_email,
+            'description' => $a->action === 'downloaded' ? Trail::downloadName((string) $a->description) : $a->description,
+            'actor_name' => $signer ? $signer->name : $a->actor_name,
+            'actor_email' => $signer ? $signer->email : $a->actor_email,
             'source' => $a->source,
             'ip' => $a->ip,
             'envelope_status' => $a->envelope_status,

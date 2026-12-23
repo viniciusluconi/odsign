@@ -132,7 +132,7 @@ final class WhatsAppActions
         'signing_reminder' => [
             'group' => 'signing',
             'label' => 'Lembrete de assinatura',
-            'description' => 'Lembretes automáticos do envelope (até 3) e o aviso de que o prazo está acabando, com o novo link pessoal.',
+            'description' => 'Lembretes automáticos do envelope (até 3) e o aviso de que o prazo está acabando, com o link pessoal.',
             'category' => 'UTILITY',
             'variables' => self::RECIPIENT_VARS,
             'quota' => true,

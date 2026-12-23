@@ -64,7 +64,7 @@ class UserController extends Controller
             'login' => $q->orderByRaw('last_login_at is null')->orderByDesc('last_login_at'),
             default => $q->latest(),
         };
-        $page = $q->paginate(25)->withQueryString();
+        $page = $q->latest('id')->paginate(25)->withQueryString();
 
         return Inertia::render('Superadmin/Customers/Index', $this->shell($request) + [
             'tab' => 'users',

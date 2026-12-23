@@ -11,6 +11,7 @@ use App\Models\UserDevice;
 use App\Services\Auth\Totp;
 use App\Services\EnvelopeService;
 use App\Support\Tenant;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -103,6 +104,60 @@ class MobileAppSettingsTest extends TestCase
         // O código do intervalo seguinte (o da ativação não vale de novo).
         $this->as($token)->deleteJson('/api/app/two-factor', ['code' => Totp::code($secret, time() + 30)])->assertOk()->assertJsonPath('data.two_factor.enabled', false);
         $this->assertNull($user->fresh()->two_factor_confirmed_at);
+    }
+
+    /** Modelo só com o documento, sem papéis: quem recebe é dito ao usar, como em Preparar no site. */
+    public function test_a_template_without_roles_takes_the_people_of_the_request(): void
+    {
+        $user = User::factory()->create();
+        $token = $this->device($user);
+        $service = app(EnvelopeService::class);
+        Tenant::set($user->account_id);
+        $tpl = $service->createDraft($user, template: true);
+        $tpl->update(['template_name' => 'Recibo', 'subject' => 'Recibo']);
+        $service->addDocument($tpl, $this->fixturePdf());
+        $url = "/api/app/templates/{$tpl->id}/use";
+
+        $this->as($token)->postJson($url, ['recipients' => []])->assertStatus(422)->assertJsonValidationErrors(['recipients']);
+        $this->as($token)->postJson($url, ['recipients' => array_fill(0, 51, ['name' => 'Ana', 'email' => 'ana@teste.test'])])->assertStatus(422)->assertJsonValidationErrors(['recipients']);
+        $sent = $this->as($token)->postJson($url, ['recipients' => [['name' => 'Ana', 'email' => 'Ana@Teste.test'], ['name' => 'Bruno', 'email' => 'bruno@teste.test']]])->assertCreated()->json('data');
+        $this->assertSame('sent', $sent['status']);
+        $this->assertSame([['Ana', 'ana@teste.test', 'signer'], ['Bruno', 'bruno@teste.test', 'signer']],
+            Envelope::findOrFail($sent['id'])->recipients()->orderBy('id')->get()->map(fn ($r) => [$r->name, $r->email, $r->type])->all());
+        $this->assertSame(0, $tpl->recipients()->count(), 'o modelo continua sem papéis');
+    }
+
+    public function test_using_a_template_keeps_each_person_in_the_role_the_app_showed(): void
+    {
+        $user = User::factory()->create();
+        $token = $this->device($user);
+        $service = app(EnvelopeService::class);
+        Tenant::set($user->account_id);
+        $tpl = $service->createDraft($user, template: true);
+        $tpl->update(['template_name' => 'Locação', 'subject' => 'Locação']);
+        $service->addDocument($tpl, $this->fixturePdf());
+        $role = fn (string $name, int $order, ?int $id = null) => ['id' => $id, 'type' => 'signer', 'role_name' => $name, 'routing_order' => $order, 'channel' => 'email', 'auth_method' => 'link'];
+        $service->syncRecipients($tpl, [$role('Contratante', 1), $role('Contratada', 1)], false);
+        $url = "/api/app/templates/{$tpl->id}";
+        $this->as($token)->getJson($url)->assertOk()->assertJsonPath('data.signing_order', false);
+        $ids = $tpl->recipients()->pluck('id', 'role_name');
+
+        // Um colega liga a ordem de assinatura, com a Contratada primeiro, depois de o app abrir o modelo.
+        $service->syncRecipients($tpl, [$role('Contratada', 1, $ids['Contratada']), $role('Contratante', 2, $ids['Contratante'])], true);
+        $this->as($token)->getJson($url)->assertOk()->assertJsonPath('data.signing_order', true)->assertJsonPath('data.recipients.0.role', 'Contratada');
+        $people = [['id' => $ids['Contratante'], 'name' => 'Ana', 'email' => 'ana@teste.test'], ['id' => $ids['Contratada'], 'name' => 'Bruno', 'email' => 'bruno@teste.test']];
+        $sent = $this->as($token)->postJson("{$url}/use", ['recipients' => $people])->assertCreated()->json('data.id');
+        $this->assertEquals(['Contratante' => 'Ana', 'Contratada' => 'Bruno'], Envelope::findOrFail($sent)->recipients()->pluck('name', 'role_name')->all());
+
+        // As versões publicadas do app não mandam o id: vale a ordem do modelo.
+        $byOrder = $this->as($token)->postJson("{$url}/use", ['recipients' => array_map(fn ($p) => Arr::except($p, 'id'), $people)])->assertCreated()->json('data.id');
+        $this->assertEquals(['Contratada' => 'Ana', 'Contratante' => 'Bruno'], Envelope::findOrFail($byOrder)->recipients()->pluck('name', 'role_name')->all());
+
+        // Um papel trocado por outro: a pessoa de antes não serve, e nada é criado.
+        $service->syncRecipients($tpl, [$role('Contratada', 1, $ids['Contratada']), $role('Fiador', 2)], true);
+        $before = Envelope::count();
+        $this->as($token)->postJson("{$url}/use", ['recipients' => $people])->assertStatus(422)->assertJsonPath('errors.recipients.0', fn (string $m) => str_starts_with($m, 'O modelo mudou depois que você o abriu.'));
+        $this->assertSame($before, Envelope::count());
     }
 
     public function test_folders_templates_contacts_and_reports(): void

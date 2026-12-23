@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { router } from '@inertiajs/vue3';
 import { ArrowLeftRight, Camera, CircleCheck, Glasses, IdCard, RotateCcw, ScanFace, ShieldCheck, Smartphone, Sun, SwitchCamera, X } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
@@ -12,7 +11,7 @@ import DocTypeChoice from '@/Components/Signing/DocTypeChoice.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import RestartButton from '@/Components/Signing/RestartButton.vue';
 import { useDialogFocus } from '@/composables/useDialogFocus';
-import { http } from '@/lib/http';
+import { signingHttp } from '@/lib/signing';
 import { CameraError, captureFailure, isMobileDevice, listCameras, openCamera, stopCamera, type CameraErrorKind, type CameraHandle } from '@/lib/idCapture';
 import { SelfieAnalyzer, VIDEO_POS_Y, captureSelfie, displayRect, selfieGuidance, selfieGuides, type CardSide, type SelfieReport } from '@/lib/selfieCapture';
 
@@ -100,10 +99,11 @@ async function start(deviceId?: string | null) {
     rejection.value = null;
     try {
         stopCamera(camera.value);
-        const [handle, loaded] = await Promise.all([openCamera(deviceId, 'user'), analyzer.ready ? Promise.resolve(true) : analyzer.load()]);
+        const handle = await openCamera(deviceId, 'user');
         if (unmounted) return stopCamera(handle);
         camera.value = handle;
-        detector.value = loaded;
+        // Sem esperar o detector de rosto: numa internet lenta, a câmera abre e a orientação do rosto entra quando ele chegar.
+        loadDetector();
         cameras.value = await listCameras();
         step.value = 'camera';
         await nextTick();
@@ -125,6 +125,11 @@ async function start(deviceId?: string | null) {
     } finally {
         opening.value = false;
     }
+}
+
+/** Baixa o detector de rosto (204 KB) uma vez; se falhou, a próxima abertura da câmera tenta de novo. */
+function loadDetector() {
+    if (!analyzer.ready) void analyzer.load().then((ok) => (detector.value = ok));
 }
 
 function stop() {
@@ -174,8 +179,8 @@ async function switchCamera() {
 }
 
 // ---------------------------------------------------------------- foto e verificação no servidor
-const faceOk = computed(() => !!report.value?.faceOk || (!detector.value && !!report.value));
-const cardOk = computed(() => !!report.value?.cardOk);
+const faceOk = computed(() => !!report.value?.sharp && report.value.faceOk);
+const cardOk = computed(() => !!report.value?.sharp && report.value.cardOk);
 const ready = computed(() => faceOk.value && cardOk.value);
 /** Disparo manual: com rosto e documento bem enquadrados ou, depois de 3 s tentando, sempre (o servidor confere). */
 const canShoot = computed(() => !busy.value && !rejection.value && (ready.value || now.value - startedAt.value > 3000));
@@ -231,7 +236,7 @@ async function shoot() {
                 device: mobile ? 'mobile' : 'desktop',
             }),
         );
-        const res = await http<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
+        const res = await signingHttp<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
         if (res.accepted) {
             if (taken.value?.preview) URL.revokeObjectURL(taken.value.preview);
             taken.value = { type: docType.value, recognized: res.recognized ?? '', captured_at: res.captured_at ?? null, preview };
@@ -269,22 +274,23 @@ function retry() {
     void video.value?.play().catch(() => undefined);
 }
 
+/** Selfie recusada no computador (a webcam pode não ter resolução ou foco para isso): continuar pelo celular. */
+function handoff() {
+    stop();
+    rejection.value = null;
+    step.value = 'handoff';
+}
+
 function close() {
     stop();
     emit('close');
 }
 
-// ---------------------------------------------------------------- continuar no celular (QR Code do link pessoal)
-let poll: ReturnType<typeof setInterval> | undefined;
-watch(step, (s) => {
-    clearInterval(poll);
-    // Com o envelope: se a assinatura terminar no celular, esta página mostra os downloads e o documento assinado.
-    if (s === 'handoff') poll = setInterval(() => router.reload({ only: ['auth', 'state', 'envelope'] }), 4000);
-});
+// ---------------------------------------------------------------- continuar no celular (CaptureHandoff)
 watch(
     () => props.photo,
     (p) => {
-        // Selfie tirada no celular: a página do computador recebe o resultado pela atualização periódica. Uma selfie nova
+        // Selfie tirada no celular: a página do computador recebe o resultado pela consulta periódica. Uma selfie nova
         // (outra data) substitui a mostrada, inclusive a miniatura de uma tirada antes neste computador, que o servidor
         // já trocou pela do celular.
         if (p && p.captured_at !== taken.value?.captured_at) {
@@ -308,13 +314,12 @@ onMounted(() => {
     window.addEventListener('keydown', onKey);
     document.addEventListener('visibilitychange', onVisibility);
     clock = setInterval(() => (now.value = Date.now()), 500);
-    // A cascata do detector (240 KB) já vai baixando enquanto a pessoa lê as orientações.
-    void analyzer.load().then((ok) => (detector.value = ok));
+    // Já vai baixando enquanto a pessoa lê as orientações.
+    loadDetector();
 });
 onBeforeUnmount(() => {
     unmounted = true;
     stop();
-    clearInterval(poll);
     clearInterval(clock);
     document.body.style.overflow = '';
     window.removeEventListener('resize', layout);
@@ -325,7 +330,7 @@ onBeforeUnmount(() => {
 });
 
 /** Recusas que são só do rosto; a do documento é `no_document`, e as demais (luz, foco, envio) valem para a foto toda. */
-const FACE_REASONS = ['no_face', 'face_small', 'face_dark', 'backlight'];
+const FACE_REASONS = ['no_face', 'face_small', 'face_dark'];
 const tone = (ok: boolean, failed: boolean) => (rejection.value && failed ? 'stroke-danger-600' : ok ? 'stroke-success-600' : 'stroke-white');
 const faceTone = computed(() => tone(faceOk.value, reason.value !== 'no_document'));
 const cardTone = computed(() => tone(cardOk.value, !FACE_REASONS.includes(reason.value ?? '')));
@@ -406,7 +411,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                     @back="step = 'intro'"
                 />
 
-                <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" @retry="start()" @handoff="step = 'handoff'" />
+                <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" :link="handoffUrl" @retry="start()" @handoff="step = 'handoff'" />
         </CaptureCard>
 
         <!-- Câmera frontal ao vivo com as molduras do rosto e do documento -->
@@ -427,7 +432,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                 <ellipse :cx="oval.cx" :cy="oval.cy" :rx="oval.rx" :ry="oval.ry" fill="none" stroke-width="3" class="transition-colors duration-200" :class="faceTone" />
                 <rect :x="guides.card.x" :y="guides.card.y" :width="guides.card.w" :height="guides.card.h" rx="10" fill="none" stroke-width="3" class="transition-colors duration-200" :class="cardTone" />
                 <!-- Silhueta do documento (some quando ele entra na moldura) -->
-                <svg v-if="!cardOk && step === 'camera'" :x="guides.card.x + guides.card.w * 0.12" :y="guides.card.y + guides.card.h * 0.14" :width="guides.card.w * 0.76" :height="guides.card.h * 0.72" viewBox="0 0 160 100" fill="none" stroke="white" stroke-width="3" opacity="0.45">
+                <svg v-if="!report?.cardOk && step === 'camera'" :x="guides.card.x + guides.card.w * 0.12" :y="guides.card.y + guides.card.h * 0.14" :width="guides.card.w * 0.76" :height="guides.card.h * 0.72" viewBox="0 0 160 100" fill="none" stroke="white" stroke-width="3" opacity="0.45">
                     <rect x="6" y="14" width="44" height="58" rx="4" />
                     <circle cx="28" cy="36" r="10" />
                     <path d="M14 66c3-9 25-9 28 0" />
@@ -447,10 +452,16 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                 <button type="button" class="rounded-full bg-white/10 p-2 hover:bg-white/20" aria-label="Fechar a câmera" @click="close"><X :size="24" /></button>
             </div>
 
-            <!-- Orientação ao vivo -->
-            <div class="absolute inset-x-0 flex flex-col items-center px-4" :style="{ top: `${below}px` }" aria-live="polite">
-                <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-nanquim/80'">{{ message }}</p>
-                <UiButton v-if="rejection" variant="secondary" class="mt-3 !border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
+            <!-- Orientação ao vivo. A recusa fica por cima dos controles, e o espaço acima dela encolhe quando falta altura (celular deitado): o botão sempre aparece inteiro e recebe o toque -->
+            <div class="pointer-events-none absolute inset-0 flex flex-col" :class="{ 'z-10': rejection }" aria-live="polite">
+                <div :style="{ flexBasis: `${below}px` }" />
+                <div class="flex shrink-0 flex-col items-center px-4 pb-3">
+                    <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-nanquim/80'">{{ message }}</p>
+                    <div v-if="rejection" class="pointer-events-auto mt-3 flex flex-wrap justify-center gap-3">
+                        <UiButton variant="secondary" class="!border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
+                        <UiButton v-if="!mobile" variant="secondary" class="!border-white/40 !bg-white/10 !text-white" @click="handoff"><Smartphone :size="20" />Continuar no celular</UiButton>
+                    </div>
+                </div>
             </div>
 
             <!-- Verificando -->

@@ -13,8 +13,8 @@ use App\Models\User;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
-use App\Services\AuditLogger;
 use App\Services\Notifications\PlatformAlerts;
+use App\Services\Notifications\QueuedNotices;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\Qr\QrSender;
 use App\Services\WhatsApp\Qr\QrUnavailable;
@@ -289,7 +289,9 @@ class WhatsAppService
             throw new RuntimeException('O limite mensal de mensagens por WhatsApp do plano foi atingido.');
         }
         [$message, $components] = $this->prepare($action, $to, $values, $context, (bool) $def['quota'], $extras);
-        if ($error = $this->deliver($message, $components, text: $this->sessionText($action, $to, $values, $extras))) {
+        $error = $this->deliver($message, $components, text: $this->sessionText($action, $to, $values, $extras));
+        // Sem confirmação, o código pode já ter chegado: vale como enviado, e a pessoa pede outro se precisar.
+        if ($error && ($test || ! $error->unconfirmed)) {
             throw new RuntimeException($error->publicMessage());
         }
 
@@ -331,11 +333,7 @@ class WhatsAppService
         $status = $this->qrStatus($action);
         $blocking = $test ? array_values(array_diff($status['issues'], ['Ação desligada.'])) : ($status['ready'] ? [] : ['indisponível']);
         if ($blocking) {
-            if (! $test && $this->cloudReady($action)) {
-                return $this->sendNowCloud($action, $def, $to, $values, $context);
-            }
-
-            throw $test ? new RuntimeException($blocking[0]) : new QrUnavailable($unavailable);
+            return $test ? throw new RuntimeException($blocking[0]) : $this->qrFallback($action, $def, $to, $values, $context, $unavailable);
         }
         $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
         if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
@@ -354,7 +352,9 @@ class WhatsAppService
         try {
             $sender->deliver($message, $this->plainText($action, $values));
         } catch (WahaException $e) {
-            $message->update(['status' => 'failed', 'failed_at' => now()]);
+            if (! $e->unconfirmed) {
+                $message->update(['status' => 'failed', 'failed_at' => now()]);
+            }
             if ($test) {
                 throw new RuntimeException($e->getMessage());
             }
@@ -369,44 +369,55 @@ class WhatsAppService
         return $message;
     }
 
-    /** Reserva de um código que não saiu pelo QR Code: a Cloud API, com a ação pronta lá; senão, QrUnavailable. */
+    /**
+     * Reserva de um código que não saiu pelo QR Code: a Cloud API, com a ação pronta lá. Sem ela, ou se a Meta também recusar
+     * (token vencido, pagamento, limite), QrUnavailable: o mesmo código vai por SMS.
+     */
     protected function qrFallback(string $action, array $def, string $to, array $values, array $context, string $unavailable): WhatsappMessage
     {
-        if ($this->cloudReady($action)) {
-            return $this->sendNowCloud($action, $def, $to, $values, $context);
+        if (! $this->cloudReady($action)) {
+            throw new QrUnavailable($unavailable);
         }
-
-        throw new QrUnavailable($unavailable);
+        try {
+            return $this->sendNowCloud($action, $def, $to, $values, $context);
+        } catch (RuntimeException $e) {
+            throw new QrUnavailable($e->getMessage(), previous: $e);
+        }
     }
 
     /**
-     * Envia em segundo plano (avisos). Nunca lança: sem configuração nada acontece; sem cota fica registrado como
-     * "Não enviada".
+     * Envia em segundo plano (avisos). Nunca lança, e nada some em silêncio: sem a ação pronta, o aviso fica registrado como
+     * "Falhou"; sem cota, como "Não enviada" (nos dois, o remetente é avisado, EnvelopeAlerts). $notice: o que o aviso é
+     * (QueuedNotices), para a trilha depois do aceite.
      *
      * @param  array<string, string|null>  $values
      * @param  array{account_id?: int|null, user_id?: int|null, recipient_id?: int|null, envelope_id?: string|null}  $context
      */
-    public function queue(string $action, string $to, array $values, array $context = []): ?WhatsappMessage
+    public function queue(string $action, string $to, array $values, array $context = [], ?string $notice = null): ?WhatsappMessage
     {
         try {
             $def = WhatsAppActions::get($action);
-            if (! $def || ! $this->ready($action)) {
+            if (! $def) {
                 return null;
             }
             $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
             $qr = $this->qrMode();
+            if (! $this->ready($action) && ! ($qr && $this->waitsForNumber($action))) {
+                return WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => $qr ? 'qr' : 'cloud', 'status' => 'failed', 'failed_at' => now(),
+                    'error' => 'O envio pelo WhatsApp está indisponível: '.($this->status($action)['issues'][0] ?? 'ação não configurada.')]);
+            }
             if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
                 return WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => $qr ? 'qr' : 'cloud', 'status' => 'skipped', 'error' => 'Limite mensal de mensagens por WhatsApp do plano atingido.']);
             }
             // QR Code: a mensagem comum no próximo horário livre (intervalo aleatório entre avisos, QrSender::nextSlot).
             if ($qr) {
                 $message = WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => 'qr', 'status' => 'queued', 'counts_quota' => (bool) $def['quota']]);
-                SendWhatsAppQrMessage::dispatch($message->id, $this->plainText($action, $values))->delay(app(QrSender::class)->nextSlot());
+                SendWhatsAppQrMessage::dispatch($message->id, $this->plainText($action, $values), $notice)->delay(app(QrSender::class)->nextSlot());
 
                 return $message;
             }
             [$message, $components] = $this->prepare($action, $to, $values, $context, (bool) $def['quota']);
-            SendWhatsAppMessage::dispatch($message->id, $components, $this->sessionText($action, $to, $values));
+            SendWhatsAppMessage::dispatch($message->id, $components, $this->sessionText($action, $to, $values), $notice);
 
             return $message;
         } catch (\Throwable $e) {
@@ -416,28 +427,30 @@ class WhatsAppService
         }
     }
 
+    /** No QR Code, a ação ligada só espera o número ser conectado de novo: o aviso fica na fila, como na queda da sessão. */
+    protected function waitsForNumber(string $action): bool
+    {
+        return PlainTexts::supports($action) && $this->qr()->configured() && (bool) $this->action($action)?->active;
+    }
+
     /**
      * Aviso de envelope para um destinatário com a forma de envio WhatsApp (convite, lembrete e documento concluído
-     * para quem não tem e-mail). Sem a ação pronta, tenta a reserva. $audit: o que registrar na trilha ("Convite",
-     * "Lembrete"...); sem ele, nada é registrado.
+     * para quem não tem e-mail). Sem a ação pronta, tenta a reserva. A trilha registra o envio quando o WhatsApp o aceita.
      */
-    public function notifyRecipient(string $action, Envelope $e, Recipient $r, ?string $token = null, ?string $audit = null): void
+    public function notifyRecipient(string $action, Envelope $e, Recipient $r, ?string $token = null, ?string $notice = null): void
     {
-        if (! $r->phone || $r->channel() !== 'whatsapp' || $e->is_template || ! ($use = $this->resolve($action))) {
+        if (! $r->phone || $r->channel() !== 'whatsapp' || $e->is_template || ! app(QueuedNotices::class)->takesTurn(WhatsappMessage::class, $r, $action, $notice)) {
             return;
         }
-        $message = $this->queue($use, $r->phone, [
+        $this->queue($this->resolve($action) ?? $action, $r->phone, [
             'nome' => $r->name,
             'remetente' => $e->sender?->name ?: (string) config('app.name'),
             'empresa' => $e->account?->name ?: (string) config('app.name'),
             'documento' => $e->subject ?: 'Documento',
+            'acao' => $r->askedTo(),
             'prazo' => $e->expires_at ? Dates::date($e->expires_at) : 'sem prazo definido',
             'link' => $token,
-        ], ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $e->id, 'user_id' => $e->sender_id]);
-
-        if ($message && $message->status !== 'skipped' && $audit) {
-            app(AuditLogger::class)->log($e, 'whatsapp_sent', "{$audit} enviado por WhatsApp a {$r->name} [".Phone::mask($r->phone).']', $r);
-        }
+        ], ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $e->id, 'user_id' => $e->sender_id], $notice);
     }
 
     /** Ação pronta para enviar: a própria ou a reserva (null: nenhuma). */
@@ -568,6 +581,9 @@ class WhatsAppService
 
             return $message;
         } catch (MetaApiException $e) {
+            if ($e->unconfirmed) {
+                return $this->unconfirmed($message, $e); // pode ter chegado: a situação que voltar da Meta diz
+            }
             $message->update(['status' => 'failed', 'failed_at' => now(), 'error_code' => $e->metaCode ? (string) $e->metaCode : null, 'error' => $e->getMessage()]);
             Log::warning('Falha no envio pelo WhatsApp', ['message_id' => $message->id, 'action' => $action, 'error' => $e->getMessage()]);
 
@@ -575,12 +591,21 @@ class WhatsAppService
         }
     }
 
+    /** A Meta recebeu o pedido e não respondeu: nada é mandado de novo; a situação chega pelo webhook (statuses). */
+    protected function unconfirmed(WhatsappMessage $message, MetaApiException $e): WhatsappMessage
+    {
+        $message->update(['status' => 'uncertain', 'error' => $e->getMessage()]);
+        Log::warning('WhatsApp sem confirmação da Meta', ['message_id' => $message->id, 'action' => $message->action]);
+
+        return $message;
+    }
+
     /** @return array<string, mixed> */
     protected function base(string $action, string $to, array $context): array
     {
         return [
             'action' => $action,
-            'to' => Phone::normalize($to) ?? (string) preg_replace('/\D+/', '', $to),
+            'to' => Phone::stored($to) ?? (string) preg_replace('/\D+/', '', $to),
             'account_id' => $context['account_id'] ?? null,
             'user_id' => $context['user_id'] ?? null,
             'recipient_id' => $context['recipient_id'] ?? null,
@@ -659,7 +684,8 @@ class WhatsAppService
 
     /**
      * Chama a Cloud API e grava o resultado no registro; devolve o erro da Meta (ou null quando aceita).
-     * Erro transitório (limites, rede) relança para a fila tentar de novo quando $retry for verdadeiro.
+     * Erro transitório (limites, rede) relança para a fila tentar de novo quando $retry for verdadeiro; o envio sem resposta
+     * fica "Sem confirmação" (MetaApiException::$unconfirmed) e não é repetido, nem pelo modelo.
      * $text: a conversa está aberta (sessionText) e vai o texto comum; a Meta recusou (a conversa fechou antes do
      * previsto, por exemplo), vai o modelo, no mesmo registro.
      *
@@ -667,10 +693,10 @@ class WhatsAppService
      */
     public function deliver(WhatsappMessage $message, array $components, bool $retry = false, ?string $text = null): ?MetaApiException
     {
-        if ($text !== null && $this->deliverText($message, $text, $retry)) {
-            return null;
-        }
         try {
+            if ($text !== null && $this->deliverText($message, $text, $retry)) {
+                return null;
+            }
             $res = $this->client()->sendTemplate($message->to, (string) $message->template_name, (string) $message->language, $components, self::CALLBACK_PREFIX.$message->id);
             $held = in_array($res['messages'][0]['message_status'] ?? null, ['held_for_quality_assessment', 'paused'], true);
             $message->update([
@@ -684,6 +710,11 @@ class WhatsAppService
 
             return null;
         } catch (MetaApiException $e) {
+            if ($e->unconfirmed) {
+                $this->unconfirmed($message, $e);
+
+                return $e;
+            }
             if ($retry && $e->transient()) {
                 $message->update(['error_code' => $e->metaCode ? (string) $e->metaCode : null, 'error' => $e->getMessage()]);
 
@@ -702,7 +733,7 @@ class WhatsAppService
         try {
             $res = $this->client()->sendMessage($message->to, ['type' => 'text', 'text' => ['body' => $text, 'preview_url' => false]], self::CALLBACK_PREFIX.$message->id);
         } catch (MetaApiException $e) {
-            if ($retry && $e->transient()) {
+            if ($e->unconfirmed || ($retry && $e->transient())) {
                 throw $e;
             }
             Log::info('Texto comum recusado pela Meta: vai o modelo', ['message_id' => $message->id, 'action' => $message->action, 'error' => $e->getMessage()]);
@@ -994,10 +1025,11 @@ class WhatsAppService
     protected function statuses(array $statuses): void
     {
         foreach ($statuses as $s) {
-            $message = is_array($s) && isset($s['id']) && is_string($s['id']) ? WhatsappMessage::where('wamid', $s['id'])->first() : null;
+            $message = is_array($s) && isset($s['id']) && is_string($s['id']) ? (WhatsappMessage::where('wamid', $s['id'])->first() ?? $this->claimUnconfirmed($s)) : null;
             if (! $message) {
                 continue;
             }
+            $doubt = $message->status === 'uncertain';
             $status = is_string($s['status'] ?? null) ? $s['status'] : '';
             $at = isset($s['timestamp']) && is_scalar($s['timestamp']) ? Carbon::createFromTimestamp((int) $s['timestamp']) : now();
             $data = [];
@@ -1034,12 +1066,26 @@ class WhatsAppService
             }
             if ($data) {
                 $message->update($data);
+                if ($doubt) {
+                    app(QueuedNotices::class)->left($message);
+                }
                 // Assinatura pelo WhatsApp: "lida" entra na trilha (Documento visualizado no WhatsApp), sem valer para assinar.
                 if ($message->action === 'signing_whatsapp' && isset($data['read_at'])) {
                     app(WhatsAppSigning::class)->read($message);
                 }
             }
         }
+    }
+
+    /** Mensagem sem confirmação que a Meta aceitou: a marca do envio diz qual é, e o ID passa a valer para ela. */
+    protected function claimUnconfirmed(array $status): ?WhatsappMessage
+    {
+        $mark = $status['biz_opaque_callback_data'] ?? null;
+        $message = is_string($mark) && preg_match('/^'.preg_quote(self::CALLBACK_PREFIX, '/').'(\d+)$/', $mark, $m)
+            ? WhatsappMessage::whereKey((int) $m[1])->where('status', 'uncertain')->whereNull('wamid')->first() : null;
+        $message?->update(['wamid' => $status['id'], 'error' => null]);
+
+        return $message;
     }
 
     protected function findTemplate(array $value): ?WhatsappTemplate

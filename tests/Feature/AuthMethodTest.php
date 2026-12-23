@@ -663,7 +663,7 @@ class AuthMethodTest extends TestCase
         Process::assertNothingRan();
         $this->assertSame([null, 'cnh'], [$docs[0]->recognized_type, $docs[0]->document_type]);
         $this->assertSame([], $docs[0]->analysis['recognition']['markers']);
-        $this->assertStringContainsString('Frente do documento pessoal de Maria Teste fotografada pela câmera do navegador (CNH)', AuditEvent::where('action', 'identity_document_captured')->orderBy('id')->value('description'));
+        $this->assertStringContainsString('Frente do documento pessoal de Maria Teste fotografada pela câmera do navegador (tipo informado: CNH)', AuditEvent::where('action', 'identity_document_captured')->orderBy('id')->value('description'));
 
         $this->post(route('signing.finish', $t))->assertRedirect(route('signing.show', $t));
         $env->refresh();
@@ -673,7 +673,7 @@ class AuthMethodTest extends TestCase
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
         $this->assertStringContainsString('Anexos', $html);
         $this->assertStringContainsString('CNH · frente', $html);
-        $this->assertStringContainsString('Documento pessoal (CNH): frente e verso fotografados pela câmera do navegador', $html);
+        $this->assertStringContainsString('Documento pessoal (tipo informado: CNH): frente e verso fotografados pela câmera do navegador', $html);
         // Pela página, a foto no tamanho de sempre (a maior é só a do WhatsApp).
         $this->assertStringNotContainsString('class="img wa"', $html);
         $this->assertStringContainsString('fotografado pela câmera do navegador em', $html);
@@ -1009,7 +1009,8 @@ class AuthMethodTest extends TestCase
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'downloaded')->where('description', 'like', '%(signed)')->exists());
     }
 
-    public function test_envelopes_completed_before_the_trail_join_document_and_certificate_in_the_signed_download(): void
+    /** Documento assinado é o arquivo gravado na conclusão, o que a verificação pública confere, também sem a trilha dentro dele. */
+    public function test_envelopes_completed_before_the_trail_download_the_signed_document_as_it_was_stored(): void
     {
         $sender = User::factory()->create();
         $env = $this->draft($sender);
@@ -1021,10 +1022,8 @@ class AuthMethodTest extends TestCase
         $env->refresh();
         // Como se tivesse sido concluído antes: sem a marca da trilha embutida.
         AuditEvent::where('envelope_id', $env->id)->where('action', 'completed')->update(['meta' => null]);
-        $storage = app(DocumentStorage::class);
-        $expected = $this->pages($storage->get($env->final_document_path)) + $this->pages($storage->get($env->certificate_path));
-        $joined = $this->actingAs($sender)->get(route('envelopes.download', [$env, 'signed']))->assertOk()->getContent();
-        $this->assertSame($expected, $this->pages($joined), 'documento e comprovante num PDF só');
+        $signed = $this->actingAs($sender)->get(route('envelopes.download', [$env, 'signed']))->assertOk()->getContent();
+        $this->assertSame($env->final_sha256, hash('sha256', $signed));
     }
 
     // ---------------------------------------------------------------- reconhecimento (sem OCR)

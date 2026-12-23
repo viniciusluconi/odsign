@@ -41,9 +41,9 @@ return [
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
             // Segundos até um job reservado ser dado como perdido e voltar para a fila: acima do maior tempo limite
-            // de job (SealCompletionCertificate, 180 s), como o Laravel recomenda. Abaixo disso, um job ainda em execução
+            // de job (CompleteEnvelope, 300 s), como o Laravel recomenda. Abaixo disso, um job ainda em execução
             // roda de novo em outro worker. Job com tempo limite maior sobe este valor.
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 210),
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 330),
             'after_commit' => false,
         ],
 
@@ -51,7 +51,7 @@ return [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),
             'queue' => env('BEANSTALKD_QUEUE', 'default'),
-            'retry_after' => (int) env('BEANSTALKD_QUEUE_RETRY_AFTER', 210), // mesmo motivo do database
+            'retry_after' => (int) env('BEANSTALKD_QUEUE_RETRY_AFTER', 330), // mesmo motivo do database
             'block_for' => 0,
             'after_commit' => false,
         ],
@@ -71,7 +71,7 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 210), // mesmo motivo do database
+            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 330), // mesmo motivo do database
             'block_for' => null,
             'after_commit' => false,
         ],

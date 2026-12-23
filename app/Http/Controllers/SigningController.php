@@ -31,6 +31,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
+use Throwable;
 
 /** Experiência de assinatura pública (link seguro enviado por e-mail, sem login). */
 class SigningController extends Controller
@@ -64,8 +65,9 @@ class SigningController extends Controller
             'needsCode' => $needsCode,
             'needsWhatsApp' => $needsWhatsApp,
             'whatsapp' => $needsWhatsApp ? [
+                'via' => ($sent = (bool) $codes->pending('signing', $r)) ? $codes->sentVia('signing', $r) : 'whatsapp',
                 'masked' => Phone::mask($r->phone),
-                'sent' => (bool) $codes->pending('signing', $r),
+                'sent' => $sent,
                 'resend_in' => $codes->cooldown('signing', $r),
                 'ttl' => WhatsAppCodes::TTL_MINUTES,
             ] : null,
@@ -133,7 +135,7 @@ class SigningController extends Controller
     {
         try {
             return $path ? 'data:image/png;base64,'.base64_encode(app(DocumentStorage::class)->get($path)) : null;
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return null;
         }
     }
@@ -178,7 +180,8 @@ class SigningController extends Controller
         } catch (RuntimeException $e) {
             return back()->withErrors(['whatsapp' => $e->getMessage()]);
         }
-        $audit->log($r->envelope, 'whatsapp_code_sent', "Código de verificação enviado por WhatsApp a {$r->name} [".Phone::mask($r->phone).']', $r);
+        $via = $codes->sentVia('signing', $r);
+        $audit->log($r->envelope, "{$via}_code_sent", 'Código de verificação enviado por '.Recipient::CHANNELS[$via]." a {$r->name} [".Phone::mask($r->phone).']', $r);
 
         return back();
     }
@@ -188,15 +191,17 @@ class SigningController extends Controller
         $r = $this->signing->resolve($token);
         abort_unless($r->whatsapp_auth && $r->phone, 404);
         $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
+        $via = $codes->sentVia('signing', $r);
         try {
             $codes->verify('signing', $r, (string) $request->input('code'));
         } catch (RuntimeException $e) {
-            $audit->log($r->envelope, 'whatsapp_code_failed', "Código do WhatsApp incorreto ou expirado informado por {$r->name}", $r);
+            $audit->log($r->envelope, "{$via}_code_failed", 'Código do '.Recipient::CHANNELS[$via]." incorreto ou expirado informado por {$r->name}", $r);
 
             return back()->withErrors(['code' => $e->getMessage()]);
         }
         session(["signing.whatsapp.{$r->id}" => true]);
-        $audit->log($r->envelope, 'whatsapp_verified', "Identidade de {$r->name} confirmada por código enviado ao WhatsApp [".Phone::mask($r->phone).']', $r);
+        $r->rememberCodeVia('open', $via === 'whatsapp' ? null : $via);
+        $audit->log($r->envelope, "{$via}_verified", "Identidade de {$r->name} confirmada por código enviado ".($via === 'sms' ? 'por SMS' : 'ao WhatsApp').' ['.Phone::mask($r->phone).']', $r);
 
         return redirect()->route('signing.show', $token);
     }
@@ -300,8 +305,18 @@ class SigningController extends Controller
     {
         $r = $this->signing->resolve($token);
         $request->validate(['code' => ['nullable', 'string', 'max:8192'], 'initials' => ['nullable', 'boolean']]);
-        // "initials": a pessoa confirmou, na janela da assinatura, a rubrica das páginas pedida pelo remetente.
-        $this->signing->finish($r, $request->input('code'), $request->boolean('initials'));
+        $signed = fn (?Recipient $r) => in_array($r?->status, ['signed', 'completed'], true);
+        // A resposta da primeira vez se perdeu e a pessoa tocou de novo: já está assinado, e a página mostra isso.
+        if (! $signed($r)) {
+            try {
+                // "initials": a pessoa confirmou, na janela da assinatura, a rubrica das páginas pedida pelo remetente.
+                $this->signing->finish($r, $request->input('code'), $request->boolean('initials'));
+            } catch (Throwable $e) {
+                // A assinatura foi gravada e só o que vem depois dela falhou (um aviso, por exemplo): para quem assina, ela valeu.
+                throw_unless($signed($r->fresh()), $e);
+                report($e);
+            }
+        }
 
         return redirect()->route('signing.show', $token);
     }
@@ -321,7 +336,7 @@ class SigningController extends Controller
         // Token por SMS pelo Firebase: o navegador pede o SMS (SmsCodes::challenge).
         $firebase = $codes instanceof SmsCodes ? $codes->challenge() : null;
 
-        return response()->json(['sent' => true, 'masked' => $r->tokenDestinationMasked(), 'resend_in' => $codes->cooldown('signing', $r), 'ttl' => SmsCodes::TTL_MINUTES] + ($firebase ? ['firebase' => $firebase] : []));
+        return response()->json(['sent' => true, 'via' => $codes->sentVia('signing', $r), 'masked' => $r->tokenDestinationMasked(), 'resend_in' => $codes->cooldown('signing', $r), 'ttl' => SmsCodes::TTL_MINUTES] + ($firebase ? ['firebase' => $firebase] : []));
     }
 
     /** CPF ou CNPJ digitado antes de assinar (com a pontuação ou sem): confere os dígitos e guarda. */
@@ -416,7 +431,9 @@ class SigningController extends Controller
     {
         $r = $this->signing->resolve($token);
         $data = $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Informe o motivo da recusa.']);
-        $this->signing->decline($r, $data['reason']);
+        if ($r->status !== 'declined') {
+            $this->signing->decline($r, $data['reason']);
+        }
 
         return redirect()->route('signing.show', $token);
     }
@@ -447,8 +464,11 @@ class SigningController extends Controller
         // Quem já concluiu a sua parte baixa o original antes de todos assinarem (o assinado sai na conclusão).
         $ownOriginal = $kind === 'original' && in_array($r->status, ['signed', 'completed'], true) && ! in_array($e->status, ['voided', 'declined'], true);
         abort_unless($ownOriginal || ($e->status === 'completed' && $e->final_document_path && in_array($kind, ['signed', 'original', 'package', 'combined', 'final', 'certificate', 'timestamp'], true)), 404);
-        // Mesma barreira do documento e da tela: com código de acesso ou pelo celular, o link sozinho não basta.
-        abort_if($this->signing->locked($r), 403);
+        // Mesma barreira do documento e da tela: com código de acesso ou pelo celular, o link sozinho não basta. A página pede o
+        // código de novo a quem ficou com ela aberta até a sessão vencer.
+        if ($this->signing->locked($r)) {
+            return redirect()->route('signing.show', $token);
+        }
         $package = app(ProofPackage::class);
         $file = match ($kind) {
             'package' => $package->zip($e),

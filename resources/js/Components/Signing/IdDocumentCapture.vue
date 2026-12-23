@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { router } from '@inertiajs/vue3';
 import { Camera, CircleCheck, CreditCard, Flashlight, FlashlightOff, IdCard, RotateCcw, ScanLine, ShieldCheck, Smartphone, Sun, SwitchCamera, X } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import CameraErrorPanel from '@/Components/Signing/CameraErrorPanel.vue';
@@ -12,7 +11,7 @@ import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import RestartButton from '@/Components/Signing/RestartButton.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { useDialogFocus } from '@/composables/useDialogFocus';
-import { http } from '@/lib/http';
+import { signingHttp } from '@/lib/signing';
 import {
     CameraError,
     captureFailure,
@@ -137,8 +136,8 @@ function stop() {
 }
 
 /**
- * Análise a cada ~120 ms só para orientar: com o documento bem enquadrado e nítido (o desfoque medido como no servidor)
- * a moldura fica verde, mas a foto sai apenas quando a pessoa toca em "Tirar a foto" (nunca automaticamente).
+ * Análise a cada ~120 ms só para orientar: com o documento bem enquadrado e nítido, também no recorte que iria ao
+ * servidor, a moldura fica verde, mas a foto sai apenas quando a pessoa toca em "Tirar a foto" (nunca automaticamente).
  */
 function loop() {
     clearTimeout(timer);
@@ -147,7 +146,7 @@ function loop() {
     if (step.value !== 'camera' || busy.value || rejection.value || !v || v.readyState < 2 || !v.videoWidth) return;
     const guide = toVideoRect(v, frame.value);
     const r = analyzer.analyze(v, guide);
-    r.blur = analyzer.blur(v, cropFor(v, guide));
+    r.shot = analyzer.shot(v, cropFor(v, guide));
     report.value = r;
 }
 
@@ -207,7 +206,7 @@ async function shoot() {
                 device: mobile ? 'mobile' : 'desktop',
             }),
         );
-        const res = await http<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
+        const res = await signingHttp<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
         if (res.accepted) {
             sides[side.value] = { type: docType.value, recognized: res.recognized ?? '', captured_at: res.captured_at ?? null, preview: preview.value };
             preview.value = null;
@@ -268,20 +267,15 @@ function close() {
     emit('close');
 }
 
-// ---------------------------------------------------------------- continuar no celular (QR Code do link pessoal)
-let poll: ReturnType<typeof setInterval> | undefined;
 watch(step, (s) => {
-    clearInterval(poll);
-    if (s === 'handoff') {
-        // Com o envelope: se a assinatura terminar no celular, esta página mostra os downloads e o documento assinado.
-        poll = setInterval(() => router.reload({ only: ['auth', 'state', 'envelope'] }), 4000);
-    }
     if (s === 'turn') setTimeout(() => step.value === 'turn' && continueBack(), 2600);
 });
+
+// ---------------------------------------------------------------- continuar no celular (CaptureHandoff)
 watch(
     () => [props.front, props.back],
     ([f, b]) => {
-        // Fotos tiradas no celular: a página do computador recebe o resultado pela atualização periódica.
+        // Fotos tiradas no celular: a página do computador recebe o resultado pela consulta periódica.
         if (f && !sides.front) sides.front = f;
         if (b && !sides.back) sides.back = b;
         if (step.value !== 'handoff') return;
@@ -308,7 +302,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
     unmounted = true;
     stop();
-    clearInterval(poll);
     clearInterval(clock);
     document.body.style.overflow = '';
     window.removeEventListener('resize', layout);
@@ -377,7 +370,7 @@ const TIPS = [
                     @back="step = 'intro'"
                 />
 
-                <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" @retry="start()" @handoff="step = 'handoff'" />
+                <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" :link="handoffUrl" @retry="start()" @handoff="step = 'handoff'" />
         </CaptureCard>
 
         <!-- Câmera ao vivo com moldura do cartão -->
@@ -414,12 +407,15 @@ const TIPS = [
                 <button type="button" class="rounded-full bg-white/10 p-2 hover:bg-white/20" aria-label="Fechar a câmera" @click="close"><X :size="24" /></button>
             </div>
 
-            <!-- Orientação ao vivo -->
-            <div class="absolute inset-x-0 flex flex-col items-center px-4" :style="{ top: `${frame.y + frame.h + 18}px` }" aria-live="polite">
-                <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-nanquim/80'">{{ step === 'checking' ? 'Verificando o documento…' : message }}</p>
-                <div v-if="rejection" class="mt-3 flex flex-wrap justify-center gap-3">
-                    <UiButton variant="secondary" class="!border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
-                    <UiButton v-if="!mobile" variant="secondary" class="!border-white/40 !bg-white/10 !text-white" @click="handoff"><Smartphone :size="20" />Continuar no celular</UiButton>
+            <!-- Orientação ao vivo. A recusa fica por cima dos controles, e o espaço acima dela encolhe quando falta altura (celular deitado): o botão sempre aparece inteiro e recebe o toque -->
+            <div class="pointer-events-none absolute inset-0 flex flex-col" :class="{ 'z-10': rejection }" aria-live="polite">
+                <div :style="{ flexBasis: `${frame.y + frame.h + 18}px` }" />
+                <div class="flex shrink-0 flex-col items-center px-4 pb-3">
+                    <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-nanquim/80'">{{ step === 'checking' ? 'Verificando o documento…' : message }}</p>
+                    <div v-if="rejection" class="pointer-events-auto mt-3 flex flex-wrap justify-center gap-3">
+                        <UiButton variant="secondary" class="!border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
+                        <UiButton v-if="!mobile" variant="secondary" class="!border-white/40 !bg-white/10 !text-white" @click="handoff"><Smartphone :size="20" />Continuar no celular</UiButton>
+                    </div>
                 </div>
             </div>
 

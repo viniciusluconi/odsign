@@ -2,9 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Jobs\CompleteEnvelope;
 use App\Models\Envelope;
-use App\Services\AuditLogger;
-use App\Services\CompletionService;
 use App\Services\EnvelopeService;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifier;
@@ -12,7 +11,7 @@ use App\Services\Storage\DocumentStorageException;
 use App\Support\Tenant;
 use Illuminate\Console\Command;
 
-/** Executado a cada hora: conclui envelopes já assinados cuja conclusão falhou, envia lembretes, avisos de expiração e expira envelopes vencidos. */
+/** Executado a cada hora: pede de novo a conclusão que não saiu, envia lembretes, avisos de expiração e expira envelopes vencidos. */
 class ProcessEnvelopeSchedules extends Command
 {
     protected $signature = 'envelopes:process-schedules';
@@ -24,17 +23,13 @@ class ProcessEnvelopeSchedules extends Command
 
     protected Notifier $notifier;
 
-    protected AuditLogger $audit;
-
-    protected CompletionService $completion;
-
     protected EnvelopeService $envelopes;
 
     protected EnvelopeAlerts $alerts;
 
-    public function handle(Notifier $notifier, AuditLogger $audit, CompletionService $completion, EnvelopeService $envelopes, EnvelopeAlerts $alerts): int
+    public function handle(Notifier $notifier, EnvelopeService $envelopes, EnvelopeAlerts $alerts): int
     {
-        [$this->notifier, $this->audit, $this->completion, $this->envelopes, $this->alerts] = [$notifier, $audit, $completion, $envelopes, $alerts];
+        [$this->notifier, $this->envelopes, $this->alerts] = [$notifier, $envelopes, $alerts];
         Tenant::clear();
         Envelope::envelopes()->whereIn('status', Envelope::SIGNABLE)->with(['recipients', 'sender', 'account'])->chunkById(100, function ($envelopes) {
             foreach ($envelopes as $e) {
@@ -60,9 +55,10 @@ class ProcessEnvelopeSchedules extends Command
     /** O que o envelope precisa agora, uma coisa por execução. */
     protected function process(Envelope $e): ?string
     {
-        // Todos já assinaram, mas a conclusão falhou (ex.: S3 fora do ar ao gravar o PDF final): tenta de novo.
+        // Todos já assinaram e a conclusão não saiu (o pedido se perdeu ou as tentativas acabaram): pede de novo. Pela fila, um
+        // envelope que não conclui, até por falta de memória, não segura os outros.
         if ($e->recipients->filter(fn ($r) => $r->needsAction() && ! $r->isDone())->isEmpty()) {
-            $this->completion->complete($e);
+            CompleteEnvelope::dispatch($e->id);
 
             return 'completed';
         }
@@ -117,8 +113,7 @@ class ProcessEnvelopeSchedules extends Command
         // Contado antes de enviar, pelo mesmo motivo do aviso.
         $e->update(['reminders_sent' => $e->reminders_sent + 1, 'last_reminder_at' => now()]);
         foreach ($current as $r) {
-            $this->notifier->invitation($e, $r, $r->repeatToken(), reminder: true);
-            $this->audit->log($e, 'reminder_sent', "Lembrete enviado a {$r->name} [{$r->contactLabel()}]", $r);
+            $this->notifier->invitation($e, $r, $r->repeatToken(), reminder: true, automatic: true);
         }
 
         return 'reminded';

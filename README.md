@@ -42,9 +42,10 @@ resources/views     site/, docs/, mail/, pdf/ (Blade)
 resources/docs      artigos da central de ajuda
 ios/                app do iPhone (SwiftUI) e o núcleo ODSignCore
 tests/Feature       fluxo completo, segurança/multi-tenant, Superadmin, cobrança, site e API
+tests/Browser       fluxo de assinatura e leitor do documento num Chrome de verdade (npm run e2e)
 ```
 
 ## Portões
 
-`php artisan test`, `vendor/bin/pint --test`, `npx vue-tsc --noEmit` e `npx eslint resources/js`, também no CI
-(`.github/workflows/web.yml`). Catálogo de componentes em `/dev/ui` (somente ambiente local).
+`php artisan test`, `vendor/bin/pint --test`, `npx vue-tsc --noEmit` e `npx eslint resources/js`, e os testes de navegador
+(`npm run e2e`), também no CI (`.github/workflows/web.yml`). Catálogo de componentes em `/dev/ui` (somente ambiente local).

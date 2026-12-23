@@ -88,7 +88,7 @@ class EmailChanges
             null,
             null,
             'Se você não pediu esta troca, ignore este e-mail: nada muda sem o código.',
-            ['icon' => 'codigo', 'code' => $code, 'lead' => "Digite o código para usar este endereço no login. Ele vale por {$minutes} minutos.", 'noteTitle' => 'Não foi você?'],
+            ['icon' => 'codigo', 'code' => $code, 'lead' => "Digite o código para usar este endereço no login. Ele vale por {$minutes} minutos.", 'noteTitle' => 'Não foi você?', 'validUntil' => now()->addMinutes($minutes)->getTimestamp()],
         );
     }
 

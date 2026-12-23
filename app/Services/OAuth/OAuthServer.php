@@ -500,21 +500,6 @@ class OAuthServer
         ];
     }
 
-    /** Conexão do access token OAuth da requisição (para o limitador da API), sem depender da ordem dos middlewares. */
-    public static function connectionIdFor(Request $request): ?int
-    {
-        if ($connection = $request->attributes->get('oauth_connection')) {
-            return (int) $connection->id;
-        }
-        $bearer = $request->bearerToken();
-        if (! is_string($bearer) || ! str_starts_with($bearer, 'odat_')) {
-            return null;
-        }
-        $id = ApiToken::where('kind', 'oauth')->where('token_hash', hash('sha256', $bearer))->value('oauth_connection_id');
-
-        return $id !== null ? (int) $id : null;
-    }
-
     /** Metadados do servidor (RFC 8414), em /.well-known/oauth-authorization-server. */
     public function metadata(): array
     {

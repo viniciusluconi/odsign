@@ -14,8 +14,10 @@ use Illuminate\Support\Sleep;
  *
  * - Freio: com a sessão fora do ar, o bloqueio temporário de contatos novos (463) ou a cota do número (475), nada sai;
  *   os códigos vão pela reserva e os avisos esperam na fila. Nunca reinicia nem pareia de novo sozinho.
- * - Ritmo: limite por hora e por dia (o que saiu pelo QR) e, entre avisos, um intervalo aleatório (nextSlot), como faz
- *   quem escreve de verdade; os códigos não esperam o intervalo, mas contam nos limites.
+ * - Ritmo: limite por hora e por dia (o que saiu pelo QR) e, entre avisos, um intervalo aleatório, como faz quem escreve
+ *   de verdade: reservado ao entrar na fila (nextSlot) e conferido na hora de sair (claimTurn), porque depois de um
+ *   bloqueio, de uma queda ou da fila parada vários vencem juntos; os códigos não esperam o intervalo, mas contam nos
+ *   limites.
  * - "Digitando..." por um instante antes de cada aviso (nunca nos códigos, que têm pressa).
  * - O número só recebe se tiver WhatsApp (check-exists, que também acerta o 9º dígito); a resposta fica guardada.
  */
@@ -24,7 +26,13 @@ class QrSender
     /** Situações em que a mensagem já saiu pelo número (contam nos limites). */
     public const SENT = ['accepted', 'sent', 'delivered', 'read'];
 
+    /** error_code da mensagem para um número sem WhatsApp. */
+    public const NO_WHATSAPP = 'no_whatsapp';
+
     public const SLOT_KEY = 'whatsapp_qr.next_slot';
+
+    /** Vez ocupada: até quando nenhum outro aviso sai (o intervalo mínimo desde o último). */
+    public const TURN_KEY = 'whatsapp_qr.turn';
 
     public function __construct(protected QrConnection $qr) {}
 
@@ -91,6 +99,21 @@ class QrSender
     }
 
     /**
+     * Na hora de sair: ocupa a vez deste aviso (0) ou diz quantos segundos ele ainda espera, na ordem em que os avisos foram
+     * criados, para os que venceram juntos não acordarem todos de novo ao mesmo tempo.
+     */
+    public function claimTurn(WhatsappMessage $message): int
+    {
+        $min = $this->qr->settings()['min_interval'];
+        if (Cache::add(self::TURN_KEY, now()->addSeconds($min)->getTimestamp(), $min)) {
+            return 0;
+        }
+        $ahead = WhatsappMessage::where('provider', 'qr')->where('status', 'queued')->where('id', '<', $message->id)->where('created_at', '>=', now()->subDay())->count();
+
+        return max(1, (int) Cache::get(self::TURN_KEY) - now()->getTimestamp()) + random_int(0, $min) + (int) ($ahead * $min * 1.5);
+    }
+
+    /**
      * Envia e grava o resultado na mensagem (Aceita, com o ID do WhatsApp). $file: o PDF {bytes, filename}, com o texto
      * na legenda. Lança WahaException quando não sai; com o 463 ou o 475, antes para os envios (QrConnection::pause).
      *
@@ -110,8 +133,11 @@ class QrSender
         } catch (WahaException $e) {
             if ($e->restriction) {
                 $this->qr->pause($e->restriction);
+            } elseif ($e->sessionDown) {
+                $this->qr->refresh(); // a situação guardada estava velha: relê, avisa o Superadmin e segura os próximos
             }
-            $message->update(['error_code' => $e->restriction ? (string) $e->restriction : ($e->status ? (string) $e->status : null), 'error' => $e->getMessage()]);
+            $code = $e->noWhatsApp ? self::NO_WHATSAPP : ($e->restriction ?? ($e->status ?: null));
+            $message->update(['status' => $e->unconfirmed ? 'uncertain' : $message->status, 'error_code' => $code === null ? null : (string) $code, 'error' => $e->getMessage()]);
             Log::warning('Falha no envio pelo WhatsApp por QR Code', ['message_id' => $message->id, 'action' => $message->action, 'error' => $e->getMessage()]);
 
             throw $e;

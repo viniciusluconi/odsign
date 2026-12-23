@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AuditEvent;
 use App\Models\Envelope;
+use App\Models\EnvelopeCertificate;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Models\User;
@@ -92,10 +93,13 @@ class SigningTestLinksTest extends TestCase
             $this->sign($token);
             $this->get(route('signing.show', $token))->assertInertia(fn ($p) => $p->where('state', 'completed')->where('testLink', true));
             $this->assertGreaterThan(count($before), count($disk->allFiles($base)));
+            $this->get(route('signing.download', [$token, 'certificate']))->assertOk();
+            $this->assertSame(1, EnvelopeCertificate::count());
 
             $this->post(route('signing.restart', $token))->assertRedirect(route('signing.show', $token));
 
             $this->assertSame(0, IdentityDocument::where('recipient_id', $r->id)->count());
+            $this->assertSame(0, EnvelopeCertificate::count(), 'o comprovante desta rodada não existe mais');
             $this->assertEqualsCanonicalizing($before, $disk->allFiles($base), 'só o documento enviado fica guardado');
             $this->assertNull(Cache::get("identity-blur:{$r->id}:front"));
             $this->assertNull(Cache::get("identity-selfie-card:{$r->id}"));

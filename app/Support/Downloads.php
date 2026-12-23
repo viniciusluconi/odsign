@@ -18,7 +18,7 @@ class Downloads
      */
     public static function safeName(string $name, string $default = 'documento'): string
     {
-        $name = trim((string) preg_replace('/[\x00-\x1F\x7F"\\\\\/:*?<>|\s]+/u', ' ', $name));
+        $name = trim((string) preg_replace('/[\x00-\x1F\x7F"\\\\\/:*?<>|\s]+/u', ' ', (string) Text::nfc($name)));
         $name = rtrim(mb_strcut(Str::limit($name, 120, ''), 0, 200, 'UTF-8'));
 
         return $name !== '' ? $name : $default;

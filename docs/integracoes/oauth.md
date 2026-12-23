@@ -68,8 +68,9 @@ O token pessoal vale por todos. Sem `scope` no pedido, valem os permitidos ao ap
   (`admin`, `client`, `reuse`, `code_reuse`, `user`).
 - **Quem autorizou deixa de ser administrador** (ou sai da conta): os tokens param na hora (401) e a próxima renovação
   desfaz a conexão (`user`).
-- **Limitador da API:** o balde é da conexão (`OAuthServer::connectionIdFor`, achado pelo próprio access token, porque o
-  `throttle` roda antes do `auth.token`), para o aplicativo não disputar com o uso da pessoa.
+- **Limitador da API:** o balde é da conexão (`ApiToken::limitKey`, achado pelo próprio access token, porque o `throttle`
+  roda antes do `auth.token`), para o aplicativo não disputar com o uso da pessoa. Nos outros tokens, é do usuário (API v1)
+  ou do aparelho (apps); só sem um token que exista vale o endereço de rede (22/12/2026).
 
 ## Recusas na tela de consentimento
 

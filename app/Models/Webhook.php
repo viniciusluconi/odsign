@@ -3,13 +3,14 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToAccount;
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Webhook extends Model
 {
-    use BelongsToAccount, LogsActivity;
+    use BelongsToAccount, HasNumericKey, LogsActivity;
 
     public const EVENTS = [
         'envelope.sent', 'envelope.delivered', 'envelope.completed', 'envelope.declined', 'envelope.voided',

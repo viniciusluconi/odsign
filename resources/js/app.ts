@@ -5,6 +5,8 @@ import type { SharedProps } from '@/types';
 import { vTooltip } from '@/lib/tooltip';
 import { titleWithCount } from '@/lib/notifications';
 import { FIREBASE_SMS_HEADER, startFirebaseSms, type FirebaseSmsChallenge } from '@/lib/firebaseSms';
+import { httpProblem } from '@/lib/http';
+import { toast } from '@/lib/toast';
 
 const appName = document.title || 'ODSign';
 
@@ -34,6 +36,23 @@ router.on('before', (event) => {
 router.on('flash', (event) => {
     const challenge = (event.detail.flash as { firebaseSms?: FirebaseSmsChallenge } | undefined)?.firebaseSms;
     if (challenge) void startFirebaseSms(challenge);
+});
+
+// Sem internet, ou com o pedido barrado antes do app (a resposta não é uma página do Inertia): um aviso em português, no lugar
+// de nada ou da página de erro de quem barrou. As atualizações de fundo (assíncronas) falham em silêncio e tentam de novo.
+let asked = 0;
+router.on('start', (event) => void (event.detail.visit.async || asked++));
+router.on('finish', (event) => void (event.detail.visit.async || asked--));
+router.on('networkError', () => {
+    if (asked) toast(httpProblem(0), 'error');
+    return false;
+});
+router.on('httpException', (event) => {
+    const { status, headers, data } = event.detail.response;
+    // A página de depuração do Laravel (APP_DEBUG) continua abrindo na janela do Inertia.
+    if (status < 400 || headers['x-inertia'] || (status === 500 && data)) return;
+    if (asked) toast(httpProblem(status), 'error');
+    return false;
 });
 
 // Favicon configurável: o do Superadmin dentro do painel (próprio ou o do app), o do app no resto.

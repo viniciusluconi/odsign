@@ -12,12 +12,16 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiDateCell from '@/Components/ui/UiDateCell.vue';
 import BatchStatus from '@/Components/Batches/BatchStatus.vue';
+import PlanLock from '@/Components/Plans/PlanLock.vue';
+import { useFeature } from '@/composables/useFeature';
 import { formatDate } from '@/lib/format';
 import type { Paginated } from '@/types';
 import type { BatchRow } from '@/Components/Batches/types';
 
 /** `templates`: os modelos da conta com documento, para o Novo envio em massa (a janela escolhe e segue para o envio dele). */
-const props = defineProps<{ batches: Paginated<BatchRow>; templates: { id: string; name: string }[] }>();
+const props = defineProps<{ batches: Paginated<BatchRow>; templates: { id: string; name: string }[]; canCreate: boolean }>();
+// Sem o envio em massa no plano, os envios já feitos seguem aqui (acompanhar, cancelar e anular); só o novo pede o plano.
+const { has } = useFeature();
 
 const choosing = ref(false);
 const q = ref('');
@@ -36,7 +40,8 @@ const shown = computed(() => {
     <AppLayout>
         <section class="ods-page">
             <UiPageHeader title="Envios em massa" :description="batches.data.length ? 'Um modelo enviado para muitas pessoas a partir de uma planilha: cada linha vira um envelope.' : undefined">
-                <UiButton variant="primary" @click="choose">Novo envio em massa</UiButton>
+                <UiButton v-if="canCreate" variant="primary" @click="choose">Novo envio em massa</UiButton>
+                <PlanLock v-else-if="!has('bulk_send')" feature="bulk_send" label="Envios em massa" />
             </UiPageHeader>
             <UiDataTable :meta="batches.data.length || batches.meta.current_page > 1 ? batches.meta : null" @page="(n) => router.get(route('batches.index'), { page: n }, { preserveState: true })">
                 <table v-if="batches.data.length" class="ods-table">
@@ -62,7 +67,7 @@ const shown = computed(() => {
                 </table>
                 <UiEmptyState v-else title="Nenhum envio em massa" description="Envie um modelo para muitas pessoas de uma vez, a partir de uma planilha: cada linha vira um envelope.">
                     <template #icon><Send :size="48" /></template>
-                    <UiButton variant="primary" @click="choose">Novo envio em massa</UiButton>
+                    <UiButton v-if="canCreate" variant="primary" @click="choose">Novo envio em massa</UiButton>
                 </UiEmptyState>
             </UiDataTable>
         </section>

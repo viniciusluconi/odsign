@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Services\Notifier;
+use App\Services\SigningService;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\TaxId;
@@ -18,7 +20,7 @@ use Illuminate\Support\Str;
 
 class Recipient extends Model
 {
-    use HasFactory;
+    use HasFactory, HasNumericKey;
 
     /** Como a pessoa participa (Preparar mostra no campo Papel; "presencial" só chega pela API e assina como os outros). */
     public const TYPES = [
@@ -104,6 +106,7 @@ class Recipient extends Model
         'require_tax_id' => 'boolean',
         'sign_as' => 'array',
         'auth_methods' => 'array',
+        'code_via' => 'array',
         'initials' => 'boolean',
         'initialed_at' => 'datetime',
         'attachment_requests' => 'array',
@@ -149,7 +152,7 @@ class Recipient extends Model
     /** Celular (WhatsApp) sempre gravado só com dígitos e o código do país; inválido vira vazio. */
     protected function phone(): Attribute
     {
-        return Attribute::make(set: fn ($value) => Phone::normalize(is_string($value) ? $value : null));
+        return Attribute::make(set: fn ($value) => Phone::stored(is_string($value) ? $value : null));
     }
 
     public const CHANNELS = ['email' => 'E-mail', 'whatsapp' => 'WhatsApp', 'sms' => 'SMS'];
@@ -233,7 +236,7 @@ class Recipient extends Model
             default => 'Link pessoal enviado por e-mail',
         };
         $confirm = array_filter([
-            $this->whatsapp_auth ? 'confirmação por código no WhatsApp' : null,
+            $this->whatsapp_auth ? 'confirmação por código '.(($this->code_via['open'] ?? null) === 'sms' ? 'por SMS' : 'no WhatsApp') : null,
             $this->sms_auth ? 'confirmação por código por SMS' : null,
             $this->access_code ? 'código de acesso' : null,
         ]);
@@ -242,9 +245,9 @@ class Recipient extends Model
             'signature' => 'assinatura desenhada na tela',
             'email' => 'assinatura confirmada por token enviado por e-mail',
             'sms' => 'assinatura confirmada por token enviado por SMS',
-            'whatsapp' => 'assinatura confirmada por token enviado pelo WhatsApp',
+            'whatsapp' => 'assinatura confirmada por token enviado '.SigningService::tokenVia($this->tokenVia()),
             'document' => $this->documentSides(),
-            'selfie' => 'selfie com o documento pessoal fotografada pela câmera frontal',
+            'selfie' => 'selfie com o documento pessoal fotografada pela '.str_replace(' do navegador', '', $this->selfie()?->cameraLabel() ?? 'câmera'),
             'whatsapp_sign' => $byWhatsApp ? 'assinatura pelo botão Assinar no WhatsApp, confirmada com o CPF e o aceite no próprio WhatsApp' : 'assinatura confirmada pelo link pessoal',
         }, $this->authMethods())) ?: null;
         if ($this->requiresTaxId() && $this->tax_id) {
@@ -342,6 +345,21 @@ class Recipient extends Model
         return null;
     }
 
+    /** Por onde saiu o código que a pessoa confirmou ao assinar: a forma escolhida ou a reserva que entrou no lugar dela. */
+    public function tokenVia(): ?string
+    {
+        return $this->code_via['token'] ?? $this->tokenMethod();
+    }
+
+    /** Guarda o canal de um código confirmado (open: para abrir; token: na assinatura) quando não foi o pedido ($via nulo: foi). */
+    public function rememberCodeVia(string $step, ?string $via): void
+    {
+        $codes = array_filter([$step => $via] + ($this->code_via ?? []));
+        if ($codes !== ($this->code_via ?? [])) {
+            $this->forceFill(['code_via' => $codes ?: null])->save();
+        }
+    }
+
     public function signs(): bool
     {
         return in_array($this->type, self::SIGNER_TYPES, true);
@@ -356,6 +374,12 @@ class Recipient extends Model
         // Testemunha sempre informa o CPF (a trilha identifica quem testemunhou); na assinatura pelo WhatsApp, o CPF é a
         // confirmação (obrigatório, 11/12/2026).
         return $this->signs() && ($this->require_tax_id === true || $this->isWitness() || $this->hasAuth('whatsapp_sign'));
+    }
+
+    /** O número serve para assinar: dígitos certos e, para a testemunha, um CPF (quem testemunha é a pessoa). */
+    public function acceptsTaxId(?string $value): bool
+    {
+        return TaxId::valid($value) && (! $this->isWitness() || TaxId::kind($value) === 'cpf');
     }
 
     /**
@@ -392,6 +416,12 @@ class Recipient extends Model
         $first = $this->signAs()[0] ?? null;
 
         return $first ? self::SIGN_AS[$first]['kind'] : 'sign';
+    }
+
+    /** O que se pede à pessoa ("para você ..."): assinar, visualizar, aprovar, homologar ou confirmar o recebimento. */
+    public function askedTo(): string
+    {
+        return $this->type === 'viewer' ? 'visualizar' : (['approve' => 'aprovar', 'ratify' => 'homologar', 'receipt' => 'confirmar o recebimento'][$this->signKind()] ?? 'assinar');
     }
 
     public function isWitness(): bool
@@ -503,6 +533,24 @@ class Recipient extends Model
         return implode(' + ', array_map(fn ($m) => self::AUTH_METHODS[$m], $this->authMethods())) ?: null;
     }
 
+    /** As mesmas formas como foram usadas: o código pelo WhatsApp que saiu por SMS aparece como Código por SMS. */
+    public function usedAuthLabel(): ?string
+    {
+        return implode(' + ', array_map(fn ($m) => self::AUTH_METHODS[isset(self::TOKEN_METHODS[$m]) ? $this->tokenVia() : $m], $this->authMethods())) ?: null;
+    }
+
+    /**
+     * O que vale no convite de agora, guardado no registro dele na trilha: uma correção pode trocar depois a participação, a
+     * forma de envio e a de autenticação.
+     *
+     * @return array{type: string, channel: string, auth: list<string>}
+     */
+    public function invitationTerms(): array
+    {
+        // Quem tem e-mail recebe por ele; o envio pelo celular, junto, tem linha própria na trilha (QueuedNotices).
+        return ['type' => (string) $this->type, 'channel' => $this->email ? 'email' : $this->channel(), 'auth' => $this->authMethods()];
+    }
+
     /** Como a assinatura foi autenticada, para a trilha de assinaturas e o comprovante (as formas, separadas por ";"). */
     public function authEvidence(): ?string
     {
@@ -516,7 +564,7 @@ class Recipient extends Model
             'signature' => 'Assinatura desenhada na tela',
             'email' => 'Token de 6 dígitos enviado por e-mail para '.self::maskEmail($this->email).' e confirmado na assinatura',
             'sms' => 'Token de 6 dígitos enviado por SMS para '.Phone::mask($this->phone).' e confirmado na assinatura',
-            'whatsapp' => 'Token de 6 dígitos enviado pelo WhatsApp para '.Phone::mask($this->phone).' e confirmado na assinatura',
+            'whatsapp' => 'Token de 6 dígitos enviado '.SigningService::tokenVia($this->tokenVia()).' para '.Phone::mask($this->phone).' e confirmado na assinatura',
             'document' => $this->documentEvidence(),
             'selfie' => $this->selfieEvidence(),
             'whatsapp_sign' => $this->whatsappSignEvidence(),
@@ -553,9 +601,8 @@ class Recipient extends Model
     {
         $docs = $this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get();
         $front = $docs->firstWhere('side', 'front');
-        $type = $front?->typeLabel();
+        $type = $front?->declaredLabel();
 
-        // O texto não é lido desde 16/11/2026 (sem reconhecimento): o tipo é o escolhido por quem assina.
         $camera = ($front?->analysis['capture']['source'] ?? null) === 'whatsapp' ? 'pela câmera do celular, no WhatsApp' : 'pela câmera do navegador';
 
         $what = $docs->firstWhere('side', 'back') || ! $front ? 'frente e verso fotografados' : 'lado com a foto fotografado';
@@ -572,19 +619,27 @@ class Recipient extends Model
         return $single ? 'documento pessoal (o lado com a foto) fotografado pela câmera' : 'documento pessoal (frente e verso) fotografado pela câmera';
     }
 
-    /** O tipo reconhecido pelo texto impresso, quando lido; senão, o que o signatário escolheu. */
     protected function selfieEvidence(): string
     {
-        $docs = $this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get();
-        $selfie = $docs->firstWhere('side', 'selfie');
-        $type = $selfie ? ($selfie->recognized_type ? $selfie->typeLabel().' reconhecido pelo texto impresso' : $selfie->typeLabel()) : null;
+        $selfie = $this->selfie();
 
-        return 'Selfie com o documento pessoal'.($type ? " ({$type})" : '').': rosto e documento fotografados juntos pela câmera frontal do navegador, com o rosto detectado na moldura e o documento ao lado';
+        return 'Selfie com o documento pessoal'.($selfie ? " ({$selfie->declaredLabel()})" : '').': rosto e documento fotografados juntos pela '.($selfie?->cameraLabel() ?? 'câmera do navegador').', com o rosto detectado na moldura e o documento ao lado';
+    }
+
+    protected function selfie(): ?IdentityDocument
+    {
+        return ($this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get())->firstWhere('side', 'selfie');
     }
 
     public function identityDocuments(): HasMany
     {
         return $this->hasMany(IdentityDocument::class)->orderByRaw("CASE side WHEN 'front' THEN 0 WHEN 'back' THEN 1 ELSE 2 END");
+    }
+
+    /** Papel no modelo (Cliente, Testemunha); sem ele, o nome da pessoa que já está no modelo. */
+    public function roleLabel(): ?string
+    {
+        return $this->role_name ?: $this->name;
     }
 
     /** E-mail ou celular (forma de envio) para trilha de auditoria e certificado. */
@@ -593,9 +648,10 @@ class Recipient extends Model
         return $this->email ?: Phone::format($this->phone);
     }
 
+    /** Na ordem em que foram postos (a do botão Próximo na assinatura), como Envelope::fields. */
     public function fields(): HasMany
     {
-        return $this->hasMany(Field::class);
+        return $this->hasMany(Field::class)->orderBy('id');
     }
 
     public function needsAction(): bool

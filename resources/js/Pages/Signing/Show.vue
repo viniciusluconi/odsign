@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { WhatsApp as WhatsAppIcon, ArrowDown, PenLine, CircleCheck, Ban, CircleX, Clock, Lock, Download, MessageSquareText, FileCheck, FileText, FileArchive, FilePlus2 } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
@@ -26,10 +26,10 @@ import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
-import { http } from '@/lib/http';
 import { preloadFirebaseSms, resolveSmsCode, startFirebaseSms, submitSmsCode, type FirebaseSmsChallenge } from '@/lib/firebaseSms';
 import { formatDate } from '@/lib/format';
 import { scrollToElement } from '@/lib/scroll';
+import { signingHttp } from '@/lib/signing';
 import { codeHint } from '@/lib/validation';
 import type { AuthMethod } from '@/types';
 import { toast } from '@/lib/toast';
@@ -38,13 +38,14 @@ import UiSelect from '@/Components/ui/UiSelect.vue';
 
 const appName = computed(() => usePage().props.app?.name ?? 'ODSign');
 
+type TokenChannel = 'email' | 'sms' | 'whatsapp';
 const props = defineProps<{
     token: string;
     state: 'sign' | 'signed' | 'finalizing' | 'completed' | 'declined' | 'voided' | 'expired' | 'waiting' | 'correcting';
     needsCode: boolean;
     /** Remetente exigiu código pelo WhatsApp (depois do código de acesso, se houver os dois). */
     needsWhatsApp?: boolean;
-    whatsapp?: { masked: string; sent: boolean; resend_in: number; ttl: number } | null;
+    whatsapp?: { via: 'sms' | 'whatsapp'; masked: string; sent: boolean; resend_in: number; ttl: number } | null;
     /** Remetente exigiu código por SMS (forma de envio SMS). */
     needsSms?: boolean;
     /** O código por SMS pode sair pelo Firebase (Google): só então a tela prepara as conexões com ele. */
@@ -61,7 +62,7 @@ const props = defineProps<{
         /** Todas as formas, na ordem das etapas (várias desde 28/11/2026); method é a primeira. */
         methods?: AuthMethod[];
         label: string;
-        token?: { channel: 'email' | 'sms' | 'whatsapp'; masked: string; sent: boolean; resend_in: number; ttl: number };
+        token?: { channel: TokenChannel; via: TokenChannel; masked: string; sent: boolean; resend_in: number; ttl: number };
         document?: {
             available: boolean;
             types: Record<string, string>;
@@ -76,7 +77,7 @@ const props = defineProps<{
             handoff_url: string;
         };
     } | null;
-    /** CPF ou CNPJ pedido antes de assinar (null: o remetente não pediu). */
+    /** CPF ou CNPJ pedido antes de assinar (null: o remetente não pediu); o já informado vem parcialmente oculto. */
     taxId?: { value: string | null; kind: 'cpf' | 'cnpj' | null } | null;
     /** Papel na assinatura ("assinar como") e o verbo do botão (null: quem não assina). */
     signAs?: { label: string | null; kind: 'sign' | 'approve' | 'ratify' | 'receipt'; action: string; witness: boolean } | null;
@@ -140,16 +141,63 @@ const adopter = ref<InstanceType<typeof SignatureAdopt> | null>(null);
 const adopting = ref(false);
 const finishing = ref(false);
 const started = ref(false);
-const zoom = ref(window.innerWidth < 900 ? Math.max(0.5, (window.innerWidth - 32) / 612) : 1.2);
+/** Largura da página: muda ao girar o aparelho, no zoom do navegador e com a barra de rolagem. */
+const root = ref<HTMLElement | null>(null);
+const pageWidth = ref(document.documentElement.clientWidth);
+/** Largura livre para o documento, com a margem dos lados. */
+const room = computed(() => pageWidth.value - 32);
+const zoom = computed(() => (pageWidth.value < 900 ? Math.max(0.5, room.value / 612) : 1.2));
+/** Girar o aparelho muda o tamanho das folhas: a que está sendo lida continua no mesmo ponto da tela. */
+function keepPlace(change: () => void) {
+    const top = root.value!.querySelector('header')!.offsetHeight + 1;
+    const sheet = Array.from(root.value!.querySelectorAll('[data-page]')).find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top <= top && r.bottom > top;
+    });
+    const before = sheet?.getBoundingClientRect();
+    change();
+    if (!sheet || !before) return;
+    void nextTick(() => {
+        const after = sheet.getBoundingClientRect();
+        window.scrollBy(0, after.top + ((top - before.top) / before.height) * after.height - top);
+    });
+}
+let pageObserver: ResizeObserver | undefined;
+onMounted(() => {
+    pageObserver = new ResizeObserver(() => {
+        const width = root.value?.clientWidth;
+        if (width && width !== pageWidth.value) keepPlace(() => (pageWidth.value = width));
+    });
+    pageObserver.observe(root.value!);
+});
+onBeforeUnmount(() => pageObserver?.disconnect());
 /**
  * Largura da primeira página na tela: o aviso do topo e a barra de baixo ficam alinhados ao documento (até ele abrir, a
  * largura de uma página Carta; no mínimo 480 px, ou a tela inteira no celular, para um documento estreito não espremer).
  */
-const pageWidth = ref<number | null>(null);
-function onDocumentLoaded(sizes: { w: number; h: number }[]) {
-    if (pageWidth.value === null && sizes[0]) pageWidth.value = Math.ceil(sizes[0].w * zoom.value);
+const firstSheet = ref(612);
+const alignStyle = computed(() => ({ maxWidth: `${Math.max(Math.ceil(Math.min(firstSheet.value * zoom.value, room.value)), Math.min(480, room.value))}px` }));
+// ---------------------------------------------------------------- documento aberto na tela
+type Reader = InstanceType<typeof PdfDocument>;
+const readers: Record<number, Reader | null> = {};
+const reading = reactive<Record<number, 'opening' | 'ready' | 'failed'>>({});
+/** Só dá para assinar com todos os documentos abertos e nenhuma folha incompleta. */
+const opened = computed(() => {
+    const all = props.documents.map((d) => reading[d.id] ?? 'opening');
+    return all.includes('failed') ? 'failed' : all.includes('opening') ? 'opening' : 'ready';
+});
+const settling = ref(false);
+/** O botão Assinar: espera o que está na tela terminar de aparecer; o que não abriu vem para a vista, com o que fazer. */
+async function sign() {
+    if (settling.value) return;
+    settling.value = true;
+    await saveAll();
+    const shown = (await Promise.all(props.documents.map((d) => readers[d.id]?.settled()))).every(Boolean);
+    settling.value = false;
+    if (shown) return finish();
+    scrollToElement(document.querySelector('[data-problem]'), 'center');
+    toast(`Parte do documento não apareceu. Selecione Tentar de novo antes de ${actionLabel.value.toLowerCase()}.`, 'error');
 }
-const alignStyle = computed(() => ({ maxWidth: `${Math.max(pageWidth.value ?? Math.ceil(612 * zoom.value), Math.min(480, window.innerWidth - 32))}px` }));
 const codeForm = useForm({ code: '' });
 // ---------------------------------------------------------------- código pelo WhatsApp
 const waForm = useForm({ code: '' });
@@ -201,9 +249,9 @@ function sendSmsCode() {
 const phoneGate = computed(() => {
     if (props.state !== 'sign' && props.state !== 'completed') return null;
     if (props.needsWhatsApp && props.whatsapp)
-        return { info: props.whatsapp, via: 'pelo WhatsApp', icon: WhatsAppIcon, inputId: 'wa-code', form: waForm, wait: waWait.value, sending: waSending.value, error: waError.value, send: sendWhatsAppCode, verify: () => waForm.post(route('signing.whatsapp.verify', props.token)) };
+        return { info: props.whatsapp, ...(props.whatsapp.via === 'sms' ? { via: 'por SMS', icon: MessageSquareText } : { via: 'pelo WhatsApp', icon: WhatsAppIcon }), inputId: 'wa-code', form: waForm, wait: waWait.value, sending: waSending.value, error: waError.value, send: sendWhatsAppCode, verify: () => waForm.post(route('signing.whatsapp.verify', props.token), { onSuccess: () => waForm.reset() }) };
     if (props.needsSms && props.sms)
-        return { info: props.sms, via: 'por SMS', icon: MessageSquareText, inputId: 'sms-code', form: smsForm, wait: smsWait.value, sending: smsSending.value, error: smsError.value, send: sendSmsCode, verify: () => submitSmsCode(smsForm, 'signing', () => smsForm.post(route('signing.sms.verify', props.token))) };
+        return { info: props.sms, via: 'por SMS', icon: MessageSquareText, inputId: 'sms-code', form: smsForm, wait: smsWait.value, sending: smsSending.value, error: smsError.value, send: sendSmsCode, verify: () => submitSmsCode(smsForm, 'signing', () => smsForm.post(route('signing.sms.verify', props.token), { onSuccess: () => smsForm.reset() })) };
     return null;
 });
 const sendPhoneCode = () => phoneGate.value?.send();
@@ -216,28 +264,30 @@ const method = computed<AuthMethod | null>(() => props.auth?.method ?? null);
 const methods = computed<AuthMethod[]>(() => props.auth?.methods ?? (props.auth?.method ? [props.auth.method] : []));
 const has = (m: AuthMethod) => methods.value.includes(m);
 const multi = computed(() => methods.value.length > 1);
-/** Fotos aceitas nesta visita (o estado da página só é recarregado depois). */
+/** Fotos confirmadas nesta visita; docOk e selfieOk, as que o servidor já aceitou, em qualquer uma. */
 const docDone = ref(false);
 const selfieDone = ref(false);
-const docOk = computed(() => docDone.value || !!(props.auth?.document?.front && props.auth.document.back));
-const selfieOk = computed(() => selfieDone.value || !!props.auth?.selfie?.photo);
-/** Assinatura na tela já desenhada nesta sessão (ou antes, pelo mesmo link). */
-const drawn = ref(props.recipient.has_signature && props.recipient.signature_type === 'draw');
+const docOk = computed(() => !!(props.auth?.document?.front && props.auth.document.back));
+const selfieOk = computed(() => !!props.auth?.selfie?.photo);
+/** Desenho confirmado nesta visita. O de uma visita anterior (savedDrawing) aparece na janela antes de valer. */
+const drawn = ref(false);
+const savedDrawing = computed(() => (props.recipient.signature_type === 'draw' ? props.recipient.signature_image : null));
 /** O desenho foi aberto pelo botão Assinar: ao adotar, a assinatura é concluída em seguida. */
 const finishAfterAdopt = ref(false);
 const captureOpen = ref(false);
 const selfieOpen = ref(false);
 // ---------------------------------------------------------------- CPF ou CNPJ antes de assinar
-const taxIdValue = ref<string | null>(props.taxId?.value ?? null);
+const taxIdNow = ref(props.taxId);
+const taxIdLabel = computed(() => (taxIdNow.value?.kind === 'cnpj' ? 'CNPJ' : 'CPF'));
 const taxIdOpen = ref(false);
 /** O passo do CPF foi aberto pelo botão Assinar: ao confirmar, a assinatura segue para a forma de autenticação. */
 const continueAfterTaxId = ref(false);
 watch(
     () => props.taxId?.value,
-    (v) => (taxIdValue.value = v ?? null),
+    () => (taxIdNow.value = props.taxId),
 );
-function onTaxIdSaved(v: string) {
-    taxIdValue.value = v;
+function onTaxIdSaved(v: NonNullable<typeof props.taxId>) {
+    taxIdNow.value = v;
     if (continueAfterTaxId.value) {
         continueAfterTaxId.value = false;
         finish();
@@ -255,7 +305,10 @@ const tokenSent = ref(!!props.auth?.token?.sent);
 const { wait: tokenWait, restart: restartTokenWait } = useCountdown(() => props.auth?.token?.resend_in);
 /** O código da assinatura (e-mail, SMS ou WhatsApp), quando uma das formas pede: é sempre a última etapa. */
 const tokenMethod = computed(() => props.auth?.token?.channel ?? null);
-const tokenVia = computed(() => (tokenMethod.value === 'email' ? 'por e-mail' : tokenMethod.value === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
+/** Por onde o código saiu: com o WhatsApp fora, a reserva manda por SMS o código pedido pelo WhatsApp. */
+const tokenSentVia = ref<TokenChannel | null>(null);
+const TOKEN_VIA: Record<TokenChannel, string> = { email: 'por e-mail', sms: 'por SMS', whatsapp: 'pelo WhatsApp' };
+const tokenVia = computed(() => TOKEN_VIA[tokenSentVia.value ?? props.auth?.token?.via ?? 'whatsapp']);
 const usesToken = computed(() => !!tokenMethod.value);
 /** A etapa que conclui: o código, senão a última câmera (que mostra a rubrica e o botão final), senão a confirmação. */
 const finalStep = computed(() => (usesToken.value ? 'token' : has('selfie') ? 'selfie' : has('document') ? 'document' : 'confirm'));
@@ -281,10 +334,11 @@ async function sendToken() {
     tokenSending.value = true;
     tokenError.value = null;
     try {
-        const res = await http<{ resend_in: number; firebase?: FirebaseSmsChallenge }>(route('signing.token.send', props.token), 'POST');
+        const res = await signingHttp<{ via: TokenChannel; resend_in: number; firebase?: FirebaseSmsChallenge }>(route('signing.token.send', props.token), 'POST');
         // Token por SMS pelo Firebase: o navegador pede o SMS (com a SMS Mais de reserva).
         if (res.firebase) void startFirebaseSms(res.firebase);
         tokenSent.value = true;
+        tokenSentVia.value = res.via;
         restartTokenWait(res.resend_in);
     } catch (e) {
         tokenError.value = (e as Error).message;
@@ -317,10 +371,11 @@ function onSelfieDone() {
     else finish();
 }
 const hasFields = computed(() => fields.value.length > 0);
+const hasInitialsField = computed(() => fields.value.some((f) => f.type === 'initials'));
 // Termo da janela de assinatura: as iniciais só entram quando a janela as pede (envelopes com campos) ou quando o
 // documento tem campo Rubricar desta pessoa; na assinatura na tela, só desenhada, não há iniciais.
 const adoptTerms = computed(() =>
-    !has('signature') || fields.value.some((f) => f.type === 'initials')
+    !has('signature') || hasInitialsField.value
         ? 'concordo que a assinatura e as iniciais sejam a representação eletrônica da minha assinatura e iniciais para todos os fins em que eu as utilizar em documentos, inclusive contratos juridicamente vinculativos.'
         : 'concordo que a assinatura desenhada seja a representação eletrônica da minha assinatura para todos os fins em que eu a utilizar em documentos, inclusive contratos juridicamente vinculativos.',
 );
@@ -415,8 +470,8 @@ const continueAfterRequests = ref(false);
 /** A janela foi pedida pelo "Enviar agora" do aviso: o carregamento do aceite do termo aparece nele, não no Assinar. */
 const requestsFromNotice = ref(false);
 watch(consenting, (v) => !v && (requestsFromNotice.value = false));
-/** Assinar carregando (cabeçalho e barra): aceitando o termo por ele ou concluindo a assinatura. */
-const signBusy = computed(() => finishing.value || (consenting.value && !requestsFromNotice.value));
+/** Assinar carregando (cabeçalho e barra): o documento ainda abre, o termo está sendo aceito ou a assinatura, concluída. */
+const signBusy = computed(() => opened.value === 'opening' || settling.value || finishing.value || (consenting.value && !requestsFromNotice.value));
 function openRequests(continueAfter = false) {
     // Enviar os documentos pedidos já é parte da assinatura: o termo vale a partir daqui.
     if (!consented.value) return ensureConsent(() => openRequests(continueAfter));
@@ -436,7 +491,7 @@ const stepsText = computed(() => {
     if (!method.value) return howText.value;
     const steps: string[] = [];
     if (missingRequests.value.length) steps.push(missingRequests.value.length === 1 ? 'envia o documento pedido' : `envia os ${missingRequests.value.length} documentos pedidos`);
-    if (props.taxId && !taxIdValue.value) steps.push('digita seu CPF');
+    if (props.taxId && !taxIdNow.value?.value) steps.push('digita seu CPF');
     if (initialsPending.value) steps.push(props.initials!.pages === 1 ? 'rubrica a página' : `rubrica as ${props.initials!.pages} páginas`);
     if (!steps.length) return howText.value;
     if (multi.value) {
@@ -480,12 +535,14 @@ const adoptButton = computed(() => (finishAfterAdopt.value ? (initialsPending.va
 
 const isAuto = (t: string) => ['date_signed', 'name', 'email'].includes(t);
 const filled = (f: FieldInfo) => f.value !== null && f.value !== undefined && f.value !== '';
-const pending = computed(() => fields.value.filter((f) => f.required && !f.read_only && !isAuto(f.type) && !filled(f)));
+/** Campos que o servidor não guardou, com o motivo: o que a pessoa digitou fica na tela, e o campo segue pendente. */
+const unsaved = reactive(new Map<number, string>());
+const pending = computed(() => fields.value.filter((f) => unsaved.has(f.id!) || (f.required && !f.read_only && !isAuto(f.type) && !filled(f))));
 const ready = computed(() => pending.value.length === 0);
 /** Barra "Pronto para assinar?" no rodapé (com ela, no celular, o botão do cabeçalho some). */
 const barVisible = computed(() => ready.value && (started.value || !hasFields.value) && !locked.value && !doneInfo.value);
 /** Envelope com campos no documento: o botão flutuante que leva ao próximo campo, até a barra de baixo entrar. */
-const guideVisible = computed(() => hasFields.value && (!ready.value || !started.value) && !locked.value && !doneInfo.value);
+const guideVisible = computed(() => hasFields.value && opened.value === 'ready' && (!ready.value || !started.value) && !locked.value && !doneInfo.value);
 /**
  * Altura da barra de baixo, medida: o fim da página reserva o mesmo espaço, para a barra nunca cobrir o fim do documento
  * nem o rodapé (no celular, a frase dos passos, a do termo e o CPF podem somar quatro ou cinco linhas). Até medir, a
@@ -507,13 +564,26 @@ watch(
 );
 onBeforeUnmount(() => barObserver?.disconnect());
 
-async function save(f: FieldInfo, value: string | null) {
+/** Os campos vão ao servidor um de cada vez, na ordem em que foram preenchidos. */
+let saving: Promise<void> = Promise.resolve();
+function save(f: FieldInfo, value: string | null) {
     f.value = value;
-    try {
-        await http(route('signing.field', [props.token, f.id]), 'PUT', { value });
-    } catch (e) {
-        toast((e as Error).message, 'error');
-    }
+    saving = saving.then(async () => {
+        try {
+            await signingHttp(route('signing.field', [props.token, f.id]), 'PUT', { value });
+            unsaved.delete(f.id!);
+        } catch (e) {
+            unsaved.set(f.id!, (e as Error).message);
+            toast((e as Error).message, 'error');
+        }
+    });
+}
+/** Espera o que está a caminho e manda de novo o que o servidor não guardou: a conexão pode ter voltado. */
+async function saveAll() {
+    const lost = fields.value.filter((f) => unsaved.has(f.id!));
+    await saving;
+    lost.filter((f) => unsaved.has(f.id!)).forEach((f) => save(f, f.value ?? null));
+    await saving;
 }
 function goNext() {
     started.value = true;
@@ -524,7 +594,8 @@ function goNext() {
     nextTick(() => (el?.querySelector('input,select,textarea,button') as HTMLElement | null)?.focus());
 }
 /** Botão flutuante: leva ao próximo campo; quando já diz "Assinar", leva à assinatura e abre a janela dela, como o campo. */
-function guide() {
+async function guide() {
+    if (unsaved.size) await saveAll();
     const next = pending.value[0];
     if (!started.value || next?.type !== 'signature') return goNext();
     scrollToElement(document.querySelector<HTMLElement>(`[data-field-id="${next.id}"]`), 'center');
@@ -535,17 +606,21 @@ function clickSignature(f: FieldInfo) {
     adoptOpen.value = true; // também permite trocar a assinatura já adotada
 }
 async function adopt() {
-    const sig = await adopter.value?.produce();
-    if (!sig) return;
+    if (adopting.value) return;
     adopting.value = true;
     try {
-        const res = await http<{ fields: FieldInfo[] }>(route('signing.adopt', props.token), 'POST', { ...sig, remember: true });
-        fields.value = res.fields;
+        if (!adopter.value?.kept) {
+            const sig = await adopter.value?.produce();
+            if (!sig) return;
+            const res = await signingHttp<{ fields: FieldInfo[] }>(route('signing.adopt', props.token), 'POST', { ...sig, remember: true });
+            const typed = new Map(fields.value.map((f) => [f.id, f.value]));
+            fields.value = res.fields.map((f) => (unsaved.has(f.id!) ? { ...f, value: typed.get(f.id) } : f));
+            signaturePreview.value = sig.signature;
+            initialsPreview.value = sig.initials_image;
+        }
         hasSignature.value = true;
-        if (sig.type === 'draw') drawn.value = true;
+        drawn.value = true;
         adoptOpen.value = false;
-        signaturePreview.value = sig.signature;
-        initialsPreview.value = sig.initials_image;
         if (finishAfterAdopt.value && ready.value) {
             finishAfterAdopt.value = false;
             // Com outras formas depois do desenho (documento, selfie, código), segue para a próxima etapa.
@@ -569,7 +644,7 @@ function finish() {
     // Documentos pedidos pelo remetente: os obrigatórios antes de tudo, numa janela que segue para a assinatura.
     if (missingRequests.value.length) return openRequests(true);
     // CPF ou CNPJ antes de tudo, quando o remetente pediu (marcado por padrão em Preparar).
-    if (props.taxId && !taxIdValue.value) {
+    if (props.taxId && !taxIdNow.value?.value) {
         continueAfterTaxId.value = true;
         taxIdOpen.value = true;
         return;
@@ -580,15 +655,14 @@ function finish() {
         adoptOpen.value = true;
         return;
     }
-    // Fotos já aceitas (janela fechada antes de concluir, ou tiradas no celular): se esta câmera é a última etapa e a
-    // rubrica está pendente, ela abre em "aceita", com as iniciais junto do botão final; a rubrica nunca é confirmada sem
-    // aparecer.
-    if (has('document') && (!docOk.value || (finalStep.value === 'document' && initialsPending.value && !docDone.value))) {
+    // Fotos já aceitas noutra visita, no celular ou com a janela fechada antes de concluir: a câmera abre em "aceita", e a
+    // pessoa confirma o que está mandando (com a rubrica junto, quando esta é a última etapa).
+    if (has('document') && !docDone.value) {
         if (!docOk.value && !props.auth?.document?.available) return toast('A verificação de documentos está indisponível no momento. Tente de novo mais tarde.', 'error');
         captureOpen.value = true;
         return;
     }
-    if (has('selfie') && (!selfieOk.value || (finalStep.value === 'selfie' && initialsPending.value && !selfieDone.value))) {
+    if (has('selfie') && !selfieDone.value) {
         if (!selfieOk.value && !props.auth?.selfie?.available) return toast('A verificação da selfie está indisponível no momento. Tente de novo mais tarde.', 'error');
         selfieOpen.value = true;
         return;
@@ -620,18 +694,18 @@ async function submitFinish(code?: string) {
     }
     // A rubrica (quando pedida) vai na mesma confirmação: a janela final mostrou as iniciais.
     router.post(route('signing.finish', props.token), { ...(code ? { code } : {}), ...(initialsPending.value ? { initials: true } : {}) }, {
-        // Com erro (token errado, documento faltando) a página fica como está: a janela do token continua aberta.
-        preserveState: 'errors',
-        preserveScroll: true,
-        onFinish: () => (finishing.value = false),
-        onError: (e) => {
+        ...outcome('assinatura', () => (finishing.value = false)),
+        // Com erro (token errado, documento faltando), a janela do token continua aberta.
+        onError: async (e) => {
+            await nextTick();
+            if (away.value) return; // a página já mostra o que houve
             if (e.code) tokenError.value = e.code as string;
             else if (e.attachments) {
                 tokenOpen.value = false;
                 linkConfirmOpen.value = false;
                 router.reload({ only: ['attachments'], onSuccess: () => openRequests(true) });
             } else if (e.tax_id) {
-                taxIdValue.value = null;
+                taxIdNow.value = { value: null, kind: null };
                 tokenOpen.value = false;
                 linkConfirmOpen.value = false;
                 continueAfterTaxId.value = true;
@@ -642,6 +716,61 @@ async function submitFinish(code?: string) {
         },
     });
 }
+function decline() {
+    declineForm.post(route('signing.decline', props.token), outcome('recusa', () => undefined));
+}
+// ---------------------------------------------------------------- resposta que não chega e página que mudou de situação
+/** A assinatura ou a recusa saiu sem resposta: a página espera a conexão para perguntar ao servidor se ela valeu. */
+const unknown = ref<'assinatura' | 'recusa' | null>(null);
+let asking: ReturnType<typeof setTimeout> | undefined;
+function ask(what: 'assinatura' | 'recusa') {
+    unknown.value = what;
+    const later = () => {
+        asking = setTimeout(() => ask(what), 3000);
+        return false;
+    };
+    const answered = async (message: string) => {
+        unknown.value = null;
+        await nextTick();
+        if (!away.value) toast(message, 'error', undefined, 10000);
+    };
+    router.reload({
+        onSuccess: () => answered(`A conexão caiu e a sua ${what} ainda não foi registrada. Tente de novo.`),
+        onError: (errors) => answered(Object.values(errors)[0] as string),
+        onNetworkError: later,
+        onHttpException: (response) => (response.headers['x-inertia'] ? undefined : later()),
+    });
+}
+onBeforeUnmount(() => clearTimeout(asking));
+/** Concluir e recusar: sem a resposta, só o servidor sabe se valeu. A pessoa nunca fica na dúvida nem repete às cegas. */
+function outcome(what: 'assinatura' | 'recusa', done: () => void) {
+    const offline = !navigator.onLine;
+    let lost = false;
+    const lose = () => {
+        lost = true;
+        return false;
+    };
+    return {
+        // A página fica como está enquanto o documento espera pela pessoa; quando a situação muda, as janelas fecham (away).
+        preserveState: true,
+        preserveScroll: true,
+        onNetworkError: lose,
+        onHttpException: (response: { headers: Record<string, unknown> }) => (response.headers['x-inertia'] ? undefined : lose()),
+        onFinish: () => {
+            done();
+            if (!lost) return;
+            if (offline) toast(`Sem conexão. Sua ${what} ainda não foi registrada: confira a internet e tente de novo.`, 'error', undefined, 10000);
+            else ask(what);
+        },
+    };
+}
+/** A página mudou de situação (assinada, recusada, anulada) ou voltou a pedir o código: nada fica aberto por cima dela. */
+const away = computed(() => props.state !== 'sign' || locked.value);
+watch(away, (gone) => {
+    if (!gone) return;
+    for (const open of [adoptOpen, declineOpen, captureOpen, selfieOpen, taxIdOpen, tokenOpen, linkConfirmOpen, requestsOpen]) open.value = false;
+    finishAfterAdopt.value = continueAfterTaxId.value = continueAfterRequests.value = false;
+});
 // Os avisos seguintes chegam pela forma de envio de cada um (e-mail, WhatsApp ou SMS): os textos não citam o canal.
 const doneInfo = computed(() => {
     switch (props.state) {
@@ -671,7 +800,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 <template>
     <Head :title="envelope.subject" />
     <!-- Com a barra fixa de baixo, o espaço dela no fim da página (a altura medida): o rodapé (Verificar, Privacidade) não fica escondido -->
-    <div class="flex min-h-screen flex-col bg-canvas" :class="{ 'pb-44 sm:pb-36': barVisible && !barHeight }" :style="barVisible && barHeight ? { paddingBottom: `${barHeight}px`, '--ods-bottom-bar': `${barHeight}px` } : guideVisible ? { paddingBottom: '5.5rem', '--ods-bottom-bar': '4.5rem' } : undefined">
+    <div ref="root" class="flex min-h-screen flex-col bg-canvas" :class="{ 'pb-44 sm:pb-36': barVisible && !barHeight }" :style="barVisible && barHeight ? { paddingBottom: `${barHeight}px`, '--ods-bottom-bar': `${barHeight}px` } : guideVisible ? { paddingBottom: '5.5rem', '--ods-bottom-bar': '4.5rem' } : undefined">
         <header class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-outline-variant bg-surface px-4 sm:gap-4 sm:px-5">
             <AppLogo name="" />
             <div class="min-w-0 flex-1">
@@ -686,7 +815,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     :variant="ready ? 'primary' : 'secondary'"
                     :class="{ 'max-sm:hidden': barVisible }"
                     :loading="signBusy"
-                    @click="finish"
+                    @click="sign"
                     >{{ actionLabel }}</UiButton
                 >
                 <UiRowMenu
@@ -698,9 +827,9 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Código de acesso -->
         <SigningGate v-if="needsCode" :icon="Lock" title="Código de acesso" :contact="`Não tem o código? Fale com ${envelope.sender.name} (${envelope.sender.email}).`">
-            <form @submit.prevent="codeForm.post(route('signing.code', token))">
+            <form @submit.prevent="codeForm.post(route('signing.code', token), { onSuccess: () => codeForm.reset() })">
                 <p class="mt-1 text-sm text-on-surface-variant">{{ envelope.sender.name }} protegeu este documento. Digite o código combinado com o remetente.</p>
-                <div class="mt-5"><UiInput id="code" v-model="codeForm.code" label="Código" required autofocus autocomplete="off" maxlength="50" :error="codeForm.errors.code" /></div>
+                <div class="mt-5"><UiInput id="code" v-model="codeForm.code" label="Código" required autofocus autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="50" :error="codeForm.errors.code" /></div>
                 <UiButton type="submit" variant="primary" block class="mt-4" :loading="codeForm.processing">Validar</UiButton>
             </form>
         </SigningGate>
@@ -754,7 +883,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 </div>
             </div>
             <div v-if="state === 'completed' && envelope.final_url" class="mt-6 w-full">
-                <PdfDocument :url="envelope.final_url" :scale="zoom" :document-id="0" />
+                <PdfDocument :url="envelope.final_url" :scale="zoom" :room="room" :document-id="0" @refused="router.reload()" />
             </div>
         </main>
 
@@ -796,15 +925,25 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     <p class="min-w-0 truncate font-medium text-on-surface" v-tooltip.truncated="d.name">Documento {{ i + 1 }} de {{ documents.length }} · {{ d.name }}</p>
                     <span class="shrink-0 text-xs text-on-surface-variant tabular-nums">{{ d.pages === 1 ? '1 página' : `${d.pages} páginas` }}</span>
                 </div>
-                <PdfDocument :url="d.url" :scale="zoom" :document-id="d.id" @loaded="(sizes) => i === 0 && onDocumentLoaded(sizes)">
+                <PdfDocument
+                    :ref="(el) => (readers[d.id] = el as Reader | null)"
+                    :url="d.url"
+                    :scale="zoom"
+                    :room="room"
+                    :document-id="d.id"
+                    @loaded="(sizes) => i === 0 && sizes[0] && (firstSheet = sizes[0].w)"
+                    @status="(s) => (reading[d.id] = s)"
+                    @refused="router.reload()"
+                >
                     <template #overlay="{ page, scale }">
                         <div
                             v-for="f in fields.filter((x) => x.document_id === d.id && x.page === page)"
                             :key="f.id"
                             class="absolute"
+                            :class="unsaved.has(f.id!) && 'rounded-xs outline-2 outline-danger-600'"
                             :style="fieldStyle(f, scale)"
                             :data-field-id="f.id"
-                            v-tooltip="f.tooltip || (f.required ? 'Obrigatório' : 'Opcional')"
+                            v-tooltip="unsaved.get(f.id!) || f.tooltip || (f.required ? 'Obrigatório' : 'Opcional')"
                         >
                             <!-- assinatura / iniciais -->
                             <button
@@ -841,27 +980,30 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                                 :options="(f.options ?? []).map((o) => ({ value: o, label: o }))"
                                 @update:model-value="(v) => save(f, v === null ? null : String(v))"
                             />
-                            <!-- texto / número / nota / empresa / cargo -->
+                            <!-- texto / número / nota / empresa / cargo: defaultValue, porque :value apagaria o texto pela metade a cada vez
+                                 que o leitor desenha uma folha -->
                             <textarea
                                 v-else-if="f.type === 'note'"
-                                class="h-full w-full resize-none rounded-xs border border-primary bg-primary-container/70 px-1"
-                                :value="f.value ?? ''"
+                                class="block h-full w-full resize-none rounded-xs border border-primary bg-primary-container/70 px-1"
+                                :defaultValue="f.value ?? ''"
                                 :readonly="f.read_only"
                                 :maxlength="f.max_length"
                                 :placeholder="f.label ?? ''"
                                 :aria-label="f.label || 'Nota'"
+                                :aria-invalid="unsaved.has(f.id!)"
                                 @change="save(f, ($event.target as HTMLTextAreaElement).value || null)"
                             />
                             <input
                                 v-else
-                                class="h-full w-full rounded-xs border bg-primary-container/70 px-1"
+                                class="block h-full w-full rounded-xs border bg-primary-container/70 px-1"
                                 :class="f.required && !filled(f) ? 'border-primary' : 'border-outline'"
-                                :value="f.value ?? ''"
+                                :defaultValue="f.value ?? ''"
                                 :readonly="f.read_only"
                                 :maxlength="f.max_length"
                                 :inputmode="f.type === 'number' ? 'decimal' : undefined"
                                 :placeholder="f.label || (f.type === 'company' ? 'Empresa' : f.type === 'title' ? 'Cargo' : '')"
                                 :aria-label="f.label || FIELD_LABELS[f.type] || 'Campo'"
+                                :aria-invalid="unsaved.has(f.id!)"
                                 @change="save(f, ($event.target as HTMLInputElement).value || null)"
                             />
                         </div>
@@ -875,18 +1017,18 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     <div class="flex items-start gap-3 sm:min-w-0 sm:flex-1 sm:items-center">
                         <UiIconAvatar v-if="method" :icon="AUTH_ICONS[method]" tone="accent" size="lg" class="max-sm:hidden" />
                         <div class="min-w-0">
-                            <h2 class="text-xl font-semibold max-sm:hidden">{{ readyTitle }}</h2>
-                            <p class="text-sm text-on-surface-variant sm:mt-0.5 sm:text-base">{{ stepsText }}</p>
+                            <h2 class="text-xl font-semibold max-sm:hidden">{{ opened === 'failed' ? 'Falta abrir o documento' : readyTitle }}</h2>
+                            <p class="text-sm text-on-surface-variant sm:mt-0.5 sm:text-base">{{ opened === 'failed' ? `Parte do documento não apareceu. Selecione Tentar de novo na página para ler tudo antes de ${actionLabel.toLowerCase()}.` : stepsText }}</p>
                             <p v-if="!consented" class="mt-1 text-xs text-on-surface-variant">
                                 Ao selecionar {{ actionLabel }}, você aceita o <button type="button" class="ods-hit text-accent-600 underline" @click="termOpen = true">termo de uso</button>.
                             </p>
-                            <p v-if="taxId && taxIdValue" class="mt-1 text-sm text-on-surface-variant">
-                                {{ taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF' }} <b class="font-medium text-on-surface tabular-nums">{{ taxIdValue }}</b> ·
-                                <UiButton variant="link" :aria-label="`Alterar o ${taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF'}`" @click="changeTaxId">Alterar</UiButton>
+                            <p v-if="taxIdNow?.value" class="mt-1 text-sm text-on-surface-variant">
+                                {{ taxIdLabel }} <b class="font-medium text-on-surface tabular-nums">{{ taxIdNow.value }}</b> ·
+                                <UiButton variant="link" :aria-label="`Alterar o ${taxIdLabel}`" @click="changeTaxId">Alterar</UiButton>
                             </p>
                         </div>
                     </div>
-                    <UiButton variant="primary" size="lg" class="w-full shrink-0 sm:w-auto sm:min-w-40" :loading="signBusy" @click="finish">{{ actionLabel }}</UiButton>
+                    <UiButton variant="primary" size="lg" class="w-full shrink-0 sm:w-auto sm:min-w-40" :loading="signBusy" @click="sign">{{ actionLabel }}</UiButton>
                 </div>
             </div>
         </main>
@@ -902,13 +1044,13 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <div class="mt-4 max-h-56 overflow-y-auto rounded-md border border-outline-variant bg-surface px-4 pt-4 text-sm text-on-surface-variant" tabindex="0" role="region" aria-label="Termo de uso de assinatura eletrônica">
                 <p class="mb-2 font-semibold text-on-surface">Termo de uso de assinatura eletrônica</p>
                 <p>Ao continuar, você concorda em receber e assinar este documento em formato eletrônico e admite como válida a assinatura eletrônica feita nesta plataforma, como meio de comprovar a autoria e a integridade do documento (art. 10, § 2º, da MP nº 2.200-2/2001).</p>
-                <p class="mt-2">Registraremos seu e-mail, endereço IP, navegador, data e hora de cada ação e o resumo criptográfico (SHA-256) do documento, que constarão no certificado de conclusão.</p>
+                <p class="mt-2">Registraremos seu e-mail, endereço IP, navegador, data e hora de cada ação e o resumo criptográfico (SHA-256) do documento, que constarão no comprovante de conclusão.</p>
                 <p v-if="has('link')" class="mt-2">Este link é pessoal: o acesso por ele e a sua confirmação na tela registram a assinatura, que será incluída na trilha de assinaturas anexada ao fim do documento.</p>
                 <p v-if="has('signature')" class="mt-2">Você vai desenhar sua assinatura na tela; ela será incluída na trilha de assinaturas anexada ao fim do documento.</p>
                 <p v-if="usesToken" class="mt-2">Para confirmar a assinatura, enviaremos um código de 6 dígitos {{ tokenVia }} para {{ auth?.token?.masked }}.</p>
                 <p v-if="has('document')" class="mt-2">Para confirmar a assinatura, você vai fotografar a frente e o verso de um documento pessoal com foto pela câmera deste aparelho. As fotos ficam guardadas com segurança e são anexadas à trilha de assinaturas do documento assinado, que as partes recebem.</p>
                 <p v-if="has('selfie')" class="mt-2">Para confirmar a assinatura, você vai tirar uma selfie segurando um documento pessoal com foto, pela câmera da frente deste aparelho. A foto fica guardada com segurança e é anexada à trilha de assinaturas do documento assinado, que as partes recebem.</p>
-                <p v-if="taxId" class="mt-2">Antes de assinar, você vai digitar o seu CPF (ou o CNPJ, se assinar por uma empresa), que constará na trilha de assinaturas.</p>
+                <p v-if="taxId" class="mt-2">Antes de assinar, você vai digitar o seu CPF{{ signAs?.witness ? '' : ' (ou o CNPJ, se assinar por uma empresa)' }}, que constará na trilha de assinaturas.</p>
                 <p v-if="consentExtras" class="mt-2">{{ consentExtras }}</p>
                 <p class="mt-2">Você pode recusar a assinatura a qualquer momento pelo menu "Outras ações" e solicitar uma cópia em papel ao remetente.</p>
                 <p v-if="legal?.terms_url || legal?.privacy_url" class="mt-2">
@@ -923,7 +1065,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Adotar assinatura (aberta pelo Assinar: o botão já conclui a assinatura, com a rubrica junto quando pedida) -->
         <UiModal v-model:open="adoptOpen" :title="has('signature') ? 'Assinatura na tela' : 'Adotar sua assinatura'" size="lg" @update:open="(v) => !v && (finishAfterAdopt = false)">
-            <SignatureAdopt ref="adopter" :name="savedSignature?.full_name || recipient.name" :initials="savedSignature?.initials || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" />
+            <SignatureAdopt ref="adopter" :name="savedSignature?.full_name || recipient.name" :initials="savedSignature?.initials || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" :saved="method === 'signature' ? savedDrawing : null" :with-initials="hasInitialsField" />
             <InitialsNote v-if="finishAfterAdopt && initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
             <p class="mt-4 text-xs text-on-surface-variant">Ao selecionar {{ adoptButton }}, {{ adoptTerms }}</p>
             <template #footer>
@@ -996,7 +1138,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Documentos pedidos pelo remetente: enviados antes de assinar; aberta pelo botão de assinar, segue para a assinatura -->
         <UiModal v-if="requests.length" v-model:open="requestsOpen" :title="requests.length === 1 ? 'Envie o documento pedido' : 'Envie os documentos pedidos'" size="md" @update:open="(v) => !v && (continueAfterRequests = false)">
-            <p class="mb-4 text-sm text-on-surface-variant">{{ envelope.sender.name }} pediu {{ requests.length === 1 ? 'este documento' : 'estes documentos' }}. Envie em PDF, JPG ou PNG, até 10 MB por arquivo; só o remetente abre os arquivos.</p>
+            <p class="mb-4 text-sm text-on-surface-variant">{{ envelope.sender.name }} pediu {{ requests.length === 1 ? 'este documento' : 'estes documentos' }}. Envie em PDF, JPG ou PNG, até 10 MB por arquivo; só o remetente e os administradores da conta dele abrem os arquivos.</p>
             <SignerRequests v-model="requests" v-model:busy="requestsBusy" :token="token" />
             <template #footer>
                 <UiButton variant="ghost" @click="requestsOpen = false">{{ continueAfterRequests ? 'Cancelar' : 'Fechar' }}</UiButton>
@@ -1007,7 +1149,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         </UiModal>
 
         <!-- CPF ou CNPJ antes de assinar (quando o remetente pediu) -->
-        <TaxIdDialog v-if="taxId" v-model:open="taxIdOpen" :token="token" :sender="envelope.sender.name" :value="taxIdValue" @saved="onTaxIdSaved" @update:open="(v) => !v && (continueAfterTaxId = false)" />
+        <TaxIdDialog v-if="taxId" v-model:open="taxIdOpen" :token="token" :sender="envelope.sender.name" :witness="signAs?.witness" @saved="onTaxIdSaved" @update:open="(v) => !v && (continueAfterTaxId = false)" />
 
         <!-- Recusar -->
         <UiModal v-model:open="declineOpen" title="Recusar assinatura" size="md">
@@ -1016,13 +1158,13 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <template #footer>
                 <UiButton variant="ghost" @click="declineOpen = false">Cancelar</UiButton>
                 <UiTooltip :text="declineForm.reason.trim() ? null : 'Escreva o motivo para recusar.'">
-                    <UiButton variant="danger" class="max-sm:w-full" :loading="declineForm.processing" :disabled="!declineForm.reason.trim()" @click="declineForm.post(route('signing.decline', token))">Recusar</UiButton>
+                    <UiButton variant="danger" class="max-sm:w-full" :loading="declineForm.processing" :disabled="!declineForm.reason.trim()" @click="decline">Recusar</UiButton>
                 </UiTooltip>
             </template>
         </UiModal>
-        <div v-if="finishing" class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-surface/80" role="status">
+        <div v-if="finishing || unknown" class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-surface/80 p-6 text-center" role="status">
             <UiSpinner size="lg" decorative />
-            <p class="font-medium text-on-surface">Finalizando a sua assinatura…</p>
+            <p class="font-medium text-on-surface">{{ unknown ? `A conexão caiu. Conferindo se a sua ${unknown} foi registrada…` : 'Finalizando a sua assinatura…' }}</p>
         </div>
         <UiToaster />
     </div>

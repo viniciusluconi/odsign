@@ -13,8 +13,10 @@ use App\Models\Webhook;
 use App\Services\Billing\AccountUsage;
 use App\Services\Help\HelpCenter;
 use App\Services\OAuth\OAuthServer;
+use App\Services\SendingCapabilities;
 use App\Services\SignerAttachments;
 use App\Support\Brand;
+use App\Support\ErrorPage;
 
 /**
  * Contrato da API REST v1 (OpenAPI 3.1), montado a partir das constantes do código (estados, tipos, formas de
@@ -32,9 +34,6 @@ class OpenApiSpec
 
     /** Exemplo usado em todos os textos (UUID v7, como os do app). */
     public const SAMPLE_ID = '01a1cc92-f28f-73b8-8dcc-f15232d31a3f';
-
-    /** Campos que fazem sentido criar pela API (os demais tipos precisam de opções que a API não recebe). */
-    public const API_FIELD_TYPES = ['signature', 'initials', 'date_signed', 'name', 'email', 'company', 'title', 'text', 'number', 'checkbox', 'note'];
 
     public static function appUrl(): string
     {
@@ -70,8 +69,8 @@ class OpenApiSpec
                       conectados).
                     - **Formato:** JSON em UTF-8 (envie `Accept: application/json`); a criação de envelope é
                       `multipart/form-data` (arquivos); downloads devolvem o próprio arquivo.
-                    - **Limite de uso:** 120 requisições por minuto (cabeçalhos `X-RateLimit-*`); cada aplicativo
-                      conectado tem o próprio limite.
+                    - **Limite de uso:** 120 requisições por minuto para cada usuário, somados os tokens dele (cabeçalhos
+                      `X-RateLimit-*`); cada aplicativo conectado tem o próprio limite.
                     - **Não há ambiente de testes separado:** as chamadas agem na conta real. Para testar sem enviar
                       nada, crie rascunhos (`send` ausente ou `0`): eles não saem para ninguém e não contam no limite
                       mensal de envelopes.
@@ -189,7 +188,7 @@ class OpenApiSpec
                         MD),
                     'parameters' => [
                         ['name' => 'status', 'in' => 'query', 'description' => 'Um ou mais estados separados por vírgula (`'.implode('`, `', array_keys(Envelope::STATUS_LABELS)).'`). Estado desconhecido não dá erro: só não traz nada.', 'schema' => ['type' => 'string'], 'example' => 'sent,delivered'],
-                        ['name' => 'from_date', 'in' => 'query', 'description' => 'Só envelopes alterados a partir desta data (`AAAA-MM-DD`) ou data e hora (ISO 8601).', 'schema' => ['type' => 'string', 'format' => 'date'], 'example' => '2026-11-01'],
+                        ['name' => 'from_date', 'in' => 'query', 'description' => 'Só envelopes alterados a partir desta data (`AAAA-MM-DD`) ou data e hora (ISO 8601, com o fuso). Sem o fuso, vale o UTC.', 'schema' => ['type' => 'string', 'format' => 'date'], 'example' => '2026-11-01'],
                         ['name' => 'per_page', 'in' => 'query', 'description' => 'Itens por página, de 1 a 100 (valores fora da faixa são ajustados).', 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 25], 'example' => 25],
                         ['name' => 'page', 'in' => 'query', 'description' => 'Número da página, a partir de 1.', 'schema' => ['type' => 'integer', 'minimum' => 1, 'default' => 1], 'example' => 1],
                     ],
@@ -221,8 +220,9 @@ class OpenApiSpec
 
                         **Pendências no envio.** Se `send=1` e algo impedir o envio (signatário sem forma de
                         autenticação nem campo, token pelo celular sem `phone`, forma indisponível no plano, limite
-                        mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e o envelope fica
-                        salvo como rascunho** (não crie de novo: corrija no app ou anule e recrie).
+                        mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e nada fica
+                        salvo**: corrija o pedido e crie de novo. Para guardar o rascunho mesmo com pendências, crie sem
+                        `send` e envie depois.
 
                         Envie booleanos como `1` ou `0` (multipart). O usuário do token precisa poder enviar
                         envelopes (perfil Administrador ou Remetente, com o envio liberado no plano).
@@ -236,7 +236,7 @@ class OpenApiSpec
                     ],
                     'responses' => [
                         '201' => ['description' => 'Envelope criado (e enviado, com `send=1`).', 'headers' => self::rateHeaders(), 'content' => ['application/json' => ['schema' => $envelopeData, 'example' => ['data' => self::exampleEnvelope()]]]],
-                    ] + $errors('401', '403', '422', '429'),
+                    ] + $errors('401', '403', '413', '422', '429'),
                     'x-odsign-effect' => 'Com send=1, envia convites reais (e-mail, WhatsApp ou SMS) e conta no limite mensal de envelopes do plano.',
                     'x-odsign-sample' => [
                         'multipart' => [
@@ -292,12 +292,14 @@ class OpenApiSpec
                     'summary' => 'Reenviar o convite',
                     'description' => self::md(<<<'MD'
                         Reenvia o convite aos destinatários da vez que ainda não concluíram, pela mesma forma de envio.
-                        O link do convite anterior continua funcionando. Só
+                        O link do convite anterior continua funcionando. Quem recebeu um convite ou lembrete há menos de 5
+                        minutos não recebe outro; se ninguém puder receber agora, a resposta é `422`, com o horário a
+                        partir do qual dá para reenviar em `errors.envelope`. Só
                         vale para envelopes em curso (`sent` ou `delivered`); em correção, envie as correções pelo app.
                         MD),
                     'parameters' => [$id],
                     'responses' => $ok('Convite reenviado.', ['$ref' => '#/components/schemas/Message'], ['message' => 'Reenviado.']) + $errors('401', '403', '404', '422', '429'),
-                    'x-odsign-effect' => 'Reenvia convites reais e troca o link pessoal de quem está na vez.',
+                    'x-odsign-effect' => 'Reenvia convites reais a quem está na vez.',
                 ],
             ],
             '/envelopes/{id}/void' => [
@@ -308,8 +310,8 @@ class OpenApiSpec
                     'summary' => 'Anular envelope',
                     'description' => self::md(<<<'MD'
                         Anula um envelope em curso. Os destinatários já avisados recebem a notificação da anulação, com
-                        o motivo, e os links pessoais param de funcionar. Não dá para desfazer: para corrigir algo,
-                        anule e crie outro envelope.
+                        o motivo, e os links pessoais deixam de abrir o documento (dizem que ele foi anulado). Não dá para
+                        desfazer: para corrigir algo, anule e crie outro envelope.
                         MD),
                     'parameters' => [$id],
                     'requestBody' => ['required' => true, 'content' => ['application/json' => [
@@ -350,7 +352,7 @@ class OpenApiSpec
                         | `kind` | Arquivo |
                         |---|---|
                         | `signed` | **Documento assinado** (PDF): os documentos com a trilha de assinaturas no fim. É o arquivo do `final_sha256` |
-                        | `original` | **Documento original** (PDF): os documentos como foram enviados, antes das assinaturas |
+                        | `original` | **Documento original** (PDF): os documentos antes das assinaturas, num arquivo só. É o arquivo do `original_sha256` |
                         | `package` | **Trilha completa** (ZIP): documento assinado, original, comprovante de conclusão, carimbo do tempo `.tsr` (quando emitido) e `LEIA-ME.txt` |
                         | `combined` | Trilha completa em ZIP quando há carimbo ou selo emitido. Nos demais casos, o mesmo PDF de `signed` |
                         | `final` | o contrato final exatamente como gravado na conclusão (bytes do `final_sha256`) |
@@ -358,7 +360,7 @@ class OpenApiSpec
                         | `timestamp` | carimbo do tempo RFC 3161 (FreeTSA ou DigiCert) sobre o contrato final (`.tsr`) |
 
                         Confira a integridade calculando o SHA-256 do arquivo `signed` (ou `final`) e comparando com
-                        `final_sha256`.
+                        `final_sha256`; o do arquivo `original`, com `original_sha256`.
                         MD),
                     'parameters' => [$id, ['name' => 'kind', 'in' => 'path', 'required' => true, 'description' => 'Tipo do arquivo.', 'schema' => ['type' => 'string', 'enum' => EnvelopeApiController::DOCUMENT_KINDS], 'example' => 'signed']],
                     'responses' => [
@@ -381,7 +383,7 @@ class OpenApiSpec
                     'summary' => 'Listar modelos',
                     'description' => 'Lista os modelos da conta, do mais recentemente alterado para o mais antigo. Modelos são envelopes com `is_template` e papéis (`role_name`) em vez de destinatários preenchidos; envelopes comuns não aparecem aqui. Exige a funcionalidade `templates` do plano (desde o Team).',
                     'parameters' => [
-                        ['name' => 'q', 'in' => 'query', 'description' => 'Busca no nome e na descrição do modelo.', 'schema' => ['type' => 'string'], 'example' => 'procuração'],
+                        ['name' => 'q', 'in' => 'query', 'description' => 'Busca no nome e na descrição do modelo: todas as palavras, em qualquer ordem, sem diferença de acentos nem de maiúsculas.', 'schema' => ['type' => 'string'], 'example' => 'procuração'],
                         ['name' => 'per_page', 'in' => 'query', 'description' => 'Itens por página, de 1 a 100 (valores fora da faixa são ajustados).', 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 25], 'example' => 25],
                         ['name' => 'page', 'in' => 'query', 'description' => 'Número da página, a partir de 1.', 'schema' => ['type' => 'integer', 'minimum' => 1, 'default' => 1], 'example' => 1],
                     ],
@@ -405,7 +407,22 @@ class OpenApiSpec
                     'security' => $security('envelopes:write'),
                     'tags' => ['Modelos'],
                     'summary' => 'Criar envelope a partir de um modelo',
-                    'description' => 'Cria um envelope como cópia do modelo (documentos, papéis e campos posicionados) e preenche os papéis enviados por `role_name`; os papéis não enviados ficam em branco, como no uso pelo app. As variáveis em `variables` preenchem os campos em branco do modelo pelo rótulo ou pelo tipo (`nome`, `cpf`, `cnpj`, `valor`, `data`, `cidade`); não há substituição de texto dentro do PDF. Com `send=true`, envia em seguida (as pendências de envio respondem `422` e o envelope fica salvo como rascunho).',
+                    'description' => self::md(<<<'MD'
+                        Cria um envelope como cópia do modelo (documentos, papéis e campos posicionados) e preenche os papéis
+                        enviados por `role_name`. Papel não enviado continua como está no modelo, com a pessoa que já estiver
+                        nele. Com papéis de mesmo nome (duas testemunhas), repita o `role_name`: eles são preenchidos na ordem
+                        do modelo.
+
+                        O e-mail e o celular são sempre os do pedido: o contato de quem estava no modelo não passa para a pessoa
+                        nova.
+
+                        As variáveis em `variables` preenchem os campos em branco do modelo pelo rótulo ou pelo tipo (`nome`,
+                        `cpf`, `cnpj`, `valor`, `data`, `cidade`): o valor aparece preenchido para quem assina, que pode
+                        corrigi-lo, e sai no documento assinado. Não há substituição de texto dentro do PDF.
+
+                        Com `send=true`, envia em seguida. As pendências de envio respondem `422` e nada fica salvo: corrija o
+                        pedido e crie de novo.
+                        MD),
                     'parameters' => [$templateId],
                     'requestBody' => [
                         'required' => true,
@@ -427,7 +444,7 @@ class OpenApiSpec
     }
 
     /** Código de resposta => componente reutilizável. */
-    public const RESPONSE_REFS = ['401' => 'Unauthorized', '403' => 'Forbidden', '404' => 'NotFound', '422' => 'ValidationError', '429' => 'TooManyRequests'];
+    public const RESPONSE_REFS = ['401' => 'Unauthorized', '403' => 'Forbidden', '404' => 'NotFound', '413' => 'PayloadTooLarge', '422' => 'ValidationError', '429' => 'TooManyRequests'];
 
     protected static function responses(): array
     {
@@ -441,6 +458,7 @@ class OpenApiSpec
             'Unauthorized' => $error('Token ausente, inválido, de usuário bloqueado ou excluído, ou de conta suspensa.', ['message' => 'Não autenticado.']),
             'Forbidden' => $error('O token é válido, mas o usuário não pode fazer esta operação (envelope de outro remetente sem ser administrador, ou perfil sem envio). Com o token de um aplicativo conectado, também a falta do escopo (`code: insufficient_scope`) e a conta ou o usuário parados (`code: inactive` ou `awaiting_plan`).', ['message' => 'Este token não tem acesso a este envelope: só o remetente e os administradores da conta o gerenciam.']),
             'NotFound' => $error('Envelope inexistente ou de outra conta, endpoint errado, tipo de documento inválido ou documento ainda não concluído.', ['message' => 'Envelope não encontrado.']),
+            'PayloadTooLarge' => $error('O pedido inteiro, com os arquivos, passa de 30 MB. Nada foi criado.', ['message' => ErrorPage::TOO_LARGE]),
             'ValidationError' => $error('Dados inválidos (`errors` traz a lista por campo) ou pendências que impedem a operação (`errors.envelope`).', ['message' => 'Escolha a forma de autenticação de Maria Souza.', 'errors' => ['envelope' => ['Escolha a forma de autenticação de Maria Souza.']]]),
             'TooManyRequests' => $error('Limite de 120 requisições por minuto atingido. Espere `Retry-After` segundos.', ['message' => 'Limite de requisições atingido. Tente de novo em 42 s.'], self::rateHeaders() + [
                 'Retry-After' => ['$ref' => '#/components/headers/Retry-After'],
@@ -471,7 +489,7 @@ class OpenApiSpec
                 'properties' => [
                     'message' => ['type' => 'string', 'description' => 'Resumo do problema, para exibir ou registrar.'],
                     'code' => ['type' => 'string', 'enum' => ['insufficient_scope', 'inactive', 'awaiting_plan'], 'description' => 'Só no 403 de um aplicativo conectado: escopo que falta, conta ou usuário parados ou conta aguardando a contratação de um plano.'],
-                    'errors' => ['type' => 'object', 'description' => 'Só no 422: lista de mensagens por campo. A chave é o caminho do campo (`subject`, `files.0`, `recipients.1.email`) ou `envelope` (pendências do envio). As mensagens de validação de formato vêm em inglês; as pendências do envio, em português.', 'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'string']]],
+                    'errors' => ['type' => 'object', 'description' => 'Só no 422: lista de mensagens por campo. A chave é o caminho do campo (`subject`, `files.0`, `recipients.1.email`) ou `envelope` (pendências do envio). As mensagens vêm em português.', 'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'string']]],
                 ],
             ],
             'Message' => ['type' => 'object', 'required' => ['message'], 'properties' => ['message' => ['type' => 'string']]],
@@ -514,8 +532,9 @@ class OpenApiSpec
                         'channels' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Availability']],
                         'auth_methods' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Availability']],
                         'file_types' => ['type' => 'array', 'items' => ['type' => 'string']],
-                        'max_files' => ['type' => 'integer'],
-                        'max_file_mb' => ['type' => 'integer'],
+                        'max_files' => ['type' => 'integer', 'description' => 'Arquivos por envelope.'],
+                        'max_file_mb' => ['type' => 'integer', 'description' => 'Tamanho máximo de cada arquivo, em MB.'],
+                        'max_total_mb' => ['type' => 'integer', 'description' => 'Tamanho máximo do pedido de criação inteiro, com todos os arquivos, em MB.'],
                     ]],
                     'features' => ['type' => 'object', 'description' => 'Funcionalidades do plano que mudam o envio.', 'properties' => collect(AccountApiController::FEATURES)->mapWithKeys(fn ($k) => [$k => ['type' => 'boolean']])->all()],
                     'links' => ['type' => 'object', 'properties' => ['plan' => ['type' => 'string', 'format' => 'uri', 'description' => 'Plano e cobrança no app.'], 'connected_apps' => ['type' => 'string', 'format' => 'uri', 'description' => 'Aplicativos conectados, em Configurações › API.']]],
@@ -587,13 +606,14 @@ class OpenApiSpec
                 'properties' => [
                     'id' => ['type' => 'string', 'format' => 'uuid', 'description' => 'Identificador do envelope.'],
                     'is_template' => ['type' => 'boolean', 'description' => '`true` só em `/templates`; nos demais endpoints da API v1, sempre `false`.'],
+                    'sign_mode' => ['type' => ['string', 'null'], 'enum' => ['whatsapp', null], 'description' => '`whatsapp` no envelope do Aceite via WhatsApp (criado no app); `null` nos demais.'],
                     'template_name' => ['type' => ['string', 'null']],
                     'template_description' => ['type' => ['string', 'null']],
-                    'subject' => ['type' => 'string', 'description' => 'Assunto (vai no convite).'],
+                    'subject' => ['type' => ['string', 'null'], 'description' => 'Assunto (vai no convite). `null` só no rascunho e no modelo ainda sem assunto.'],
                     'message' => ['type' => ['string', 'null'], 'description' => 'Mensagem para todos os destinatários.'],
                     'status' => ['$ref' => '#/components/schemas/EnvelopeStatus'],
                     'status_label' => ['type' => 'string'],
-                    'editable' => ['type' => 'boolean', 'description' => '`true` só no rascunho.'],
+                    'editable' => ['type' => 'boolean', 'description' => 'Dá para alterar no app: no rascunho, na correção e no modelo.'],
                     'signing_order_enabled' => ['type' => 'boolean', 'description' => 'Segue a ordem de assinatura (`routing_order`).'],
                     'current_routing_order' => ['type' => 'integer', 'description' => 'Ordem que está na vez.'],
                     'reminder_enabled' => ['type' => 'boolean', 'description' => 'Lembretes automáticos (padrão da conta em Configurações › Dados da empresa).'],
@@ -607,7 +627,7 @@ class OpenApiSpec
                     'sender' => ['type' => 'object', 'properties' => ['name' => ['type' => ['string', 'null']], 'email' => ['type' => ['string', 'null']]]],
                     'folder' => ['type' => ['string', 'null'], 'description' => 'Nome da pasta no app.'],
                     'void_reason' => ['type' => ['string', 'null']],
-                    'original_sha256' => ['type' => ['string', 'null'], 'description' => 'SHA-256 dos documentos como foram enviados (definido no envio).'],
+                    'original_sha256' => ['type' => ['string', 'null'], 'description' => 'SHA-256 do arquivo `original` (os documentos antes das assinaturas), definido no envio. Nos envelopes concluídos até dezembro de 2026, o número pode não corresponder ao arquivo.'],
                     'final_sha256' => ['type' => ['string', 'null'], 'description' => 'SHA-256 do documento assinado (definido na conclusão).'],
                     'has_final' => ['type' => 'boolean', 'description' => 'O documento assinado está pronto para baixar.'],
                     'has_certificate' => ['type' => 'boolean'],
@@ -617,7 +637,7 @@ class OpenApiSpec
                     'completed_at' => $date('Conclusão.'),
                     'voided_at' => $date('Anulação.'),
                     'declined_at' => $date('Recusa.'),
-                    'expires_at' => $date('Expiração prevista.'),
+                    'expires_at' => $date('Expiração prevista: o fim do último dia do prazo, no horário de Brasília.'),
                     'updated_at' => ['type' => 'string', 'format' => 'date-time'],
                     'deleted_at' => $date('Sempre `null`: a exclusão é definitiva.'),
                     'documents' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Document']],
@@ -629,7 +649,7 @@ class OpenApiSpec
                 'allOf' => [
                     ['$ref' => '#/components/schemas/Envelope'],
                     ['type' => 'object', 'description' => 'O mesmo formato de `Envelope`, com os papéis do modelo e o uso dele.', 'properties' => [
-                        'roles' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Papéis do modelo (`role_name` dos destinatários), na ordem de assinatura.'],
+                        'roles' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Papéis do modelo (`role_name` dos destinatários; sem ele, o nome da pessoa), na ordem de assinatura.'],
                         'uses' => ['type' => 'integer', 'description' => 'Quantas vezes o modelo já foi usado.'],
                         'last_used_at' => $date('Último uso do modelo.'),
                     ]],
@@ -641,7 +661,7 @@ class OpenApiSpec
                     'id' => ['type' => 'string', 'format' => 'uuid', 'description' => 'Identificador do modelo.'],
                     'name' => ['type' => 'string', 'description' => 'Nome do modelo (`template_name`).'],
                     'description' => ['type' => ['string', 'null'], 'description' => 'Descrição do modelo (`template_description`).'],
-                    'roles' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Papéis do modelo (`role_name`), na ordem de assinatura.'],
+                    'roles' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Papéis do modelo (`role_name`; sem ele, o nome da pessoa), na ordem de assinatura.'],
                     'documents' => ['type' => 'integer', 'description' => 'Quantidade de documentos do modelo.'],
                     'uses' => ['type' => 'integer', 'description' => 'Quantas vezes o modelo já foi usado.'],
                     'sender' => ['type' => ['string', 'null'], 'description' => 'Quem criou o modelo.'],
@@ -662,13 +682,13 @@ class OpenApiSpec
                 'type' => 'object',
                 'required' => ['role_name'],
                 'properties' => [
-                    'role_name' => ['type' => 'string', 'description' => 'Papel do modelo, igual ao `role_name` do destinatário do modelo (ex.: `Contratante`).'],
+                    'role_name' => ['type' => 'string', 'description' => 'Papel do modelo, igual a um dos `roles` dele (ex.: `Contratante`). Repita o nome para preencher papéis iguais, na ordem do modelo.'],
                     'name' => ['type' => 'string', 'maxLength' => 150],
                     'email' => ['type' => 'string', 'format' => 'email', 'maxLength' => 190, 'description' => 'Obrigatório para quem recebe por e-mail (`channel=email`, o padrão). Quem recebe pelo WhatsApp ou SMS (`channel=whatsapp` ou `sms`) dispensa o e-mail.'],
                     'type' => ['$ref' => '#/components/schemas/RecipientType'],
                     'routing_order' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'description' => 'Ordem de assinatura (padrão: a do modelo). Vale com a ordem de assinatura ligada.'],
                     'phone' => ['type' => 'string', 'maxLength' => 30, 'description' => 'Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país. Obrigatório com `channel=whatsapp` ou `sms`.'],
-                    'channel' => ['$ref' => '#/components/schemas/Channel'],
+                    'channel' => ['allOf' => [['$ref' => '#/components/schemas/Channel']], 'description' => 'Forma de envio do convite e dos lembretes. Sem ela, vale a do modelo quando o pedido traz o `phone`; sem o `phone`, é o e-mail.'],
                     'auth_method' => ['$ref' => '#/components/schemas/AuthMethod'],
                     'auth_methods' => ['type' => 'array', 'maxItems' => count(Recipient::AUTH_METHODS), 'items' => ['$ref' => '#/components/schemas/AuthMethod'], 'description' => 'Várias formas de autenticação, no lugar de `auth_method`. O link pessoal vale só sozinho e há um código por pessoa.'],
                     'require_tax_id' => ['type' => 'boolean', 'default' => false, 'description' => '`true`: o signatário digita o CPF ou o CNPJ (com conferência dos dígitos) antes de assinar, e o número vai para a trilha de assinaturas.'],
@@ -687,8 +707,8 @@ class OpenApiSpec
                     'subject' => ['type' => 'string', 'maxLength' => 100, 'description' => 'Assunto do envelope (vai no convite). Sem ele, o assunto do modelo.'],
                     'message' => ['type' => 'string', 'maxLength' => 10000, 'description' => 'Mensagem para todos os destinatários.'],
                     'send' => ['type' => 'boolean', 'default' => false, 'description' => '`true` envia em seguida; sem ele, o envelope fica como rascunho.'],
-                    'recipients' => ['type' => 'array', 'maxItems' => 50, 'items' => ['$ref' => '#/components/schemas/TemplateRecipientInput'], 'description' => 'Destinatários por papel. Papéis do modelo não enviados ficam em branco.'],
-                    'variables' => ['type' => 'object', 'description' => 'Variáveis do modelo, pelo rótulo ou pelo tipo do campo: `nome`, `cpf`, `cnpj`, `valor`, `data` e `cidade`. Não substituem texto dentro do PDF.', 'additionalProperties' => ['type' => 'string']],
+                    'recipients' => ['type' => 'array', 'maxItems' => 50, 'items' => ['$ref' => '#/components/schemas/TemplateRecipientInput'], 'description' => 'Destinatários por papel. Papel do modelo não enviado continua como está no modelo.'],
+                    'variables' => ['type' => 'object', 'description' => 'Variáveis do modelo, pelo rótulo ou pelo tipo do campo: `nome`, `cpf`, `cnpj`, `valor`, `data` e `cidade`. Aparecem preenchidas para quem assina e saem no documento; não substituem texto dentro do PDF.', 'additionalProperties' => ['type' => 'string']],
                 ],
             ],
             'Document' => [
@@ -700,6 +720,7 @@ class OpenApiSpec
                     'pages' => ['type' => 'integer'],
                     'page_sizes' => ['type' => 'array', 'description' => 'Tamanho de cada página em pontos PDF (A4 = 595 × 842).', 'items' => ['type' => 'object', 'properties' => ['w' => ['type' => 'number'], 'h' => ['type' => 'number']]]],
                     'size' => ['type' => 'integer', 'description' => 'Tamanho do PDF em bytes.'],
+                    'restricted' => ['type' => 'boolean', 'description' => 'O PDF enviado abria sem senha, mas não deixava editar, copiar ou imprimir. A restrição não passa para o documento assinado. O PDF que pede senha para abrir é recusado (`422`).'],
                     'url' => ['type' => 'string', 'description' => 'Endereço no app (exige login). Para baixar pela API, use os downloads.'],
                 ],
             ],
@@ -709,8 +730,8 @@ class OpenApiSpec
                     'id' => ['type' => 'integer', 'description' => 'Identificador do destinatário (o mesmo dos webhooks).'],
                     'type' => ['$ref' => '#/components/schemas/RecipientType'],
                     'type_label' => ['type' => 'string'],
-                    'role_name' => ['type' => ['string', 'null'], 'description' => 'Só em envelopes criados de modelo, no app.'],
-                    'name' => ['type' => 'string'],
+                    'role_name' => ['type' => ['string', 'null'], 'description' => 'Papel no modelo, no próprio modelo e nos envelopes criados dele.'],
+                    'name' => ['type' => ['string', 'null'], 'description' => '`null` só no rascunho e no modelo, enquanto a pessoa não é informada.'],
                     'email' => ['type' => ['string', 'null'], 'format' => 'email'],
                     'routing_order' => ['type' => 'integer', 'description' => 'Ordem de assinatura (vale com `signing_order_enabled`).'],
                     'status' => ['$ref' => '#/components/schemas/RecipientStatus'],
@@ -818,9 +839,9 @@ class OpenApiSpec
                     'subject' => ['type' => 'string', 'maxLength' => 100, 'description' => 'Assunto do envelope (vai no convite). Sem ele, o nome do primeiro documento, sem a extensão (como na tela Preparar).'],
                     'message' => ['type' => 'string', 'maxLength' => 10000, 'description' => 'Mensagem para todos os destinatários.'],
                     'signing_order' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1` segue a ordem de `routing_order` (um de cada vez); `0` envia a todos ao mesmo tempo.'],
-                    'files[]' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 10, 'items' => ['type' => 'string', 'format' => 'binary'], 'description' => 'De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada. Imagens viram páginas em PDF; DOC e DOCX são convertidos para PDF só quando a conversão está incluída no plano da conta (sem ela, 422).'],
+                    'files[]' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 10, 'items' => ['type' => 'string', 'format' => 'binary'], 'description' => 'De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada e **30 MB no pedido inteiro** (acima disso, `413`). Imagens viram páginas em PDF; DOC e DOCX são convertidos para PDF só quando a conversão está incluída no plano da conta (sem ela, 422).'],
                     'recipients' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'items' => ['$ref' => '#/components/schemas/RecipientInput'], 'description' => 'De 1 a 50 destinatários, como `recipients[0][name]`, `recipients[0][email]`...'],
-                    'fields' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/FieldInput'], 'description' => 'Campos posicionados (opcional com `auth_method`), como `fields[0][type]`...'],
+                    'fields' => ['type' => 'array', 'maxItems' => EnvelopeApiController::MAX_FIELDS, 'items' => ['$ref' => '#/components/schemas/FieldInput'], 'description' => 'Campos posicionados (opcional com `auth_method`), como `fields[0][type]`... Campo que ninguém conseguiria preencher (página que o documento não tem, fora da folha) é recusado com `422`.'],
                     'send' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1` envia logo depois de criar; `0` deixa como rascunho.'],
                 ],
             ],
@@ -849,14 +870,14 @@ class OpenApiSpec
                 'type' => 'object',
                 'required' => ['recipient_index', 'type', 'page', 'x', 'y'],
                 'properties' => [
-                    'recipient_index' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Posição do destinatário em `recipients`, a partir de 0.'],
+                    'recipient_index' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Posição do destinatário na lista `recipients` do pedido, a partir de 0 (a posição na lista, e não o `routing_order`).'],
                     'document_index' => ['type' => 'integer', 'minimum' => 0, 'default' => 0, 'description' => 'Posição do arquivo em `files[]`, a partir de 0.'],
-                    'type' => ['type' => 'string', 'enum' => self::API_FIELD_TYPES, 'description' => 'Tipo do campo. Tamanhos padrão (pontos): '.implode(', ', array_map(fn ($t) => "`{$t}` ".Field::TYPES[$t]['w'].'×'.Field::TYPES[$t]['h'], self::API_FIELD_TYPES)).'.'],
-                    'page' => ['type' => 'integer', 'minimum' => 1],
-                    'x' => ['type' => 'number', 'minimum' => 0, 'description' => 'Distância da borda esquerda da página, em pontos.'],
-                    'y' => ['type' => 'number', 'minimum' => 0, 'description' => 'Distância da borda **superior** da página, em pontos.'],
-                    'width' => ['type' => 'number', 'minimum' => 8],
-                    'height' => ['type' => 'number', 'minimum' => 8],
+                    'type' => ['type' => 'string', 'enum' => EnvelopeApiController::FIELD_TYPES, 'description' => 'Tipo do campo. Tamanhos padrão (pontos): '.implode(', ', array_map(fn ($t) => "`{$t}` ".Field::TYPES[$t]['w'].'×'.Field::TYPES[$t]['h'], EnvelopeApiController::FIELD_TYPES)).'.'],
+                    'page' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Página do documento, a partir de 1. Precisa existir nele.'],
+                    'x' => ['type' => 'number', 'minimum' => 0, 'description' => 'Distância da borda esquerda da página, em pontos. Menor que a largura da página.'],
+                    'y' => ['type' => 'number', 'minimum' => 0, 'description' => 'Distância da borda **superior** da página, em pontos. Menor que a altura da página.'],
+                    'width' => ['type' => 'number', 'minimum' => 8, 'maximum' => 14400],
+                    'height' => ['type' => 'number', 'minimum' => 8, 'maximum' => 14400],
                     'required' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 1],
                 ],
             ],
@@ -997,8 +1018,9 @@ class OpenApiSpec
                     ['key' => 'sms', 'label' => Recipient::AUTH_METHODS['sms'] ?? 'sms', 'available' => false, 'reason' => 'O envio de códigos por SMS não está incluído no seu plano.'],
                 ],
                 'file_types' => ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx'],
-                'max_files' => 10,
-                'max_file_mb' => 25,
+                'max_files' => SendingCapabilities::MAX_FILES,
+                'max_file_mb' => SendingCapabilities::MAX_FILE_MB,
+                'max_total_mb' => SendingCapabilities::MAX_TOTAL_MB,
             ],
             'features' => ['signer_attachments' => true, 'docx_conversion' => true, 'reminders' => false, 'templates' => true, 'access_code' => false],
             'links' => ['plan' => self::appUrl().'/configuracoes/plano', 'connected_apps' => self::appUrl().'/configuracoes/api?tab=aplicativos'],
@@ -1012,6 +1034,7 @@ class OpenApiSpec
         return [
             'id' => self::SAMPLE_ID,
             'is_template' => false,
+            'sign_mode' => null,
             'template_name' => null,
             'template_description' => null,
             'subject' => 'Contrato de prestação de serviços',
@@ -1042,13 +1065,14 @@ class OpenApiSpec
             'completed_at' => null,
             'voided_at' => $status === 'voided' ? '2026-11-11T15:20:03+00:00' : null,
             'declined_at' => null,
-            'expires_at' => '2027-03-11T13:05:12+00:00',
+            'expires_at' => '2027-03-12T02:59:59+00:00',
             'updated_at' => $status === 'voided' ? '2026-11-11T15:20:03+00:00' : '2026-11-11T13:40:02+00:00',
             'deleted_at' => null,
             'documents' => [[
                 'id' => 812, 'name' => 'contrato.pdf', 'order' => 1, 'pages' => 3,
                 'page_sizes' => [['w' => 595.28, 'h' => 841.89], ['w' => 595.28, 'h' => 841.89], ['w' => 595.28, 'h' => 841.89]],
                 'size' => 184233,
+                'restricted' => false,
                 'url' => self::appUrl().'/envelopes/'.self::SAMPLE_ID.'/documentos/812',
             ]],
             'recipients' => [[
@@ -1134,7 +1158,7 @@ class OpenApiSpec
                 'sender_avatar_url' => null,
                 'folder_id' => null,
                 'updated_at' => '2026-11-11T13:40:02+00:00',
-                'expires_at' => '2027-03-11T13:05:12+00:00',
+                'expires_at' => '2027-03-12T02:59:59+00:00',
                 'deleted' => false,
             ]],
             'meta' => ['page' => 1, 'per_page' => 25, 'total' => 1, 'last_page' => 1],

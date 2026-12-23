@@ -2,6 +2,7 @@
 
 namespace App\Services\Mail;
 
+use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -63,7 +64,7 @@ final class HostingerMailClient
             $response = $this->http(self::SEND_TIMEOUT)->post($this->url('/mailboxes/'.rawurlencode($mailboxId).'/send'), $message);
         } catch (ConnectionException $e) {
             // Sem resposta: pode ter sido a conexão (não saiu) ou o tempo de resposta (pode ter saído).
-            $notSent = (bool) preg_match('/cURL error (6|7)\b|Connection timed out|Could not resolve|Failed to connect|Connection refused/i', $e->getMessage());
+            $notSent = $e->getPrevious() instanceof ConnectException || preg_match('/cURL error (6|7)\b|Connection timed out|Could not resolve|Failed to connect|Connection refused/i', $e->getMessage()) === 1;
             throw new MailApiTransportException('A API de e-mail da Hostinger não respondeu: '.$e->getMessage(), $notSent);
         }
         if ($response->successful()) {
@@ -71,8 +72,8 @@ final class HostingerMailClient
         }
         $code = (string) ($response->json('code') ?? '');
         $message = self::errorText($response);
-        // 429 e 5xx antes de aceitar: a mensagem não saiu e pode ir pelo SMTP de reserva.
-        throw new MailApiTransportException("Hostinger recusou o envio ({$response->status()}".($code !== '' ? ", $code" : '')."): $message", $response->status() === 429 || $response->serverError(), $response->status());
+        // Resposta de erro: a mensagem não saiu e pode ir pelo SMTP de reserva. Só o tempo esgotado num gateway deixa dúvida.
+        throw new MailApiTransportException("Hostinger recusou o envio ({$response->status()}".($code !== '' ? ", $code" : '')."): $message", ! in_array($response->status(), [504, 520, 524], true), $response->status());
     }
 
     /** @return array<string, mixed> o `data` da resposta (ou o corpo inteiro, quando não há `data`) */

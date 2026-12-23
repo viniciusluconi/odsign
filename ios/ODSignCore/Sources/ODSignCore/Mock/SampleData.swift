@@ -14,7 +14,8 @@ public enum SampleData {
             channels: Channel.allCases.map { CapabilityOption(key: $0.rawValue, label: $0.label, available: true, reason: nil) },
             fileTypes: ["pdf", "jpg", "jpeg", "png", "doc", "docx"],
             maxFiles: 10,
-            maxFileMb: 25
+            maxFileMb: 25,
+            maxTotalMb: 30
         ),
         notifications: NotificationSummary(unseen: 2, unread: 3),
         links: AppLinks(web: "https://app.odsign.com.br", help: "https://ajuda.odsign.com.br", terms: "https://odsign.com.br/termos-de-uso", privacy: "https://odsign.com.br/privacidade", plan: "https://app.odsign.com.br/configuracoes/plano"),

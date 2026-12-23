@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsText;
 use App\Services\Verification\VerificationCodes;
 
@@ -34,6 +35,7 @@ final class PlainTexts
         'remetente' => ['label' => 'Quem enviou'],
         'empresa' => ['label' => 'Empresa (conta), quando diferente de quem enviou'],
         'documento' => ['label' => 'Assunto do documento'],
+        'acao' => ['label' => 'O que a pessoa faz (assinar, visualizar, aprovar...)'],
         'prazo' => ['label' => 'Data de expiração (vazia sem prazo)'],
         'link' => ['label' => 'Link pessoal do documento'],
     ];
@@ -53,19 +55,19 @@ final class PlainTexts
             'default' => '*{{codigo}}* é o seu código para assinar o documento *{{documento}}*, enviado por {{remetente}} ({{empresa}}), no *{{app}}*. Vale por {{minutos}} minutos. Não compartilhe este código com ninguém.',
         ],
         'signing_invite' => [
-            'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'prazo', 'link'],
+            'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'acao', 'prazo', 'link'],
             'required' => ['link'],
-            'default' => "Olá, {{nome}}. Você recebeu o documento *{{documento}}*, enviado por {{remetente}} ({{empresa}}), para assinatura eletrônica no *{{app}}*.\n\nPara revisar e assinar, acesse: {{link}}\n\nPrazo: {{prazo}}.\n\n".self::PERSONAL,
+            'default' => "Olá, {{nome}}. Você recebeu o documento *{{documento}}*, enviado por {{remetente}} ({{empresa}}), para {{acao}} no *{{app}}*.\n\nPara abrir o documento, acesse: {{link}}\n\nPrazo: {{prazo}}.\n\n".self::PERSONAL,
         ],
         'signing_reminder' => [
-            'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'prazo', 'link'],
+            'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'acao', 'prazo', 'link'],
             'required' => ['link'],
-            'default' => "Olá, {{nome}}. Lembrete: o documento *{{documento}}*, enviado por {{remetente}} ({{empresa}}), ainda aguarda a sua assinatura no *{{app}}*.\n\nPara revisar e assinar, acesse: {{link}}\n\nPrazo: {{prazo}}.\n\n".self::PERSONAL,
+            'default' => "Olá, {{nome}}. Lembrete: o documento *{{documento}}*, enviado por {{remetente}} ({{empresa}}), ainda aguarda você {{acao}} no *{{app}}*.\n\nPara abrir o documento, acesse: {{link}}\n\nPrazo: {{prazo}}.\n\n".self::PERSONAL,
         ],
         'envelope_completed' => [
             'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'link'],
             'required' => ['link'],
-            'default' => "Olá, {{nome}}. O documento *{{documento}}*, enviado por {{remetente}} ({{empresa}}), foi assinado por todos os participantes no *{{app}}*.\n\nPara baixar a via assinada e o certificado de conclusão, acesse: {{link}}\n\n".self::PERSONAL,
+            'default' => "Olá, {{nome}}. O documento *{{documento}}*, enviado por {{remetente}} ({{empresa}}), foi assinado por todos os participantes no *{{app}}*.\n\nPara baixar a via assinada, com a trilha de assinaturas, acesse: {{link}}\n\n".self::PERSONAL,
         ],
     ];
 
@@ -112,12 +114,24 @@ final class PlainTexts
      */
     public static function render(string $action, array $values, ?string $custom = null): string
     {
-        $template = trim((string) $custom) !== '' ? (string) $custom : self::default($action);
+        $template = trim((string) $custom) !== '' && ! self::asksToSign((string) $custom, self::variables($action), $values) ? (string) $custom : self::default($action);
         if ($template === null || ! self::supports($action)) {
             throw new \InvalidArgumentException('Ação sem texto comum no WhatsApp.');
         }
 
         return self::fill($template, self::values($values));
+    }
+
+    /**
+     * O texto editado de um pedido, sem {{acao}}, pede para assinar, e esta pessoa só visualiza, aprova, homologa ou confirma o
+     * recebimento: vale o texto padrão. Também no SMS.
+     *
+     * @param  list<string>  $offered  variáveis que a ação oferece
+     * @param  array<string, string|null>  $values
+     */
+    public static function asksToSign(string $custom, array $offered, array $values): bool
+    {
+        return in_array('acao', $offered, true) && ! in_array($values['acao'] ?? 'assinar', ['', 'assinar'], true) && ! in_array('acao', SmsText::variables($custom), true);
     }
 
     /** Texto com os valores de exemplo (prévia da aba Mensagens). */
@@ -133,7 +147,7 @@ final class PlainTexts
     /** Valores de exemplo, como chegam do envio (o link é o token). @return array<string, string> */
     public static function examples(): array
     {
-        return collect(WhatsAppActions::VARIABLES)->map(fn ($v) => $v['example'])->all();
+        return collect(WhatsAppActions::VARIABLES)->map(fn ($v) => $v['example'])->all() + ['acao' => 'assinar'];
     }
 
     /**
@@ -154,10 +168,11 @@ final class PlainTexts
             'app' => $app,
             'codigo' => $v('codigo'),
             'minutos' => (string) VerificationCodes::TTL_MINUTES,
-            'nome' => explode(' ', $v('nome'))[0],
+            'nome' => SmsService::firstName($v('nome')),
             'remetente' => $from,
             'empresa' => $company !== $from && $company !== $app ? $company : '',
             'documento' => $v('documento', 'Documento'),
+            'acao' => $v('acao', 'assinar'),
             'prazo' => $v('prazo') === 'sem prazo definido' ? '' : $v('prazo'),
             'link' => $v('link') ? self::link($v('link')) : '',
         ];

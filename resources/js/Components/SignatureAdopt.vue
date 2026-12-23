@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Eraser, UploadFilled } from '@/icons';
 import UiButton from './ui/UiButton.vue';
 import UiInput from './ui/UiInput.vue';
@@ -24,6 +24,10 @@ const props = defineProps<{
     preferred?: { type: string; font: string | null } | null;
     /** Formas permitidas; só ['draw'] = assinatura na tela (desenhada, sem estilo pronto nem imagem). */
     modes?: Mode[];
+    /** Desenho que a pessoa já tinha feito, noutra visita: aparece no quadro, para usar ou desenhar de novo. */
+    saved?: string | null;
+    /** O documento tem campo Rubricar: com o desenho, vai também a imagem das iniciais, na letra da assinatura. */
+    withInitials?: boolean;
 }>();
 const allowed = computed<Mode[]>(() => (props.modes?.length ? props.modes : ['style', 'draw', 'upload']));
 const drawOnly = computed(() => allowed.value.length === 1 && allowed.value[0] === 'draw');
@@ -35,24 +39,50 @@ watch(fullName, (n) => drawOnly.value && (ini.value = makeInitials(n) || ini.val
 const font = ref(props.preferred?.font ?? SIGNATURE_FONTS[0].key);
 const canvas = ref<HTMLCanvasElement | null>(null);
 const drawn = ref(false);
+const kept = ref(!!props.saved);
 const uploaded = ref<string | null>(null);
 const error = ref<string | null>(null);
 let drawing = false;
 let lastPt: { x: number; y: number } | null = null;
 
-function setupCanvas() {
+/**
+ * O quadro acompanha a janela: muita gente deita o celular para assinar. O que já foi desenhado fica, menor se não couber, e
+ * o traço continua embaixo do dedo.
+ */
+function fit() {
     const c = canvas.value;
-    if (!c) return;
     const ratio = window.devicePixelRatio || 1;
-    c.width = c.clientWidth * ratio;
-    c.height = c.clientHeight * ratio;
+    const width = Math.round((c?.clientWidth ?? 0) * ratio);
+    const height = Math.round((c?.clientHeight ?? 0) * ratio);
+    if (!c || !width || !height || (c.width === width && c.height === height)) return;
+    const before = document.createElement('canvas');
+    before.width = c.width;
+    before.height = c.height;
+    before.getContext('2d')!.drawImage(c, 0, 0);
+    c.width = width;
+    c.height = height;
     const ctx = c.getContext('2d')!;
+    if (drawn.value) {
+        const k = Math.min(1, width / before.width, height / before.height);
+        ctx.drawImage(before, 0, 0, before.width * k, before.height * k);
+    }
     ctx.scale(ratio, ratio);
     ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     // O canvas não lê as variáveis do CSS: o nanquim vem do espelho dos tokens.
     ctx.strokeStyle = tokens.color.palette.nanquim;
+}
+const resizer = new ResizeObserver(fit);
+watch(canvas, (c) => {
+    resizer.disconnect();
+    drawn.value = false;
+    if (c) resizer.observe(c);
+});
+onBeforeUnmount(() => resizer.disconnect());
+function clear() {
+    const c = canvas.value!;
+    c.getContext('2d')!.clearRect(0, 0, c.width, c.height);
     drawn.value = false;
 }
 function pt(e: PointerEvent) {
@@ -81,14 +111,7 @@ function up() {
     drawing = false;
     lastPt = null;
 }
-watch(tab, async (t) => {
-    error.value = null;
-    if (t === 'draw') {
-        await nextTick();
-        setupCanvas();
-    }
-});
-onMounted(() => tab.value === 'draw' && setupCanvas());
+watch(tab, () => (error.value = null));
 
 async function onFile(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0];
@@ -101,38 +124,29 @@ async function onFile(e: Event) {
     }
 }
 
-/** Gera as imagens finais. Retorna null se faltar algo. */
+/** Gera as imagens finais. Retorna null se faltar algo (o motivo aparece embaixo do quadro). */
 async function produce(): Promise<AdoptedSignature | null> {
     error.value = null;
-    if (!fullName.value.trim() || !ini.value.trim()) {
-        error.value = 'Informe nome completo e iniciais.';
+    try {
+        const full_name = fullName.value.trim();
+        const initials = ini.value.trim();
+        if (!full_name || !initials) throw new Error('Informe nome completo e iniciais.');
+        const image = tab.value === 'draw' ? (canvas.value && drawn.value ? trim(canvas.value) : '') : tab.value === 'upload' ? uploaded.value : await textToPng(full_name, font.value);
+        if (!image) throw new Error(tab.value === 'draw' ? 'Desenhe sua assinatura no quadro.' : 'Escolha uma imagem da sua assinatura.');
+        const initials_image = drawOnly.value && !props.withInitials ? null : await textToPng(initials, font.value);
+        return { type: tab.value, full_name, initials, signature: image, initials_image, font: tab.value === 'style' ? font.value : null };
+    } catch (e) {
+        error.value = (e as Error).message;
         return null;
     }
-    const initialsImg = await textToPng(ini.value.trim(), font.value);
-    if (tab.value === 'style') {
-        return { type: 'style', full_name: fullName.value.trim(), initials: ini.value.trim(), signature: await textToPng(fullName.value.trim(), font.value), initials_image: initialsImg, font: font.value };
-    }
-    if (tab.value === 'draw') {
-        const img = canvas.value && drawn.value ? trim(canvas.value) : '';
-        if (!img) {
-            error.value = 'Desenhe sua assinatura no quadro.';
-            return null;
-        }
-        return { type: 'draw', full_name: fullName.value.trim(), initials: ini.value.trim(), signature: img, initials_image: initialsImg, font: null };
-    }
-    if (!uploaded.value) {
-        error.value = 'Escolha uma imagem da sua assinatura.';
-        return null;
-    }
-    return { type: 'upload', full_name: fullName.value.trim(), initials: ini.value.trim(), signature: uploaded.value, initials_image: initialsImg, font: null };
 }
-defineExpose({ produce });
+defineExpose({ produce, kept });
 </script>
 
 <template>
     <div>
-        <p class="mb-4 text-sm">{{ drawOnly ? 'Confirme seu nome e desenhe sua assinatura no quadro.' : 'Confirme seu nome, iniciais e assinatura.' }}</p>
-        <div class="grid gap-x-4 gap-y-6" :class="{ 'sm:grid-cols-[1fr_140px]': !drawOnly }">
+        <p class="mb-4 text-sm">{{ kept ? 'Esta é a assinatura que você já desenhou. Use-a ou desenhe de novo.' : drawOnly ? 'Confirme seu nome e desenhe sua assinatura no quadro.' : 'Confirme seu nome, iniciais e assinatura.' }}</p>
+        <div v-if="!kept" class="grid gap-x-4 gap-y-6" :class="{ 'sm:grid-cols-[1fr_140px]': !drawOnly }">
             <UiInput id="sig-name" v-model="fullName" label="Nome completo" required maxlength="150" />
             <UiInput v-if="!drawOnly" id="sig-initials" v-model="ini" label="Iniciais" required maxlength="10" />
         </div>
@@ -159,11 +173,15 @@ defineExpose({ produce });
                     <span :class="f.cls" class="ml-auto shrink-0 text-2xl">{{ ini }}</span>
                 </label>
             </div>
+            <div v-else-if="kept" class="relative flex h-56 items-center justify-center overflow-hidden rounded-md border border-outline bg-branco p-8">
+                <img :src="saved!" alt="Sua assinatura" class="max-h-full max-w-full object-contain" />
+                <UiButton variant="ghost" size="sm" class="absolute top-1 right-1" @click="kept = false"><Eraser :size="18" />Desenhar de novo</UiButton>
+            </div>
             <div v-else-if="tab === 'draw'">
                 <div class="relative overflow-hidden rounded-md border border-outline bg-branco">
                     <canvas ref="canvas" class="w-full touch-none" :class="drawOnly ? 'h-56' : 'h-48'" aria-label="Desenhe sua assinatura" @pointerdown="down" @pointermove="move" @pointerup="up" @pointerleave="up" />
                     <span class="pointer-events-none absolute inset-x-8 bottom-10 border-b border-dashed border-outline" aria-hidden="true" />
-                    <UiButton variant="ghost" size="sm" class="absolute top-1 right-1" @click="setupCanvas"><Eraser :size="18" />Limpar</UiButton>
+                    <UiButton variant="ghost" size="sm" class="absolute top-1 right-1" @click="clear"><Eraser :size="18" />Limpar</UiButton>
                 </div>
                 <p class="ods-help mt-1">Use o mouse, o dedo ou uma caneta.</p>
             </div>

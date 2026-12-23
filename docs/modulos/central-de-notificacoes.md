@@ -46,7 +46,7 @@ veio antes diz "Agora é a sua vez.".
 | `envelope.expiring` | Envelopes / remetente | Junto do aviso "expira em breve" aos destinatários | Um por prazo |
 | `envelope.expired` | Envelopes / remetente | Expiração (antes não havia aviso ao remetente) | — |
 | `envelope.voided` | Envelopes / remetente | Outra pessoa (administrador) anulou | Quem anulou o próprio envelope não recebe |
-| `envelope.delivery_failed` | Envelopes / remetente | Convite ou lembrete pelo WhatsApp/SMS falhou ou não saiu (cota) | Varredura a cada 5 min (`notifications:sweep`), últimas 48 h, envelope em curso; um por mensagem |
+| `envelope.delivery_failed` | Envelopes / remetente | Convite, lembrete ou documento concluído que não chegou, por e-mail, WhatsApp ou SMS, ou que ainda espera na fila do celular (22/12/2026) | E-mail: no fim das tentativas da fila (`EnvelopeAlerts::mailFailed`), também na trilha (`delivery_failed`). WhatsApp e SMS: varredura a cada 5 min (`notifications:sweep`), últimas 48 h: falhou, sem cota ou sem confirmação há 30 min, um por mensagem; parado há 30 min com o número do QR Code fora do ar ou bloqueado, um por envelope ou por envio em massa. Só enquanto a pessoa ainda precisa do aviso e se outra mensagem não tomou o lugar. O texto diz o que houve e o que fazer (`NotificationCatalog::PROBLEMS`: cota, número, endereço, descadastro, não entregue, sem confirmação, serviço); o erro do provedor fica só no Superadmin |
 | `plan.limit_warning` / `plan.limit_reached` | Conta e plano / administradores | 80% e 100% dos envelopes do mês | Mesma contagem de `EnvelopeService::assertMonthlyLimit`; um por mês |
 | `plan.channel_quota` | Conta e plano / administradores | Mensagem pelo celular não saiu por falta de cota | Um por mês e canal |
 | `billing.plan_activated` | Conta e plano / administradores | Pagamento da contratação confirmado | No lugar do "pagamento confirmado" dessa cobrança; se o pedido já tinha sido cancelado, diz até quando o plano vale, sem renovação |
@@ -87,7 +87,7 @@ Saiu em 01/12/2026, com as Revisões de IA, o `platform.review_finished`; a migr
 | `App\Http\Controllers\NotificationController` | `GET /notificacoes` (página), `GET /notificacoes/lista` (JSON: `filter` all/unread; `archived` só pelos apps do celular, sempre vazio; `category`, `cursor`, `limit`), `GET /notificacoes/resumo`, `POST /notificacoes/vistas`, `POST /notificacoes/marcar` (`action` + `ids` ou `all` + `category`), todos com `throttle:120,1`; `GET/PUT /configuracoes/notificacoes`. |
 | `HandleInertiaRequests` | Prop compartilhada `notifications` (`unseen`, `unread`), protegida por try/catch. |
 | `Notifier` | `completed` (remetente), `declined` (remetente) e `viewedBySender` respeitam `NotificationCatalog::emailEnabled`. |
-| Agendador | `notifications:sweep` a cada 5 min (convites que não chegaram, certificado do selo e jobs com falha; cada mensagem e o selo isolados por `safely`, para um problema não parar o resto) e `notifications:prune` às 04:30. |
+| Agendador | `notifications:sweep` a cada 5 min (avisos pelo celular que não chegaram ou esperam na fila, certificado do selo e jobs com falha; cada mensagem e o selo isolados por `safely`, para um problema não parar o resto) e `notifications:prune` às 04:30. |
 | Frontend | `resources/js/lib/notifications.ts` (contadores compartilhados, listas, marcações otimistas com "Desfazer" no marcar como lida (o excluir não tem volta), grupos por dia no fuso de exibição), `Components/Notifications/NotificationBell.vue` (sino e folha à direita, abaixo da barra superior, como a dos alertas do Firebase (08/12/2026): a partir de 1696 px empurra o conteúdo e fica aberta enquanto a pessoa usa a página; abaixo disso, vai por cima e fecha ao clicar fora; no celular, ocupa a largura toda; abrir o chat com a equipe fecha a folha, e vice-versa; consulta a cada 60 s com a aba visível e 5 min em segundo plano, título da aba), `NotificationList.vue`, `NotificationItem.vue`, `Pages/Notifications/Index.vue`, `Pages/Settings/Notifications.vue` (página "Preferências de notificação" de Configurações, único controle do e-mail de abertura). |
 
 ## Testes
@@ -96,7 +96,7 @@ Saiu em 01/12/2026, com as Revisões de IA, o `platform.review_finished`; a migr
 agrupar, concluir, resolver), remetente que também assina, recusa, preferências (sino, e-mail e obrigatório), lista e
 marcações com isolamento entre pessoas, "acessar como", prazo e expiração pelo comando, anulação por outra pessoa,
 limite do mês, convites que não chegaram (WhatsApp sem cota e SMS com falha), cobranças, avisos da plataforma por
-módulo e a limpeza de 90 dias; desde 20/11/2026 também a mesma pessoa em duas vezes do envelope e o sino só com o que
+módulo e a limpeza de 90 dias (o que não chega, por canal e motivo, em `tests/Feature/UndeliveredNoticesTest.php`); desde 20/11/2026 também a mesma pessoa em duas vezes do envelope e o sino só com o que
 vale hoje (módulo retirado, saída da equipe e troca de conta pelo Superadmin).
 
 ## Integridade

@@ -69,7 +69,7 @@ class AccountController extends Controller
             'activity' => $q->orderByRaw('last_activity_at desc nulls last'),
             default => $q->latest(),
         };
-        $page = $q->paginate(25)->withQueryString();
+        $page = $q->latest('id')->paginate(25)->withQueryString();
 
         return Inertia::render('Superadmin/Customers/Index', $this->shell($request) + [
             'tab' => 'accounts',

@@ -396,7 +396,8 @@ class EnvelopeLifecycleTest extends TestCase
         auth()->logout();
         $this->post(route('signing.consent', $t));
         $this->mock(WebhookDispatcher::class)->shouldReceive('envelope')->andThrow(new \RuntimeException('processo encerrado'));
-        $this->post(route('signing.finish', $t))->assertStatus(500);
+        // Para Ana, a assinatura valeu (SigningPageTest); Bruno ainda não foi chamado.
+        $this->post(route('signing.finish', $t))->assertRedirect(route('signing.show', $t))->assertSessionHasNoErrors();
         $this->assertSame('signed', $env->recipients()->where('name', 'Ana')->value('status'));
         $this->assertCount(0, $this->mailsTo('bruno@teste.test'));
 

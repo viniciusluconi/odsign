@@ -30,7 +30,7 @@ class ReportController extends Controller implements HasMiddleware
     {
         [$days, $q] = $this->period($request);
 
-        return EnvelopeCsv::download($q->with(['recipients', 'sender'])->latest()->limit(5000)->get(), "relatorio-{$days}-dias");
+        return EnvelopeCsv::download($q->latest()->latest('id'), "relatorio-{$days}-dias");
     }
 
     /**

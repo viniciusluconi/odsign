@@ -314,7 +314,7 @@ class S3StorageTest extends TestCase
     {
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender);
-        $real = $this->failingDisk('local', ['/certificate\.pdf$/']);
+        $real = $this->failingDisk('local', ['/comprovante-[0-9a-f]{16}\.pdf$/']);
 
         $this->sign($env);
         $env->refresh();
@@ -399,8 +399,9 @@ class S3StorageTest extends TestCase
 
         // Nova sessão só com o link: precisa do código.
         $this->flushSession();
-        $this->get(route('signing.download', [$t, 'final']))->assertForbidden();
-        $this->get(route('signing.download', [$t, 'certificate']))->assertForbidden();
+        $this->get(route('signing.download', [$t, 'final']))->assertRedirect(route('signing.show', $t));
+        $this->get(route('signing.download', [$t, 'certificate']))->assertRedirect(route('signing.show', $t));
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('needsCode', true)->where('envelope.final_url', null));
         $this->post(route('signing.code', $t), ['code' => '4321']);
         $this->get(route('signing.download', [$t, 'certificate']))->assertOk();
 

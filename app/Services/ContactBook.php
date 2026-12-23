@@ -85,10 +85,10 @@ class ContactBook
         $same = fn (Contact $c) => ($email !== null && Contact::normalizedEmail($c->email) === $email) || ($phone !== null && $c->phone === $phone);
 
         // O banco já filtra pelas palavras do nome, em ordem e com qualquer espaço entre elas, sem diferença de maiúsculas;
-        // as letras que podem ter acento (e o ç e o ñ) viram "_" (um caractere qualquer), porque o PostgreSQL e o SQLite
-        // não ignoram acentos no like. O PHP confere o nome inteiro com nameKey.
+        // as letras que podem ter acento (e o ç, o ñ e o apóstrofo, que o celular troca por ’) viram "_" (um caractere
+        // qualquer), porque o PostgreSQL e o SQLite não ignoram acentos no like. O PHP confere o nome inteiro com nameKey.
         $pattern = collect(explode(' ', Str::squish(Str::ascii($name))))
-            ->map(fn (string $w) => (string) preg_replace('/[aeiouycn]/i', '_', addcslashes($w, '%_\\')))->implode('%');
+            ->map(fn (string $w) => (string) preg_replace('/[aeiouycn\']/i', '_', addcslashes($w, '%_\\')))->implode('%');
 
         return Contact::query()->where('account_id', $accountId)
             ->whereLike('name', $pattern)
@@ -139,7 +139,7 @@ class ContactBook
             if (! $contact || TaxId::valid($contact->tax_id) || ! $this->samePerson($contact, $r->name, $r->email, $r->phone)) {
                 return;
             }
-            $contact->forceFill(['tax_id' => TaxId::normalize($r->tax_id)])->saveQuietly();
+            $contact->forceFill(['tax_id' => TaxId::normalize($r->tax_id), 'tax_id_from_signature' => true])->saveQuietly();
             // Ação do sistema (quem assina não entra no app): no log de atividades da conta, com o número oculto.
             ActivityLog::record('updated', $contact, ['tax_id' => TaxId::mask($contact->tax_id)], system: true);
         } catch (Throwable $e) {

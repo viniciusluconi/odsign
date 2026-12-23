@@ -165,9 +165,10 @@ fun TemplatePage(app: AppModel, id: String) {
         errors = emptyMap()
         error = null
         try {
-            val sent = app.api.useTemplate(id, roles.map { r ->
+            val sent = app.api.useTemplate(id, roles.mapIndexed { index, r ->
                 TemplateRecipient(
                     r.name.trim(), r.email.trim().ifEmpty { null }, PhoneNumber.normalize(r.phone)?.let { "+$it" }, r.channel.raw,
+                    template?.recipients?.getOrNull(index)?.id,
                 )
             })
             app.show("Envelope enviado.")

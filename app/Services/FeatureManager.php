@@ -211,13 +211,14 @@ class FeatureManager
 
     public function flush(): void
     {
-        Cache::forget('features.data');
+        Cache::memo()->forget('features.data');
     }
 
     protected function data(): array
     {
         try {
-            return Cache::remember('features.data', 300, fn () => [
+            // memo: uma leitura do cache (que fica no banco) por requisição, e não uma por funcionalidade conferida.
+            return Cache::memo()->remember('features.data', 300, fn () => [
                 'features' => Feature::pluck('default_enabled', 'key')->map(fn ($v) => (bool) $v)->all(),
                 'overrides' => FeatureOverride::all()->mapWithKeys(fn ($o) => ["{$o->scope}:{$o->scope_id}:{$o->feature_key}" => (bool) $o->enabled])->all(),
             ]);

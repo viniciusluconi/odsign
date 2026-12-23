@@ -1,6 +1,7 @@
 /** Fuso de exibição de todo o app (GMT-3). O backend envia ISO 8601 com fuso; datas puras vêm como aaaa-mm-dd. */
 export const TZ = 'America/Sao_Paulo';
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_TIME = { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
 const dateFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' });
 const timeFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const timeSecFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
@@ -18,10 +19,21 @@ export function formatDate(iso: string | null | undefined, withTime = true): str
     return withTime ? `${date} | ${timeFmt.format(d)}` : date;
 }
 
-/** Data e hora para usar dentro de uma frase ("Assinado em 11/11/2026 às 10:17"), sem a barra das tabelas. */
-export function formatDateTime(iso: string | null | undefined): string {
+/**
+ * Data e hora para usar dentro de uma frase ("Assinado em 11/11/2026 às 10:17"), sem a barra das tabelas. Com `tz`, no fuso
+ * dado (a verificação pública usa o da trilha); o navegador que não o conhece mostra o de Brasília.
+ */
+export function formatDateTime(iso: string | null | undefined, tz: string = TZ): string {
     const s = formatDate(iso);
-    return s.includes(' | ') ? s.replace(' | ', ' às ') : s;
+    if (!s.includes(' | ')) return s;
+    if (tz !== TZ && iso) {
+        try {
+            return new Intl.DateTimeFormat('pt-BR', { ...DATE_TIME, timeZone: tz }).format(new Date(iso)).replace(/,?\s+/, ' às ');
+        } catch {
+            // fuso desconhecido
+        }
+    }
+    return s.replace(' | ', ' às ');
 }
 
 /** HH:mm ou HH:mm:ss (24 h, GMT-3) a partir de Date, ISO ou timestamp em ms. */

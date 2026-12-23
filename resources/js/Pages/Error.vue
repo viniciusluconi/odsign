@@ -14,7 +14,9 @@ const props = defineProps<{ status: number; message?: string | null }>();
 const texts: Record<number, { title: string; subtitle: string }> = {
     403: { title: 'Acesso não permitido', subtitle: 'Você não tem permissão para abrir esta página.' },
     404: { title: 'Página não encontrada', subtitle: 'O endereço pode estar incompleto ou o conteúdo foi excluído. Se você recebeu um link para assinar, peça ao remetente para enviar de novo.' },
+    405: { title: 'Este endereço não abre direto', subtitle: 'Ele só responde a uma ação de outra página. Se você estava assinando um documento, abra de novo o link que recebeu.' },
     410: { title: 'Link expirado', subtitle: 'Este link não vale mais. Peça ao remetente para enviar de novo.' },
+    413: { title: 'Arquivo grande demais', subtitle: 'O envio passa de 30 MB. Escolha arquivos menores ou envie menos arquivos por vez.' },
     419: { title: 'Sua sessão expirou', subtitle: 'A página ficou aberta por muito tempo. Recarregue e tente de novo.' },
     429: { title: 'Muitas tentativas', subtitle: 'Aguarde um minuto e tente de novo.' },
     500: { title: 'Algo deu errado', subtitle: 'Não foi possível concluir agora. Tente de novo em alguns minutos.' },

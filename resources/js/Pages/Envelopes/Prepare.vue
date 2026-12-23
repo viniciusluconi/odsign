@@ -92,6 +92,8 @@ interface AiExtraction {
     status: 'reading' | 'done' | 'failed';
     document_type: string | null;
     recipients: AiSuggestion[];
+    /** Pessoas que assinam e não couberam na resposta. */
+    omitted: number;
     mentioned: { name: string; reason: string }[];
     error: string | null;
 }
@@ -335,6 +337,9 @@ const aiShown = computed(() => !isTemplate && !!props.ai?.shown);
 const aiStatus = ref<'idle' | 'reading' | 'done' | 'failed'>('idle');
 const aiError = ref<string | null>(null);
 const aiDocumentType = ref<string | null>(null);
+/** Quem assina o documento e ficou fora da lista, que vai até 50 pessoas (o limite do servidor). */
+const aiOmitted = ref(0);
+const MAX_RECIPIENTS = 50;
 const aiMentioned = ref<{ name: string; reason: string }[]>([]);
 const aiMentionedOpen = ref(false);
 const aiStarting = ref(false);
@@ -408,6 +413,7 @@ async function applyAi(x: AiExtraction) {
     stopAiTimers();
     aiStatus.value = 'done';
     aiDocumentType.value = x.document_type;
+    aiOmitted.value = x.omitted;
     aiMentioned.value = x.mentioned ?? [];
     form.recipients = form.recipients.filter((r) => !emptyCard(r));
     const me = page.props.auth.user;
@@ -426,6 +432,10 @@ async function applyAi(x: AiExtraction) {
             form.recipients.find((r) => !r.name.trim() && ((!!s.email && r.email.trim().toLowerCase() === s.email) || (!!s.phone && normalizePhone(r.phone) === s.phone)));
         if (existing) {
             existing.ai = { ...meta, fields: [], values: { name: '', email: '', phone: '', roles: '' } };
+            continue;
+        }
+        if (form.recipients.length >= MAX_RECIPIENTS) {
+            aiOmitted.value++;
             continue;
         }
         // Você mesmo: pelo e-mail ou, sem e-mail nem celular no documento, pelo nome. Com outro contato, é outra pessoa.
@@ -937,6 +947,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                     <div class="ods-list-text">
                                         <a :href="d.url" target="_blank" rel="noopener" class="block font-medium hover:underline">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
                                         <p class="ods-list-detail">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
+                                        <p v-if="d.restricted" class="ods-list-detail">A restrição de edição deste PDF não vai para o documento assinado.</p>
                                     </div>
                                     <!-- O motivo no ⓘ (foco e leitor de tela), não numa dica do texto, que o teclado não alcança. -->
                                     <p v-if="documentsLocked" class="flex shrink-0 items-center gap-1.5 text-xs text-on-surface-variant">
@@ -1002,6 +1013,9 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                             <UiAlert v-if="aiStatus === 'failed' || (aiStatus === 'done' && aiError)" tone="warning" :title="aiError ?? undefined" />
                             <UiAlert v-else-if="aiStatus === 'done'" tone="accent" :icon="Sparkles" title="Preenchido pela IA a partir do documento">
                                 <template v-if="aiDocumentType">{{ aiDocumentType }}. </template>Confira nome, contato e papel de cada pessoa antes de enviar.
+                            </UiAlert>
+                            <UiAlert v-if="aiStatus === 'done' && aiOmitted" tone="warning" :title="aiOmitted === 1 ? 'Falta 1 pessoa que assina este documento' : `Faltam ${aiOmitted} pessoas que assinam este documento`">
+                                O envelope vai até {{ MAX_RECIPIENTS }} pessoas. Inclua quem falta em outro envelope.
                             </UiAlert>
                             <!-- Enquanto a IA lê: o ícone, o indicador contínuo, as etapas e os esqueletos no formato da lista. -->
                             <div v-if="aiStatus === 'reading'" class="space-y-4 ods-panel p-4 sm:p-6" role="status" aria-live="polite">
@@ -1195,6 +1209,9 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                             :id="`rcode-${r.key}`"
                                                             v-model="r.access_code"
                                                             autocomplete="off"
+                                                            autocapitalize="none"
+                                                            autocorrect="off"
+                                                            spellcheck="false"
                                                             maxlength="50"
                                                             :disabled="!accessCodeEnabled"
                                                             :error="errors[`recipients.${i}.access_code`]"
