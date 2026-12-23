@@ -6,6 +6,8 @@ import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import PlanCompare from '@/Components/Plans/PlanCompare.vue';
 import PlanIncluded from '@/Components/Plans/PlanIncluded.vue';
 import PlanQuotas from '@/Components/Plans/PlanQuotas.vue';
+import UsageSection from '@/Components/Plans/UsageSection.vue';
+import type { UsageBilling } from '@/Components/Plans/usage';
 import { unlimitedPhrase, type PlanComparison, type PlanIncluded as Included, type PlanQuota, type PlanUnlimited } from '@/Components/Plans/plans';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -60,6 +62,9 @@ const props = defineProps<{
     // included/comparison: "Incluído em todos os planos" e o comparativo (só o que muda), os mesmos do site.
     catalog: { offers: Offer[]; max_savings_pct: number | null; comparison?: PlanComparison; included?: Included; unlimited?: PlanUnlimited };
     selected: { plan_id: number; cycle: Cycle } | null;
+    // Pague pelo uso e excedente, só nas contas liberadas (UsageScreens); payer: o CPF ou CNPJ e o celular que já vêm no cartão.
+    usageBilling: UsageBilling | null;
+    payer: { document: string | null; phone: string | null };
     // Cupom vindo de um link (?cupom=): segue para a página de pagamento, que confere e aplica.
     coupon: string | null;
     checkoutAvailable: boolean;
@@ -316,6 +321,8 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                             ? 'O teste grátis terminou sem um plano pago.'
                             : awaitingPlan.reason === 'refunded'
                               ? `O pagamento do plano ${awaitingPlan.plan ?? ''} foi estornado, e ele terminou.`
+                              : awaitingPlan.reason === 'usage'
+                                ? 'O Pague pelo uso foi cancelado.'
                               : awaitingPlan.reason === 'canceled'
                                 ? `O plano ${awaitingPlan.plan ?? ''} foi cancelado e o período pago terminou.`
                                 : `Os dias grátis do plano ${awaitingPlan.plan ?? 'gratuito'} terminaram.`
@@ -360,6 +367,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                                 <template v-else-if="plan.free && freePeriod?.ended">Dias grátis encerrados: contrate um plano para continuar</template>
                                 <template v-else-if="plan.free && freePeriod">Grátis até {{ formatDate(freePeriod.until) }}<template v-if="freePeriod.days_left"> ({{ freePeriod.days_left === 1 ? 'último dia' : `${freePeriod.days_left} dias restantes` }})</template></template>
                                 <template v-else-if="plan.free">Gratuito</template>
+                                <template v-else-if="usageBilling?.on">Sem mensalidade: paga só o que enviar</template>
                                 <template v-else>{{ money(plan.price) }} por {{ plan.cycle === 'yearly' ? 'ano' : 'mês' }}</template>
                             </p>
                         </div>
@@ -396,6 +404,8 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     </li>
                 </ul>
             </UiCard>
+
+            <UsageSection v-if="usageBilling" :usage="usageBilling" :plan-name="plan?.name ?? null" :document="payer.document" :phone="payer.phone" :readonly="impersonating" />
 
             <!-- Cobranças logo abaixo do plano atual: as recentes e as que esperam pagamento à vista, o resto em "Ver todas". -->
             <UiCard v-if="payments.length" title="Cobranças" :padded="false">

@@ -16,6 +16,7 @@ use App\Services\Billing\BillingService;
 use App\Services\IntegrationConfigurator;
 use App\Services\Notifier;
 use App\Services\Sms\SmsService;
+use App\Services\Superadmin\UsageOverview;
 use App\Support\Dates;
 use App\Support\ListPage;
 use Illuminate\Http\Request;
@@ -63,7 +64,9 @@ class BillingController extends Controller
             // Em vigor, pedidos aguardando pagamento e testes grátis (sem cobrança, até trial_ends_at), com busca e página.
             'subscriptions' => $subscriptions,
             // Com o desconto do plano, que a nova assinatura já traz preenchido.
-            'plans' => Plan::where('active', true)->orderBy('price')->get(['id', 'name', 'price', 'discount_pct', 'cycle']),
+            'plans' => Plan::assignable()->map(fn (Plan $p) => $p->only(['id', 'name', 'price', 'discount_pct', 'cycle'])),
+            // Contas que pagam por envelope, faturas e atrasos; null antes da migration.
+            'usage' => app(UsageOverview::class)->page($request),
             // Situação efetiva (painel ou .env), a mesma que o BillingService e o agendador usam.
             'asaasActive' => AsaasClient::fromConfig()->configured(),
             'overdueDays' => (int) config('services.asaas.overdue_days', 0),

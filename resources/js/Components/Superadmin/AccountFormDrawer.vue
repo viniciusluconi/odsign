@@ -72,7 +72,7 @@ function submit() {
             </div>
             <!-- Conta nova começa num plano (sem assinatura). Depois, o plano muda só pela assinatura (Ações › Trocar plano, em
                  Cobranças), que cria a cobrança e espelha no Asaas: mudar só o plano aqui deixava a assinatura para trás. -->
-            <UiSelect v-if="!account" id="acc-plan" v-model="form.plan_id" label="Plano" placeholder="Sem plano" :options="plans.map((p) => ({ value: p.id, label: p.name }))" :error="form.errors.plan_id" help="Define os limites e as funcionalidades da conta." />
+            <UiSelect v-if="!account" id="acc-plan" v-model="form.plan_id" label="Plano" placeholder="Sem plano" :options="plans.filter((p) => !p.usage_based).map((p) => ({ value: p.id, label: p.name }))" :error="form.errors.plan_id" help="Define os limites e as funcionalidades da conta." />
             <p v-else class="ods-help">Plano: <b class="font-medium text-on-surface">{{ plans.find((p) => p.id === account?.plan_id)?.name ?? 'sem plano' }}</b>. Para trocar, use Ações › Trocar plano na página da conta (cria a assinatura e a cobrança).</p>
 
             <!-- Limites personalizados: recolhidos, com o resumo do que vale -->

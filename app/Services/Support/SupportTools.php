@@ -22,6 +22,8 @@ use App\Services\Billing\Coupons;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\PlanChange;
+use App\Services\Billing\UsageBilling;
+use App\Services\Billing\UsageScreens;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Services\Notifications\QueuedNotices;
@@ -297,7 +299,7 @@ class SupportTools
             'planos' => $plans->map(fn (Plan $p) => [
                 'id' => (string) $p->id,
                 'nome' => $p->name,
-                'preco' => (float) $p->price <= 0 ? 'grátis' : PlanCatalog::money($p->effectivePrice()).($p->cycle === 'yearly' ? ' por ano' : ' por mês'),
+                'preco' => $p->usage_based ? 'sem mensalidade, cobrado por envelope no mês seguinte' : ((float) $p->price <= 0 ? 'grátis' : PlanCatalog::money($p->effectivePrice()).($p->cycle === 'yearly' ? ' por ano' : ' por mês')),
                 'contratavel_online' => $p->selfServiceAvailable(),
                 'envelopes_por_mes' => $limit($p->max_envelopes_month),
                 'usuarios' => $limit($p->max_users),
@@ -343,6 +345,7 @@ class SupportTools
                     'cancelada_vale_ate' => $sub->canceledButActive() ? Dates::date($sub->ends_at?->toDateString()) : null,
                     'teste_gratis_ate' => $sub->status === 'trial' ? Dates::date($sub->trial_ends_at?->toDateString()) : null,
                 ] : null,
+                'uso_na_fatura_do_mes' => UsageBilling::involved($account) ? app(UsageScreens::class)->menu($account) : null,
                 'mudanca_marcada' => $sub?->next_plan_id ? ['plano' => $sub->nextPlan?->name, 'comeca_em' => Dates::date($sub->next_plan_on?->toDateString())] : null,
                 'envios_parados' => $account->sendingPaused() ? $account->pausedMessage() : null,
                 'pode_cancelar' => $user->isAdmin() && $cancellation->cancelable($account) !== null,

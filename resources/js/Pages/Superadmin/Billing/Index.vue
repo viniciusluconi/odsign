@@ -11,6 +11,8 @@ import OneOffDrawer from '@/Components/Superadmin/OneOffDrawer.vue';
 import RemotePicker from '@/Components/Superadmin/RemotePicker.vue';
 import SaveActions from '@/Components/Superadmin/SaveActions.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
+import UsageBillingTab from '@/Components/Superadmin/UsageBillingTab.vue';
+import type { UsageOverview } from '@/Components/Superadmin/usageActions';
 import SubscriptionDrawer, { type PlanOption, type SubscriptionDraft } from '@/Components/Superadmin/SubscriptionDrawer.vue';
 import { BILLING_TYPES, paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
 import { picked, searchAccounts } from '@/Components/Superadmin/lookups';
@@ -44,6 +46,7 @@ const props = defineProps<{
     payments: Paginated<Pay>;
     subscriptions: Paginated<Sub> & { counts: Record<string, number> };
     plans: PlanOption[];
+    usage: UsageOverview | null;
     asaasActive: boolean;
     overdueDays: number;
     reminders: ReminderSettings;
@@ -53,7 +56,7 @@ const props = defineProps<{
     counts: Record<string, number>;
 }>();
 const { has } = useFeature();
-const tab = useTabUrl(props.tab, ['payments', 'subscriptions', 'settings', 'reminders']);
+const tab = useTabUrl(props.tab, ['payments', 'subscriptions', ...(props.usage ? ['usage'] : []), 'settings', 'reminders']);
 const subDrawer = ref(false);
 const payDrawer = ref(false);
 const today = todayISO();
@@ -109,6 +112,7 @@ const { request: confirmRequest, ask } = useConfirm();
 const tabs = computed(() => [
     { key: 'payments', label: 'Faturas', count: total.value },
     { key: 'subscriptions', label: 'Assinaturas', count: props.subscriptions.counts.all ?? 0 },
+    ...(props.usage ? [{ key: 'usage', label: 'Pague pelo uso', count: props.usage.stats.accounts }] : []),
     { key: 'settings', label: 'Inadimplência', tone: props.overdueDays ? ('success' as const) : ('neutral' as const) },
     {
         key: 'reminders',
@@ -161,7 +165,8 @@ function clearFilters() {
             </template>
         </template>
 
-        <StatGrid>
+        <!-- A aba do uso tem os próprios números. -->
+        <StatGrid v-if="tab !== 'usage'">
             <StatCard label="Receita recorrente" :value="money(stats.mrr)" :detail="`por mês · ${plural(stats.subscriptions, 'pagante', 'pagantes')}${stats.courtesy ? ` · ${plural(stats.courtesy, 'cortesia', 'cortesias')}` : ''}`" />
             <StatCard label="Recebido no mês" :value="money(stats.received_month)" :detail="plural(stats.received_month_count, 'pagamento', 'pagamentos')" :href="route('superadmin.billing.index', { status: 'received' })" />
             <StatCard label="A receber" :value="money(stats.pending_value)" :detail="plural(counts.pending ?? 0, 'pendente', 'pendentes')" :href="route('superadmin.billing.index', { status: 'pending' })" />
@@ -284,6 +289,9 @@ function clearFilters() {
             </UiEmptyState>
         </UiDataTable>
         </template>
+
+        <!-- Pague pelo uso e excedente -->
+        <UsageBillingTab v-else-if="tab === 'usage' && usage" :usage="usage" :ask="ask" />
 
         <!-- Lembretes por SMS -->
         <BillingReminders v-else-if="tab === 'reminders'" :reminders="reminders" />

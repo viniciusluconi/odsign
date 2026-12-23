@@ -46,6 +46,8 @@ class PlanController extends Controller
                 'effective' => $p->effectivePrice(),
                 // Plano gratuito de entrada: por quantos dias ele vale para a conta (null nos pagos e no Interno).
                 'free_days' => $p->freeLimited() ? $p->freeDays() : null,
+                // O Pague pelo uso: preços na aba dele; aqui, só a venda e os textos do site.
+                'usage_based' => (bool) $p->usage_based,
                 // O Interno, da operação: só consulta.
                 'protected' => $p->name === PlanCatalogSeeder::PROTECTED,
                 // Quantas contas cada limite alcança, para dizer antes de salvar.
@@ -61,7 +63,7 @@ class PlanController extends Controller
             'signup' => [
                 'plan_id' => ($id = Setting::get('signup.plan_id')) ? (int) $id : null,
                 'default_plan' => app(SignupService::class)->plan()?->name,
-                'plans' => Plan::where('active', true)->where('name', '<>', PlanCatalogSeeder::PROTECTED)->orderBy('price')->orderBy('name')->get(['id', 'name', 'price', 'cycle']),
+                'plans' => Plan::where('active', true)->where('name', '<>', PlanCatalogSeeder::PROTECTED)->orderBy('price')->orderBy('name')->get()->reject(fn (Plan $p) => $p->usage_based)->map(fn (Plan $p) => $p->only(['id', 'name', 'price', 'cycle']))->values(),
             ],
             'view' => $view,
             'counts' => [
@@ -87,6 +89,9 @@ class PlanController extends Controller
     {
         $data = $request->validate(['plan_id' => ['nullable', 'integer', Rule::exists('plans', 'id')->where('active', true)->whereNot('name', PlanCatalogSeeder::PROTECTED)]], [], ['plan_id' => 'plano do cadastro']);
         $id = $data['plan_id'] ?? null;
+        if ($id && Plan::find($id)?->usage_based) {
+            throw ValidationException::withMessages(['plan_id' => 'O Pague pelo uso pede um cartão e não serve para o cadastro.']);
+        }
         Setting::put('signup.plan_id', $id ? (string) $id : null);
         $name = app(SignupService::class)->plan()?->name;
         ActivityLog::record('signup_plan_changed', $id ? Plan::find($id) : null, ['plan_id' => $id], $id ? null : 'padrão: '.($name ?? 'sem plano gratuito à venda'));
@@ -126,6 +131,10 @@ class PlanController extends Controller
      */
     protected function pricingFields(array $data, ?Plan $plan = null): array
     {
+        // Pague pelo uso: sem mensalidade, desconto, dias nem limite do plano. O que ele cobra está em UsagePrice.
+        if ($plan?->usage_based) {
+            return array_merge($data, ['price' => 0, 'discount_pct' => 0, 'trial_days' => 0, 'cycle' => 'monthly', 'monthly_plan_id' => null], array_fill_keys(array_keys(Plan::LIMITS), null));
+        }
         if ((float) ($data['price'] ?? $plan?->price ?? 0) <= 0) {
             $errors = array_filter([
                 'discount_pct' => (int) ($data['discount_pct'] ?? 0) > 0 ? 'Plano gratuito não tem desconto.' : null,
@@ -220,6 +229,9 @@ class PlanController extends Controller
     public function destroy(Plan $plan)
     {
         abort_if($plan->name === PlanCatalogSeeder::PROTECTED, 422, 'O plano Interno não pode ser excluído.');
+        if ($plan->usage_based) {
+            return back()->with('error', "O plano {$plan->name} não pode ser excluído: tire-o de venda.");
+        }
         $accounts = $plan->accounts()->count();
         $live = Subscription::whereIn('status', ['active', 'pending', 'overdue', 'trial'])->where(fn ($q) => $q->where('plan_id', $plan->id)->orWhere('next_plan_id', $plan->id));
         if ($accounts || $live->exists()) {

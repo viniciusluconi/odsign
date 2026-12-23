@@ -8,9 +8,8 @@
 return [
     'domain' => env('SITE_DOMAIN', 'odsign.com.br'),
 
-    // Central de ajuda: a central do Libredesk em domínio próprio (HelpCenter). Desligada em 22/12/2026, com o chat; para
-    // religar, DOCS_DOMAIN=ajuda.odsign.com.br (docs/integracoes/atendimento.md). Vazio: nenhum link do app leva a ela, e a
-    // ajuda é o Fale conosco do site.
+    // Central de ajuda, na Hostinger (HelpCenter, docs/site-e-ajuda.md). Vazio desde 22/12/2026: nenhum link do app leva a ela, e a
+    // ajuda é o Fale conosco do site. Para ligar, DOCS_DOMAIN=ajuda.odsign.com.br.
     'docs_domain' => env('DOCS_DOMAIN', ''),
 
     // Verificação pública (routes/verify.php): verificar.odsign.com.br/{sha256}, no QR e no texto dos PDFs, no rodapé da

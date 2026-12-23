@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Billing\AccountUsage;
+use App\Services\Billing\UsageBilling;
 use App\Services\SendingCapabilities;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,7 @@ class AccountApiController extends Controller
     /** Funcionalidades do plano que mudam o envio de um envelope. */
     public const FEATURES = ['signer_attachments', 'docx_conversion', 'reminders', 'templates', 'access_code'];
 
-    public function show(Request $request, AccountUsage $usage, SendingCapabilities $capabilities): JsonResponse
+    public function show(Request $request, AccountUsage $usage, SendingCapabilities $capabilities, UsageBilling $billing): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -30,9 +31,14 @@ class AccountApiController extends Controller
         return response()->json(['data' => [
             'account' => ['id' => $account->id, 'name' => $account->name],
             'user' => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $user->role, 'role_label' => User::ROLES[$user->role] ?? $user->role],
-            'plan' => ($plan ? ['id' => $plan->id, 'name' => $plan->name, 'cycle' => $plan->cycle, 'free' => (float) $plan->price <= 0] : ['id' => null, 'name' => null, 'cycle' => null, 'free' => false]) + $usage->status($account),
+            'plan' => ($plan ? ['id' => $plan->id, 'name' => $plan->name, 'cycle' => $plan->cycle, 'free' => ! $plan->chargeable()] : ['id' => null, 'name' => null, 'cycle' => null, 'free' => false]) + $usage->status($account),
             // null = ilimitado; 0 = não incluído no plano (ou pausado até contratar).
-            'usage' => collect($usage->usage($account))->map(fn (array $u) => $u + ['remaining' => $u['limit'] === null ? null : max(0, $u['limit'] - $u['used'])])->all(),
+            // Com o excedente ligado, os envios seguem depois do limite do plano.
+            'usage' => collect($usage->usage($account))->map(fn (array $u, string $key) => $u + ['remaining' => match (true) {
+                $key === 'envelopes' && $billing->overageOn($account) => $billing->standing($account)['left'],
+                $u['limit'] === null => null,
+                default => max(0, $u['limit'] - $u['used']),
+            }])->all(),
             'capabilities' => $capabilities->forUser($user, neutral: false),
             // Pela pessoa do token (usuário > conta > plano > global), como no envio feito por ela.
             'features' => collect(self::FEATURES)->mapWithKeys(fn (string $key) => [$key => feature($key, $user)])->all(),

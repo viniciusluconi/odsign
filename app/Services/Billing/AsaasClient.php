@@ -234,6 +234,26 @@ class AsaasClient
         }
     }
 
+    /**
+     * Guarda o cartão do cliente, sem cobrar: devolve o código que vale por ele (creditCardToken), a bandeira e os 4 últimos dígitos.
+     * Os dados do cartão e do titular vão direto, como em createCardSubscription. Tempo de 60 s (recomendação do Asaas).
+     */
+    public function tokenizeCard(array $data): array
+    {
+        return $this->call('post', '/creditCard/tokenizeCreditCard', $data, 60);
+    }
+
+    /**
+     * Paga a cobrança com o cartão guardado do cliente dela. A recusa e a cobrança já paga respondem o mesmo erro: a situação da
+     * cobrança (getPayment) é que diz.
+     *
+     * @throws AsaasUncertainException sem resposta: ela pode ter sido paga
+     */
+    public function payWithToken(string $id, string $token): array
+    {
+        return $this->call('post', "/payments/{$id}/payWithCreditCard", ['creditCardToken' => $token], 60, true);
+    }
+
     /** @throws AsaasUncertainException sem resposta: ela pode ter sido criada (ver paymentByReference) */
     public function createPayment(array $data): array
     {

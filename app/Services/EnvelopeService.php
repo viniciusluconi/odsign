@@ -9,7 +9,9 @@ use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\Field;
 use App\Models\Recipient;
+use App\Models\UsageRecord;
 use App\Models\User;
+use App\Services\Billing\UsageBilling;
 use App\Services\Identity\IdDocumentService;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
@@ -27,12 +29,12 @@ use App\Services\WhatsApp\WhatsAppCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Services\WhatsApp\WhatsAppSigning;
 use App\Support\Dates;
-use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\PlanLocks;
 use App\Support\RowLock;
 use App\Support\Text;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -761,17 +763,19 @@ class EnvelopeService
         // da API) não registram o envio duas vezes na trilha nem disparam o webhook envelope.sent em dobro. Na mesma
         // transação da gravação: se ela falhar, o envelope continua como estava (nunca "enviado" sem convites).
         DB::transaction(function () use ($envelope, $corrected, $original) {
+            // Uma hora só para o envio e para a cobrança dele: na virada do mês, os dois ficam no mesmo.
+            $sentAt = $envelope->sent_at ?? now();
             if ($envelope->newQueryWithoutScopes()->whereKey($envelope->getKey())->where('status', $envelope->status)->update(['status' => 'sent']) !== 1) {
                 throw ValidationException::withMessages(['envelope' => 'Este envelope já foi enviado.']);
             }
             // Conferido de novo com a conta travada: dois envios ao mesmo tempo com um só no saldo não passam os dois.
             if (! $corrected && $envelope->account) {
-                RowLock::on(Account::whereKey($envelope->account_id))->value('id');
-                $this->assertMonthlyLimit($envelope);
+                $this->lockAccount($envelope);
+                app(UsageBilling::class)->record($envelope, $this->assertMonthlyLimit($envelope), $sentAt);
             }
             $envelope->forceFill([
                 'status' => 'sent',
-                'sent_at' => $envelope->sent_at ?? now(),
+                'sent_at' => $sentAt,
                 'status_changed_at' => now(),
                 // O dia do prazo vale inteiro (Envelope::deadline).
                 'expires_at' => $envelope->expire_enabled ? Dates::local(now()->addDays($envelope->expire_after_days))->endOfDay()->utc() : null,
@@ -1343,16 +1347,21 @@ class EnvelopeService
         }
     }
 
+    /** Trava a conta do envelope. Se o plano, a situação ou os ajustes dela mudaram desde que foi lida, vale o que está gravado agora. */
+    protected function lockAccount(Envelope $envelope): void
+    {
+        $fresh = RowLock::on(Account::whereKey($envelope->account_id))->first();
+        $rules = fn (?Account $a) => Arr::only($a?->getAttributes() ?? [], ['plan_id', 'status', 'custom_limits', 'settings']);
+        if ($fresh && $rules($fresh) != $rules($envelope->account)) {
+            $envelope->setRelation('account', $fresh);
+        }
+    }
+
     /** Envelopes que a conta ainda pode enviar neste mês (null = sem limite; 0 também quando o plano está parado). */
     public function remainingThisMonth(?Account $account): ?int
     {
-        $limit = $account?->limit('max_envelopes_month');
-        if ($limit === null) {
-            return null;
-        }
-        $sent = EnvelopeQuota::sentThisMonth($account->id);
-
-        return max(0, $limit - $sent);
+        // Com o excedente ligado, também os que ele deixa enviar além do plano (UsageBilling::standing).
+        return $account ? app(UsageBilling::class)->standing($account)['left'] : null;
     }
 
     /**
@@ -1368,19 +1377,22 @@ class EnvelopeService
         $this->destroy($envelope);
     }
 
-    protected function assertMonthlyLimit(Envelope $envelope): void
+    /** Recusa o envio que passa do limite do mês. Devolve como se cobra este envelope: null, dentro do plano (UsageBilling::standing). */
+    protected function assertMonthlyLimit(Envelope $envelope): ?string
     {
         $account = $envelope->account;
         $limit = $account?->limit('max_envelopes_month');
-        if ($limit === null) {
-            return;
+        if ($limit === null && ! UsageBilling::onUsage($account)) {
+            return null;
         }
         if ($account->sendingPaused() || ($limit === 0 && $account->mustSubscribe())) {
             throw ValidationException::withMessages(['envelope' => $account->pausedMessage()]);
         }
-        $sent = EnvelopeQuota::sentThisMonth($envelope->account_id);
-        if ($sent >= $limit) {
-            throw ValidationException::withMessages(['envelope' => "Limite de {$limit} envelopes por mês do seu plano atingido."]);
+        $standing = app(UsageBilling::class)->standing($account);
+        if ($standing['left'] === 0) {
+            throw ValidationException::withMessages(['envelope' => $standing['next'] === UsageRecord::OVERAGE ? 'Limite de envelopes excedentes do mês atingido.' : "Limite de {$limit} envelopes por mês do seu plano atingido."]);
         }
+
+        return $standing['next'];
     }
 }

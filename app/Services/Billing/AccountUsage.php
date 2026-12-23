@@ -5,7 +5,6 @@ namespace App\Services\Billing;
 use App\Models\Account;
 use App\Models\SmsMessage;
 use App\Models\WhatsappMessage;
-use App\Support\Dates;
 use App\Support\EnvelopeQuota;
 
 /**
@@ -30,14 +29,28 @@ class AccountUsage
     /** @return array{envelopes: array{used: int, limit: int|null}, users: array{used: int, limit: int|null}, whatsapp: array{used: int, limit: int|null}, sms: array{used: int, limit: int|null}} */
     public function usage(Account $account): array
     {
-        $month = Dates::monthStart();
-
         return [
-            'envelopes' => ['used' => EnvelopeQuota::sentSince($account->id, $month), 'limit' => $account->limit('max_envelopes_month')],
+            'envelopes' => self::envelopes($account),
             'users' => ['used' => $account->users()->count(), 'limit' => $account->limit('max_users')],
             'whatsapp' => ['used' => WhatsappMessage::countingQuota($account->id)->count(), 'limit' => $account->limit('max_whatsapp_month')],
             'sms' => ['used' => SmsMessage::countingQuota($account->id)->count(), 'limit' => $account->limit('max_sms_month')],
         ];
+    }
+
+    /**
+     * Envelopes do mês. Para quem já teve o Pague pelo uso ou o excedente, só os que contam no plano de agora: o que se cobra por envelope
+     * não gasta a cota dele (UsageBilling::standing).
+     *
+     * @return array{used: int, limit: int|null}
+     */
+    public static function envelopes(Account $account): array
+    {
+        if (! UsageBilling::involved($account)) {
+            return ['used' => EnvelopeQuota::sentThisMonth($account->id), 'limit' => $account->limit('max_envelopes_month')];
+        }
+        $standing = app(UsageBilling::class)->standing($account);
+
+        return ['used' => $standing['sent'] + $standing['overage'], 'limit' => $standing['limit']];
     }
 
     /**
@@ -77,7 +90,7 @@ class AccountUsage
         return [
             'name' => $account->plan->name,
             'cycle' => $account->plan->cycle,
-            'free' => (float) $account->plan->price <= 0,
+            'free' => ! $account->plan->chargeable(),
         ] + $this->status($account) + ['usage' => $this->usage($account)];
     }
 }

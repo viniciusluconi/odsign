@@ -3,9 +3,12 @@
 namespace App\Http\Middleware;
 
 use App\Http\Controllers\ImpersonationController;
+use App\Models\Account;
 use App\Models\Envelope;
 use App\Models\Folder;
 use App\Models\User;
+use App\Services\Billing\UsageBilling;
+use App\Services\Billing\UsageScreens;
 use App\Services\Deploy\ReleaseService;
 use App\Services\FeatureManager;
 use App\Services\Help\HelpCenter;
@@ -52,7 +55,7 @@ class HandleInertiaRequests extends Middleware
             'nav' => fn () => $user ? [
                 'folders' => feature('folders') ? Folder::where('user_id', $user->id)->orderBy('name')->get(['id', 'name']) : [],
                 'plan' => $user->role === 'admin' && ! $request->routeIs('superadmin.*') && $user->account?->plan
-                    ? ['name' => $user->account->plan->name, 'envelopes' => $user->account->limit('max_envelopes_month')] : null,
+                    ? ['name' => $user->account->plan->name, 'envelopes' => $user->account->limit('max_envelopes_month')] + $this->usage($user->account) : null,
             ] : null,
             'features' => fn () => $user ? app(FeatureManager::class)->all($user) : [],
             // Recursos fora do plano da conta, com o plano mais barato que os tem: o app mostra cadeado em vez de esconder.
@@ -94,6 +97,12 @@ class HandleInertiaRequests extends Middleware
 
             return ['action' => 0, 'drafts' => 0];
         }
+    }
+
+    /** O que já está na fatura do mês, só para quem paga por envelope; nunca derruba a página. @return array{usage?: array<string, mixed>} */
+    protected function usage(Account $account): array
+    {
+        return array_filter(['usage' => UsageBilling::involved($account) ? rescue(fn () => app(UsageScreens::class)->menu($account)) : null]);
     }
 
     /** @return array{unseen: int, unread: int} contagem que nunca derruba a página (sem a tabela, por exemplo) */

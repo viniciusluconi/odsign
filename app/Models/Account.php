@@ -7,6 +7,7 @@ use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\PlanLimits;
+use App\Services\Billing\UsageBilling;
 use App\Services\WebhookDispatcher;
 use App\Support\Dates;
 use App\Support\RowLock;
@@ -171,6 +172,10 @@ class Account extends Model
             return 0;
         }
         $limit = $this->plan?->{$key};
+        // Pague pelo uso: o plano não tem limite, e a conta nova tem um teto até pagar a primeira fatura.
+        if ($key === 'max_envelopes_month' && UsageBilling::onUsage($this)) {
+            return UsageBilling::cap($this);
+        }
         // O plano ficou com um limite menor: quem já paga segue com o de antes até renovar.
         $kept = (int) $this->subscription?->plan_id === (int) $this->plan_id ? ($this->subscription?->keptLimits() ?? []) : [];
 
@@ -301,6 +306,7 @@ class Account extends Model
         return match ($reason) {
             'trial' => 'o teste grátis terminou',
             'refunded' => 'o pagamento do plano '.($awaiting['plan'] ?? $this->plan?->name).' foi estornado',
+            'usage' => 'o Pague pelo uso foi cancelado',
             'canceled' => 'o plano '.($awaiting['plan'] ?? $this->plan?->name).' foi cancelado e o período pago terminou',
             default => 'o período grátis terminou',
         };

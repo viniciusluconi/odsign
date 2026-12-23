@@ -8,6 +8,7 @@ use Database\Seeders\PlanCatalogSeeder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class Plan extends Model
 {
@@ -31,15 +32,33 @@ class Plan extends Model
      * max_whatsapp_month / max_sms_month: envios pelo WhatsApp / SMS da plataforma por mês (vazio = ilimitado,
      * 0 = não incluído). discount_pct: desconto em % sobre o preço (0 = sem desconto); trial_days: no plano pago, dias de
      * teste grátis sem cartão (0 = o plano não oferece teste); no gratuito, por quantos dias ele vale (freeDays).
+     * usage_based: o Pague pelo uso, sem mensalidade, cobrado pelo que a conta enviou no mês (UsageBilling). O preço dele é zero,
+     * mas ele não é o gratuito. Não vem de formulário: há um só, criado pela migration.
      */
     protected $casts = [
         'price' => 'decimal:2', 'discount_pct' => 'integer', 'trial_days' => 'integer', 'active' => 'boolean', 'max_users' => 'integer', 'max_envelopes_month' => 'integer', 'max_whatsapp_month' => 'integer', 'max_sms_month' => 'integer',
-        'is_public' => 'boolean', 'purchasable' => 'boolean', 'sort_order' => 'integer', 'benefits' => 'array', 'monthly_plan_id' => 'integer',
+        'is_public' => 'boolean', 'purchasable' => 'boolean', 'sort_order' => 'integer', 'benefits' => 'array', 'monthly_plan_id' => 'integer', 'usage_based' => 'boolean',
     ];
 
     public function accounts(): HasMany
     {
         return $this->hasMany(Account::class);
+    }
+
+    /** Cobra alguma coisa: tem preço ou é o Pague pelo uso, que não tem mensalidade e não é gratuito. */
+    /**
+     * Os planos que a equipe pode dar a uma conta, do mais barato ao mais caro: o Pague pelo uso só o próprio cliente ativa, com o cartão dele.
+     *
+     * @return Collection<int, Plan>
+     */
+    public static function assignable(): Collection
+    {
+        return self::where('active', true)->orderBy('price')->get()->reject(fn (Plan $p) => (bool) $p->usage_based)->values();
+    }
+
+    public function chargeable(): bool
+    {
+        return (float) $this->price > 0 || $this->usage_based;
     }
 
     /** Pode ser contratado online agora: à venda, público, contratável e pago. */
@@ -69,12 +88,12 @@ class Plan extends Model
     public const DEFAULT_FREE_DAYS = 365;
 
     /**
-     * Plano gratuito de entrada (o Starter, "Experimente grátis"): preço zero, menos o Interno (da operação). Vale
+     * Plano gratuito de entrada (o Starter, "Experimente grátis"): preço zero, menos o Interno (da operação) e o Pague pelo uso. Vale
      * freeDays() dias, só no cadastro e uma vez por conta; no fim, sem um plano pago, a conta é suspensa até contratar.
      */
     public function freeLimited(): bool
     {
-        return (float) $this->price <= 0 && $this->name !== PlanCatalogSeeder::PROTECTED;
+        return (float) $this->price <= 0 && $this->name !== PlanCatalogSeeder::PROTECTED && ! $this->usage_based;
     }
 
     /** No plano gratuito, por quantos dias ele vale para a conta (o campo dos dias de teste; padrão DEFAULT_FREE_DAYS). */

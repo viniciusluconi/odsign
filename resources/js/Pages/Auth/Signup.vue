@@ -32,7 +32,7 @@ const props = defineProps<{
     termsUrl: string | null;
     privacyUrl: string | null;
     /** Plano pago escolhido no site (odsign.com.br/planos): contratado em Plano e cobrança logo depois do cadastro. */
-    chosenPlan?: { name: string; cycle: string; price: number } | null;
+    chosenPlan?: { name: string; cycle: string; price: number; usage?: boolean } | null;
     /** Pré-visualização do Superadmin (Configurações gerais): dados de exemplo, nada é enviado. */
     preview?: boolean;
     /** Cadastro pelo Continuar com o Google: e-mail já confirmado (travado), sem senha e sem código. */
@@ -164,7 +164,10 @@ const stepCount = computed(() => (props.google ? 2 : 3));
                 <p class="mt-2 text-right"><UiButton variant="ghost" :href="route('password.request')">Esqueci minha senha</UiButton></p>
             </template>
             <template v-else>
-                <UiAlert v-if="chosenPlan && available" tone="info" class="mb-4">
+                <UiAlert v-if="chosenPlan?.usage && available" tone="info" class="mb-4">
+                    Você escolheu o <b>{{ chosenPlan.name }}</b>, sem mensalidade. Crie sua conta e ative em seguida, com o seu cartão.
+                </UiAlert>
+                <UiAlert v-else-if="chosenPlan && available" tone="info" class="mb-4">
                     Você escolheu o plano <b>{{ chosenPlan.name }}</b> ({{ chosenPlan.cycle === 'yearly' ? 'anual' : 'mensal' }}, {{ money(chosenPlan.price) }}/{{ chosenPlan.cycle === 'yearly' ? 'ano' : 'mês' }}). Crie
                     sua conta e conclua a contratação em seguida.
                 </UiAlert>

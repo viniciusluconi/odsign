@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\Subscription;
+use App\Models\User;
 use App\Services\Billing\AccountUsage;
 use App\Services\Billing\AsaasClient;
 use App\Services\Billing\AsaasRequestException;
@@ -24,6 +25,7 @@ use App\Services\Billing\PlanChange;
 use App\Services\Billing\PriceChangedException;
 use App\Services\Billing\Referrals;
 use App\Services\Billing\TrialService;
+use App\Services\Billing\UsageScreens;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
@@ -84,7 +86,7 @@ class CheckoutController extends Controller
             $request->session()->put('url.intended', route('settings.plan', $target));
 
             // A origem (campanha UTM do site e endereço de chegada, SignupOrigin) segue até o cadastro.
-            return redirect()->route('signup', ((float) $plan->price > 0 ? ['plano' => $plan->id] : []) + SignupOrigin::query($request));
+            return redirect()->route('signup', ($plan->chargeable() ? ['plano' => $plan->id] : []) + SignupOrigin::query($request));
         }
         if (! $user->isAdmin()) {
             return redirect()->route('home')->with('error', 'Só administradores da conta podem contratar ou mudar o plano. Fale com o administrador da sua conta.');
@@ -142,7 +144,7 @@ class CheckoutController extends Controller
         return Inertia::render('Settings/Plan', [
             'account' => ['name' => $account->name, 'has_document' => TaxId::valid($account->document)],
             // Preço do plano atual: o que a assinatura em vigor cobra (com o desconto da época) ou o do plano hoje.
-            'plan' => $account->plan ? ['id' => $account->plan->id, 'name' => $account->plan->name, 'cycle' => $account->plan->cycle, 'price' => $current && in_array($current->status, ['active', 'overdue'], true) ? $current->effectiveValue() : $account->plan->effectivePrice(), 'free' => (float) $account->plan->price <= 0] : null,
+            'plan' => $account->plan ? ['id' => $account->plan->id, 'name' => $account->plan->name, 'cycle' => $account->plan->cycle, 'price' => $current && in_array($current->status, ['active', 'overdue'], true) ? $current->effectiveValue() : $account->plan->effectivePrice(), 'free' => ! $account->plan->chargeable()] : null,
             'subscription' => $current && $current->status !== 'canceled' ? [
                 'status' => $current->status,
                 'status_label' => Subscription::STATUS_LABELS[$current->status] ?? $current->status,
@@ -231,7 +233,10 @@ class CheckoutController extends Controller
                 'checkout' => $pending && (int) $p->subscription_id === (int) $pending->id && in_array($p->status, ['pending', 'overdue'], true),
             ]),
             'catalog' => $this->catalog->toArray(),
-            'selected' => $selected ? ['plan_id' => $selected->id, 'cycle' => $selected->cycle] : null,
+            // Pague pelo uso e excedente, só para as contas liberadas: ativar, cartão, uso do mês e faturas.
+            'usageBilling' => app(UsageScreens::class)->page($account, (bool) $selected?->usage_based),
+            'payer' => ['document' => TaxId::valid($account->document) ? TaxId::format($account->document) : null, 'phone' => $request->user()->phone],
+            'selected' => $selected && ! $selected->usage_based ? ['plan_id' => $selected->id, 'cycle' => $selected->cycle] : null,
             // Cupom vindo de um link (?cupom=): segue para a página de pagamento, que confere e aplica.
             'coupon' => self::couponParam($request),
             'checkoutAvailable' => AsaasClient::fromConfig()->configured(),
@@ -282,6 +287,9 @@ class CheckoutController extends Controller
         $pending = $account->pendingSubscription?->load('plan');
         $plan = $request->query('plano') ? Plan::find((int) $request->query('plano')) : $pending?->plan;
         $resuming = $pending && $plan && (int) $pending->plan_id === (int) $plan->id;
+        if ($plan?->usage_based) {
+            return redirect()->route('settings.plan', ['plano' => $plan->id]);
+        }
         if (! $plan || (! $plan->selfServiceAvailable() && ! $resuming)) {
             return redirect()->route('settings.plan')->with('error', 'Escolha um dos planos para contratar.');
         }
@@ -318,7 +326,7 @@ class CheckoutController extends Controller
             // Quando a renovação começa, por plano e forma de pagamento: a data que vai na cobrança.
             'renewals' => collect(['monthly', 'yearly'])->filter(fn ($cycle) => $offer[$cycle] ?? null)
                 ->mapWithKeys(fn ($cycle) => [$offer[$cycle]['plan_id'] => array_map(fn ($type) => BillingService::nextDue(BillingService::firstDue($type), $cycle), self::METHODS)]),
-            'currentPlan' => $account->plan ? ['name' => $account->plan->name, 'free' => (float) $account->plan->price <= 0] : null,
+            'currentPlan' => $account->plan ? ['name' => $account->plan->name, 'free' => ! $account->plan->chargeable()] : null,
             // Dias já pagos do plano atual, que o novo não desconta: a página avisa antes de cobrar.
             'paidUntil' => self::paidUntil($current),
             'order' => $order,
@@ -440,36 +448,14 @@ class CheckoutController extends Controller
             'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('active', true)->where('is_public', true)],
             'method' => ['required', Rule::in(array_keys(self::METHODS))],
             'document' => [Rule::requiredIf(! TaxId::valid($account->document)), 'nullable', 'string', 'max:30', TaxId::rule()],
-            'card_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:30', function ($a, $v, $fail) {
-                if ($v !== null && ! self::validCardNumber((string) $v)) {
-                    $fail('Confira o número do cartão.');
-                }
-            }],
-            'card_expiry' => [Rule::requiredIf($card), 'nullable', 'string', 'max:7', function ($a, $v, $fail) {
-                if ($v !== null && ! self::parseExpiry((string) $v)) {
-                    $fail('Validade inválida ou vencida (use MM/AA).');
-                }
-            }],
-            'card_cvv' => [Rule::requiredIf($card), 'nullable', 'string', 'regex:/^\d{3,4}$/'],
-            'card_name' => [Rule::requiredIf($card), 'nullable', 'string', 'max:100'],
-            'holder_document' => [Rule::requiredIf($card), 'nullable', 'string', 'max:30', TaxId::rule()],
-            'holder_postal_code' => [Rule::requiredIf($card), 'nullable', 'string', 'max:10', 'regex:/^\d{5}-?\d{3}$/'],
-            'holder_address_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:10'],
-            'holder_phone' => [Rule::requiredIf($card), 'nullable', 'string', 'max:25', Phone::rule()],
             'coupon' => ['nullable', 'string', 'max:40'],
             'total' => ['nullable', 'numeric'],
-        ], [
-            'card_cvv.regex' => 'O código de segurança tem 3 ou 4 dígitos.',
-            'holder_postal_code.regex' => 'Informe um CEP válido (8 dígitos).',
-        ], [
-            'plan_id' => 'plano', 'method' => 'forma de pagamento', 'document' => 'CPF ou CNPJ', 'card_number' => 'número do cartão',
-            'card_expiry' => 'validade', 'card_cvv' => 'código de segurança', 'card_name' => 'nome impresso no cartão',
-            'holder_document' => 'CPF ou CNPJ do titular', 'holder_postal_code' => 'CEP', 'holder_address_number' => 'número', 'holder_phone' => 'celular',
-            'coupon' => 'cupom',
-        ]);
+        ] + self::cardRules($card), self::CARD_MESSAGES, [
+            'plan_id' => 'plano', 'method' => 'forma de pagamento', 'coupon' => 'cupom',
+        ] + self::CARD_NAMES);
 
         // Cartões recusados seguidos na mesma conta: pausa (proteção contra teste de cartões).
-        $refusals = 'checkout-card-refused:'.$account->id;
+        $refusals = self::refusalsKey($account);
         if ($card && RateLimiter::tooManyAttempts($refusals, 5)) {
             return response()->json(['message' => 'Muitas tentativas recusadas no cartão. Tente de novo mais tarde ou pague por Pix ou boleto.'], 429);
         }
@@ -487,27 +473,7 @@ class CheckoutController extends Controller
         $user = $request->user();
         $cardData = null;
         if ($card) {
-            [$month, $year] = self::parseExpiry($data['card_expiry']);
-            $phone = (string) Phone::normalize($data['holder_phone']);
-            $national = str_starts_with($phone, '55') ? substr($phone, 2) : $phone;
-            $cardData = [
-                'creditCard' => [
-                    'holderName' => trim($data['card_name']),
-                    'number' => preg_replace('/\D/', '', $data['card_number']),
-                    'expiryMonth' => $month,
-                    'expiryYear' => $year,
-                    'ccv' => $data['card_cvv'],
-                ],
-                'creditCardHolderInfo' => [
-                    'name' => trim($data['card_name']),
-                    'email' => $user->email,
-                    'cpfCnpj' => TaxId::normalize($data['holder_document']),
-                    'postalCode' => preg_replace('/\D/', '', $data['holder_postal_code']),
-                    'addressNumber' => trim($data['holder_address_number']),
-                    'phone' => $national,
-                    'mobilePhone' => $national,
-                ],
-            ];
+            $cardData = self::cardData($data, $user);
         }
 
         try {
@@ -620,6 +586,79 @@ class CheckoutController extends Controller
         $text = mb_ucfirst($text);
 
         return $cardRefused ? rtrim($text, '.').'. Confira os dados ou use outro cartão, Pix ou boleto.' : $text;
+    }
+
+    /** Mensagens e nomes dos campos do cartão, na contratação e no cartão guardado do uso (UsageController). */
+    public const CARD_MESSAGES = [
+        'card_cvv.regex' => 'O código de segurança tem 3 ou 4 dígitos.',
+        'holder_postal_code.regex' => 'Informe um CEP válido (8 dígitos).',
+    ];
+
+    public const CARD_NAMES = [
+        'document' => 'CPF ou CNPJ', 'card_number' => 'número do cartão',
+        'card_expiry' => 'validade', 'card_cvv' => 'código de segurança', 'card_name' => 'nome impresso no cartão',
+        'holder_document' => 'CPF ou CNPJ do titular', 'holder_postal_code' => 'CEP', 'holder_address_number' => 'número', 'holder_phone' => 'celular',
+    ];
+
+    /** Regras do cartão e do titular. @return array<string, list<mixed>> */
+    public static function cardRules(bool $card): array
+    {
+        return [
+            'card_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:30', function ($a, $v, $fail) {
+                if ($v !== null && ! self::validCardNumber((string) $v)) {
+                    $fail('Confira o número do cartão.');
+                }
+            }],
+            'card_expiry' => [Rule::requiredIf($card), 'nullable', 'string', 'max:7', function ($a, $v, $fail) {
+                if ($v !== null && ! self::parseExpiry((string) $v)) {
+                    $fail('Validade inválida ou vencida (use MM/AA).');
+                }
+            }],
+            'card_cvv' => [Rule::requiredIf($card), 'nullable', 'string', 'regex:/^\d{3,4}$/'],
+            'card_name' => [Rule::requiredIf($card), 'nullable', 'string', 'max:100'],
+            'holder_document' => [Rule::requiredIf($card), 'nullable', 'string', 'max:30', TaxId::rule()],
+            'holder_postal_code' => [Rule::requiredIf($card), 'nullable', 'string', 'max:10', 'regex:/^\d{5}-?\d{3}$/'],
+            'holder_address_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:10'],
+            'holder_phone' => [Rule::requiredIf($card), 'nullable', 'string', 'max:25', Phone::rule()],
+        ];
+    }
+
+    /**
+     * O cartão validado, no formato do Asaas.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{creditCard: array<string, string>, creditCardHolderInfo: array<string, string>}
+     */
+    public static function cardData(array $data, User $user): array
+    {
+        [$month, $year] = self::parseExpiry($data['card_expiry']);
+        $phone = (string) Phone::normalize($data['holder_phone']);
+        $national = str_starts_with($phone, '55') ? substr($phone, 2) : $phone;
+
+        return [
+            'creditCard' => [
+                'holderName' => trim($data['card_name']),
+                'number' => preg_replace('/\D/', '', $data['card_number']),
+                'expiryMonth' => $month,
+                'expiryYear' => $year,
+                'ccv' => $data['card_cvv'],
+            ],
+            'creditCardHolderInfo' => [
+                'name' => trim($data['card_name']),
+                'email' => $user->email,
+                'cpfCnpj' => TaxId::normalize($data['holder_document']),
+                'postalCode' => preg_replace('/\D/', '', $data['holder_postal_code']),
+                'addressNumber' => trim($data['holder_address_number']),
+                'phone' => $national,
+                'mobilePhone' => $national,
+            ],
+        ];
+    }
+
+    /** Contagem dos cartões recusados seguidos na conta. */
+    public static function refusalsKey(Account $account): string
+    {
+        return 'checkout-card-refused:'.$account->id;
     }
 
     /** Número de cartão: 13 a 19 dígitos com dígito verificador (Luhn) correto. */

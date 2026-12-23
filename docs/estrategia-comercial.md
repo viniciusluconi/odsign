@@ -8,7 +8,8 @@ preços e os limites que estavam à venda em 23/12/2026: cria o que falta e nunc
 ## Catálogo na produção (conferido em 22/12/2026)
 
 O Superadmin › Planos mudou depois da revisão de 23/11/2026 (a seção seguinte fica como histórico). Valores lidos da API
-pública (`/api/public/plans`) e conferidos em 22/12/2026:
+pública (`/api/public/plans`) e conferidos em 22/12/2026 (o Corporate saiu de venda em 23/12/2026, sem nenhuma conta nele, e entrou o
+[Pague pelo uso](modulos/pague-pelo-uso.md)):
 
 | | Starter | Team | Business | Corporate | Enterprise |
 |---|---|---|---|---|---|

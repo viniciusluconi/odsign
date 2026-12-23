@@ -184,6 +184,7 @@ class PlanCancellation
             $due = self::resumeDue($sub);
             $viaLink = $sub->asaas_subscription_id ? $this->resumeRemote($sub, $due) : false;
             $sub->update(['canceled_at' => null, 'ends_at' => null, 'ending_reminded_at' => null, 'next_due_date' => $due]);
+            UsagePlan::forget($account);
             $plan = $sub->plan;
             ActivityLog::record('plan_resumed', $account, ['plan' => $plan?->name, 'next_due_date' => $due, 'via_link' => $viaLink],
                 'Cancelamento do plano '.$plan?->name.' desfeito pelo cliente: renovação de volta, próxima cobrança em '.Dates::date($due).($viaLink ? ' (pelo link de pagamento)' : ''));
@@ -388,7 +389,10 @@ class PlanCancellation
     {
         $on = max(Dates::today(), $sub->ends_at ? $sub->ends_at->copy()->addDay()->toDateString() : Dates::today());
 
-        return TrialService::freePlanFor(Account::query()->find($sub->account_id), $on, (int) $sub->plan_id);
+        $account = Account::query()->find($sub->account_id);
+
+        // Ou o Pague pelo uso, se foi para ele que a conta escolheu ir.
+        return UsagePlan::after($account, $sub) ?? TrialService::freePlanFor($account, $on, (int) $sub->plan_id);
     }
 
     /**
@@ -486,7 +490,9 @@ class PlanCancellation
                 return [$sub, $account, null, false];
             }
             $fallback = $this->fallbackPlan($sub);
-            if ($fallback) {
+            if ($fallback?->usage_based) {
+                app(UsagePlan::class)->start($account, $fallback);
+            } elseif ($fallback) {
                 $account->update(['plan_id' => $fallback->id]);
             } elseif (! $account->operatorAccount()) {
                 $account->suspendAwaitingPlan('canceled');

@@ -7,10 +7,11 @@ use App\Models\Envelope;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Services\Billing\AccountUsage;
 use App\Services\Billing\FreePlanService;
 use App\Services\Billing\TrialService;
+use App\Services\Billing\UsageBilling;
 use App\Support\Dates;
-use Database\Seeders\PlanCatalogSeeder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
@@ -74,10 +75,10 @@ class AccountSignals
         return collect(self::VIEWS)->map(fn ($label, $view) => $this->apply(Account::query(), $view)->count())->all();
     }
 
-    /** Planos gratuitos de entrada (preço zero, menos o Interno da operação). @return list<int> */
+    /** Planos gratuitos de entrada (Plan::freeLimited). @return list<int> */
     public static function freePlanIds(): array
     {
-        return Plan::query()->where('price', '<=', 0)->where('name', '<>', PlanCatalogSeeder::PROTECTED)->pluck('id')->all();
+        return Plan::query()->where('price', '<=', 0)->get()->filter(fn (Plan $p) => $p->freeLimited())->pluck('id')->values()->all();
     }
 
     /**
@@ -98,9 +99,9 @@ class AccountSignals
 
         return $this->nearLimit = Account::with(['plan', 'subscription'])->whereIn('id', array_keys($used))->get()
             ->filter(function (Account $a) use ($used) {
-                $limit = $a->limit('max_envelopes_month');
+                ['used' => $sent, 'limit' => $limit] = UsageBilling::involved($a) ? AccountUsage::envelopes($a) : ['used' => $used[$a->id], 'limit' => $a->limit('max_envelopes_month')];
 
-                return $limit !== null && $limit > 0 && $used[$a->id] >= self::NEAR_LIMIT * $limit;
+                return $limit !== null && $limit > 0 && $sent >= self::NEAR_LIMIT * $limit;
             })
             ->pluck('id')->values()->all();
     }

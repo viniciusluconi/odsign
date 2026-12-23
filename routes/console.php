@@ -9,6 +9,9 @@ use App\Services\Billing\FreePlanService;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanChange;
 use App\Services\Billing\TrialService;
+use App\Services\Billing\UsageBilling;
+use App\Services\Billing\UsageCharging;
+use App\Services\Billing\UsageClosing;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\Identity\IdDocumentService;
 use App\Services\Mobile\ReviewAccount;
@@ -78,6 +81,21 @@ Artisan::command('billing:canceled-plans {--end-only : Só encerra, sem o aviso 
 Artisan::command('billing:plan-changes', function (PlanChange $changes) {
     $this->info('Mudanças de plano que começaram: '.$changes->apply());
 })->purpose('Mudança para um plano menor marcada pela conta: passa a valer no próximo vencimento');
+
+// As tabelas do uso entram com a migration, e as rotinas podem começar antes dela.
+Artisan::command('billing:usage-close', function (UsageClosing $closing) {
+    if (! UsageBilling::installed()) {
+        return;
+    }
+    $r = $closing->run();
+    $this->info("Pague pelo uso: {$r['closed']} fatura(s) fechada(s) e {$r['failed']} conta(s) com falha.");
+})->purpose('Fecha as faturas do Pague pelo uso e do excedente dos meses que já terminaram (repetir não muda nada)');
+
+Artisan::command('billing:usage-charge', function (UsageCharging $charging) {
+    if (UsageBilling::installed()) {
+        $this->info('Faturas do uso mandadas para a cobrança: '.$charging->due());
+    }
+})->purpose('Cobra no cartão guardado as faturas do uso que estão na hora: dia 1º às 9h, novas tentativas e conferências');
 
 Artisan::command('billing:free-plans {--end-only : Só encerra, sem o aviso de que está acabando}', function (FreePlanService $free) {
     $r = $free->sweep((bool) $this->option('end-only'));

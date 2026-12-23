@@ -215,6 +215,7 @@ def pedidos():
         yield 'empresa', n, js('PUT', '/configuracoes/conta', {'name': n, 'document': '11.222.333/0001-81', 'email': 'ana@exemplo.com.br'})
         yield 'pasta', n, js('POST', '/pastas', {'name': n})
         yield 'usuário', n, js('POST', '/configuracoes/usuarios', {'name': n, 'email': 'ana@exemplo.com.br', 'role': 'sender'})
+        yield 'cartão das faturas do uso', n, js('POST', '/configuracoes/plano/cartao', {'card_number': '4111 1111 1111 1111', 'card_expiry': '12/30', 'card_cvv': '123', 'card_name': n, 'holder_document': '529.982.247-25', 'holder_postal_code': '01310-100', 'holder_address_number': '100 A', 'holder_phone': '+55 11 98765-4321'})
         yield 'busca de contatos', n, get('/contatos', busca=n)
         yield 'sugestão de destinatário', n, get('/contatos/buscar', q=n)
     for n in ARQUIVOS:

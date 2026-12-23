@@ -29,10 +29,10 @@ está na própria linha.
 | Starter | grátis por 365 dias | — | 5 |
 | Team | R$ 23,80 | R$ 19,99 | 20 |
 | Business | R$ 59,51 | R$ 49,99 | 60 |
-| Corporate | R$ 141,67 | R$ 119,00 | 120 |
 | Enterprise | R$ 226,19 | R$ 190,00 | 300 |
 
-WhatsApp e SMS sem limite nos cinco. Ações em lote em todos. Quem manda é o Superadmin › Planos, já com o que o dono
+O Pague pelo uso, sem mensalidade, está à venda para todos, e o Corporate saiu de venda sem nenhuma conta nele (23/12/2026).
+WhatsApp e SMS sem limite em todos. Ações em lote em todos. Quem manda é o Superadmin › Planos, já com o que o dono
 decidiu em 23/12/2026.
 
 ### Funcionalidades e integrações
@@ -55,7 +55,7 @@ decidiu em 23/12/2026.
 
 1. **Textos legais do assistente do atendimento** (`integracoes/atendimento.md`), ligado em 23/12/2026 antes deles. Falta uma versão que
    preveja o chat, o assistente, a Anthropic no atendimento e o cookie do widget, e o aviso de 30 dias do Acordo (7.2) aos
-   administradores, porque ele consulta e corrige envelopes. Até lá, o chat está em desacordo com os textos publicados. A central de ajuda segue desligada, conforme a decisão de 22/12/2026.
+   administradores, porque ele consulta e corrige envelopes. Até lá, o chat está em desacordo com os textos publicados.
 2. **Textos legais atrás do que já está ligado.** A proposta está em `legal/textos-2.19.md`, com cada trecho atual, o novo e o motivo.
    A Política e o Acordo 2.18 não citam: o WhatsApp por QR Code (número comum,
    sem os termos de tratamento de dados da plataforma comercial da Meta); o registro do número em hash e da hora da última
@@ -79,6 +79,9 @@ decidiu em 23/12/2026.
    pertence a uma só); pasta por pessoa ou por envelope (`modulos/bulk-actions.md`); o que fazer quando o código exigido
    para abrir o documento não pode ser enviado (modelo pausado, integração fora); e o Aceite via WhatsApp enquanto o número do QR
    Code estiver em uso (voltar à Cloud API ou deixar indisponível).
+10. **Pague pelo uso e excedente** (`modulos/pague-pelo-uso.md`, Liberação), ligados para todos em 23/12/2026 antes dos textos legais: os
+   Termos no ar dizem que nada acima do limite é cobrado, e a Política, que nenhum dado do cartão fica guardado. O site e a central
+   de ajuda já explicam os dois. Faltam a revisão e a publicação da 2.20 (`legal/textos-2.20.md`), o pagamento real e a nota fiscal.
 
 ### Perguntas da revisão de 12/2026
 
@@ -132,8 +135,9 @@ no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro
 
 ### Site e central de ajuda (fora deste repositório)
 
-20. Tirar os links para a central e o widget do chat; trocar "Assinatura manuscrita" e "token" por **Assinatura na tela** e
-    **código**, como no aplicativo; dizer que as duas etapas também são pelo WhatsApp; publicar o `security.txt`.
+20. No site, trocar "Assinatura manuscrita" e "token" por **Assinatura na tela** e **código** nas páginas que faltam (a de planos e a
+    central já estão certas); dizer que as duas etapas também são pelo WhatsApp; publicar o `security.txt`. Decidir se o app volta a
+    apontar para a central (`DOCS_DOMAIN`, `site-e-ajuda.md`).
 
 ### Produto e técnica
 

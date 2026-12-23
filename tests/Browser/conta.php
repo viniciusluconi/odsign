@@ -8,7 +8,8 @@
  *
  * O JSON, com tudo opcional: {"user": {...}, "account": {...}, "plan": "Business", "subscription": {...}, "payments": [{...}],
  * "contacts": ["Nome", ...], "users": 30, "notifications": 600, "envelopes": 1200, "templates": 30, "batch": {"name": "...", "rows": 60, "error": "...", "whatsapp": 12},
- * "rewards": 1}.
+ * "rewards": 1, "usage": {"on": true, "overage": true, "card": true, "sent": 14, "invoices": [{...}]}}. Com "usage", o Pague pelo uso e o
+ * excedente estão liberados para a conta.
  */
 
 use App\Models\Account;
@@ -21,9 +22,15 @@ use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Referral;
 use App\Models\ReferralReward;
+use App\Models\SavedCard;
 use App\Models\Subscription;
+use App\Models\UsageInvoice;
+use App\Models\UsagePrice;
+use App\Models\UsageRecord;
 use App\Models\User;
 use App\Models\WhatsappMessage;
+use App\Services\Billing\UsageBilling;
+use App\Services\Billing\UsagePlan;
 use App\Services\FeatureManager;
 use App\Support\Dates;
 use Illuminate\Contracts\Console\Kernel;
@@ -103,6 +110,26 @@ for ($i = 1; $i <= ($o['rewards'] ?? 0); $i++) {
     $referred = Account::create(['name' => "Indicada {$i}", 'status' => 'active']);
     $referral = Referral::create(['referrer_account_id' => $account->id, 'referred_account_id' => $referred->id, 'code' => 'teste', 'status' => 'qualified', 'qualified_at' => now()]);
     ReferralReward::create(['referral_id' => $referral->id, 'account_id' => $account->id, 'role' => 'referrer', 'status' => 'pending']);
+}
+if (isset($o['usage'])) {
+    $u = $o['usage'];
+    foreach ([UsageBilling::USAGE, UsageBilling::OVERAGE] as $key) {
+        FeatureOverride::create(['scope' => 'account', 'scope_id' => $account->id, 'feature_key' => $key, 'enabled' => true]);
+    }
+    app(FeatureManager::class)->flush();
+    if ($u['card'] ?? false) {
+        SavedCard::create(['account_id' => $account->id, 'asaas_customer_id' => 'cus_e2e', 'token' => 'tok_e2e', 'brand' => 'VISA', 'last4' => '1111']);
+    }
+    $settings = ($u['on'] ?? false ? [UsageBilling::MARK => ['since' => now()->toIso8601String(), 'free_used' => []]] : []) + ($u['overage'] ?? false ? [UsageBilling::OVERAGE_MARK => ['on' => true, 'by' => $admin->id]] : []);
+    $account->update(($u['on'] ?? false ? ['plan_id' => UsagePlan::plan()->id] : []) + ['settings' => $settings + ($account->settings ?? [])]);
+    $month = UsageBilling::monthOf(now());
+    for ($i = 0; $i < ($u['sent'] ?? 0); $i++) {
+        UsageRecord::create(['account_id' => $account->id, 'envelope_id' => (string) Str::uuid(), 'kind' => $u['on'] ?? false ? 'usage' : 'overage', 'month' => $month, 'sent_at' => now()]);
+    }
+    foreach ($u['invoices'] ?? [] as $i => $invoice) {
+        UsageInvoice::create($invoice + ['account_id' => $account->id, 'kind' => 'usage', 'month' => Carbon::parse($month)->subMonths(count($u['invoices']) - $i)->toDateString(), 'free' => 5, 'carried' => 0, 'closed_at' => now()]
+            + UsagePrice::forMonth($month)->usage($invoice['envelopes'], 5) + ['total' => UsagePrice::forMonth($month)->usage($invoice['envelopes'], 5)['amount']]);
+    }
 }
 $out['planos'] = Plan::where('active', true)->where('is_public', true)->pluck('id', 'name');
 echo json_encode($out);

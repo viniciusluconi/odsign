@@ -17,12 +17,13 @@ use App\Models\SmsMessage;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\WhatsappMessage;
+use App\Services\Billing\AccountUsage;
 use App\Services\Erasure;
 use App\Services\FeatureManager;
 use App\Services\PhoneVerification;
 use App\Services\Superadmin\AccountSignals;
+use App\Services\Superadmin\UsageOverview;
 use App\Support\Dates;
-use App\Support\EnvelopeQuota;
 use App\Support\ListPage;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
@@ -85,7 +86,7 @@ class AccountController extends Controller
                 ]),
                 'meta' => ListPage::meta($page),
             ],
-            'plans' => Plan::orderBy('name')->get(['id', 'name']),
+            'plans' => self::planOptions(),
             'filters' => ['q' => $request->input('q', ''), 'view' => $view, 'plan' => $request->input('plan'), 'sort' => $sort],
             'counts' => [
                 'all' => Account::count(),
@@ -101,7 +102,7 @@ class AccountController extends Controller
     {
         $me = $request->user();
         $account->load(['plan', 'subscription.plan', 'payments' => fn ($q) => $q->with(['subscription:id,status,plan_id', 'subscription.plan:id,name'])->latest('due_date')->limit(24)]);
-        $sentMonth = EnvelopeQuota::sentThisMonth($account->id);
+        $month = AccountUsage::envelopes($account);
         $sentTotal = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->count();
         $storageBytes = DB::table('documents')->join('envelopes', 'envelopes.id', '=', 'documents.envelope_id')->where('envelopes.account_id', $account->id)->sum('documents.size');
         $users = User::query()->where('account_id', $account->id)->orderByDesc('role')->orderBy('name')->get()->each->setRelation('account', $account);
@@ -143,9 +144,9 @@ class AccountController extends Controller
             'usage' => [
                 'users' => $users->count(),
                 'max_users' => $account->limit('max_users'),
-                'envelopes_month' => $sentMonth,
+                'envelopes_month' => $month['used'],
                 'envelopes_total' => $sentTotal,
-                'max_envelopes_month' => $account->limit('max_envelopes_month'),
+                'max_envelopes_month' => $month['limit'],
                 'storage_mb' => round($storageBytes / 1048576, 1),
                 'whatsapp_month' => WhatsappMessage::countingQuota($account->id)->count(),
                 'max_whatsapp_month' => $account->limit('max_whatsapp_month'),
@@ -163,9 +164,11 @@ class AccountController extends Controller
             'activity' => $activity->map(fn ($l) => $this->activityRow($l)),
             // Linha do tempo única: o log e as cobranças da conta.
             'timeline' => $this->timeline($account, $activity),
-            'plans' => Plan::orderBy('name')->get(['id', 'name']),
+            'plans' => self::planOptions(),
             // Gaveta de assinatura (Trocar plano, Dar cortesia), só com o módulo Cobranças.
-            'subscriptionPlans' => $billing ? Plan::where('active', true)->orderBy('price')->get(['id', 'name', 'price', 'discount_pct', 'cycle']) : [],
+            'subscriptionPlans' => $billing ? Plan::assignable()->map(fn (Plan $p) => $p->only(['id', 'name', 'price', 'discount_pct', 'cycle'])) : [],
+            // Pague pelo uso e excedente; null para quem nunca pagou por envelope.
+            'usageBilling' => app(UsageOverview::class)->account($account),
             'roles' => User::ROLES,
             'tab' => $request->input('tab', 'overview'),
         ]);
@@ -238,6 +241,12 @@ class AccountController extends Controller
         return back()->with('success', 'Dias grátis estendidos até '.Dates::date($until).($reactivate ? '; a conta voltou a funcionar.' : '.'));
     }
 
+    /** Para filtrar e mostrar o plano; a conta nova não começa no Pague pelo uso (usage_based). @return Collection<int, array<string, mixed>> */
+    protected static function planOptions(): Collection
+    {
+        return Plan::orderBy('name')->get()->map(fn (Plan $p) => ['id' => $p->id, 'name' => $p->name, 'usage_based' => (bool) $p->usage_based]);
+    }
+
     /** @return array<string, string> os limites próprios com o nome da tela, nas mensagens de erro */
     protected static function limitNames(): array
     {
@@ -267,6 +276,9 @@ class AccountController extends Controller
             // Celular do administrador: exigido quando a confirmação pelo WhatsApp é obrigatória para usar o app.
             'admin_phone' => ['nullable', app(PhoneVerification::class)->required() ? 'required_with:admin_email' : 'nullable', 'string', 'max:30', Phone::rule()],
         ], [], self::limitNames() + ['admin_phone' => 'celular do administrador']);
+        if (! empty($data['plan_id']) && Plan::find($data['plan_id'])?->usage_based) {
+            throw ValidationException::withMessages(['plan_id' => 'O Pague pelo uso é ativado pelo próprio cliente, com o cartão dele. Escolha outro plano.']);
+        }
         DB::transaction(function () use ($data) {
             $data['document'] = filled($data['document'] ?? null) ? TaxId::format($data['document']) : null;
             $account = Account::create(collect($data)->only(['name', 'document', 'email', 'plan_id', 'custom_limits'])->all() + ['status' => 'active']);
@@ -331,7 +343,7 @@ class AccountController extends Controller
     {
         abort_if($account->id === $request->user()->account_id, 422, 'Você não pode excluir a sua própria conta.');
         try {
-            $erasure->account($account);
+            $erasure->account($account, $request->boolean('forgive_usage'));
         } catch (ValidationException $e) {
             return back()->with('error', "A conta {$account->name} não foi excluída. ".$e->validator->errors()->first());
         } catch (\Throwable $e) {

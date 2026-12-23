@@ -37,6 +37,8 @@ interface P {
     trial_days: number;
     // Plano gratuito de entrada: por quantos dias vale para a conta (null nos pagos e no Interno).
     free_days: number | null;
+    // O Pague pelo uso: sem mensalidade nem limites do plano; os preços ficam na aba dele.
+    usage_based: boolean;
     // O Interno, da operação: só consulta.
     protected: boolean;
     cycle: string;
@@ -182,7 +184,7 @@ const menu = (p: P) => [
     { label: 'Ver contas neste plano', hidden: !has('superadmin.accounts'), action: () => router.visit(route('superadmin.accounts.index', { plan: p.id })) },
     { label: p.active ? 'Tirar de venda' : 'Colocar à venda', hidden: p.protected, action: () => toggleActive(p) },
     { divider: true, label: '', hidden: p.protected },
-    { label: 'Excluir', danger: true, hidden: p.protected, action: () => remove(p) },
+    { label: 'Excluir', danger: true, hidden: p.protected || p.usage_based, action: () => remove(p) },
 ];
 /** Preço com o desconto, como no servidor (Plan::effectivePrice): desconto arredondado em centavos. */
 const discounted = computed(() => {
@@ -257,7 +259,11 @@ const FEATURE_OPTS = [
                     <div v-if="menu(p).some((i) => !i.hidden)" class="relative z-10 -mt-1 -mr-1"><UiRowMenu :items="menu(p)" :label="`Ações para ${p.name}`" /></div>
                 </div>
                 <div>
-                    <template v-if="p.free_days">
+                    <template v-if="p.usage_based">
+                        <p class="text-2xl font-semibold">Por envelope</p>
+                        <p class="text-xs text-on-surface-variant">preços na aba Pague pelo uso</p>
+                    </template>
+                    <template v-else-if="p.free_days">
                         <p class="text-2xl font-semibold">Grátis</p>
                         <p class="text-xs text-on-surface-variant">por {{ days(p.free_days) }}</p>
                     </template>
@@ -294,7 +300,11 @@ const FEATURE_OPTS = [
         <!-- Cadastro do plano em quatro seções: preço, limites, funcionalidades e venda/site (os textos do cartão só com "Exibir no site"). -->
         <UiDrawer v-model:open="drawer" :title="editing ? `Editar plano · ${editing.name}` : 'Novo plano'" wide>
             <form id="p-form" class="space-y-6" @submit.prevent="submit">
-                <section class="space-y-6" aria-labelledby="plan-sec-price">
+                <section v-if="editing?.usage_based" class="space-y-6">
+                    <UiInput id="plan-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
+                    <p class="text-sm text-on-surface-variant">Sem mensalidade nem limites do plano: a conta paga pelos envelopes do mês. Os preços ficam na aba Pague pelo uso.</p>
+                </section>
+                <section v-if="!editing?.usage_based" class="space-y-6" aria-labelledby="plan-sec-price">
                     <h3 id="plan-sec-price" class="ods-section-title">Preço</h3>
                     <UiInput id="plan-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
                     <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
@@ -324,7 +334,7 @@ const FEATURE_OPTS = [
                     </p>
                 </section>
 
-                <section class="space-y-6 border-t border-outline-variant pt-6" aria-labelledby="plan-sec-limits">
+                <section v-if="!editing?.usage_based" class="space-y-6 border-t border-outline-variant pt-6" aria-labelledby="plan-sec-limits">
                     <div>
                         <h3 id="plan-sec-limits" class="ods-section-title">Limites</h3>
                         <p class="text-sm text-on-surface-variant">Em branco, ilimitado. O armazenamento é ilimitado em todos os planos.</p>

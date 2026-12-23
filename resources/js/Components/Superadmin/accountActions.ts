@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/vue3';
 import type { ConfirmRequest } from '@/composables/useConfirm';
+import { money } from '@/lib/format';
 
 /** O que a suspensão faz (sessões encerradas, API parada), igual na lista, no lote e na página da conta. */
 const SUSPEND_EFFECT = [
@@ -40,15 +41,15 @@ const IN_PROGRESS = 'Os envelopes em curso são anulados antes, e quem ia assina
 const PAID = 'Do que já foi pago, ficam só o valor, a data e o CPF ou CNPJ, por 5 anos.';
 const DELETE_EFFECT = ['A conta sai de vez com os usuários, envelopes, documentos e contatos. A assinatura no Asaas é cancelada.', IN_PROGRESS, PAID, 'Não dá para desfazer.'];
 
-/** Excluir uma conta (lista de Clientes e página da conta). */
-export function confirmDeleteAccount(a: { id: number; name: string; plan?: string | null }, done?: () => void): ConfirmRequest {
+/** Excluir uma conta (lista de Clientes e página da conta). `owed`: uso ainda não cobrado, que a exclusão dispensa. */
+export function confirmDeleteAccount(a: { id: number; name: string; plan?: string | null }, done?: () => void, owed = 0): ConfirmRequest {
     return {
         title: `Excluir ${a.name}?`,
-        details: [{ label: 'Conta', value: a.name }, ...(a.plan ? [{ label: 'Plano', value: a.plan }] : [])],
-        body: DELETE_EFFECT,
-        confirm: 'Excluir conta',
+        details: [{ label: 'Conta', value: a.name }, ...(a.plan ? [{ label: 'Plano', value: a.plan }] : []), ...(owed ? [{ label: 'Uso ainda não cobrado', value: money(owed) }] : [])],
+        body: [...(owed ? [`Os ${money(owed)} de uso são dispensados. Para receber antes, cancele e use Cobrar já o uso, na aba Cobranças.`] : []), ...DELETE_EFFECT],
+        confirm: owed ? 'Dispensar e excluir' : 'Excluir conta',
         danger: true,
-        run: (close) => router.delete(route('superadmin.accounts.destroy', a.id), { preserveScroll: true, onFinish: () => (close(), done?.()) }),
+        run: (close) => router.delete(route('superadmin.accounts.destroy', a.id), { data: owed ? { forgive_usage: true } : {}, preserveScroll: true, onFinish: () => (close(), done?.()) }),
     };
 }
 

@@ -101,7 +101,7 @@ class SignupController extends Controller
             'ttl' => EmailCodes::TTL_MINUTES,
             // Plano do cadastro (o Starter): com os dias grátis dele.
             'plan' => ($signupPlan = $this->signups->plan()) ? $signupPlan->only(['name', 'max_users', 'max_envelopes_month']) + ['trial_days' => $signupPlan->hasTrial() ? (int) $signupPlan->trial_days : 0, 'free_days' => $signupPlan->freeLimited() ? $signupPlan->freeDays() : 0] : null,
-            'chosenPlan' => $chosen && (float) $chosen->price > 0 ? ['name' => $chosen->name, 'cycle' => $chosen->cycle, 'price' => $chosen->effectivePrice()] : null,
+            'chosenPlan' => $chosen?->chargeable() ? ['name' => $chosen->name, 'cycle' => $chosen->cycle, 'price' => $chosen->effectivePrice(), 'usage' => $chosen->usage_based] : null,
             'termsUrl' => $this->signups->termsUrl(),
             'privacyUrl' => $this->signups->privacyUrl(),
         ]);
@@ -211,7 +211,7 @@ class SignupController extends Controller
         $freeText = $account?->free_until && $account->onFreePlan() ? ' Seu plano '.$account->plan?->name.' é grátis até '.Dates::date($account->free_until->toDateString()).'.' : '';
         // O cupom do link (/contratar/{plano}?cupom= ou o do parceiro) seguiu na origem e vai para a página do plano.
         $coupon = SignupOrigin::normalize($signup->origin)['coupon'] ?? null;
-        if ($chosen && (float) $chosen->price > 0) {
+        if ($chosen?->chargeable()) {
             return $this->handoffs->complete($request, $user, 'signup', true, route('settings.plan', array_filter(['plano' => $chosen->id, 'cupom' => $coupon]), false), ['success' => $welcome.$freeText.' Agora é só concluir a contratação do plano escolhido.']);
         }
 

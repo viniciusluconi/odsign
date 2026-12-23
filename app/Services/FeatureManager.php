@@ -21,7 +21,7 @@ class FeatureManager
      * valendo o padrão global e os ajustes de conta e de usuário (casos especiais). Documento pessoal e selfie saíram da
      * base em 30/11/2026: o plano gratuito assina só com link pessoal, assinatura na tela e código por e-mail.
      */
-    public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.apple', 'login.sms', 'envelopes.ai_recipients', 'two_factor.whatsapp', 'auth.firebase.web', 'auth.firebase.apps', 'auth.firebase.mfa'];
+    public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.apple', 'login.sms', 'envelopes.ai_recipients', 'two_factor.whatsapp', 'auth.firebase.web', 'auth.firebase.apps', 'auth.firebase.mfa', 'billing.usage', 'billing.overage'];
 
     /**
      * Funcionalidades que dependem de outra: só valem com ela ligada (no app, no site e em Plano e cobrança). O envio em
@@ -67,6 +67,10 @@ class FeatureManager
         ['key' => 'auth.firebase.apps', 'name' => 'Entrar pelo Firebase nos apps', 'area' => 'app', 'default_enabled' => false],
         ['key' => 'auth.firebase.mfa', 'name' => 'Verificação em duas etapas pelo Firebase', 'area' => 'app', 'default_enabled' => false],
         // área superadmin
+        // Pague pelo uso e excedente (docs/modulos/pague-pelo-uso.md): nascem desligados e são liberados conta a conta. Confira só por
+        // UsageBilling::offered, que não aceita a chave que o banco ainda não tem.
+        ['key' => 'billing.usage', 'name' => 'Pague pelo uso', 'area' => 'app', 'default_enabled' => false],
+        ['key' => 'billing.overage', 'name' => 'Excedente por envelope', 'area' => 'app', 'default_enabled' => false],
         ['key' => 'superadmin.accounts', 'name' => 'Superadmin: Contas', 'area' => 'superadmin'],
         ['key' => 'superadmin.users', 'name' => 'Superadmin: Usuários', 'area' => 'superadmin'],
         ['key' => 'superadmin.plans', 'name' => 'Superadmin: Planos', 'area' => 'superadmin'],

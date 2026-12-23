@@ -70,6 +70,8 @@ class PublicSiteController extends Controller
                 'unlimited' => $catalog->unlimited($offers),
                 'comparison' => $catalog->comparison($offers),
                 'included' => $catalog->included($offers),
+                // Pague pelo uso e excedente à venda para todos: preços, faixas, grátis e o limite das contas novas; senão, null.
+                'usage' => $catalog->usage(),
             ],
             'webhook_events' => Webhook::EVENTS,
             'api' => [

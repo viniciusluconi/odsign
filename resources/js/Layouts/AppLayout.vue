@@ -191,6 +191,9 @@ const plan = computed(() => page.props.nav?.plan ?? null);
 const planDetail = computed(() => {
     const n = plan.value?.envelopes;
     if (n === 0) return 'Envios parados'; // sem plano em dia (Account::sendingPaused)
+    // Pague pelo uso e excedente: quantos já estão na fatura do mês.
+    const u = plan.value?.usage;
+    if (u) return `${u.envelopes.toLocaleString('pt-BR')} ${u.kind === 'overage' ? (u.envelopes === 1 ? 'excedente' : 'excedentes') : u.envelopes === 1 ? 'envelope' : 'envelopes'} na fatura`;
     return n === null || n === undefined ? 'Envelopes sem limite' : `${n.toLocaleString('pt-BR')} ${n === 1 ? 'envelope' : 'envelopes'} por mês`;
 });
 
@@ -271,7 +274,7 @@ const folderModal = ref(false);
                     <span class="ods-rail-plan-name" v-tooltip.truncated="plan.name"><span class="sr-only">Plano </span>{{ plan.name }}</span>
                     <span class="ods-rail-plan-detail" v-tooltip.truncated="planDetail">{{ planDetail }}</span>
                 </p>
-                <UiButton variant="ghost" size="sm" :href="route('settings.plan')">Alterar<span class="sr-only"> o plano</span></UiButton>
+                <UiButton variant="ghost" size="sm" :href="route('settings.plan')">{{ plan.usage ? 'Ver' : 'Alterar' }}<span class="sr-only"> {{ plan.usage ? 'a fatura do mês' : 'o plano' }}</span></UiButton>
             </div>
         </template>
         <slot />

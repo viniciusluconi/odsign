@@ -2,6 +2,8 @@
 export interface Option {
     id: number;
     name: string;
+    /** Pague pelo uso: só o próprio cliente ativa. */
+    usage_based?: boolean;
 }
 
 export interface CustomerKpis {

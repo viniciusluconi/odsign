@@ -11,6 +11,7 @@ use App\Models\Coupon;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\UsageInvoice;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\PlatformAlerts;
@@ -112,6 +113,10 @@ class BillingService
      */
     public function subscribe(Account $account, Plan $plan, array $opts = []): Subscription
     {
+        if ($plan->usage_based) {
+            throw new RuntimeException('O Pague pelo uso é ativado pelo próprio cliente, em Plano e cobrança, com o cartão dele.');
+        }
+
         return $this->locked($account, fn () => $this->defineSubscription($account->refresh(), $plan, $opts),
             'Há outra cobrança desta conta sendo gerada. Aguarde um instante e confira em Cobranças antes de tentar de novo.');
     }
@@ -779,6 +784,10 @@ class BillingService
         // Pagamento do que a conta não devia: pedido trocado ou cancelado, plano já encerrado, cobrança cancelada.
         $owed = ! $stray && in_array($from, ['pending', 'overdue'], true) && ($payment->isOneOff() || $payment->isOwed());
         $payment->fill(['status' => $to])->save();
+        // A fatura do uso é uma avulsa: a situação dela muda junto, ou nada muda.
+        if ($changed && $payment->isOneOff() && UsageBilling::installed()) {
+            UsageInvoice::follow($payment);
+        }
         $order = $to === 'received' ? $this->activatePending($payment, $changed) : null;
         if ($changed || $order) {
             $this->aside(fn () => $this->trackPayment($payment, $to));

@@ -27,11 +27,13 @@ import OneOffDrawer from '@/Components/Superadmin/OneOffDrawer.vue';
 import SubscriptionDrawer, { type PlanOption, type SubscriptionDraft } from '@/Components/Superadmin/SubscriptionDrawer.vue';
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
 import UserFormDrawer from '@/Components/Superadmin/UserFormDrawer.vue';
+import { confirmSettle, KIND_LABELS, type UsageAccount } from '@/Components/Superadmin/usageActions';
 import { confirmDeleteAccount, confirmSuspend, reactivate } from '@/Components/Superadmin/accountActions';
 import { paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
 import { useConfirm } from '@/composables/useConfirm';
 import { userMenu, userStatus } from '@/Components/Superadmin/userActions';
 import type { AccountSituation, CustomerCan, FeatureRow, Option, UserRow } from '@/Components/Superadmin/types';
+import { envelopes } from '@/Components/Plans/usage';
 import { formatDate, money, relativeTime } from '@/lib/format';
 import { billingTone } from '@/lib/tones';
 
@@ -49,6 +51,7 @@ const props = defineProps<{
     timeline: TimelineItem[];
     plans: Option[];
     subscriptionPlans: PlanOption[];
+    usageBilling: UsageAccount | null;
     roles: Record<string, string>;
     can: CustomerCan;
     tab: string;
@@ -102,7 +105,7 @@ const actions = computed(() => [
     { label: 'Ver tudo no Log', action: () => router.visit(route('superadmin.activity', { account: props.account.id, period: 'all' })) },
     { divider: true, label: '' },
     { label: props.account.status === 'active' ? 'Suspender conta' : 'Reativar conta', danger: props.account.status === 'active', action: () => (props.account.status === 'active' ? ask(confirmSuspend(props.account)) : reactivate(props.account.id)) },
-    { label: 'Excluir conta', danger: true, action: () => ask(confirmDeleteAccount(props.account)) },
+    { label: 'Excluir conta', danger: true, action: () => ask(confirmDeleteAccount(props.account, undefined, props.usageBilling?.must_settle ? props.usageBilling.balance.total : 0)) },
 ]);
 const customLimits = computed(() => Object.values(props.account.custom_limits ?? {}).some((v) => v !== null));
 /** Um aviso só, o mais importante, sobre o que acontece com a conta (envios parados, cancelamento). */
@@ -268,6 +271,19 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
         <FeatureOverrides v-else-if="tab === 'features'" title="Funcionalidades da conta" :features="featureRows" hint="Herdar segue o plano (ou o padrão da plataforma). O ajuste de um usuário fica no perfil dele." :context="{ scope: 'account', plan: account.plan }" @save="saveFeatures" />
 
         <template v-else-if="tab === 'billing'">
+            <!-- Pague pelo uso ou excedente: o que ainda não foi cobrado. As faturas estão em Cobranças. -->
+            <UiCard v-if="usageBilling" class="mb-6" :title="usageBilling.kind ? KIND_LABELS[usageBilling.kind] : 'Uso por envelope'" :description="usageBilling.kind ? undefined : 'A conta não usa mais o Pague pelo uso nem o excedente.'">
+                <template v-if="can.billing" #actions>
+                    <UiButton variant="ghost" :href="route('superadmin.billing.index', { tab: 'usage', usage_view: 'all', usage_q: account.name })">Ver faturas</UiButton>
+                    <UiButton v-if="usageBilling.balance.total > 0" @click="ask(confirmSettle(account, usageBilling.balance))">Cobrar já o uso</UiButton>
+                </template>
+                <dl class="grid grid-cols-2 gap-4 text-sm lg:grid-cols-4">
+                    <UiDetail stacked label="Neste mês, até agora">{{ money(usageBilling.amount) }} · {{ envelopes(usageBilling.envelopes) }}</UiDetail>
+                    <UiDetail stacked label="Faturas em aberto">{{ money(usageBilling.open) }}</UiDetail>
+                    <UiDetail stacked label="Limite por mês">{{ usageBilling.cap === null ? 'sem limite' : envelopes(usageBilling.cap) }}</UiDetail>
+                    <UiDetail stacked label="Cartão">{{ usageBilling.card ?? 'sem cartão' }}</UiDetail>
+                </dl>
+            </UiCard>
             <div v-if="can.billing && payments.length" class="flex flex-wrap justify-end gap-2">
                 <UiButton :href="route('superadmin.billing.index', { account: account.id })">Ver em Cobranças</UiButton>
                 <UiButton variant="primary" @click="payOpen = true"><Plus :size="18" />Cobrança avulsa</UiButton>

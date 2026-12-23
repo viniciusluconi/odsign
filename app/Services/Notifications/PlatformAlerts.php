@@ -140,6 +140,17 @@ class PlatformAlerts
             'integration', 'asaas', "asaas-{$problem}:{$period}", once: true));
     }
 
+    /**
+     * Pague pelo uso com algo para a equipe conferir (o texto de cada um fica no NotificationCatalog): `close`, `mismatch`, `off`,
+     * `refused`, `unanswered` e `declined`. Um aviso por problema e $period.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function usage(string $problem, string $period, array $data = []): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.usage', ['problem' => $problem] + $data, 'usage', $problem, "usage-{$problem}:{$period}", once: true));
+    }
+
     /** Chave em settings: desde que dia o Asaas não confirma alguma conta em atraso (aaaa-mm-dd). */
     public const UNCONFIRMED_SINCE = 'platform.overdue_unconfirmed_since';
 

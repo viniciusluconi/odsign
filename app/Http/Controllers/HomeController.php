@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Envelope;
 use App\Models\User;
 use App\Services\Billing\AccountUsage;
+use App\Services\Billing\UsageBilling;
+use App\Services\Billing\UsageScreens;
 use App\Support\AccountProfile;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
@@ -40,6 +42,8 @@ class HomeController extends Controller
             ],
             'onboarding' => $this->onboarding($u),
             'plan' => $this->plan($u),
+            // Fatura do uso perto de fechar, pronta ou recusada (administrador): vem no lugar da faixa do plano.
+            'usageBanner' => $u->role === 'admin' && UsageBilling::involved($u->account) ? app(UsageScreens::class)->banner($u->account) : null,
         ]);
     }
 
@@ -88,7 +92,7 @@ class HomeController extends Controller
             return null;
         }
         $env = $summary['usage']['envelopes'];
-        $near = $env['limit'] !== null && $env['limit'] > 0 && $env['used'] >= 0.8 * $env['limit'];
+        $near = ! app(UsageBilling::class)->overageOn($u->account) && $env['limit'] !== null && $env['limit'] > 0 && $env['used'] >= 0.8 * $env['limit'];
         if (! $near && ! in_array($summary['status'], ['trial', 'free', 'free_ended', 'canceled', 'overdue', 'awaiting_plan', 'suspended'], true)) {
             return null;
         }

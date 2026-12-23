@@ -12,6 +12,7 @@ use App\Models\OauthClient;
 use App\Models\OauthConnection;
 use App\Models\Recipient;
 use App\Models\RecipientAttachment;
+use App\Models\UsageInvoice;
 use App\Models\User;
 use App\Models\Webhook;
 use App\Support\Tenant;
@@ -191,6 +192,7 @@ class TenantIsolationTest extends TestCase
             'apiToken' => ApiToken::create(['user_id' => $admin->id, 'name' => 'Token', 'kind' => 'personal', 'token_hash' => hash('sha256', Str::random(40))])->id,
             'oauthConnection' => OauthConnection::create(['oauth_client_id' => $client->id, 'account_id' => $admin->account_id, 'user_id' => $admin->id, 'scopes' => ['account:read']])->id,
             'user' => User::factory()->create(['account_id' => $admin->account_id, 'role' => 'sender'])->id,
+            'invoice' => UsageInvoice::create(['account_id' => $admin->account_id, 'kind' => 'usage', 'month' => '2026-12-01', 'envelopes' => 9, 'free' => 0, 'lines' => [], 'amount' => 17.91, 'carried' => 0, 'total' => 17.91, 'status' => 'open', 'result' => 'declined', 'closed_at' => now()])->id,
         ];
     }
 }

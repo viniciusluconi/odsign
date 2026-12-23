@@ -76,6 +76,17 @@ export const ACTION_LABELS: Record<string, string> = {
     plan_change_applied: 'começou o plano menor da',
     payment_method_changed: 'trocou a forma de pagamento da',
     plan_refunded: 'encerrou pelo estorno o plano da',
+    // Pague pelo uso e excedente (a descrição traz o plano, a fatura e as datas).
+    usage_started: 'ativou o Pague pelo uso na',
+    usage_scheduled: 'marcou o Pague pelo uso para a',
+    usage_canceled: 'cancelou o Pague pelo uso da',
+    usage_declined: 'teve o cartão recusado na fatura do uso da',
+    usage_forgiven: 'dispensou o uso não cobrado da',
+    usage_waived: 'dispensou a fatura do uso da',
+    overage_on: 'ligou o excedente na',
+    overage_off: 'desligou o excedente na',
+    card_saved: 'guardou o cartão da',
+    card_removed: 'removeu o cartão da',
     trial_started: 'começou o teste grátis na',
     trial_ended: 'encerrou o teste grátis da',
     trial_extended: 'estendeu o teste grátis da',
@@ -125,6 +136,8 @@ export const TARGET_LABELS: Record<string, string> = {
     Envelope: 'envelope',
     Plan: 'plano',
     Coupon: 'cupom',
+    UsagePrice: 'tabela de preços do uso',
+    UsageInvoice: 'fatura do uso',
     Payment: 'cobrança',
     Subscription: 'assinatura',
     Integration: 'integração',
@@ -157,7 +170,7 @@ export function actionTone(action: string): ActionTone {
     if (action === 'cli_denied' || action === 'cli_blocked') return 'danger';
     if (action.startsWith('impersonate') || action === 'cli_opened') return 'warning';
     if (['created', 'restored', 'signup', 'oauth_connected', 'checkout_paid', 'reactivated_paid', 'reactivated_plan', 'trial_started'].includes(action)) return 'success';
-    if (['oauth_disconnected', 'plan_canceled', 'checkout_uncertain', 'free_ended', 'trial_ended', 'plan_ended', 'plan_refunded', 'account_deletion_requested'].includes(action)) return 'warning';
+    if (['oauth_disconnected', 'plan_canceled', 'usage_canceled', 'usage_declined', 'checkout_uncertain', 'free_ended', 'trial_ended', 'plan_ended', 'plan_refunded', 'account_deletion_requested'].includes(action)) return 'warning';
     if (action === 'login' || action === 'logout') return 'neutral';
     return 'info';
 }

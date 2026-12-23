@@ -7,13 +7,18 @@ use App\Models\OauthConnection;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\UsageInvoice;
+use App\Models\UsagePrice;
+use App\Models\UsageRecord;
 use App\Models\User;
 use App\Models\Webhook;
 use App\Models\WebhookDelivery;
+use App\Services\Billing\AccountUsage;
 use App\Services\Billing\BillingService;
+use App\Services\Billing\UsageBilling;
 use App\Services\Notifier;
 use App\Support\Dates;
-use App\Support\EnvelopeQuota;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -36,15 +41,33 @@ class AccountAlerts
                 return;
             }
             $month = Dates::monthStart();
-            $used = EnvelopeQuota::sentSince($account->id, $month);
+            $used = AccountUsage::envelopes($account)['used'];
             $ym = $month->format('Y-m');
-            $data = ['used' => $used, 'limit' => $limit, 'month' => $ym];
+            $data = ['used' => $used, 'limit' => $limit, 'month' => $ym] + $this->beyond($account);
             if ($used >= $limit) {
                 $this->center->send($this->admins($account), 'plan.limit_reached', $data, 'account', $account->id, "limit:100:{$ym}", once: true);
             } elseif ($used >= (int) ceil($limit * 0.8)) {
                 $this->center->send($this->admins($account), 'plan.limit_warning', $data, 'account', $account->id, "limit:80:{$ym}", once: true);
             }
         });
+    }
+
+    /**
+     * O que vem depois do limite do mês, para o texto do aviso: o excedente ligado (com o preço), o teto das contas novas do Pague pelo
+     * uso ou, no plano gratuito, a oferta dele a quem está liberado.
+     *
+     * @return array{next?: string, price?: float}
+     */
+    protected function beyond(Account $account): array
+    {
+        $billing = app(UsageBilling::class);
+
+        return match (true) {
+            UsageBilling::onUsage($account) => ['next' => 'cap'],
+            $billing->overageOn($account) => ['next' => 'overage', 'price' => (float) UsagePrice::forMonth(UsageBilling::monthOf(now()))->overage_price],
+            $account->onFreePlan() && $billing->offered(UsageBilling::USAGE, $account) => ['next' => 'offer'],
+            default => [],
+        };
     }
 
     /** Um evento não chegou ao webhook da conta, depois de todas as tentativas (DeliverWebhook): um aviso por webhook e dia. */
@@ -129,6 +152,72 @@ class AccountAlerts
                     'note' => 'Se você já pagou, desconsidere este aviso: o boleto leva até 3 dias úteis para ser confirmado.',
                     'button' => 'Ver a cobrança',
                 ]);
+        });
+    }
+
+    /** Aumento de preço marcado (AnnounceUsagePrices): sino e e-mail com os preços novos, uma vez por tabela e valores. */
+    public function usagePrices(Account $account, UsagePrice $price, string $kind): void
+    {
+        NotificationCenter::safely(function () use ($account, $price, $kind) {
+            $admins = $this->admins($account);
+            $starts = $price->starts_on->toDateString();
+            $key = "usage-prices:{$price->id}:".substr(sha1(json_encode([$starts, $price->tiers, $price->overage_price, $price->free_envelopes, $price->free_months])), 0, 12).":{$account->id}";
+            if (! $this->center->send($admins, 'billing.usage_prices', ['starts_on' => $starts, 'kind' => $kind], 'account', $account->id, $key, once: true)) {
+                return;
+            }
+            $what = $kind === UsageRecord::OVERAGE ? 'O preço do excedente' : 'Os preços do Pague pelo uso';
+            $from = 1;
+            $rows = $kind === UsageRecord::OVERAGE ? [['label' => 'Por envelope', 'value' => self::money((float) $price->overage_price)]] : array_map(function (array $t) use (&$from) {
+                $row = ['label' => $t['up_to'] === null ? "Do {$from}º em diante" : "Do {$from}º ao {$t['up_to']}º", 'value' => self::money((float) $t['price'])];
+                $from = (int) $t['up_to'] + 1;
+
+                return $row;
+            }, $price->tiers);
+            $this->mail($admins, 'billing.usage_prices', $what.' no '.config('app.name').($kind === UsageRecord::OVERAGE ? ' muda' : ' mudam').' em '.Dates::date($starts), $kind === UsageRecord::OVERAGE ? 'Novo preço do excedente' : 'Novos preços do Pague pelo uso', [
+                'icon' => 'lembrete',
+                'lead' => $what.($kind === UsageRecord::OVERAGE ? ' muda' : ' mudam').' em '.Dates::date($starts).' na conta '.$account->name.'. Os envelopes enviados antes dessa data seguem pelos preços de hoje.',
+                'details' => $rows,
+                'note' => 'Se preferir não continuar, você pode '.($kind === UsageRecord::OVERAGE ? 'desligar o excedente' : 'cancelar').' em Plano e cobrança até lá, sem custo.',
+                'button' => 'Ver Plano e cobrança',
+            ]);
+        });
+    }
+
+    /** Cartão recusado na fatura do uso, ou nenhum guardado (UsageCharging): sino e e-mail, uma vez por tentativa. $next: a próxima. */
+    public function usageDeclined(UsageInvoice $invoice, Payment $payment, ?CarbonInterface $next): void
+    {
+        NotificationCenter::safely(function () use ($invoice, $payment, $next) {
+            $account = $invoice->account;
+            $admins = $this->admins($account);
+            $on = $next ? Dates::local($next)->toDateString() : null;
+            $this->center->send($admins, 'billing.usage_declined', ['month' => $invoice->month->format('Y-m'), 'total' => (float) $invoice->total, 'next' => $on], 'payment', $payment->id, "usage-declined:{$invoice->id}:{$invoice->attempts}", once: true);
+            $until = BillingService::lastDayToPay($payment);
+            $this->mail($admins, 'billing.usage_declined', 'O cartão não foi aceito na sua fatura do '.config('app.name'), $invoice->result === 'no_card' ? 'Falta um cartão para a sua fatura' : 'O cartão não foi aceito', [
+                'icon' => 'lembrete',
+                'lead' => ($invoice->result === 'no_card' ? 'A conta '.$account->name.' não tem um cartão guardado para pagar a fatura' : 'O banco não aprovou o cartão da conta '.$account->name.' na fatura').' de '.self::money((float) $invoice->total).' ('.$invoice->description().'). '
+                    .($on ? 'Vamos tentar de novo em '.Dates::date($on).'. ' : '').'Você pode trocar o cartão ou pagar com Pix em Plano e cobrança.',
+                'details' => array_values(array_filter([
+                    ['label' => 'Valor', 'value' => self::money((float) $invoice->total)],
+                    ['label' => 'Vencimento', 'value' => (string) Dates::date($payment->due_date?->toDateString())],
+                    $on ? ['label' => 'Nova tentativa', 'value' => (string) Dates::date($on)] : null,
+                ])),
+                'note' => $until ? 'Por enquanto, nada muda: os envios continuam. Eles só param se a fatura seguir em aberto depois de '.Dates::date($until).', e você é avisado antes.' : null,
+                'button' => 'Ver a fatura',
+            ]);
+        });
+    }
+
+    /** Pague pelo uso cancelado (UsagePlan::leave): sino para os outros administradores e e-mail para todos, como comprovante. */
+    public function usageCanceled(Account $account, User $by, ?Plan $fallback, float $balance): void
+    {
+        NotificationCenter::safely(function () use ($account, $by, $fallback, $balance) {
+            $admins = $this->admins($account);
+            $this->center->send($admins->reject(fn (User $u) => (int) $u->id === (int) $by->id), 'billing.plan_canceled', ['plan' => 'Pague pelo uso', 'usage' => true, 'by' => $by->name], 'account', $account->id, 'usage-canceled:'.$account->id.':'.now()->getTimestamp(), once: true);
+            $this->mail($admins, 'billing.plan_canceled', 'Pague pelo uso cancelado', 'O Pague pelo uso foi cancelado', [
+                'icon' => 'cancelado',
+                'lead' => $by->name.' cancelou o Pague pelo uso da conta '.$account->name.'. '.($balance > 0 ? 'O que já foi enviado, '.self::money($balance).' até agora, sai na fatura do dia 1º. ' : 'Não há nada a pagar. ')
+                    .($fallback ? 'A conta está agora no plano '.$fallback->name.'.' : 'O envio de envelopes está parado até você contratar um plano. Seus envelopes, documentos e modelos continuam disponíveis.'),
+            ]);
         });
     }
 

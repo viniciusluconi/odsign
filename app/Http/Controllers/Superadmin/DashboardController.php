@@ -47,6 +47,7 @@ class DashboardController extends Controller
         'access' => ['login', 'logout', 'sessions_ended', 'impersonate_start', 'impersonate_stop', 'impersonate_expired', 'envelope_downloaded', 'google_linked', 'google_unlinked', 'two_factor_enabled', 'two_factor_disabled', 'two_factor_codes', 'two_factor_recovery_used', 'apple_linked', 'oauth_connected', 'oauth_disconnected', 'user_invited', 'password_link_sent', 'email_change_requested', 'email_changed', 'email_change_canceled', 'support_identity', 'support_action', 'cli_*'],
         'commercial' => [
             'signup', 'signup_plan_changed', 'checkout_started', 'checkout_uncertain', 'checkout_expired', 'checkout_paid', 'checkout_paid_after_cancel', 'plan_canceled', 'plan_resumed', 'plan_ended', 'plan_refunded', 'plan_change_scheduled', 'plan_change_undone', 'plan_change_applied', 'payment_method_changed',
+            'usage_started', 'usage_scheduled', 'usage_canceled', 'usage_declined', 'usage_forgiven', 'usage_waived', 'overage_on', 'overage_off', 'card_saved', 'card_removed',
             'trial_started', 'trial_ended', 'trial_extended', 'free_ended', 'free_extended', 'suspended_overdue', 'reactivated_paid', 'reactivated_plan', 'coupon_redeemed', 'referral_*', 'marketing_spend_updated', 'marketing_click_ids', 'ad_tracking_changed', 'site_page_published',
         ],
         'system' => [

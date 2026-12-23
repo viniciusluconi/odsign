@@ -32,6 +32,7 @@ use App\Http\Controllers\SmsFallbackController;
 use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Superadmin;
 use App\Http\Controllers\TemplateController;
+use App\Http\Controllers\UsageController;
 use App\Http\Controllers\WebhookTestController;
 use App\Http\Controllers\WhatsAppAcceptController;
 use App\Http\Controllers\WhatsAppQrWebhookController;
@@ -293,6 +294,14 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/plano/forma-de-pagamento', [CheckoutController::class, 'changeMethod'])->middleware('throttle:10,1')->name('plan.method');
             // Teste grátis do plano (Superadmin › Planos, dias de teste): sem cartão, um por conta.
             Route::post('/plano/teste', [CheckoutController::class, 'trial'])->middleware('throttle:10,1')->name('plan.trial');
+            // Pague pelo uso e excedente (só as contas liberadas): ativar, sair, o cartão das faturas e a fatura que o cartão não pagou.
+            Route::post('/plano/uso', [UsageController::class, 'activate'])->middleware('throttle:10,1')->name('plan.usage');
+            Route::post('/plano/uso/cancelar', [UsageController::class, 'leave'])->middleware('throttle:10,1')->name('plan.usage.leave');
+            Route::post('/plano/excedente', [UsageController::class, 'overage'])->middleware('throttle:10,1')->name('plan.overage');
+            Route::post('/plano/cartao', [UsageController::class, 'card'])->middleware('throttle:10,1')->name('plan.card');
+            Route::delete('/plano/cartao', [UsageController::class, 'forgetCard'])->middleware('throttle:10,1')->name('plan.card.remove');
+            Route::post('/plano/faturas/{invoice}/cartao', [UsageController::class, 'retry'])->middleware('throttle:5,1')->name('plan.invoice.retry');
+            Route::post('/plano/faturas/{invoice}/pix', [UsageController::class, 'pix'])->middleware('throttle:10,1')->name('plan.invoice.pix');
             // Indique e ganhe: o link de indicação da conta e as recompensas (1 mês grátis para os dois lados).
             Route::get('/indique-e-ganhe', [ReferralController::class, 'show'])->middleware('feature:referral')->name('referral');
             Route::get('/conta', [SettingsController::class, 'account'])->name('account');
@@ -362,6 +371,11 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::put('/planos/{plan}', [Superadmin\PlanController::class, 'update'])->name('plans.update');
             Route::delete('/planos/{plan}', [Superadmin\PlanController::class, 'destroy'])->name('plans.destroy');
             // Cupons de desconto da contratação online: aba Cupons de Planos (mesma permissão).
+            Route::get('/planos/uso', [Superadmin\UsagePriceController::class, 'index'])->name('usage-prices.index');
+            Route::post('/planos/uso', [Superadmin\UsagePriceController::class, 'store'])->name('usage-prices.store');
+            Route::put('/planos/uso/limite', [Superadmin\UsagePriceController::class, 'cap'])->name('usage-prices.cap');
+            Route::put('/planos/uso/{price}', [Superadmin\UsagePriceController::class, 'update'])->name('usage-prices.update');
+            Route::delete('/planos/uso/{price}', [Superadmin\UsagePriceController::class, 'destroy'])->name('usage-prices.destroy');
             Route::get('/planos/cupons', [Superadmin\CouponController::class, 'index'])->name('coupons.index');
             Route::post('/planos/cupons', [Superadmin\CouponController::class, 'store'])->name('coupons.store');
             Route::put('/planos/cupons/{coupon}', [Superadmin\CouponController::class, 'update'])->name('coupons.update');
@@ -377,6 +391,9 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/cobrancas', [Superadmin\BillingController::class, 'index'])->name('billing.index');
             Route::post('/cobrancas/assinatura', [Superadmin\BillingController::class, 'subscribe'])->name('billing.subscribe');
             Route::post('/cobrancas/avulsa', [Superadmin\BillingController::class, 'oneOff'])->name('billing.one-off');
+            Route::post('/cobrancas/uso/{invoice}/cobrar', [Superadmin\UsageBillingController::class, 'charge'])->middleware('throttle:20,1')->name('usage-billing.charge');
+            Route::post('/cobrancas/uso/{invoice}/dispensar', [Superadmin\UsageBillingController::class, 'waive'])->name('usage-billing.waive');
+            Route::post('/cobrancas/uso/conta/{account}/cobrar', [Superadmin\UsageBillingController::class, 'settle'])->middleware('throttle:10,1')->name('usage-billing.settle');
             Route::post('/cobrancas/{payment}/cancelar', [Superadmin\BillingController::class, 'cancel'])->name('billing.cancel');
             Route::post('/cobrancas/{payment}/pagar', [Superadmin\BillingController::class, 'markPaid'])->name('billing.paid');
             Route::post('/cobrancas/{payment}/reenviar', [Superadmin\BillingController::class, 'resendLink'])->name('billing.resend');

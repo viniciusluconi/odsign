@@ -87,6 +87,10 @@ class NotificationCatalog
             'label' => 'Mudança na Política de privacidade', 'description' => 'Mudanças relevantes na Política de privacidade e no Acordo de tratamento de dados. Aviso obrigatório.'],
         'billing.payment_overdue' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'danger', 'email' => true, 'locked' => true,
             'label' => 'Cobrança vencida', 'description' => 'Uma cobrança venceu sem pagamento. Aviso obrigatório no app; o e-mail sai 3 dias antes de os envios da conta pararem e quando eles param.'],
+        'billing.usage_declined' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'danger', 'email' => true, 'locked' => true,
+            'label' => 'Cartão recusado na fatura do uso', 'description' => 'O cartão não foi aceito na fatura do Pague pelo uso ou do excedente. Aviso obrigatório no app, com a data da nova tentativa.'],
+        'billing.usage_prices' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'warning', 'email' => true, 'locked' => true,
+            'label' => 'Novos preços do uso', 'description' => 'Aumento no preço do Pague pelo uso ou do excedente, com 30 dias de antecedência. Aviso obrigatório.'],
         'billing.trial_ending' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Clock', 'tone' => 'warning', 'email' => true,
             'label' => 'Teste grátis acabando', 'description' => 'Três dias antes do fim do teste grátis do plano, para assinar sem interrupção.'],
         'billing.trial_ended' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Package', 'tone' => 'warning', 'email' => true,
@@ -109,6 +113,8 @@ class NotificationCatalog
             'label' => 'Plano contratado', 'description' => 'Uma conta pagou a contratação online e o plano foi ativado.'],
         'platform.payment_review' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Receipt', 'tone' => 'danger',
             'label' => 'Pagamento para conferir', 'description' => 'Um pagamento que não liberou nada na conta: de um pedido ou plano já cancelado, por exemplo. A equipe devolve o valor ou acerta com o cliente.'],
+        'platform.usage' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'TriangleAlert', 'tone' => 'warning',
+            'label' => 'Pague pelo uso: algo para conferir', 'description' => 'O fechamento do mês não terminou, a soma não confere com os envios, o Asaas recusou ou não respondeu a uma fatura, ou o cartão falhou em todas as tentativas.'],
         'platform.payment_reversed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Receipt', 'tone' => 'danger',
             'label' => 'Estorno ou contestação', 'description' => 'Um pagamento foi estornado, inteiro ou em parte, ou o cliente contestou a compra no cartão. O estorno total encerra o plano; a contestação, não.'],
         'platform.coupon_exhausted' => ['category' => 'platform', 'audience' => 'team', 'module' => 'plans', 'icon' => 'BadgePercent', 'tone' => 'warning',
@@ -364,12 +370,22 @@ class NotificationCatalog
             ],
             'plan.limit_warning' => [
                 'title' => 'A conta usou '.($v['used'] ?? 0).' de '.($v['limit'] ?? 0).' envelopes de '.self::month($v['month'] ?? null),
-                'body' => 'Faltam '.max(0, (int) ($v['limit'] ?? 0) - (int) ($v['used'] ?? 0)).' envios neste mês. Para enviar mais, veja os planos.',
+                'body' => (($left = max(0, (int) ($v['limit'] ?? 0) - (int) ($v['used'] ?? 0))) === 1 ? 'Falta 1 envio' : "Faltam {$left} envios").' neste mês. '.match ($v['next'] ?? null) {
+                    'overage' => 'Depois deles, cada envelope custa '.self::money($v['price'] ?? 0).', na fatura do excedente.',
+                    'cap' => 'Este é o limite das contas novas, que sai quando a primeira fatura é paga.',
+                    'offer' => 'Para continuar enviando, ative o Pague pelo uso, sem mensalidade, ou veja os planos.',
+                    default => 'Para enviar mais, veja os planos.',
+                },
                 'url' => self::path('settings.plan'),
             ],
             'plan.limit_reached' => [
                 'title' => 'A conta atingiu o limite de '.($v['limit'] ?? 0).' envelopes de '.self::month($v['month'] ?? null),
-                'body' => 'Novos envios voltam no dia 1º de '.self::month($v['month'] ?? null, 1).' ou na hora com um plano maior.',
+                'body' => ($v['next'] ?? null) === 'overage' ? 'Os envios continuam: cada envelope a mais custa '.self::money($v['price'] ?? 0).', na fatura do excedente.'
+                    : 'Novos envios voltam no dia 1º de '.self::month($v['month'] ?? null, 1).match ($v['next'] ?? null) {
+                        'cap' => ' ou quando a primeira fatura for paga: é o limite das contas novas.',
+                        'offer' => ' ou na hora, com o Pague pelo uso ou um plano maior.',
+                        default => ' ou na hora com um plano maior.',
+                    },
                 'url' => self::path('settings.plan'),
             ],
             'plan.channel_quota' => [
@@ -387,6 +403,16 @@ class NotificationCatalog
                 'url' => self::path('settings.plan'),
             ],
             'billing.payment_confirmed' => ['title' => 'Pagamento de '.self::money($v['value'] ?? 0).' confirmado', 'body' => self::clip((string) ($v['description'] ?? ''), 140) ?: null, 'url' => self::path('settings.plan')],
+            'billing.usage_declined' => [
+                'title' => 'O cartão não foi aceito na fatura de '.self::month($v['month'] ?? null).', de '.self::money($v['total'] ?? 0),
+                'body' => (! empty($v['next']) ? 'Vamos tentar de novo em '.Dates::date((string) $v['next']).'. ' : '').'Você pode trocar o cartão ou pagar com Pix.',
+                'url' => self::path('settings.plan'),
+            ],
+            'billing.usage_prices' => [
+                'title' => (($v['kind'] ?? null) === 'overage' ? 'O preço do excedente muda em ' : 'Os preços do Pague pelo uso mudam em ').(Dates::date((string) ($v['starts_on'] ?? '')) ?? '—'),
+                'body' => 'Os envelopes enviados antes dessa data seguem pelos preços de hoje. Veja os novos em Plano e cobrança.',
+                'url' => self::path('settings.plan'),
+            ],
             'billing.payment_overdue' => [
                 'title' => 'A cobrança de '.self::money($v['value'] ?? 0).' venceu em '.(Dates::date((string) ($v['due_date'] ?? '')) ?? '—'),
                 'body' => match (true) {
@@ -414,7 +440,8 @@ class NotificationCatalog
             'billing.plan_canceled' => [
                 'actor' => $v['by'] ?? null,
                 'title' => 'O plano '.($v['plan'] ?? '').' foi cancelado',
-                'body' => (! empty($v['by']) ? $v['by'].' cancelou. ' : '').'A cobrança recorrente já foi cancelada e a conta continua com o plano até '.(Dates::date((string) ($v['until'] ?? '')) ?? '—').'.',
+                'body' => (! empty($v['by']) ? $v['by'].' cancelou. ' : '').(! empty($v['usage']) ? 'O que já foi enviado sai na fatura do dia 1º.'
+                    : 'A cobrança recorrente já foi cancelada e a conta continua com o plano até '.(Dates::date((string) ($v['until'] ?? '')) ?? '—').'.'),
                 'url' => self::path('settings.plan'),
             ],
             'billing.plan_resumed' => [
@@ -456,6 +483,7 @@ class NotificationCatalog
                 'body' => 'O pagamento não mudou nada na conta'.(! empty($v['plan']) ? ', que está no plano '.$v['plan'] : '').'. Devolva o valor no Asaas ou acerte com o cliente.',
                 'url' => $subjectId ? self::path('superadmin.accounts.show', ['account' => $subjectId, 'tab' => 'billing']) : null,
             ],
+            'platform.usage' => self::usage($v),
             'platform.payment_reversed' => [
                 'actor' => $v['account'] ?? null,
                 'title' => match ($v['kind'] ?? null) {
@@ -772,6 +800,24 @@ class NotificationCatalog
     }
 
     /** Nome do mês de "aaaa-mm" (+ $add meses). */
+    /** @param  array<string, mixed>  $v @return array{title: string, body: string, url: string|null, actor?: string|null} */
+    protected static function usage(array $v): array
+    {
+        $account = $v['account'] ?? 'Uma conta';
+        $invoice = 'a fatura de '.self::month($v['month'] ?? null).', de '.self::money($v['total'] ?? 0);
+        [$title, $body] = match ($v['problem'] ?? null) {
+            'close' => ['O fechamento do Pague pelo uso falhou em '.(int) ($v['total'] ?? 0).' conta(s)', 'As outras foram fechadas. As que falharam são tentadas de novo amanhã às 0h05: veja o motivo nos registros do servidor.'],
+            'mismatch' => ["{$account}: a fatura não confere com os envios", 'Em '.self::month($v['month'] ?? null).', a conta enviou '.(int) ($v['sent'] ?? 0).' envelopes e tem '.(int) ($v['recorded'] ?? 0).' registrados para cobrar. A fatura saiu pelos registrados.'],
+            'off' => ['Faturas do uso esperando o Asaas', 'A integração está desligada, e nenhuma fatura é cobrada. Ligue em Integrações › Asaas: elas saem sozinhas em até uma hora.'],
+            'refused' => ["O Asaas não aceitou {$invoice}, da conta {$account}", self::sentence(self::clip((string) ($v['error'] ?? '') ?: 'Sem o motivo', 180)).' Uma nova tentativa sai em 6 horas.'],
+            'unanswered' => ["O Asaas não responde sobre {$invoice}, da conta {$account}", 'Nada é cobrado em dobro: a cobrança é conferida antes de cada nova tentativa.'],
+            'declined' => ["{$account}: o cartão falhou em todas as tentativas", 'Segue em aberto '.$invoice.'. O cliente foi avisado e pode pagar com Pix ou trocar o cartão.'],
+            default => ['Pague pelo uso com problema', 'Confira em Cobranças.'],
+        };
+
+        return ['actor' => $v['account'] ?? null, 'title' => $title, 'body' => $body, 'url' => self::path('superadmin.billing.index')];
+    }
+
     protected static function month(?string $ym, int $add = 0): string
     {
         try {

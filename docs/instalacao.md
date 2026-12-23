@@ -228,10 +228,10 @@ o agente de troca de versão e o backup do banco) e os binários na pasta do usu
 
 ## Site público e central de ajuda (fora deste app)
 
-O site (na Hostinger) e a central de ajuda (no Libredesk do servidor, desligada por decisão de 22/12/2026) ficam fora deste
-repositório e consomem a API pública do app (`docs/site-e-ajuda.md`). Aqui só é preciso:
+O site e a central de ajuda (os dois na Hostinger) ficam fora deste repositório, e o site consome a API pública do app
+(`docs/site-e-ajuda.md`). Aqui só é preciso:
 
-1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central; sem a central no ar, `DOCS_DOMAIN=` vazio ou sem a
+1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central; para o app não apontar para a central, `DOCS_DOMAIN=` vazio ou sem a
    linha, que é o padrão de `config/site.php`) e `SITE_API_KEY` (`openssl rand -hex 32`; a
    mesma chave vai na configuração do site). Depois, `php artisan config:clear` e `optimize`, e reinicie `queue`,
    `queue-fast` e `scheduler`.

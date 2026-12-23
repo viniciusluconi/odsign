@@ -3,6 +3,8 @@
 namespace App\Services\Billing;
 
 use App\Models\Plan;
+use App\Models\Setting;
+use App\Models\UsagePrice;
 use App\Services\FeatureManager;
 use Illuminate\Support\Collection;
 
@@ -26,7 +28,7 @@ class PlanCatalog
     /** @return list<array<string, mixed>> */
     public function offers(): array
     {
-        $plans = Plan::query()->where('active', true)->where('is_public', true)->get();
+        $plans = Plan::query()->where('active', true)->where('is_public', true)->get()->reject(fn (Plan $p) => $p->usage_based)->values();
         $byId = $plans->keyBy('id');
         $groups = [];
 
@@ -186,6 +188,34 @@ class PlanCatalog
             'comparison' => $this->comparison($offers),
             'included' => $this->included($offers),
             'unlimited' => $this->unlimited($offers),
+            'usage' => $this->usage(),
+        ];
+    }
+
+    /**
+     * O Pague pelo uso e o excedente, para o site, com a tabela que vale hoje; null enquanto os dois não estiverem liberados para todos (no
+     * piloto, só para algumas contas, o site não os anuncia).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function usage(): ?array
+    {
+        foreach ([UsageBilling::USAGE, UsageBilling::OVERAGE] as $feature) {
+            $why = $this->features->explain($feature);
+            if (! $why['enabled'] || $why['level'] !== 'global') {
+                return null;
+            }
+        }
+        $plan = Plan::query()->where('active', true)->where('is_public', true)->get()->first(fn (Plan $p) => $p->usage_based);
+        if (! $plan) {
+            return null;
+        }
+        $price = UsagePrice::forMonth(UsageBilling::monthOf(now()));
+
+        return [
+            'plan_id' => $plan->id, 'name' => $plan->name, 'description' => $plan->description, 'badge' => $plan->badge, 'benefits' => array_values((array) $plan->benefits), 'url' => $this->checkoutUrl($plan),
+            'free_envelopes' => $price->free_envelopes, 'free_months' => $price->free_months, 'tiers' => $price->tiers, 'overage_price' => (float) $price->overage_price, 'minimum' => (float) $price->minimum,
+            'new_account_cap' => (int) Setting::get('usage.new_account_cap', UsageBilling::NEW_ACCOUNT_CAP),
         ];
     }
 

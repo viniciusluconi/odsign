@@ -3,7 +3,7 @@
 O chat do ODSign fica na caixa **Site e app ODSign** do Libredesk deste servidor (`atende.orvya.net`, o mesmo do
 Orvya). Abre no site (`odsign.com.br`), na central de ajuda (`ajuda.odsign.com.br`) e no app (`app.odsign.com.br`). Quem
 responde primeiro é o **Assistente ODSign**, um agente de IA do Libredesk (modelo da Anthropic, o provedor de IA que o
-Libredesk já usa). Ele responde pela central de ajuda e resolve na conta da pessoa, com as ferramentas que o ODSign
+Libredesk já usa). Ele responde pelas próprias instruções e resolve na conta da pessoa, com as ferramentas que o ODSign
 expõe. Quando não resolve, passa para a equipe **Suporte ODSign**.
 
 **Desligado por decisão do dono de 22/12/2026:** o chat, o assistente e a central de ajuda. O código fica, para poder religar:
@@ -14,12 +14,15 @@ veja "Desligar e religar", no fim. No servidor, o chat ainda estava ligado nessa
 resolve sozinho o que a pessoa pode fazer na própria conta, também nos envelopes. **Ligado para os clientes no mesmo dia, por decisão do
 dono, antes da versão nova dos textos legais e do aviso de 30 dias do Acordo** ("Textos legais e dados de envelopes", abaixo).
 
+**A central de ajuda não fica mais no Libredesk** (23/12/2026): é a da Hostinger, com as próprias páginas (`docs/site-e-ajuda.md`). Daqui é só o
+chat e o assistente.
+
 ## Peças
 
 | Onde | O quê |
 |---|---|
 | ODSign | `App\Services\Support\SupportTools` (ferramentas), `AtendeIdentity` (quem é a pessoa), `SupportAtende` (situação), `SupportChat` (widget no app), `App\Http\Controllers\Api\AtendeToolsController`, rotas `GET /api/atende/ferramentas` e `POST /api/atende/ferramentas/{nome}` (fora do contrato da API v1), comando `support:atende`, `resources/js/lib/supportChat.ts` (carregado pelo `WorkspaceLayout`). Teste: `tests/Feature/AtendeToolsTest.php` |
-| Libredesk | caixa, equipe, ferramentas, assistente e regra (conversa nova da caixa vai para o assistente) criados por `/root/assistente-odsign/configura_vjud.py` (a caixa já existia); central "odsign" com o chat da caixa; patch `v2.10.0-orvya-kb-por-central.patch`, que limita a busca do assistente aos artigos da central da caixa (`help.help_center_id`), para os artigos do ODSign e do Orvya não se misturarem |
+| Libredesk | caixa, equipe, ferramentas, assistente e regra (conversa nova da caixa vai para o assistente) criados por `/root/assistente-odsign/configura_vjud.py` (a caixa já existia). Sem central de ajuda do ODSign |
 | Site (Hostinger) | o script do widget no fim das páginas, com a caixa |
 
 ## Ferramentas
@@ -96,10 +99,10 @@ php artisan support:atende --off                             # desliga o chat no
 ## Desligar e religar
 
 Desligado é a configuração, sem mudar código: `php artisan support:atende --off` (chat e assistente) e `DOCS_DOMAIN=` vazio no
-`.env` (central; é também o padrão de `config/site.php`), com `php artisan config:clear`, `php artisan optimize` e o reinício de
+`.env` (os links do app para a central; é também o padrão de `config/site.php`), com `php artisan config:clear`, `php artisan optimize` e o reinício de
 `queue`, `queue-fast` e `scheduler`. O que cada ponto faz (`HelpCenterOffTest`):
 
-| Onde | Com o atendimento e a central desligados |
+| Onde | Com o atendimento e os links da central desligados |
 |---|---|
 | Menu do perfil | sem Falar com o atendimento e sem Central de ajuda; no lugar, **Fale conosco**, do site |
 | Botão e script do chat | não carregam (numa aba já aberta, somem ao recarregar) |
@@ -111,11 +114,10 @@ Desligado é a configuração, sem mudar código: `php artisan support:atende --
 | E-mails | não usam a central: os links do rodapé são os de Superadmin › Configurações gerais › E-mails |
 
 Fora deste repositório: o site tem o script do chat e links para a central, a URL de suporte da App Store é
-`https://odsign.com.br/contato` e o endereço `ajuda.` precisa responder com um redirecionamento, para os apps já instalados, os
-buscadores e os links antigos.
+`https://odsign.com.br/contato`, e a central segue no ar na Hostinger, também para os apps já instalados, os buscadores e os links
+antigos.
 
-Para religar: `support:atende --on`, `DOCS_DOMAIN=ajuda.odsign.com.br` e `php artisan api:spec`, depois de uma versão nova dos
-textos legais que preveja o chat e o assistente.
+Para religar o chat: `support:atende --on`. Os links da central: `DOCS_DOMAIN=ajuda.odsign.com.br` e `php artisan api:spec`.
 
 No VJud, o assistente usa **Responder só pelas próprias instruções**: a base de conhecimento de lá é uma só para todos os assistentes,
 e a de outra empresa não pode chegar aos clientes do ODSign.

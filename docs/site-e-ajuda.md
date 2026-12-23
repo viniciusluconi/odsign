@@ -1,34 +1,34 @@
 # Site e central de ajuda (fora deste repositório, desde 18/11/2026)
 
-O site público (`odsign.com.br`, com a referência interativa da API em `odsign.com.br/ajuda/api`) fica na hospedagem da
-Hostinger, com código próprio. A central de ajuda é, desde 11/12/2026, a central "odsign" do Libredesk deste servidor, em
-`ajuda.odsign.com.br`, **desligada por decisão do dono de 22/12/2026** (`docs/integracoes/atendimento.md` › Desligar e religar; o passo no servidor ainda está em `docs/pendencias.md`). Este app não tem páginas, views, CSS, JavaScript, artigos nem rotas deles: só entrega o que o site
-precisa pela API pública e aponta para os dois nos links.
+O site público (`odsign.com.br`, com a referência interativa da API em `odsign.com.br/ajuda/api`) e a central de ajuda
+(`ajuda.odsign.com.br`) ficam na mesma hospedagem da Hostinger, cada um com o próprio código. Este app não tem páginas, views, CSS,
+JavaScript, artigos nem rotas deles: só entrega o que o site precisa pela API pública e monta os links. O site publica a página de planos
+com o Pague pelo uso e a faixa dele na inicial (`docs/modulos/pague-pelo-uso.md`, Site e textos).
 
 ## Central de ajuda
 
-- **Artigos**: editados no painel do Libredesk (`atende.orvya.net`, Central de ajuda › ODSign; 11 coleções e 93 artigos na
-  importação, vindos dos arquivos Markdown da antiga central do site). Desde 11/12/2026, com a IA ligada (`ai_enabled`): são a
-  base do assistente do chat (`docs/integracoes/atendimento.md`), que só busca nos artigos desta central. Artigo novo nasce
-  com a IA desligada no Libredesk: ligue para o assistente usá-lo. As capturas de tela continuam no site, em `odsign.com.br/media/docs/`: não apague essa pasta.
-- **Endereços**: `/pt-BR/articles/{slug}` e `/pt-BR/collections/{slug}`, com os slugs da central antiga. No app, só por
-  `App\Services\Help\HelpCenter`. O Libredesk gera o slug pelo título ao criar um artigo pela API ou pelo painel: artigo novo
-  citado pelo app precisa ter o slug conferido (ou acertado no banco do Libredesk, `help_articles.slug`).
-- **Endereços antigos**: `odsign.com.br/ajuda/{categoria}/{slug}` redireciona no site para `/hc/odsign/articles/{slug}`, e o
-  nginx da central leva esse e os demais endereços `/hc/odsign/...` aos novos (301).
-- **Domínio**: o nginx do host termina o TLS e encaminha ao Libredesk (`127.0.0.1:9010`) só as páginas, a busca, os arquivos
-  públicos e a API pública da central (`docker/nginx/odsign-ajuda.conf`, instalado em `/etc/nginx/sites-available/20-odsign-ajuda`;
-  certificado `odsign-ajuda`, webroot `/var/www/html`). O painel e a API do Libredesk não abrem por esse domínio. O registro
-  `ajuda` da zona na Hostinger aponta para a VPS.
-- **Buscadores**: `robots.txt` e `sitemap.xml` do próprio Libredesk.
-- Chat do atendimento na central (caixa Site e app ODSign do Libredesk, `livechat_inbox_id` da central) e no site; sem
-  medição de audiência na central.
+**A que vale é a da Hostinger, e ela acompanha o app:** mudou uma regra, uma tela ou um texto que ela explica, o artigo muda na mesma
+entrega (decisão do dono de 23/12/2026). A central "odsign" do Libredesk não existe mais; do Libredesk fica só o chat
+(`docs/integracoes/atendimento.md`).
+
+- **Páginas prontas, sem painel nem banco:** cada artigo é `_p/articles/{slug}.html` e a versão em texto `{slug}.md`; as coleções ficam em
+  `_p/collections/`, a inicial em `_p/home.html` e a busca em `_app/` (PHP, sobre `_app/index.json`). São 11 coleções e 95 artigos.
+- **Artigo que muda:** o corpo (`#hc-prose`), o `.md`, o texto dele em `_app/index.json` (minúsculas, sem acento nem pontuação) e a data, no
+  HTML (três lugares) e em `_p/sitemap.xml`.
+- **Artigo novo:** tudo isso, a lista da coleção e o menu lateral, que se repete em **todas** as páginas.
+- **Endereços:** `/pt-BR/articles/{slug}` e `/pt-BR/collections/{slug}`; os antigos (`/hc/odsign/...` e `odsign.com.br/ajuda/...`)
+  redirecionam. O slug não muda: o site e o app apontam para ele (`App\Services\Help\HelpCenter`). As capturas de tela ficam no site, em
+  `odsign.com.br/media/docs/`: não apague essa pasta.
+- **Publicar:** gerar numa cópia, conferir os links, a busca e 390 px, guardar a versão atual fora da pasta pública, enviar e limpar o
+  cache do domínio.
+- **Links no app:** seguem desligados desde 22/12/2026 (`DOCS_DOMAIN` vazio), e a ajuda dentro do app é o Fale conosco. Ligar é decisão do
+  dono.
 
 ## O que o site consome deste app
 
 | O quê | Onde |
 |---|---|
-| Dados das páginas: marca, links de contato e suporte, dados legais do prestador, plano gratuito, planos (cartões, comparativo, incluído em todos, ilimitados), eventos de webhook e dados da referência da API | `GET /api/public/site` (aberto, cache de 60 s), `App\Http\Controllers\Api\PublicSiteController::site` |
+| Dados das páginas: marca, links de contato e suporte, dados legais do prestador, plano gratuito, planos (cartões, comparativo, incluído em todos, ilimitados e, quando à venda para todos, o Pague pelo uso em `plans.usage`; `docs/modulos/pague-pelo-uso.md`), eventos de webhook e dados da referência da API | `GET /api/public/site` (aberto, cache de 60 s), `App\Http\Controllers\Api\PublicSiteController::site` |
 | Contrato OpenAPI 3.1 (a referência interativa do site é montada dele) | `GET /api/openapi.json` e `/api/openapi.yaml` (abertos, liberados para qualquer origem), `App\Services\Docs\OpenApiSpec` |
 | Fale conosco | `POST /api/public/site/contact` (e-mail aos Superadmin ativos e aviso no sino, com a origem da visita) |
 | Medição (somas sem cookie, IP ou pessoa, `SiteMetrics`) | `POST /api/public/site/metrics` (`kind` view ou click), só para páginas dos domínios de `SITE_DOMAIN` e `DOCS_DOMAIN` |
@@ -47,12 +47,12 @@ O comparativo de planos mostra somente as linhas cujos valores diferem entre as 
 
 ## Configuração
 
-- `.env`: `SITE_DOMAIN`, `DOCS_DOMAIN` (os domínios do site e da central, para os links; `DOCS_DOMAIN` vazio com a central
-  desligada) e `SITE_API_KEY` (a mesma chave configurada no site). Depois de mudar, `php artisan config:clear` e `optimize`, e reinicie `queue`, `queue-fast` e `scheduler`.
+- `.env`: `SITE_DOMAIN`, `DOCS_DOMAIN` (os domínios do site e da central, para os links; com `DOCS_DOMAIN` vazio, o app
+  não aponta para a central) e `SITE_API_KEY` (a mesma chave configurada no site). Depois de mudar, `php artisan config:clear` e `optimize`, e reinicie `queue`, `queue-fast` e `scheduler`.
 - Planos: `config/plans.php` (comparativo e "Incluído em todos os planos"), com preços e limites de Superadmin › Planos
   (`App\Services\Billing\PlanCatalog`). Prestador: `config/legal.php` (`LEGAL_*`).
 - Hospedagem e DNS (zona na Hostinger): o site fica no plano Unlimited da Hostinger (`odsign.com.br`, SSL da Hostinger);
-  `www` redireciona (301). `app.`, `verificar.` e `ajuda.` apontam para a VPS (o `secure.` não é mais usado pelo app desde 26/11/2026), e o curinga `*` também aponta para ela. O e-mail do domínio (caixa `noreply@`, usada pelo SMTP do
+  `www` redireciona (301). `ajuda.` fica na mesma hospedagem; `app.` e `verificar.` apontam para a VPS (o `secure.` não é mais usado pelo app desde 26/11/2026), e o curinga `*` também aponta para ela. O e-mail do domínio (caixa `noreply@`, usada pelo SMTP do
   app, com os apelidos `contato@` e `suporte@`) é o Business Email incluído nesse plano ("Gerenciar e-mail" no painel do
   site); MX, SPF, DKIM e DMARC ficam como estão.
 - Testes: `tests/Feature/PublicSiteApiTest.php` e `MarketingMeasurementTest.php`.

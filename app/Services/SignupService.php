@@ -46,14 +46,17 @@ class SignupService
         return Setting::get('signup.enabled', '0') === '1';
     }
 
-    /** Plano das contas criadas pelo cadastro: o escolhido ou, sem escolha, o plano gratuito à venda. Nunca o Interno, da operação. */
+    /**
+     * Plano das contas criadas pelo cadastro: o escolhido ou, sem escolha, o plano gratuito à venda. Nunca o Interno, da operação,
+     * nem o Pague pelo uso, que pede cartão.
+     */
     public function plan(): ?Plan
     {
         $id = Setting::get('signup.plan_id');
         $selling = fn () => Plan::where('active', true)->where('name', '<>', PlanCatalogSeeder::PROTECTED);
         $plan = $id ? $selling()->find((int) $id) : null;
 
-        return $plan ?? $selling()->where('price', 0)->orderBy('id')->first();
+        return $plan && ! $plan->usage_based ? $plan : $selling()->where('price', 0)->orderBy('id')->get()->first(fn (Plan $p) => $p->freeLimited());
     }
 
     /** Link configurado em Configurações gerais ou, sem ele, a página do site (odsign.com.br/termos-de-uso). */

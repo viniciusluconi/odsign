@@ -5,8 +5,8 @@ namespace App\Services\Help;
 use App\Support\SiteLinks;
 
 /**
- * Central de ajuda: a central "odsign" do Libredesk, em ajuda.odsign.com.br (11/12/2026), desligada em 22/12/2026
- * (docs/site-e-ajuda.md). Este app só monta os links: sem DOCS_DOMAIN, os guias somem e a ajuda é o Fale conosco do site. A
+ * Central de ajuda, na Hostinger, em ajuda.odsign.com.br (docs/site-e-ajuda.md), com os links do app desligados desde 22/12/2026.
+ * Este app só monta os links: sem DOCS_DOMAIN, os guias somem e a ajuda é o Fale conosco do site. A
  * referência interativa da API fica no site e não depende da central.
  */
 final class HelpCenter

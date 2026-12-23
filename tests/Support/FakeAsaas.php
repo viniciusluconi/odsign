@@ -54,6 +54,18 @@ class FakeAsaas
     /** Situação da 1ª cobrança de uma assinatura no cartão. */
     public string $cardStatus = 'CONFIRMED';
 
+    /** Quantas das próximas cobranças no cartão guardado o banco recusa. */
+    public int $declines = 0;
+
+    /**
+     * Mudar uma cobrança vencida exige um vencimento novo, como o Asaas faz (visto no sandbox em 23/12/2026). Desligado para as
+     * mensalidades: a troca da forma de pagamento da vencida (PaymentMethodChange) ainda não o manda.
+     */
+    public bool $strictDue = false;
+
+    /** @var array<string, string> código do cartão guardado => cliente dele */
+    public array $cards = [];
+
     protected int $sequence = 0;
 
     public static function install(): self
@@ -184,6 +196,14 @@ class FakeAsaas
         if ($method === 'PUT' && preg_match('#^/customers/(\w+)$#', $path, $m)) {
             return Http::response($this->customers[$m[1]] = $data + ($this->customers[$m[1]] ?? []) + ['id' => $m[1]]);
         }
+        if ($method === 'POST' && $path === '/creditCard/tokenizeCreditCard') {
+            if (str_starts_with($data['creditCard']['number'], '5184')) {
+                return self::error(400, 'Transação não autorizada. Verifique os dados do cartão de crédito e tente novamente.');
+            }
+            $this->cards[$token = $this->id('tok_SECRETO')] = $data['customer'];
+
+            return Http::response(['creditCardNumber' => substr($data['creditCard']['number'], -4), 'creditCardBrand' => 'VISA', 'creditCardToken' => $token]);
+        }
         if ($method === 'POST' && $path === '/subscriptions') {
             return $this->createSubscription($data);
         }
@@ -269,6 +289,15 @@ class FakeAsaas
         if ($action === 'identificationField') {
             return Http::response(['identificationField' => '34191.79001 01043.510047 91020.150008 1 '.$id]);
         }
+        if ($action === 'payWithCreditCard') {
+            // Recusado, de outro cliente ou já paga: o mesmo erro, como no Asaas.
+            if (($this->cards[$d['creditCardToken']] ?? null) !== $pay['customer'] || $pay['deleted'] || ! in_array($pay['status'], ['PENDING', 'OVERDUE'], true) || $this->declines-- > 0) {
+                return self::error(400, 'Transação não autorizada.');
+            }
+            $this->pay($id, 'PAYMENT_CONFIRMED');
+
+            return Http::response($this->payments[$id]);
+        }
         if ($action === 'receiveInCash') {
             $this->payments[$id]['status'] = 'RECEIVED_IN_CASH';
 
@@ -284,7 +313,10 @@ class FakeAsaas
             return Http::response(['deleted' => true, 'id' => $id]);
         }
         if ($method === 'PUT') {
-            $this->payments[$id] = $d + $pay;
+            if ($this->strictDue && $pay['status'] === 'OVERDUE' && ($d['dueDate'] ?? '') < Dates::today()) {
+                return self::error(400, 'A data mínima de vencimento para novas cobranças é '.Dates::date(Dates::today()).'.');
+            }
+            $this->payments[$id] = $d + (isset($d['dueDate']) ? ['status' => 'PENDING'] : []) + $pay;
         }
 
         return Http::response($this->payments[$id] + ['bankSlipUrl' => 'https://asaas.test/b/'.$id]);

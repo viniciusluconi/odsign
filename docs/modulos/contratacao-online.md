@@ -46,6 +46,8 @@ estorno no Asaas, que encerra o plano sozinho.
 
 ## Trocar de plano (23/12/2026)
 
+Entrar e sair do Pague pelo uso, que não passa pela página de pagamento: [pague-pelo-uso.md](pague-pelo-uso.md).
+
 - **Plano maior:** contratação, como sempre: paga e começa na hora. A página de pagamento avisa antes que os dias já pagos do plano
   atual, até a data, não são descontados (`paidUntil`).
 - **Plano menor** (preço de tabela menor, no mesmo ciclo): começa no próximo vencimento, sem pagar nada agora

@@ -143,6 +143,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('billing:suspend-overdue')->dailyAt('03:00');
         // Plano menor marcado pela conta: começa à meia-noite de Brasília do dia do vencimento.
         $schedule->command('billing:plan-changes')->dailyAt('03:00')->withoutOverlapping();
+        // Pague pelo uso e excedente: o mês fecha às 0h05 de Brasília do dia 1º (todo dia, para o que tiver ficado); a cobrança sai às
+        // 9h, e a rotina também confere as que ficaram sem resposta e faz as novas tentativas.
+        $schedule->command('billing:usage-close')->dailyAt('03:05')->withoutOverlapping();
+        $schedule->command('billing:usage-charge')->everyTenMinutes()->withoutOverlapping();
         // Pedidos de plano sem resposta do Asaas ou não pagos (7 dias depois do vencimento, saem aqui e lá).
         $schedule->command('billing:pending-orders')->hourlyAt(25)->withoutOverlapping();
         // Situação dos modelos e números do WhatsApp também sem webhook (o webhook atualiza na hora).

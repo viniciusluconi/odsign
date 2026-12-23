@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { BarChart3, Bell, LayoutGrid, ShieldCheck, CircleCheck, Clock, FilePen, FileCheck, UploadFilled, PenLine, Rocket, SendFilled, Sparkles, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import UsageBanner from '@/Components/Plans/UsageBanner.vue';
+import type { UsageBanner as UsageNotice } from '@/Components/Plans/usage';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -26,6 +28,8 @@ const props = defineProps<{
     onboarding?: { steps: { key: 'send' | 'signature' | 'team' | 'company' | 'about'; done: boolean }[]; dismissible: boolean } | null;
     /** Linha do plano para o administrador, só quando importa (dias grátis, teste, cancelado, atraso ou 80% usado). */
     plan?: { name: string; status: string; until: string | null; used: number; limit: number | null } | null;
+    /** Fatura do uso perto de fechar, pronta ou recusada, só para quem paga por envelope: vem no lugar da faixa do plano. */
+    usageBanner?: UsageNotice | null;
 }>();
 const page = usePage();
 const { has } = useFeature();
@@ -187,7 +191,8 @@ const planBanner = computed(() => {
     <AppLayout>
         <div class="ods-page" @dragover="onDragOver" @dragleave.self="dragging = false" @drop.prevent="onDrop">
             <!-- Faixa do plano (administrador), só quando importa: na largura toda, acima da saudação. -->
-            <section v-if="planBanner" class="ods-plan-banner" :data-tone="planBanner.tone" aria-labelledby="plano-atual">
+            <UsageBanner v-if="usageBanner" :banner="usageBanner" />
+            <section v-else-if="planBanner" class="ods-plan-banner" :data-tone="planBanner.tone" aria-labelledby="plano-atual">
                 <span class="ods-plan-banner-icon" aria-hidden="true"><component :is="planBanner.icon" :size="24" /></span>
                 <div class="ods-plan-banner-body">
                     <p id="plano-atual" class="ods-plan-banner-title">

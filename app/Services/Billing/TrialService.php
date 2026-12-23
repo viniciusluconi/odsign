@@ -63,7 +63,7 @@ class TrialService
             return 'Sua conta já usou o teste grátis. Para continuar com um plano pago, é só contratar.';
         }
         $current = $account->subscription()->first();
-        $paidPlan = ! $newAccount && $account->plan && $account->plan->effectivePrice() > 0;
+        $paidPlan = ! $newAccount && $account->plan?->chargeable() && ($account->plan->usage_based || $account->plan->effectivePrice() > 0);
         if ($paidPlan || ($current && ($current->courtesy || $current->status === 'courtesy' || $current->effectiveValue() > 0))) {
             return 'O teste grátis é para quem ainda não assina um plano pago.';
         }
