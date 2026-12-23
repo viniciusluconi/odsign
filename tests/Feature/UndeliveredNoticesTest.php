@@ -222,6 +222,8 @@ class UndeliveredNoticesTest extends TestCase
         WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511911112222', 'provider' => 'qr', 'status' => 'accepted', 'sent_at' => now()->subMinutes(5)]);
         $this->number('FAILED');
         $this->assertSame([], $this->bell());
+        // A que ficou sem confirmação na queda não diz que a fila anda.
+        WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511911113333', 'provider' => 'qr', 'status' => 'uncertain', 'sent_at' => now()]);
         $this->travel(26)->minutes();
         $this->assertCount(1, $this->bell());
     }

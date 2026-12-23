@@ -251,7 +251,7 @@ class EnvelopeAlerts
         $qr = app(QrConnection::class);
 
         return (! $qr->connected() || $qr->pausedUntil())
-            && ! WhatsappMessage::where('provider', 'qr')->where('sent_at', '>=', now()->subMinutes(self::WAITING_MINUTES))->exists();
+            && ! WhatsappMessage::where('provider', 'qr')->where('status', '!=', 'uncertain')->where('sent_at', '>=', now()->subMinutes(self::WAITING_MINUTES))->exists();
     }
 
     /**

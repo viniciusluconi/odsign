@@ -6,6 +6,7 @@ use App\Jobs\HandleWhatsAppSigningReply;
 use App\Jobs\SendWhatsAppMessage;
 use App\Jobs\SendWhatsAppSigningDocument;
 use App\Models\AuditEvent;
+use App\Models\Integration;
 use App\Models\Payment;
 use App\Models\Recipient;
 use App\Models\SmsMessage;
@@ -400,6 +401,26 @@ class QueuedNoticesTest extends TestCase
         $this->assertSame(1, WhatsappMessage::countingQuota($this->sender->account_id)->count());
         $this->assertSame([], $this->trail($env->recipients->first()));
         $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+    }
+
+    /** Ela conta nos limites por hora e por dia, que protegem o número: o que pode ter saído pesa como o que saiu. */
+    public function test_unconfirmed_message_counts_in_the_limits_of_the_number(): void
+    {
+        $tries = 0;
+        Http::fake(['waha:3000/api/sendText' => function () use (&$tries) {
+            $tries++;
+            throw new ConnectionException('cURL error 28: Operation timed out after 30001 milliseconds');
+        }]);
+        $this->whatsappReady();
+        $i = Integration::where('type', 'whatsapp_qr')->first();
+        $i->update(['credentials' => ['hourly_limit' => 2, 'daily_limit' => 3] + $i->credentials]);
+        app(QrConnection::class)->forget();
+        $this->sent($this->sender, array_map(fn (int $n) => $this->person("Pessoa {$n}", null, "(11) 98765-432{$n}"), range(1, 5)));
+        $this->workFor(50);
+        $this->assertSame(2, $tries, 'por hora');
+        $this->workFor(120);
+        $this->assertSame(3, $tries, 'por dia');
+        $this->assertSame([3, 2], [WhatsappMessage::where('status', 'uncertain')->count(), WhatsappMessage::where('status', 'queued')->count()]);
     }
 
     /** Resposta sem o ID da mensagem (vazia, a página de um intermediário): também pode ter saído, e quem enviou fica sabendo. */

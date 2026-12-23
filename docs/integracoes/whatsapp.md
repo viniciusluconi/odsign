@@ -108,7 +108,8 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   um editor só (`WaTextEditor.vue`), nos dois métodos.
 - **Freio (`Qr\QrSender`):** com a sessão fora (`WORKING` é a única que envia), o 463 ou o 475, nada sai; no 463/475 a
   pausa vai até o fim informado pelo WAHA (ou 6 h) e o Superadmin recebe o aviso `platform.whatsapp_qr`. **Nunca**
-  reinicia nem pareia de novo sozinho. Limites por hora e por dia (padrão 60 e 400) e, entre avisos, um intervalo
+  reinicia nem pareia de novo sozinho. Limites por hora e por dia (padrão 60 e 400), em que a mensagem "Sem confirmação"
+  também conta, porque pode ter saído (23/12/2026), e, entre avisos, um intervalo
   sorteado entre `min_interval` e o dobro (padrão 20 a 40 s; `nextSlot`, reservado com trava), conferido de novo na hora
   de sair (`claimTurn`, 22/12/2026): no fim de um bloqueio, na volta da sessão ou depois de a fila parar, os avisos que
   venceram juntos saem um por vez, na ordem; "digitando" de 1 a 2,5 s
