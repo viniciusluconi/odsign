@@ -263,8 +263,11 @@ final class FaceDetector
         $cw = intdiv($w, 2);
         foreach ($fine as $c => $a) {
             $b = $coarse[$c];
-            foreach ($a as $p => $v) {
-                $a[$p] = $v + $b[($p / $w >> 1) * $cw + ($p % $w >> 1)];
+            for ($y = 0, $p = 0; $y < $h; $y++) {
+                $row = ($y >> 1) * $cw;
+                for ($i = 0; $i < $w; $i++, $p++) {
+                    $a[$p] += $b[$row + ($i >> 1)];
+                }
             }
             $fine[$c] = $a;
         }
