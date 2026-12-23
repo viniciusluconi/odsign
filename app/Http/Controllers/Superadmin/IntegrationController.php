@@ -80,7 +80,7 @@ class IntegrationController extends Controller
         'apple' => ['team_id', 'key_id', 'private_key'],
         // Conversões offline do Google Ads (docs/modulos/medicao-e-atribuicao.md): o Google lê o arquivo de importação
         // (usuário odsign e a senha gerada aqui), com o nome de cada conversão como foi criada lá.
-        // Envio com IA (11/12/2026, docs/integracoes/anthropic.md): a chave da API da Anthropic e o modelo que lê os
+        // Preencher com IA (11/12/2026, docs/integracoes/anthropic.md): a chave da API da Anthropic e o modelo que lê os
         // documentos (vazio = config('ai.default_model'), o Haiku). Desligada por padrão.
         'anthropic' => ['api_key', 'model'],
         'google_ads' => ['feed_password', 'name_cadastro', 'name_ativacao', 'name_teste_iniciado', 'name_checkout_iniciado', 'name_pagamento_1', 'name_renovacao'],
@@ -143,7 +143,7 @@ class IntegrationController extends Controller
             })(),
             'envFallback' => self::envFallback(),
             'tab' => $request->input('tab', 'overview'),
-            // Envio com IA: leituras e custo estimado do mês (sem nada dos documentos) e o modelo padrão.
+            // Preencher com IA: leituras e custo estimado do mês (sem nada dos documentos) e o modelo padrão.
             'ai' => fn () => [
                 'default_model' => config('ai.default_model'),
                 'month' => AiReading::where('created_at', '>=', now()->startOfMonth())

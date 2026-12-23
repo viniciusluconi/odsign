@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * Envio com IA: lê o documento do envelope e grava as sugestões de destinatários em envelopes.ai_extraction, que
+ * Preencher com IA: lê o documento do envelope e grava as sugestões de destinatários em envelopes.ai_extraction, que
  * Preparar consulta a cada 1,5 s. Fila padrão (a pessoa espera na tela) e uma tentativa só: falhou, a tela cai no
  * preenchimento manual. Nunca grava o texto do documento nem a resposta bruta, nem no log.
  */
@@ -85,7 +85,7 @@ class ExtractRecipients implements ShouldQueue
 
     protected function giveUp(AiReading $reading, Envelope $envelope, string $reason): void
     {
-        Log::warning('Envio com IA: leitura falhou', ['reading' => $reading->id, 'envelope' => $envelope->id, 'error' => Str::limit($reason, 300)]);
+        Log::warning('Preencher com IA: leitura falhou', ['reading' => $reading->id, 'envelope' => $envelope->id, 'error' => Str::limit($reason, 300)]);
         $reading->update(['status' => 'failed', 'error' => Str::limit($reason, 500)]);
         $this->store($envelope, $reading, ['status' => 'failed', 'error' => RecipientExtractor::GENERIC_ERROR]);
     }

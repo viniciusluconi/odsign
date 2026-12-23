@@ -13,7 +13,7 @@ use App\Support\TaxId;
 use Illuminate\Support\Str;
 
 /**
- * Lê os documentos do envelope com a IA e devolve só quem realmente assina (Envio com IA, docs/integracoes/anthropic.md).
+ * Lê os documentos do envelope com a IA e devolve só quem realmente assina (Preencher com IA, docs/integracoes/anthropic.md).
  *
  * O pedido vai em uma chamada: entender o documento (tipo, partes, blocos de assinatura) e decidir quem assina, com o
  * motivo e o trecho. A resposta vem no esquema fixo (saída estruturada) e passa por aqui antes de ir à tela: CPF e

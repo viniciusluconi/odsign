@@ -296,7 +296,7 @@ class SettingsController extends Controller
                 'plan' => $a->plan?->name,
                 'reminders' => ['enabled' => (bool) $a->setting('reminders.enabled', true), 'delay' => (int) $a->setting('reminders.delay', 1), 'frequency' => (int) $a->setting('reminders.frequency', 2)],
                 'expiration' => ['enabled' => (bool) $a->setting('expiration.enabled', true), 'days' => (int) $a->setting('expiration.days', 120), 'warn' => (int) $a->setting('expiration.warn', 3)],
-                // Envio com IA: o administrador desliga as opções com IA para a conta inteira (quem não aceita mandar
+                // Preencher com IA: o administrador desliga as opções com IA para a conta inteira (quem não aceita mandar
                 // documentos à Anthropic). A opção só aparece com a IA disponível na plataforma.
                 'ai' => ['enabled' => (bool) $a->setting(AiReadings::ACCOUNT_SETTING, true)],
             ],

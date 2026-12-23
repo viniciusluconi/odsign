@@ -99,7 +99,7 @@ class ContactBook
     }
 
     /**
-     * Contato da conta com o CPF ou CNPJ (Envio com IA: a IA acha o CPF no documento, a agenda completa e-mail e
+     * Contato da conta com o CPF ou CNPJ (Preencher com IA: a IA acha o CPF no documento, a agenda completa e-mail e
      * celular). Só com o número válido e um contato só com ele; com mais de um, nenhum (não dá para saber qual).
      */
     public function byTaxId(int $accountId, ?string $taxId): ?Contact

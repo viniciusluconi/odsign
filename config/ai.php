@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Envio com IA (11/12/2026, docs/integracoes/anthropic.md): leitura do documento pela IA da Anthropic para sugerir quem
+ * Preencher com IA (11/12/2026, docs/integracoes/anthropic.md): leitura do documento pela IA da Anthropic para sugerir quem
  * assina. A chave da API e o modelo ficam em Superadmin › Integrações › Anthropic (cifrados); aqui só os limites e a
  * tabela de preços usada na estimativa de custo de cada leitura.
  */

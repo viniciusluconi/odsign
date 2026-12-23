@@ -248,7 +248,7 @@ class EnvelopeController extends Controller implements HasMiddleware
             return redirect()->route('envelopes.prepare', $envelope)->with('error', $error);
         }
 
-        // Início › Enviar com IA: o envelope nasce com o arquivo e Preparar já abre lendo. A leitura que não começa (IA
+        // Com `ai` no pedido, o envelope nasce com o arquivo e Preparar já abre lendo. A leitura que não começa (IA
         // desligada, leituras do mês acabadas) nunca impede o envio: Preparar abre como sempre, com o motivo.
         if ($request->boolean('ai') && $files) {
             try {
@@ -261,7 +261,7 @@ class EnvelopeController extends Controller implements HasMiddleware
         return redirect()->route('envelopes.prepare', $envelope);
     }
 
-    /** Preparar › Preencher com IA (e o Enviar com IA do Início): começa a leitura do documento pela IA. */
+    /** Preparar › Preencher com IA: começa a leitura do documento pela IA. */
     public function aiStart(Request $request, Envelope $envelope, AiReadings $ai): JsonResponse
     {
         $this->authorizeManage($envelope);
@@ -396,7 +396,7 @@ class EnvelopeController extends Controller implements HasMiddleware
             // Envelopes que ainda dá para enviar neste mês (null = sem limite; a correção não conta de novo): o aviso
             // aparece só quando faltam poucos.
             'remaining' => $envelope->is_template || $envelope->status === 'correct' ? null : $this->service->remainingThisMonth($envelope->account),
-            // Envio com IA: se aparece, se dá para ler agora (e o motivo), e a leitura em curso ou a última.
+            // Preencher com IA: se aparece, se dá para ler agora (e o motivo), e a leitura em curso ou a última.
             'ai' => $envelope->is_template || ! $envelope->isDraft() ? null : app(AiReadings::class)->state(auth()->user()) + ['extraction' => app(AiReadings::class)->present($envelope)],
             'categories' => ['Contrato de prestação de serviços', 'Contrato de trabalho', 'Acordo de confidencialidade (NDA)', 'Contrato de compra e venda', 'Locação', 'Procuração', 'Termo de adesão', 'Outro'],
         ]);
