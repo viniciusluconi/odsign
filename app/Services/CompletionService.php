@@ -173,6 +173,13 @@ class CompletionService
     {
         $envelope->loadMissing(['recipients', 'sender', 'account']);
         $told = $envelope->auditEvents()->where('action', 'copy_sent')->pluck('recipient_id')->filter()->all();
+        // Além da trilha, uma marca por pessoa: o aviso pelo celular só entra na trilha quando sai, e o de quem enviou, nunca.
+        $once = function (string|int $who, \Closure $tell) use ($envelope): void {
+            if (! Cache::has($mark = "completion-told:{$envelope->id}:{$who}")) {
+                $tell();
+                Cache::put($mark, true, now()->addDay());
+            }
+        };
         $until = Dates::local($envelope->completed_at->copy()->addDays(self::LINK_DAYS))->endOfDay()->utc();
         // Envelope sem prazo: os links sem validade passam a valer pelos mesmos dias, agora só para baixar o documento.
         foreach (['token', 'share_token'] as $link) {
@@ -193,21 +200,15 @@ class CompletionService
             if (in_array($r->id, $told, true)) {
                 continue;
             }
-            // O link atual continua valendo: quem acabou de assinar segue na mesma página até ver o documento concluído.
-            $token = $r->issueToken($until, keepCurrent: true);
-            $url = $r->signingUrl($token);
-            $r->type === 'cc' ? $this->notifier->carbonCopy($envelope, $r, $url, $token) : $this->notifier->completed($envelope, $r, $url, $token);
+            $once($r->id, function () use ($envelope, $r, $until) {
+                // O link atual continua valendo: quem acabou de assinar segue na mesma página até ver o documento concluído.
+                $token = $r->issueToken($until, keepCurrent: true);
+                $url = $r->signingUrl($token);
+                $r->type === 'cc' ? $this->notifier->carbonCopy($envelope, $r, $url, $token) : $this->notifier->completed($envelope, $r, $url, $token);
+            });
         }
 
-        // O e-mail de quem enviou não fica na trilha, como o dos outros: a marca evita o segundo quando algo abaixo falha e repete tudo.
-        if (Cache::add($mark = "completion-told:{$envelope->id}", true, now()->addDay())) {
-            try {
-                $this->notifier->completed($envelope, null, Notifier::url('envelopes.show', $envelope));
-            } catch (\Throwable $e) {
-                Cache::forget($mark);
-                throw $e;
-            }
-        }
+        $once('sender', fn () => $this->notifier->completed($envelope, null, Notifier::url('envelopes.show', $envelope)));
         $this->webhooks->envelope($envelope, 'envelope.completed');
         // Sino: "concluído" para o remetente; os avisos "para você assinar" deste envelope saem das não lidas.
         app(EnvelopeAlerts::class)->completed($envelope);

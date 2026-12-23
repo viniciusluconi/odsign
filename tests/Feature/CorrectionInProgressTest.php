@@ -19,7 +19,7 @@ class CorrectionInProgressTest extends TestCase
     protected function draft(User $sender): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
 
         return $env;

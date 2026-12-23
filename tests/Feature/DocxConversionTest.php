@@ -57,7 +57,7 @@ class DocxConversionTest extends TestCase
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
 
-        return Envelope::latest()->first();
+        return Envelope::latest()->latest('id')->first();
     }
 
     /** Conversor sem Gotenberg com o LibreOffice local escolhido pelo teste (null = não instalado). */

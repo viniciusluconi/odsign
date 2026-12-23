@@ -238,7 +238,7 @@ class EnvelopeFlowTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->delete(route('envelopes.destroy', $env))->assertSessionMissing('undo');
         $this->assertModelMissing($env);
         $this->get(route('envelopes.show', $env->id))->assertNotFound();
@@ -248,18 +248,18 @@ class EnvelopeFlowTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
 
         $this->from(route('envelopes.prepare', $env))->delete(route('envelopes.destroy', $env))->assertRedirect(route('envelopes.index'));
         $this->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->from(route('envelopes.editor', $env))->delete(route('envelopes.destroy', $env))->assertRedirect(route('envelopes.index'));
         $this->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->from(route('envelopes.index'))->delete(route('envelopes.destroy', $env))->assertRedirect(route('envelopes.index'));
 
         $this->post(route('templates.store'));
-        $tpl = Envelope::where('is_template', true)->latest()->first();
+        $tpl = Envelope::where('is_template', true)->latest()->latest('id')->first();
         $this->from(route('envelopes.prepare', $tpl))->delete(route('envelopes.destroy', $tpl))->assertRedirect(route('templates.index'));
     }
 
@@ -268,7 +268,7 @@ class EnvelopeFlowTest extends TestCase
         $sender = User::factory()->create();
         $env = $this->draftWithTwoSigners($sender);
         $this->post(route('envelopes.save-template', $env))->assertRedirect();
-        $tpl = Envelope::templates()->latest()->first();
+        $tpl = Envelope::templates()->latest()->latest('id')->first();
         $this->assertNotNull($tpl);
         $this->assertCount(4, $tpl->fields);
         $this->assertSame('Primeiro Signatário', $tpl->recipients[0]->role_name);
