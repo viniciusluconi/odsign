@@ -129,7 +129,8 @@ class IdDocumentService
      */
     public function capture(Recipient $r, string $side, string $type, UploadedFile $file, array $client = []): array
     {
-        return $this->captureBytes($r, $side, $type, (string) @file_get_contents($file->getRealPath()), $client);
+        // A origem é a do canal, e não o que o navegador informa: a trilha diz de qual câmera a foto veio.
+        return $this->captureBytes($r, $side, $type, (string) @file_get_contents($file->getRealPath()), ['source' => 'camera'] + $client);
     }
 
     /**
@@ -156,6 +157,7 @@ class IdDocumentService
         if (imagesx($img) > self::MAX_WIDTH) {
             $img = imagescale($img, self::MAX_WIDTH, -1, IMG_BICUBIC) ?: $img;
         }
+        $img = $this->upright($img, $raw);
 
         [$blurred, $shapeless] = ["identity-blur:{$r->id}:{$side}", "identity-shape:{$r->id}:{$side}"];
         $quality = $this->analyzer->analyze($img, tolerant: true) + [
@@ -164,7 +166,7 @@ class IdDocumentService
         ];
         $problem = match (true) {
             $quality['light'] < self::LIGHT_MIN => ['A foto ficou escura. Procure um lugar mais iluminado e tente de novo.', 'dark'],
-            ! $this->hasDocument($img, $quality, $this->insisted($shapeless)) => ['Não encontramos um documento na foto. Encaixe o documento inteiro na moldura e tente de novo.', 'no_document', $shapeless],
+            ! $this->hasDocument($img, $quality, ($client['source'] ?? null) === 'whatsapp', $this->insisted($shapeless)) => ['Não encontramos um documento na foto. Encaixe o documento inteiro na moldura e tente de novo.', 'no_document', $shapeless],
             $quality['blur'] > $quality['blur_max'] => ['A foto ficou tremida ou fora de foco. Segure firme, espere a imagem ficar nítida e tente de novo.', 'blur', $blurred],
             default => null,
         };
@@ -180,6 +182,24 @@ class IdDocumentService
     }
 
     /**
+     * A foto em pé. A câmera do celular pode gravar a imagem deitada, com o giro só nos metadados, que não são guardados: a
+     * foto do WhatsApp ficaria de lado na trilha. A da página sai do vídeo, sem metadados.
+     */
+    protected function upright(GdImage $img, string $raw): GdImage
+    {
+        if (! str_starts_with($raw, "\xFF\xD8") || ! function_exists('exif_read_data')) {
+            return $img;
+        }
+        $file = fopen('php://memory', 'r+b');
+        fwrite($file, $raw);
+        rewind($file);
+        $angle = [3 => 180, 6 => -90, 8 => 90][(int) (@exif_read_data($file)['Orientation'] ?? 1)] ?? 0;
+        fclose($file);
+
+        return $angle ? (imagerotate($img, $angle, 0) ?: $img) : $img;
+    }
+
+    /**
      * Já foram STRIKES recusas por este motivo na última hora? O limite dele afrouxa. A conta zera com a foto aceita.
      */
     protected function insisted(string $strikes): bool
@@ -188,15 +208,17 @@ class IdDocumentService
     }
 
     /**
-     * Há um documento na foto? A forma dele na moldura (looksLikeDocument). $relaxed: depois de STRIKES recusas, vale também
-     * o documento no meio da moldura (longe) e o que mostra só duas bordas fracas (gasto ou da cor da mesa).
+     * Há um documento na foto? No recorte da página, a forma dele na moldura (looksLikeDocument). $whole: a foto inteira da
+     * câmera do WhatsApp, sem a moldura, onde ele pode estar no meio. $relaxed: depois de STRIKES recusas, vale também o
+     * documento no meio da moldura (longe) e o que mostra só duas bordas fracas (gasto ou da cor da mesa).
      *
      * @param  array{sides: int, coverage: int, density: float}  $quality
      */
-    protected function hasDocument(GdImage $img, array $quality, bool $relaxed): bool
+    protected function hasDocument(GdImage $img, array $quality, bool $whole, bool $relaxed): bool
     {
         return $this->looksLikeDocument($quality)
-            || ($relaxed && ($this->hasCard($img) || $this->analyzer->faintSides($img) >= 2));
+            || (($whole || $relaxed) && $this->hasCard($img))
+            || ($relaxed && $this->analyzer->faintSides($img) >= 2);
     }
 
     /**
@@ -327,7 +349,7 @@ class IdDocumentService
         }
         Cache::forget($strikes);
 
-        return $this->store($r, $side, $type, $img, $quality, $verdict, $client, ['face' => $faceInfo, 'card' => $card]);
+        return $this->store($r, $side, $type, $img, $quality, $verdict, ['source' => 'camera'] + $client, ['face' => $faceInfo, 'card' => $card]);
     }
 
     /**

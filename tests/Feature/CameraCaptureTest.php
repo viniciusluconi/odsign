@@ -198,6 +198,49 @@ class CameraCaptureTest extends TestCase
         $this->assertSame([], $warnings);
     }
 
+    // ---------------------------------------------------------------- câmera do WhatsApp
+
+    /** @return array{accepted: bool, reason?: string} */
+    protected function fromWhatsApp(Recipient $r, string $bytes): array
+    {
+        return app(IdDocumentService::class)->captureBytes($r, 'front', 'rg', $bytes, ['source' => 'whatsapp'], ['ip' => null, 'user_agent' => 'WhatsApp']);
+    }
+
+    public function test_whole_whatsapp_photo_is_accepted_with_the_document_in_the_middle_and_refused_without_one(): void
+    {
+        [, $r] = $this->link('document');
+        $this->assertTrue($this->fromWhatsApp($r, $this->jpeg($this->image('whatsapp_rg_mesa_branca')))['accepted']);
+        foreach ($this->empties() as $what => $photo) {
+            [, $r] = $this->link('document');
+            foreach (range(1, 4) as $try) {
+                $this->assertFalse($this->fromWhatsApp($r, $this->jpeg($photo))['accepted'], "{$what}, tentativa {$try}");
+            }
+        }
+    }
+
+    public function test_photo_recorded_on_its_side_is_stored_upright(): void
+    {
+        [, $r] = $this->link('document');
+        // Como a câmera do celular grava a foto em pé: os pontos deitados e o giro nos metadados (EXIF).
+        $lying = $this->jpeg(imagerotate($this->image('whatsapp_rg_mesa_branca'), 90, 0));
+        $exif = "Exif\0\0MM\x00\x2A".pack('N', 8).pack('n', 1).pack('nnN', 0x0112, 3, 1).pack('nn', 6, 0).pack('N', 0);
+        $this->assertTrue($this->fromWhatsApp($r, substr($lying, 0, 2)."\xFF\xE1".pack('n', strlen($exif) + 2).$exif.substr($lying, 2))['accepted']);
+        $photo = IdentityDocument::sole();
+        $this->assertSame([600, 800], [$photo->width, $photo->height]);
+    }
+
+    public function test_photo_from_the_page_is_always_from_the_browser_camera(): void
+    {
+        [, , $token] = $this->link('document');
+        $this->send($token, 'front', $this->card(), ['source' => 'whatsapp'])->assertJson(['accepted' => true]);
+        $this->assertSame('câmera do navegador', IdentityDocument::sole()->cameraLabel());
+        $this->send($token, 'back', $this->image('whatsapp_rg_mesa_branca'), ['source' => 'whatsapp'])->assertJson(['reason' => 'no_document']);
+
+        [, , $token] = $this->link('selfie');
+        $this->send($token, 'selfie', $this->image('selfie_pele_clara'), ['source' => 'whatsapp', 'facing' => 'user'])->assertJson(['accepted' => true]);
+        $this->assertSame('câmera frontal do navegador', IdentityDocument::where('side', 'selfie')->sole()->cameraLabel());
+    }
+
     // ---------------------------------------------------------------- a prova não muda depois de assinar
 
     /** Enquanto um arquivo desta pasta é gravado (a foto em conferência, o documento subindo), acontece $meanwhile em outro aparelho. */

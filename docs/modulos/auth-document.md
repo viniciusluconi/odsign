@@ -169,6 +169,10 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
 
    Nada de OCR, lado, tipo, tamanho, proporção, reflexo ou foto igual à do outro lado. As medidas da foto aceita ficam
    em `analysis.quality`; o limite de desfoque usado, em `quality.blur_max`. ~250 ms por foto no servidor de produção.
+
+   A foto da câmera do **WhatsApp** (assinatura pelo WhatsApp) vem inteira, sem a moldura da página: vale também o cartão
+   no meio dela desde a primeira (`hasCard`), e o giro gravado nos metadados é aplicado antes de guardar (`upright`), para
+   a foto não sair deitada na trilha.
 4. Guarda: reencoda em JPEG 90 no servidor (**sem EXIF**/localização), calcula o SHA-256, grava cifrado com
    `Crypt::encryptString` (`APP_KEY`) em `envelopes/{conta}/{envelope}/identity/{destinatário}-{lado}-{aleatório}.jpg.enc`,
    substitui a foto anterior do mesmo lado numa transação (apaga o arquivo antigo depois) e registra
@@ -224,6 +228,7 @@ tecido, granito, mão, rosto, foto preta):
 | Documento aceito até a 3ª foto | 881 de 1.057 | 962 de 1.057 |
 | Moldura verde e foto recusada | 26 de 758 | 0 de 737 |
 | Documento escuro com boa ou pouca luz (capa de passaporte, carteira preta) | 7 de 32 | 29 de 32 |
+| Foto inteira da câmera do WhatsApp | 281 de 336 | 329 de 336 |
 | O que não é documento e passa pelo conteúdo espalhado (limitação conhecida), na 1ª foto | 23 de 315 | os mesmos 23 |
 | O mesmo, na 3ª foto | 28 de 315 | os mesmos 28 |
 
