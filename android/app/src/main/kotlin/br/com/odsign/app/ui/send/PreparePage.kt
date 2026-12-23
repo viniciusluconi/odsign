@@ -70,6 +70,7 @@ import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.Formatting
 import br.com.odsign.core.domain.PhoneNumber
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.models.DraftRecipient
@@ -270,7 +271,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                         ContentCard(title = "Mensagem") {
                             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OdsTextField(model.draft.subject, { text ->
-                                    model.edit { it.copy(subject = text.take(100)) }
+                                    model.edit { it.copy(subject = PlainText.limited(text, PlainText.SUBJECT)) }
                                     model.subjectEdited = true
                                 }, "Assunto", testTag = "subject")
                                 OdsTextField(

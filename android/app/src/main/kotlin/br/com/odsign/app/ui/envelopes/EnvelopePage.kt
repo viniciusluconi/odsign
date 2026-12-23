@@ -81,6 +81,7 @@ import br.com.odsign.app.ui.theme.tabular
 import br.com.odsign.core.domain.EnvelopeFile
 import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.Formatting
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.RecipientStatus
 import br.com.odsign.core.domain.Tone
@@ -479,7 +480,7 @@ fun VoidDialog(onCancel: () -> Unit, onConfirm: suspend (String) -> Unit) {
             }
             Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(16.dp)) {
                 OdsTextField(
-                    reason, { reason = it.take(200) }, "Motivo", singleLine = false, minLines = 3,
+                    reason, { reason = PlainText.limited(it, 200) }, "Motivo", singleLine = false, minLines = 3,
                     help = "Ninguém mais consegue assinar este envelope. Os destinatários são avisados e o motivo fica na trilha.",
                     testTag = "void-reason",
                 )

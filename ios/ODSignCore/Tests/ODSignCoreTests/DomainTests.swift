@@ -73,6 +73,30 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(FileNames.onDisk("Aditivo n. 2 ao contrato de locação"), "Aditivo n. 2 ao contrato de locação", "o ponto no meio do nome não é a extensão")
     }
 
+    /// O nome do arquivo e o assunto saem com o acento junto da letra, também quando o arquivo veio com ele separado; o limite do
+    /// assunto é contado como no servidor, em que um emoji usa vários caracteres.
+    func testTextGoesAsTheServerKeepsAndCounts() throws {
+        let separate = "Locação do imóvel".decomposedStringWithCanonicalMapping
+        XCTAssertGreaterThan(separate.unicodeScalars.count, 17)
+        XCTAssertEqual(PlainText.count(separate), 17)
+        let file = UploadFile(filename: separate + ".pdf", mimeType: "application/pdf", data: Data([1]))
+        XCTAssertEqual(Array(file.filename.utf8), Array("Locação do imóvel.pdf".utf8))
+        let draft = EnvelopeDraft(subject: separate, files: [file], recipients: [DraftRecipient(name: separate, email: "ana@x.test")])
+        let body = draft.multipartForm().finished()
+        XCTAssertNotNil(body.range(of: Data("filename=\"Locação do imóvel.pdf\"".utf8)))
+        XCTAssertNil(body.range(of: Data(separate.utf8)))
+
+        XCTAssertEqual(PlainText.limited(String(repeating: "ção", count: 40).decomposedStringWithCanonicalMapping, to: 100), String(repeating: "ção", count: 33) + "ç")
+        let thumbs = { (count: Int) in String(repeating: "\u{1F44D}\u{1F3FD}", count: count) }
+        XCTAssertEqual(PlainText.limited(thumbs(60), to: 100), thumbs(50), "cada um vale dois, e nenhum sai pela metade")
+        var emojis = draft
+        emojis.subject = thumbs(50)
+        XCTAssertEqual(emojis.problems(capabilities: nil), [])
+        emojis.subject = thumbs(51)
+        XCTAssertEqual(emojis.problems(capabilities: nil), ["O assunto pode ter até 100 caracteres."])
+        XCTAssertEqual(PlainText.limited("Contrato", to: 100), "Contrato")
+    }
+
     /// A página digitalizada cabe numa A4 a 200 dpi, de pé ou deitada, na mesma proporção.
     func testScannedPageIsReducedToA4At200Dpi() {
         func pixels(_ width: Double, _ height: Double) -> [Double] {

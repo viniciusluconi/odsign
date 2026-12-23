@@ -21,6 +21,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import br.com.odsign.core.domain.FileNames
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.models.UploadFile
 import com.google.android.play.core.review.ReviewManagerFactory
 import java.io.ByteArrayOutputStream
@@ -118,7 +119,7 @@ object IncomingFiles {
         }
         val ext = filename.substringAfterLast('.', "").lowercase()
         val type = UploadFile.mimeType(ext).takeIf { it != "application/octet-stream" } ?: mime ?: "application/octet-stream"
-        UploadFile(filename = filename, mimeType = type, data = data, pages = if (ext == "pdf") PdfPages.count(context, data) else null)
+        UploadFile(filename = PlainText.composed(filename), mimeType = type, data = data, pages = if (ext == "pdf") PdfPages.count(context, data) else null)
     }.getOrNull()
 
     /** Foto escolhida: JPEG de qualidade 85, já de pé (como o iPhone faz com as Fotos). */

@@ -263,7 +263,7 @@ private struct DeleteAccountSection: View {
         } else {
             ContentCard {
                 VStack(alignment: .leading, spacing: 16) {
-                    OutlinedField("Motivo (opcional)", text: Binding(get: { reason }, set: { reason = String($0.prefix(500)) }), supporting: "\(reason.count)/500", lines: 3...6, identifier: "deletion-reason")
+                    OutlinedField("Motivo (opcional)", text: Binding(get: { reason }, set: { reason = PlainText.limited($0, to: 500) }), supporting: "\(PlainText.count(reason))/500", lines: 3...6, identifier: "deletion-reason")
                     Button {
                         app.dialog = DialogRequest(title: "Pedir a exclusão da conta?", message: "A equipe do ODSign confirma pelo seu e-mail antes de excluir.", confirmTitle: "Pedir exclusão", destructive: true) {
                             Task { await send() }

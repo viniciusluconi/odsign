@@ -5,6 +5,7 @@ import br.com.odsign.core.domain.AuthMethod
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.EmailAddress
 import br.com.odsign.core.domain.PhoneNumber
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.domain.RecipientKind
 import java.util.UUID
 
@@ -151,7 +152,7 @@ data class EnvelopeDraft(
         val trimmed = subject.trim()
         if (trimmed.isEmpty()) {
             problems += "Dê um assunto ao envelope."
-        } else if (subject.length > 100) {
+        } else if (PlainText.count(subject) > PlainText.SUBJECT) {
             problems += "O assunto pode ter até 100 caracteres."
         }
         if (recipients.isEmpty()) {

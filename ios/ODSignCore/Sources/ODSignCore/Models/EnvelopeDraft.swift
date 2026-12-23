@@ -10,7 +10,7 @@ public struct UploadFile: Hashable, Identifiable, Sendable {
 
     public init(id: UUID = UUID(), filename: String, mimeType: String, data: Data, pages: Int? = nil) {
         self.id = id
-        self.filename = filename
+        self.filename = PlainText.composed(filename)
         self.mimeType = mimeType
         self.data = data
         self.pages = pages
@@ -173,7 +173,7 @@ public struct EnvelopeDraft: Hashable, Sendable {
         }
         if subject.trimmingCharacters(in: .whitespaces).isEmpty {
             problems.append("Dê um assunto ao envelope.")
-        } else if subject.count > 100 {
+        } else if PlainText.count(subject) > PlainText.subject {
             problems.append("O assunto pode ter até 100 caracteres.")
         }
         if recipients.isEmpty {
@@ -205,7 +205,7 @@ public struct EnvelopeDraft: Hashable, Sendable {
         }
         if subject.trimmingCharacters(in: .whitespaces).isEmpty {
             problems.append("Dê um assunto ao envelope.")
-        } else if subject.count > 100 {
+        } else if PlainText.count(subject) > PlainText.subject {
             problems.append("O assunto pode ter até 100 caracteres.")
         }
         if recipients.isEmpty {

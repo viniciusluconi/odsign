@@ -119,13 +119,13 @@ public struct MultipartForm: Sendable {
     public mutating func add(_ name: String, _ value: String) {
         body.append(string: "--\(boundary)\r\n")
         body.append(string: "Content-Disposition: form-data; name=\"\(Self.escape(name))\"\r\n\r\n")
-        body.append(string: value)
+        body.append(string: PlainText.composed(value))
         body.append(string: "\r\n")
     }
 
     public mutating func add(_ name: String, file: Data, filename: String, mimeType: String) {
         body.append(string: "--\(boundary)\r\n")
-        body.append(string: "Content-Disposition: form-data; name=\"\(Self.escape(name))\"; filename=\"\(Self.escape(filename))\"\r\n")
+        body.append(string: "Content-Disposition: form-data; name=\"\(Self.escape(name))\"; filename=\"\(Self.escape(PlainText.composed(filename)))\"\r\n")
         body.append(string: "Content-Type: \(mimeType)\r\n\r\n")
         body.append(file)
         body.append(string: "\r\n")

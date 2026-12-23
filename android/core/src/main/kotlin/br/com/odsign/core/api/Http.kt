@@ -1,5 +1,6 @@
 package br.com.odsign.core.api
 
+import br.com.odsign.core.domain.PlainText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -139,13 +140,13 @@ class MultipartForm(val boundary: String = "ODSign-${UUID.randomUUID()}") {
     fun add(name: String, value: String) {
         write("--$boundary\r\n")
         write("Content-Disposition: form-data; name=\"${escape(name)}\"\r\n\r\n")
-        write(value)
+        write(PlainText.composed(value))
         write("\r\n")
     }
 
     fun addFile(name: String, data: ByteArray, filename: String, mimeType: String) {
         write("--$boundary\r\n")
-        write("Content-Disposition: form-data; name=\"${escape(name)}\"; filename=\"${escape(filename)}\"\r\n")
+        write("Content-Disposition: form-data; name=\"${escape(name)}\"; filename=\"${escape(PlainText.composed(filename))}\"\r\n")
         write("Content-Type: $mimeType\r\n\r\n")
         body.write(data)
         write("\r\n")

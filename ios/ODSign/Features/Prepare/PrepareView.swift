@@ -43,7 +43,7 @@ final class NewEnvelopeModel {
     func add(_ file: UploadFile) {
         draft.files.append(file)
         if !subjectEdited && draft.subject.isEmpty {
-            draft.subject = String(file.baseName.prefix(100))
+            draft.subject = PlainText.limited(file.baseName, to: PlainText.subject)
         }
     }
 
@@ -462,7 +462,7 @@ struct PrepareView: View {
         @Bindable var model = model
         return ContentCard("Mensagem") {
             VStack(spacing: 16) {
-                OutlinedField("Assunto", text: Binding(get: { model.draft.subject }, set: { model.draft.subject = String($0.prefix(100)); model.subjectEdited = true }), supporting: "\(model.draft.subject.count)/100", identifier: "subject")
+                OutlinedField("Assunto", text: Binding(get: { model.draft.subject }, set: { model.draft.subject = PlainText.limited($0, to: PlainText.subject); model.subjectEdited = true }), supporting: "\(PlainText.count(model.draft.subject))/100", identifier: "subject")
                 OutlinedField("Mensagem para os destinatários (opcional)", text: $model.draft.message, lines: 3...8, identifier: "message")
             }
         }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import br.com.odsign.core.api.ApiError
 import br.com.odsign.core.api.SendKey
 import br.com.odsign.core.domain.DraftStage
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.EnvelopeDetail
 import br.com.odsign.core.models.EnvelopeDraft
@@ -49,7 +50,7 @@ class PrepareModel(whatsapp: Boolean = false) {
     }
 
     fun add(file: UploadFile) = edit {
-        val subject = if (!subjectEdited && it.subject.isEmpty()) file.baseName.take(100) else it.subject
+        val subject = if (!subjectEdited && it.subject.isEmpty()) PlainText.limited(file.baseName, PlainText.SUBJECT) else it.subject
         it.copy(files = it.files + file, subject = subject)
     }
 

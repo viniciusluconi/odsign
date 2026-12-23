@@ -97,6 +97,9 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
 - **Celular:** o número guardado (dígitos com o código do país) entra no campo por `PhoneNumber.editable`: o brasileiro com a
   máscara e o de outro país com o "+", como o `phoneFieldValue` do site. Vale nos recentes, nos contatos, nos papéis do modelo
   e na agenda do aparelho; sem o "+", o servidor leria o número como brasileiro.
+- **Texto** (`PlainText`): o nome do arquivo e o que vai no envio saem com o acento junto da letra (NFC), porque o arquivo do iPhone ou
+  do Mac pode vir com ele separado, e a busca não o acharia; os limites (assunto, motivos) contam como o servidor, em que um emoji
+  usa vários caracteres, e o corte não parte uma letra.
 - **O envelope em montagem** mora no pedido de abrir Preparar (`NewEnvelopeRequest`), e não na tela. O modo dele (o envio padrão
   ou o Aceite via WhatsApp) é o único que vale para a tela, as conferências e o formulário, também em Enviar outro documento.
 - **Tamanho do envio:** as conferências antes de enviar somam os documentos e avisam acima do limite de um pedido

@@ -394,7 +394,7 @@ struct UseTemplateView: View {
                         .accessibilityIdentifier("use-add-person")
                     }
                     ContentCard("Mensagem") {
-                        OutlinedField("Assunto", text: Binding(get: { subject }, set: { subject = String($0.prefix(100)) }), supporting: "\(subject.count)/100", identifier: "use-subject")
+                        OutlinedField("Assunto", text: Binding(get: { subject }, set: { subject = PlainText.limited($0, to: PlainText.subject) }), supporting: "\(PlainText.count(subject))/100", identifier: "use-subject")
                     }
                     Button {
                         Task { await send() }
@@ -417,7 +417,7 @@ struct UseTemplateView: View {
         do {
             let detail = try await app.api.template(id: id)
             template = detail
-            subject = String((detail.subject ?? detail.name).prefix(100))
+            subject = PlainText.limited(detail.subject ?? detail.name, to: PlainText.subject)
             fills = detail.fills(capabilities: capabilities)
             error = nil
         } catch {

@@ -8,6 +8,7 @@ import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.Formatting
 import br.com.odsign.core.domain.PagePreview
 import br.com.odsign.core.domain.PhoneNumber
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.RecipientStatus
 import br.com.odsign.core.domain.Tone
@@ -22,6 +23,7 @@ import br.com.odsign.core.models.EnvelopeDraft
 import br.com.odsign.core.models.JsonCoding
 import br.com.odsign.core.models.RecentRecipient
 import br.com.odsign.core.models.UploadFile
+import java.text.Normalizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -91,6 +93,27 @@ class DomainTest {
         assertEquals("ã".repeat(98) + ".pdf", FileNames.onDisk("ã".repeat(150) + ".pdf"))
         assertEquals("a".repeat(200), FileNames.onDisk("a".repeat(300)))
         assertEquals("o ponto no meio do nome não é a extensão", "Aditivo n. 2 ao contrato de locação", FileNames.onDisk("Aditivo n. 2 ao contrato de locação"))
+    }
+
+    /**
+     * O nome do arquivo e o assunto saem com o acento junto da letra, também quando o arquivo veio com ele separado; o limite do
+     * assunto é contado como no servidor, em que um emoji usa vários caracteres.
+     */
+    @Test
+    fun textGoesAsTheServerKeepsAndCounts() {
+        val separate = Normalizer.normalize("Locação do imóvel", Normalizer.Form.NFD)
+        assertEquals("Locação do imóvel", PlainText.composed(separate))
+        assertEquals("Locação do imóvel".length, PlainText.count(separate))
+        val draft = EnvelopeDraft(subject = separate, files = listOf(UploadFile(filename = "$separate.pdf", mimeType = "application/pdf", data = ByteArray(1))), recipients = listOf(DraftRecipient(name = separate, email = "ana@x.test")))
+        val body = draft.multipartForm().finished().toString(Charsets.UTF_8)
+        assertTrue(body.contains("filename=\"Locação do imóvel.pdf\"") && !body.contains(separate))
+
+        assertEquals("ção".repeat(33) + "ç", PlainText.composed(PlainText.limited(Normalizer.normalize("ção".repeat(40), Normalizer.Form.NFD), 100)))
+        val thumbs = "\uD83D\uDC4D\uD83C\uDFFD"
+        assertEquals("cada um vale dois, e nenhum sai pela metade", thumbs.repeat(50), PlainText.limited(thumbs.repeat(60), 100))
+        assertEquals(emptyList<String>(), draft.copy(subject = thumbs.repeat(50)).problems(null))
+        assertEquals(listOf("O assunto pode ter até 100 caracteres."), draft.copy(subject = thumbs.repeat(51)).problems(null))
+        assertEquals("Contrato", PlainText.limited("Contrato", 100))
     }
 
     /** A página na largura da tela; a muito comprida encolhe na mesma proporção, para caber na memória. */

@@ -15,6 +15,7 @@ import br.com.odsign.app.ui.components.CodeBoxes
 import br.com.odsign.app.ui.components.LoadingView
 import br.com.odsign.app.ui.components.ResendCodeButton
 import br.com.odsign.core.api.ApiError
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.models.MessageData
 import br.com.odsign.core.models.Profile
 import br.com.odsign.core.models.TwoFactorSetup
@@ -601,7 +602,7 @@ fun DeleteAccountPage(app: AppModel) {
                 }
             }
         }
-        OdsTextField(reason, { reason = it.take(500) }, "Motivo (opcional)", help = "Conte por que quer excluir.", singleLine = false, minLines = 2, maxLines = 5)
+        OdsTextField(reason, { reason = PlainText.limited(it, 500) }, "Motivo (opcional)", help = "Conte por que quer excluir.", singleLine = false, minLines = 2, maxLines = 5)
         val message = done
         if (message != null) {
             Callout(message, tone = Tone.INFO)
