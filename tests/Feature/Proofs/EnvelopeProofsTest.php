@@ -524,9 +524,12 @@ class EnvelopeProofsTest extends TestCase
     {
         $this->enableProofIntegrations();
         config(['queue.default' => 'database']);
+        // Limite de memória folgado: com o de 128 MB, o processo da suíte inteira pararia a fila no primeiro job.
+        $work = fn (string $queue) => $this->artisan('queue:work', ['--stop-when-empty' => true, '--queue' => $queue, '--memory' => 4096]);
         $env = $this->completedEnvelope();
+        $work('default'); // o que a conclusão tiver na fila rápida; o carimbo e o selo ficam na lenta
         Integration::whereIn('type', ['freetsa', 'icp_seal'])->update(['active' => false]);
-        $this->artisan('queue:work', ['--stop-when-empty' => true, '--queue' => 'slow']);
+        $work('slow');
         foreach (['timestamp', 'seal'] as $kind) {
             $this->assertSame('pending', $env->fresh()->proof($kind)->status, $kind);
         }
@@ -536,7 +539,7 @@ class EnvelopeProofsTest extends TestCase
         for ($round = 0; $round < 3 && $env->proofs()->where('status', 'pending')->exists(); $round++) {
             $this->travel(3)->hours();
             $this->artisan('proofs:sweep');
-            $this->artisan('queue:work', ['--stop-when-empty' => true, '--queue' => 'slow']);
+            $work('slow');
         }
         foreach (['timestamp', 'seal'] as $kind) {
             $this->assertSame('issued', $env->fresh()->proof($kind)->status, $kind);
