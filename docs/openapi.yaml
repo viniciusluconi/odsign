@@ -2773,7 +2773,7 @@ components:
         channel:
           allOf:
             - "$ref": "#/components/schemas/Channel"
-          description: "Forma de envio do convite e dos lembretes. Sem ela, vale a do modelo quando o pedido traz o `phone`; sem o `phone`, é o e-mail."
+          description: "Forma de envio do convite e dos lembretes. Sem ela, vale a do modelo quando o pedido traz o `phone`; sem o `phone`, é o e-mail, a não ser que o `email` seja o da pessoa do modelo: aí valem o celular e a forma de envio dela."
         auth_method:
           "$ref": "#/components/schemas/AuthMethod"
         auth_methods:
