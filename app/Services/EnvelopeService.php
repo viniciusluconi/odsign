@@ -32,6 +32,9 @@ use Illuminate\Validation\ValidationException;
 
 class EnvelopeService
 {
+    /** A mesma no lote inteiro: com o armazenamento fora do ar, só a primeira exclusão espera por ele. */
+    protected ?Erasure $erasure = null;
+
     public function __construct(
         protected DocumentStorage $storage,
         protected DocumentConverter $converter,
@@ -992,7 +995,7 @@ class EnvelopeService
     /** Exclusão definitiva, com os arquivos (Erasure::envelope); em curso, só depois de anulado. */
     public function destroy(Envelope $envelope): void
     {
-        app(Erasure::class)->envelope($envelope);
+        ($this->erasure ??= app(Erasure::class))->envelope($envelope);
     }
 
     // ---------------------------------------------------------------- cópia / modelos
@@ -1127,19 +1130,14 @@ class EnvelopeService
 
     /**
      * Apaga um rascunho que nunca saiu (linha do envio em massa que falhou): os arquivos copiados do modelo e o
-     * registro.
+     * registro (Erasure).
      */
     public function discardDraft(Envelope $envelope): void
     {
         if ($envelope->sent_at || ! $envelope->isDraft()) {
             return;
         }
-        $envelope->loadMissing('documents');
-        $paths = $envelope->documents->flatMap(fn (Document $d) => array_filter([$d->pdf_path, $d->original_path]))->all();
-        $envelope->delete();
-        foreach ($paths as $path) {
-            $this->storage->delete($path);
-        }
+        $this->destroy($envelope);
     }
 
     protected function assertMonthlyLimit(Envelope $envelope): void

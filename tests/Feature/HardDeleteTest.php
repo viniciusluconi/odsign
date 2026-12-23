@@ -16,11 +16,15 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Billing\AccountUsage;
 use App\Services\Erasure;
+use App\Services\Storage\DocumentStorage;
 use App\Support\EnvelopeQuota;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Mockery;
+use Mockery\MockInterface;
 use Tests\Concerns\BillsWithAsaas;
 use Tests\Support\FakeAsaas;
 use Tests\TestCase;
@@ -54,6 +58,68 @@ class HardDeleteTest extends TestCase
         $this->assertSame(1, DeletedEnvelopeSend::where('account_id', $sender->account_id)->count());
         $this->assertSame(1, EnvelopeQuota::sentThisMonth($sender->account_id), 'excluir não devolve o envio ao saldo do mês');
         $this->assertSame(1, app(AccountUsage::class)->usage($sender->account)['envelopes']['used']);
+    }
+
+    /** Sem o registro, ninguém mais acharia os arquivos: a exclusão deles não pode depender de uma tentativa só. */
+    public function test_files_leave_through_the_queue_when_the_storage_does_not_answer(): void
+    {
+        config(['queue.default' => 'database']);
+        $sa = User::factory()->superadmin()->create();
+        $sender = User::factory()->create();
+        [$one, $two, $lost] = [$this->envelope($sender), $this->envelope($sender), $this->envelope($sender)];
+        $file = fn (Envelope $e) => "envelopes/{$e->account_id}/{$e->id}/assinado.pdf";
+        $files = Storage::disk('local');
+        $storage = $this->storageDown();
+
+        $this->actingAs($sender)->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$one->id, $two->id]])->assertSessionHas('success');
+        $this->assertModelMissing($one);
+        $this->assertModelMissing($two);
+        $this->assertSame(1, $storage->asked, 'no lote, só a primeira espera por ele');
+
+        $this->travel(2)->minutes();
+        $this->work();
+        $files->assertExists([$file($one), $file($two)]);
+        $storage->down = false;
+        $this->travel(5)->minutes();
+        $this->work();
+        $files->assertMissing([$file($one), $file($two)]);
+        $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+
+        // Dias sem resposta: a equipe é avisada, e o job pode ser refeito no Painel.
+        $storage->down = true;
+        $this->delete(route('envelopes.destroy', $lost))->assertSessionHas('success', 'Envelope excluído.');
+        for ($i = 0; $i < 7; $i++) {
+            $this->travel(25)->hours();
+            $this->work();
+        }
+        $this->assertSame([0, 1], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+        $this->artisan('notifications:sweep')->assertSuccessful();
+        $this->assertSame(['platform.jobs_failed'], $this->bell($sa));
+        $storage->down = false;
+        $this->actingAs($sa)->post(route('superadmin.system.jobs.retry', DB::table('failed_jobs')->value('uuid')));
+        $this->work();
+        $files->assertMissing($file($lost));
+    }
+
+    /** O armazenamento de documentos que não apaga nada e só devolve falso, como o S3 fora do ar com `throw => false`. */
+    protected function storageDown(): DocumentStorage
+    {
+        $storage = new class extends DocumentStorage
+        {
+            public bool $down = true;
+
+            public int $asked = 0;
+
+            public function disk(): Filesystem
+            {
+                $this->asked++;
+                $real = parent::disk();
+
+                return $this->down ? Mockery::mock($real, fn (MockInterface $m) => $m->shouldReceive('deleteDirectory')->andReturn(false)) : $real;
+            }
+        };
+
+        return $this->app->instance(DocumentStorage::class, $storage);
     }
 
     public function test_an_envelope_in_progress_still_has_to_be_voided_first(): void

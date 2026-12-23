@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Jobs\CancelAsaasPayment;
 use App\Jobs\CancelAsaasSubscription;
+use App\Jobs\DeleteStoredFiles;
 use App\Models\Account;
 use App\Models\DeletedEnvelopeSend;
 use App\Models\Envelope;
@@ -12,6 +13,7 @@ use App\Models\Payment;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Storage\DocumentStorage;
+use App\Services\Storage\StorageError;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +27,9 @@ use RuntimeException;
  */
 class Erasure
 {
+    /** O armazenamento não respondeu a esta instância (deleteFiles). */
+    protected bool $storageDown = false;
+
     public function __construct(protected DocumentStorage $storage) {}
 
     /**
@@ -43,7 +48,7 @@ class Erasure
             $envelope->delete();
             $this->assertGone($envelope);
         });
-        $this->deleteDirectory("envelopes/{$envelope->account_id}/{$envelope->id}");
+        $this->deleteFiles("envelopes/{$envelope->account_id}/{$envelope->id}");
     }
 
     /**
@@ -64,9 +69,8 @@ class Erasure
             }
             $user->delete();
         });
-        if ($user->avatar_path) {
-            $this->storage->delete($user->avatar_path);
-        }
+        // A foto de perfil e a assinatura guardada.
+        $this->deleteFiles("users/{$user->id}");
     }
 
     /** Quem recebe os envelopes de um usuário excluído pelo Superadmin: o administrador ativo da conta (o dono). */
@@ -107,8 +111,8 @@ class Erasure
         foreach (array_filter($charges) as $job) {
             rescue(fn () => Bus::dispatch($job));
         }
-        $users->pluck('avatar_path')->filter()->each(fn (string $path) => rescue(fn () => $this->storage->delete($path)));
-        $this->deleteDirectory("envelopes/{$account->id}");
+        $this->deleteFiles("envelopes/{$account->id}");
+        $users->each(fn (User $u) => $this->deleteFiles("users/{$u->id}"));
     }
 
     /**
@@ -122,12 +126,23 @@ class Erasure
         }
     }
 
-    protected function deleteDirectory(string $path): void
+    /**
+     * Apaga a pasta agora ou, com o armazenamento fora do ar, pela fila, que tenta de novo. Depois da primeira falha, as
+     * seguintes vão direto para a fila: num lote, cada uma esperaria o tempo limite do armazenamento.
+     */
+    protected function deleteFiles(string $directory): void
     {
-        try {
-            $this->storage->disk()->deleteDirectory($path);
-        } catch (\Throwable $e) {
-            Log::warning('Armazenamento de documentos: falha ao apagar a pasta.', ['path' => $path, 'reason' => $e->getMessage()]);
+        $job = new DeleteStoredFiles($directory);
+        if (! $this->storageDown) {
+            try {
+                $job->handle($this->storage);
+
+                return;
+            } catch (\Throwable $e) {
+                $this->storageDown = true;
+                Log::warning('Armazenamento de documentos: a pasta não foi apagada agora e fica com a fila.', ['path' => $directory, 'reason' => StorageError::describe($e)]);
+            }
         }
+        rescue(fn () => Bus::dispatch($job->delay(now()->addMinute())));
     }
 }

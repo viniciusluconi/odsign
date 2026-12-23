@@ -31,6 +31,8 @@ só volta pelo backup (`docs/backup.md`). Serviço central: `App\Services\Erasur
   saem do Asaas, pela fila (`App\Jobs\CancelAsaasSubscription` e `CancelAsaasPayment`; falha lá nunca impede a
   exclusão). Se ela não sair, nada é apagado e a tela diz que a conta não foi excluída. Conta com superadmins não pode
   ser excluída (mova-os antes).
+- **Os arquivos** saem na hora ou, com o armazenamento sem resposta, pela fila (`App\Jobs\DeleteStoredFiles`, por cerca de
+  dois dias); se nem assim saírem, a equipe recebe o aviso de job com falha, que pode ser refeito no Painel (22/12/2026).
 - **Usuário** (`Erasure::user`): os envelopes, modelos e pastas dele passam para o administrador ativo da conta
   (`Erasure::heirFor`); sem ninguém para receber, usuário com envelopes não pode ser excluído. O login com a Apple é
   revogado pela fila (`RevokeAppleSignIn` leva o token cifrado, porque o vínculo sai com o usuário).
