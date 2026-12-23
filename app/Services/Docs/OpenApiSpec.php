@@ -351,6 +351,10 @@ class OpenApiSpec
                         `Content-Disposition`. Antes da conclusão, todos os tipos respondem `404` ("Documento ainda não
                         concluído."); o carimbo do tempo responde `404` enquanto não for emitido.
 
+                        O documento assinado é montado alguns segundos depois da última assinatura: espere o evento
+                        `envelope.completed` do webhook, ou a situação `completed` na consulta. O envelope só com cópias, sem
+                        ninguém para assinar, também conclui assim, logo depois do envio.
+
                         | `kind` | Arquivo |
                         |---|---|
                         | `signed` | **Documento assinado** (PDF): os documentos com a trilha de assinaturas no fim. É o arquivo do `final_sha256` |
