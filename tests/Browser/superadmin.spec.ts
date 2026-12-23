@@ -53,6 +53,16 @@ test('Trocar plano abre com o desconto do plano e só diz que veio dele quando v
     await expect(drawer.getByText(/O desconto do plano é de R\$\s5,52 \(16%\)\./)).toBeVisible();
 });
 
+test('mudar o limite de um plano em uso diz quantas contas mudam antes de salvar', async ({ visit }) => {
+    const page = await enter(visit);
+    await page.goto('/superadmin/planos');
+    await page.getByRole('button', { name: 'Plano com desconto', exact: true }).click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.getByText(/Muda para/)).toHaveCount(0);
+    await drawer.getByLabel('Envelopes por mês').fill('5');
+    await expect(drawer.getByText(/Muda para \d+ contas?, ao salvar\./)).toBeVisible();
+});
+
 test('Promover à equipe abre a escolha do acesso e não muda nada antes de confirmar', async ({ visit }) => {
     const page = await enter(visit);
     await page.goto(`/superadmin/usuarios/${data.pessoa}`);

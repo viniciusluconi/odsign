@@ -190,6 +190,7 @@ const named = (i: NavItem) => (i.count ? `${i.label} (${i.count} aguardando vocÃ
 const plan = computed(() => page.props.nav?.plan ?? null);
 const planDetail = computed(() => {
     const n = plan.value?.envelopes;
+    if (n === 0) return 'Envios parados'; // sem plano em dia (Account::sendingPaused)
     return n === null || n === undefined ? 'Envelopes sem limite' : `${n.toLocaleString('pt-BR')} ${n === 1 ? 'envelope' : 'envelopes'} por mÃªs`;
 });
 

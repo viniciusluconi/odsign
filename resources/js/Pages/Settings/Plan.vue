@@ -346,7 +346,6 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
             <UiCard title="Seu plano">
                 <template #actions>
                     <UiButton v-if="cancellation && !impersonating" variant="ghost" @click="cancelOpen = true">Cancelar plano</UiButton>
-                    <UiButton v-if="methodChange && !impersonating" variant="ghost" @click="openMethod">Trocar forma de pagamento</UiButton>
                     <UiButton variant="secondary" @click="showPlans">{{ paidNow ? 'Mudar de plano' : 'Ver planos' }}</UiButton>
                 </template>
                 <div class="flex flex-wrap items-center gap-x-10 gap-y-4">
@@ -373,7 +372,10 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                         <UiDetail v-if="trial" stacked label="Teste grátis até"><span class="font-medium">{{ formatDate(trial.until) }}</span></UiDetail>
                         <UiDetail v-else-if="canceled" stacked label="Acesso até"><span class="font-medium">{{ formatDate(canceled.until) }}</span></UiDetail>
                         <UiDetail v-else-if="subscription.next_due_date && !subscription.courtesy" stacked :label="dueLabel"><span class="font-medium">{{ formatDate(subscription.next_due_date) }}</span></UiDetail>
-                        <UiDetail v-if="methodChange && subscription.method" stacked label="Pagamento"><span class="font-medium">{{ methodLabel }}</span></UiDetail>
+                        <UiDetail v-if="methodChange && subscription.method" stacked label="Pagamento">
+                            <span class="font-medium">{{ methodLabel }}</span>
+                            <UiButton v-if="!impersonating" variant="link" class="ml-2" @click="openMethod">Trocar<span class="sr-only"> forma de pagamento</span></UiButton>
+                        </UiDetail>
                         <UiDetail v-if="subscription.coupon && !trial" stacked label="Cupom">
                             <span class="font-medium">{{ subscription.coupon.code }} ({{ subscription.coupon.pct }}% de desconto)</span>
                             <span class="block text-xs text-on-surface-variant">Vale em todas as renovações deste plano e ciclo.</span>

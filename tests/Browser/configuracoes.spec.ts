@@ -29,7 +29,7 @@ test('cobrança vencida: o prazo e o Pagar agora ficam no alto da tela, e todas 
     const payments = [{ days: -3, status: 'overdue' }, ...Array.from({ length: 29 }, (_, i) => ({ days: -33 - 30 * i }))];
     await enter(page, { subscription: { status: 'overdue', next_due_date: '2020-01-10' }, payments }, '/configuracoes/plano');
     const alert = page.getByRole('alert').filter({ hasText: 'Cobrança vencida' });
-    await expect(alert).toContainText(/A cobrança de R\$\s119,00 venceu em \d\d\/\d\d\/\d{4}\. Pague até \d\d\/\d\d\/\d{4} para a conta não ser suspensa\./);
+    await expect(alert).toContainText(/A cobrança de R\$\s119,00 venceu em \d\d\/\d\d\/\d{4}\. Pague até \d\d\/\d\d\/\d{4} para o envio de envelopes não parar\./);
     await expect(alert.getByRole('link', { name: 'Pagar agora' })).toBeInViewport({ ratio: 1 });
     await expect(page.getByText('Venceu em', { exact: true })).toBeAttached();
 
@@ -42,6 +42,33 @@ test('cobrança vencida: o prazo e o Pagar agora ficam no alto da tela, e todas 
         await open(page, '/configuracoes/plano');
         const [track, card] = await page.locator('.ods-feature-card .ods-progress').first().evaluate((bar) => [bar, bar.closest('.ods-feature-card')!].map((e) => getComputedStyle(e).backgroundColor));
         expect(track, theme).not.toBe(card);
+    }
+});
+
+test('mudar para um plano menor e trocar a forma de pagamento: a janela diz o que acontece antes de confirmar', async ({ visit }) => {
+    for (const device of [SHORT, DESKTOP]) {
+        const page = await visit(device);
+        await enter(page, { plan: 'Corporate', subscription: { billing_type: 'CREDIT_CARD', asaas_subscription_id: 'sub_e2e' }, payments: [{ days: -10 }, { days: 20, status: 'pending' }] }, '/configuracoes/plano');
+        const card = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Team', exact: true }) });
+        await card.getByRole('button', { name: 'Mudar para este plano' }).click();
+        const change = page.getByRole('dialog', { name: 'Mudar para o plano Team?' });
+        await expect(change).toContainText(/O plano Team começa em \d\d\/\d\d\/\d{4}, o seu próximo vencimento, por R\$\s19,99 por mês\. Nada é cobrado agora\./);
+        await change.getByRole('button', { name: 'Voltar' }).click();
+
+        // O plano maior segue para a página de pagamento, com o aviso dos dias já pagos.
+        await page.locator('article').filter({ has: page.getByRole('heading', { name: 'Enterprise', exact: true }) }).getByRole('button', { name: 'Mudar para este plano' }).click();
+        await expect(page.getByText(/O plano Enterprise começa assim que você pagar\. Os dias já pagos do Corporate, até \d\d\/\d\d\/\d{4}, não são descontados\./)).toBeVisible();
+
+        await open(page, '/configuracoes/plano');
+        await page.getByRole('button', { name: 'Trocar forma de pagamento' }).click();
+        const method = page.getByRole('dialog', { name: 'Trocar forma de pagamento' });
+        await expect(method.getByRole('button', { name: 'Trocar', exact: true })).toBeDisabled();
+        await method.getByText('Outro cartão de crédito').click();
+        await expect(method).toContainText(/Você informa o cartão na página segura do Asaas, ao pagar a cobrança de R\$\s119,00 que vence em/);
+        await expect(method.getByRole('button', { name: 'Ir para o Asaas' })).toBeEnabled();
+        await method.getByText('Pix', { exact: true }).click();
+        await expect(method.getByRole('button', { name: 'Trocar', exact: true })).toBeEnabled();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
     }
 });
 
