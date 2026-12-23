@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Check, Clock, ExternalLink, Package, Send, Sms, Users, WhatsApp } from '@/icons';
+import { Barcode, Check, Clock, CreditCard, ExternalLink, Package, QrCode, Send, Sms, Users, WhatsApp } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import PlanCompare from '@/Components/Plans/PlanCompare.vue';
 import PlanIncluded from '@/Components/Plans/PlanIncluded.vue';
@@ -45,11 +45,13 @@ interface Offer {
 }
 type Cycle = 'yearly' | 'monthly';
 
+type PayMethod = 'credit_card' | 'pix' | 'boleto';
+
 const props = defineProps<{
     account: { name: string; has_document: boolean };
     plan: { id: number; name: string; cycle: string; price: number; free: boolean } | null;
     // coupon: cupom da contratação (vale em todas as renovações enquanto plano e ciclo forem mantidos).
-    subscription: { status: string; status_label: string; value: number; next_due_date: string | null; courtesy: boolean; coupon: { code: string; pct: number; discount: number } | null } | null;
+    subscription: { status: string; status_label: string; value: number; next_due_date: string | null; courtesy: boolean; method: PayMethod | 'other' | null; coupon: { code: string; pct: number; discount: number } | null } | null;
     pending: { id: number; plan: string | null; cycle: string | null; method: 'credit_card' | 'pix' | 'boleto' | 'other'; value: number; coupon: { code: string; pct: number; discount: number } | null; created_at: string | null; invoice_url: string | null } | null;
     usage: Record<'envelopes' | 'users' | 'whatsapp' | 'sms', { used: number; limit: number | null }>;
     /** A cobrança vencida mais antiga, com o último dia para pagar antes de os envios pararem (null com a regra desligada) ou se eles já pararam. */
@@ -68,6 +70,8 @@ const props = defineProps<{
     // Plano menor: começa em `on`, o próximo vencimento, sem pagar agora (preço por plano; `open`: abre a confirmação), e a mudança já marcada.
     change: { on: string; plans: Record<number, number>; open: number | null } | null;
     scheduled: { plan_id: number; plan: string; on: string; value: number } | null;
+    // Trocar o cartão ou a forma de pagamento; `card_fee`: a mensalidade que se paga com o cartão novo (sem ela, o cartão espera).
+    methodChange: { card_fee: { value: number; due_date: string | null } | null } | null;
     trialEnded: { plan: string | null } | null;
     trialAvailable: boolean;
     /** Chegou por uma indicação: no primeiro pagamento de um plano pago, a mensalidade seguinte sai grátis. */
@@ -144,6 +148,24 @@ const busyChanging = { preserveScroll: true, onStart: () => (changing.value = tr
 const changePlan = () => changeTo.value && router.post(route('settings.plan.change'), { plan_id: changeTo.value.id }, busyChanging);
 const keepPlan = () => router.post(route('settings.plan.keep'), {}, busyChanging);
 const isScheduled = (o: Offer) => !!props.scheduled && planFor(o)?.id === props.scheduled.plan_id;
+
+
+// Trocar a forma de pagamento: Pix e boleto valem na hora; o cartão se informa na página do Asaas, ao pagar a próxima cobrança.
+const METHODS: { value: PayMethod; label: string; icon: typeof CreditCard }[] = [
+    { value: 'credit_card', label: 'Cartão de crédito', icon: CreditCard },
+    { value: 'pix', label: 'Pix', icon: QrCode },
+    { value: 'boleto', label: 'Boleto', icon: Barcode },
+];
+const methodLabel = computed(() => METHODS.find((m) => m.value === props.subscription?.method)?.label ?? 'Link de pagamento');
+const methodOpen = ref(false);
+const method = ref<PayMethod | null>(null);
+const savingMethod = ref(false);
+function openMethod() {
+    method.value = null;
+    methodOpen.value = true;
+}
+const saveMethod = () =>
+    router.post(route('settings.plan.method'), { method: method.value }, { preserveScroll: true, onStart: () => (savingMethod.value = true), onSuccess: () => (methodOpen.value = false), onFinish: () => (savingMethod.value = false) });
 
 const cancelingPending = ref(false);
 function cancelPending() {
@@ -323,6 +345,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
             <UiCard title="Seu plano">
                 <template #actions>
                     <UiButton v-if="cancellation && !impersonating" variant="ghost" @click="cancelOpen = true">Cancelar plano</UiButton>
+                    <UiButton v-if="methodChange && !impersonating" variant="ghost" @click="openMethod">Trocar forma de pagamento</UiButton>
                     <UiButton variant="secondary" @click="showPlans">{{ paidNow ? 'Mudar de plano' : 'Ver planos' }}</UiButton>
                 </template>
                 <div class="flex flex-wrap items-center gap-x-10 gap-y-4">
@@ -349,6 +372,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                         <UiDetail v-if="trial" stacked label="Teste grátis até"><span class="font-medium">{{ formatDate(trial.until) }}</span></UiDetail>
                         <UiDetail v-else-if="canceled" stacked label="Acesso até"><span class="font-medium">{{ formatDate(canceled.until) }}</span></UiDetail>
                         <UiDetail v-else-if="subscription.next_due_date && !subscription.courtesy" stacked :label="dueLabel"><span class="font-medium">{{ formatDate(subscription.next_due_date) }}</span></UiDetail>
+                        <UiDetail v-if="methodChange && subscription.method" stacked label="Pagamento"><span class="font-medium">{{ methodLabel }}</span></UiDetail>
                         <UiDetail v-if="subscription.coupon && !trial" stacked label="Cupom">
                             <span class="font-medium">{{ subscription.coupon.code }} ({{ subscription.coupon.pct }}% de desconto)</span>
                             <span class="block text-xs text-on-surface-variant">Vale em todas as renovações deste plano e ciclo.</span>
@@ -570,6 +594,29 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
             <template #footer>
                 <UiButton variant="ghost" :disabled="changing" @click="changeTo = null">Voltar</UiButton>
                 <UiButton variant="primary" :loading="changing" @click="changePlan">Mudar de plano</UiButton>
+            </template>
+        </UiModal>
+
+        <UiModal v-model:open="methodOpen" title="Trocar forma de pagamento" size="md">
+            <div v-if="methodChange" class="space-y-4 text-sm">
+                <div class="grid grid-cols-1 gap-3" role="radiogroup" aria-label="Forma de pagamento">
+                    <label v-for="m in METHODS" :key="m.value" class="ods-choice-card">
+                        <input v-model="method" type="radio" name="method" :value="m.value" class="ods-radio-input" :disabled="m.value === 'credit_card' && !methodChange.card_fee" />
+                        <span class="ods-choice-card-icon" aria-hidden="true"><component :is="m.icon" :size="20" /></span>
+                        <span class="ods-choice-card-text">
+                            <span class="ods-choice-card-title">{{ m.value === 'credit_card' && subscription?.method === 'credit_card' ? 'Outro cartão de crédito' : m.label }}</span>
+                            <span v-if="m.value === 'credit_card' && !methodChange.card_fee" class="ods-choice-card-detail">Disponível quando a próxima cobrança for gerada, até 40 dias antes do vencimento</span>
+                        </span>
+                    </label>
+                </div>
+                <p v-if="method === 'credit_card' && methodChange.card_fee" class="text-on-surface-variant">
+                    Você informa o cartão na página segura do Asaas, ao pagar a cobrança de {{ money(methodChange.card_fee.value) }} que vence em {{ formatDate(methodChange.card_fee.due_date) }}. As seguintes saem nele.
+                </p>
+                <p v-else-if="method" class="text-on-surface-variant">Vale para as próximas cobranças, com o mesmo valor e o mesmo vencimento. Você paga cada uma pelo link, em Cobranças.</p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" :disabled="savingMethod" @click="methodOpen = false">Voltar</UiButton>
+                <UiButton variant="primary" :disabled="!method" :loading="savingMethod" @click="saveMethod">{{ method === 'credit_card' ? 'Ir para o Asaas' : 'Trocar' }}</UiButton>
             </template>
         </UiModal>
 

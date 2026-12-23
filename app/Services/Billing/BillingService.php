@@ -1203,6 +1203,10 @@ class BillingService
                 $this->aside(fn () => app(PlatformAlerts::class)->paymentReversed($payment, $reversed));
             }
             $this->trackNextDue($payment, $data);
+            // Trocou para o cartão e pagou nele: as próximas mensalidades passam a sair sozinhas (PaymentMethodChange).
+            if ($to === 'received' && $sub?->next_billing_type && $sub->next_billing_type === ($data['billingType'] ?? null)) {
+                $sub->update(['billing_type' => $sub->next_billing_type, 'next_billing_type' => null]);
+            }
             // Mensalidade nova em aberto: a recompensa da indicação que espera por ela é aplicada (pela fila).
             if ($payment->status === 'pending' && $payment->subscription_id) {
                 $this->aside(fn () => app(Referrals::class)->retryPending((int) $payment->account_id));

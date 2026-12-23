@@ -69,6 +69,8 @@ volumes de 23/11/2026 (item 22).
    (`integracoes/selo-icp-brasil.md`).
 6. **Contratação de verdade:** a página de pagamento nunca foi percorrida de ponta a ponta em produção (cartão aprovado e
    recusado, Pix e boleto). Avaliar com o Asaas o questionário PCI, porque o cartão passa pelo servidor, sem ser guardado.
+   No sandbox, conferir a troca de cartão pela página da cobrança (`integracoes/asaas.md`, Trocar o cartão) e a mudança de valor da
+   mensalidade já gerada (`updatePendingPayments`).
    Arrependimento de 7 dias: oferecer também no aplicativo, onde se contrata (Decreto 7.962/2013, art. 5º); hoje o pedido é pelo
    Fale conosco.
 7. **Indique e ganhe** foi ligado antes do teste no sandbox do Asaas: conferir que a mensalidade excluída não é gerada de novo
@@ -88,7 +90,7 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
   digitalmente e com os documentos concluídos antes das correções; por quanto tempo guardar as fotos de quem recusou.
 - **Envio e avisos:** salvar o rascunho sozinho em Preparar; lembretes só em horário comercial; aviso da correção esquecida; ler a
   devolução de e-mail; o ritmo do envio em massa pelo número do QR Code.
-- **Planos e cobrança:** arrependimento (item 6), trocar o cartão, teto contra abuso no WhatsApp e no SMS, mudança de
+- **Planos e cobrança:** arrependimento (item 6), teto contra abuso no WhatsApp e no SMS, mudança de
   limite de um plano em uso e ações em lote também no Team (hoje o Starter tem e ele não).
 - **Conta e equipe:** excluir a conta com envelopes em curso e o que guardar depois de excluir.
 

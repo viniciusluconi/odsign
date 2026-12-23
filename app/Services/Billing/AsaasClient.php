@@ -174,6 +174,25 @@ class AsaasClient
     }
 
     /**
+     * Muda o valor ou a forma de pagamento da assinatura e só volta com a mudança feita: sem resposta, confere lá se ela valeu.
+     *
+     * @throws AsaasRequestException
+     */
+    public function changeSubscription(string $id, array $data): void
+    {
+        try {
+            $this->updateSubscription($id, $data);
+        } catch (AsaasRequestException $e) {
+            $there = $this->getSubscription($id);
+            $done = (! isset($data['value']) || (is_numeric($there['value'] ?? null) && abs((float) $there['value'] - (float) $data['value']) < 0.005))
+                && (! isset($data['billingType']) || ($there['billingType'] ?? null) === $data['billingType']);
+            if (! $done) {
+                throw $e;
+            }
+        }
+    }
+
+    /**
      * Remove a assinatura: encerra a recorrência de vez e, segundo a documentação do Asaas, exclui as cobranças pendentes
      * ou vencidas dela (as pagas ficam). Resposta: {"deleted": true, "id": "sub_..."}.
      */

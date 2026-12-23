@@ -286,6 +286,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             // Plano menor: começa no próximo vencimento, sem pagar agora, e dá para desistir até lá.
             Route::post('/plano/mudar', [CheckoutController::class, 'change'])->middleware('throttle:10,1')->name('plan.change');
             Route::post('/plano/mudar/desfazer', [CheckoutController::class, 'keep'])->middleware('throttle:10,1')->name('plan.keep');
+            // Trocar o cartão ou a forma de pagamento, sem mudar de plano: o cartão se informa na página do Asaas.
+            Route::post('/plano/forma-de-pagamento', [CheckoutController::class, 'changeMethod'])->middleware('throttle:10,1')->name('plan.method');
             // Teste grátis do plano (Superadmin › Planos, dias de teste): sem cartão, um por conta.
             Route::post('/plano/teste', [CheckoutController::class, 'trial'])->middleware('throttle:10,1')->name('plan.trial');
             // Indique e ganhe: o link de indicação da conta e as recompensas (1 mês grátis para os dois lados).

@@ -69,6 +69,7 @@ export const ACTION_LABELS: Record<string, string> = {
     plan_change_scheduled: 'marcou um plano menor para a',
     plan_change_undone: 'desistiu do plano menor na',
     plan_change_applied: 'começou o plano menor da',
+    payment_method_changed: 'trocou a forma de pagamento da',
     plan_refunded: 'encerrou pelo estorno o plano da',
     trial_started: 'começou o teste grátis na',
     trial_ended: 'encerrou o teste grátis da',

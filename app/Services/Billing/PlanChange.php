@@ -132,8 +132,7 @@ class PlanChange
     }
 
     /**
-     * Preço das próximas mensalidades, aqui e no Asaas, inclusive o da que já foi gerada (`updatePendingPayments`). Sem resposta,
-     * confere lá antes de dizer que não deu.
+     * Preço das próximas mensalidades, aqui e no Asaas, inclusive o da que já foi gerada (`updatePendingPayments`).
      */
     protected function charge(Subscription $sub, float $value, string $description): void
     {
@@ -142,12 +141,9 @@ class PlanChange
                 throw new RuntimeException(self::FAILED);
             }
             try {
-                $this->asaas->updateSubscription($sub->asaas_subscription_id, ['value' => $value, 'description' => $description, 'updatePendingPayments' => true]);
-            } catch (AsaasRequestException $e) {
-                $there = rescue(fn () => $this->asaas->getSubscription($sub->asaas_subscription_id), [], false);
-                if (! is_numeric($there['value'] ?? null) || abs((float) $there['value'] - $value) >= 0.005) {
-                    throw new RuntimeException(self::FAILED);
-                }
+                $this->asaas->changeSubscription($sub->asaas_subscription_id, ['value' => $value, 'description' => $description, 'updatePendingPayments' => true]);
+            } catch (AsaasRequestException) {
+                throw new RuntimeException(self::FAILED);
             }
         }
         $sub->openFees()->where('status', 'pending')->update(['value' => $value, 'description' => $description]);

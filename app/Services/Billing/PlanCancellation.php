@@ -127,7 +127,7 @@ class PlanCancellation
                 // Relida depois das chamadas ao Asaas: a mensalidade paga nesse meio tempo já passou o fim para o mês seguinte.
                 $sub->refresh();
                 [$ends, $unpaid] = [self::endsAt($sub), self::unpaid($sub)];
-                $sub->update(['canceled_at' => now(), 'ends_at' => $ends, 'ending_reminded_at' => null] + PlanChange::cleared());
+                $sub->update(['canceled_at' => now(), 'ends_at' => $ends, 'ending_reminded_at' => null] + PlanChange::cleared() + ['next_billing_type' => null]);
                 $this->markCanceled($sub, $deleted);
                 // O mês grátis que ia numa delas volta a esperar a próxima: se o cancelamento for desfeito, é outra cobrança.
                 ReferralReward::where('status', 'pending')->whereIn('payment_id', $sub->payments()->select('id'))->update(['payment_id' => null]);
@@ -206,8 +206,10 @@ class PlanCancellation
             throw new RuntimeException($offline);
         }
         try {
-            // Com um plano menor marcado, o preço volta ao do plano atual: é ele que o desfazer traz de volta.
-            $this->asaas->updateSubscription($id, ['status' => 'INACTIVE'] + ($sub->next_plan_id ? ['value' => $sub->effectiveValue(), 'description' => 'Plano '.$sub->plan?->name] : []));
+            // Com um plano menor marcado ou um cartão que não foi informado, o preço e a forma voltam aos de agora: são eles que o
+            // desfazer traz de volta.
+            $this->asaas->updateSubscription($id, ['status' => 'INACTIVE'] + ($sub->next_plan_id ? ['value' => $sub->effectiveValue(), 'description' => 'Plano '.$sub->plan?->name] : [])
+                + ($sub->next_billing_type ? ['billingType' => $sub->billing_type] : []));
         } catch (\Throwable) {
             // Sem resposta ou recusa: confere se ela ficou inativa mesmo assim (ou se já não existe lá).
             $remote = $this->remote($id);

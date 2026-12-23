@@ -17,6 +17,7 @@ use App\Services\Billing\BillingService;
 use App\Services\Billing\CouponException;
 use App\Services\Billing\Coupons;
 use App\Services\Billing\OrderPaidException;
+use App\Services\Billing\PaymentMethodChange;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\PlanChange;
@@ -37,6 +38,7 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * Contratação online. Entrada única vinda do site (botões de odsign.com.br/planos): /contratar/{plano} leva ao
@@ -133,6 +135,8 @@ class CheckoutController extends Controller
 
         $changes = app(PlanChange::class);
         $changeable = $changes->current($account);
+        $payable = app(PaymentMethodChange::class)->current($account);
+        $cardFee = $payable ? PaymentMethodChange::cardFee($payable) : null;
 
         return Inertia::render('Settings/Plan', [
             'account' => ['name' => $account->name, 'has_document' => TaxId::valid($account->document)],
@@ -144,6 +148,7 @@ class CheckoutController extends Controller
                 'value' => $current->effectiveValue(),
                 'next_due_date' => $current->paidUntil(),
                 'courtesy' => $current->courtesy,
+                'method' => $current->courtesy || $current->status === 'trial' ? null : self::method($current),
                 // Cupom da contratação: vale em todas as renovações enquanto plano e ciclo forem mantidos.
                 'coupon' => self::couponInfo($current),
             ] : null,
@@ -175,6 +180,8 @@ class CheckoutController extends Controller
                 'plans' => (object) Plan::where('active', true)->get()->filter(fn (Plan $p) => PlanChange::smaller($changeable, $p))->mapWithKeys(fn (Plan $p) => [$p->id => $p->effectivePrice()])->all(),
                 'open' => $request->boolean('mudar') ? (int) $request->query('plano') : null,
             ] : null,
+            // Trocar o cartão ou a forma de pagamento: o cartão, na página do Asaas, ao pagar a próxima mensalidade em aberto.
+            'methodChange' => $payable ? ['card_fee' => $cardFee ? ['value' => (float) $cardFee->value, 'due_date' => $cardFee->due_date?->toDateString()] : null] : null,
             'scheduled' => $changeable?->nextPlan ? ['plan_id' => $changeable->next_plan_id, 'plan' => $changeable->nextPlan->name, 'on' => $changeable->next_plan_on?->toDateString(), 'value' => round((float) $changeable->next_value - (float) $changeable->next_discount, 2)] : null,
             'trial' => $trial ? [
                 'plan_id' => $trial->plan_id,
@@ -346,6 +353,25 @@ class CheckoutController extends Controller
     public function keep(Request $request, PlanChange $changes): RedirectResponse
     {
         return $this->changed(fn () => $changes->undo($request->user()->account), fn (Subscription $sub) => 'Você continua no plano '.$sub->plan?->name.', como antes.');
+    }
+
+    /**
+     * POST /configuracoes/plano/forma-de-pagamento: Pix e boleto valem na hora; o cartão se informa na página do Asaas, e nenhum dado
+     * dele passa por aqui (PaymentMethodChange).
+     */
+    public function changeMethod(Request $request, PaymentMethodChange $methods): SymfonyResponse
+    {
+        $data = $request->validate(['method' => ['required', Rule::in(array_keys(self::METHODS))]], [], ['method' => 'forma de pagamento']);
+        $type = self::METHODS[$data['method']];
+        try {
+            $page = $methods->to($request->user()->account, $type);
+        } catch (RuntimeException $e) {
+            return redirect()->route('settings.plan')->with('error', $e->getMessage());
+        } catch (LockTimeoutException) {
+            return redirect()->route('settings.plan')->with('error', 'Estamos atualizando o plano. Confira em instantes.');
+        }
+
+        return $page ? Inertia::location($page) : redirect()->route('settings.plan')->with('success', 'Pronto: as próximas cobranças saem por '.PaymentMethodChange::LABELS[$type].'.');
     }
 
     /** @param  \Closure(): Subscription  $do */

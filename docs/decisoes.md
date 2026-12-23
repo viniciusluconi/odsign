@@ -94,6 +94,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | "Acessar como" só consulta: a equipe vê e não grava nada no lugar do cliente (não assina, envia, anula, exclui, muda dados nem cria token); sair dele continua funcionando | `docs/superadmin.md` |
 | 23/12/2026 | Estorno e contestação do cartão: a equipe é avisada, e o estorno total da mensalidade em curso encerra o plano na hora; a contestação e o estorno de uma parte só avisam | `docs/integracoes/asaas.md` |
 | 23/12/2026 | Troca de plano: a página de pagamento avisa antes que os dias já pagos do plano atual não são descontados; o plano menor não se paga agora e começa no próximo vencimento, com desistência até lá | `docs/modulos/contratacao-online.md` |
+| 23/12/2026 | Quem já assina troca o cartão ou a forma de pagamento em Plano e cobrança, sem mudar de plano: Pix e boleto na hora; o cartão, só na página de pagamento do Asaas, sem nenhum dado dele por aqui | `docs/integracoes/asaas.md` |
 
 ## Decisões substituídas
 
