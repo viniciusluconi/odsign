@@ -13,9 +13,10 @@ final class EnvelopeListModel {
     private(set) var list = PagedList<EnvelopeRow, Query>()
     var search = ""
     var error: String?
-    var loading = false
 
     var items: [EnvelopeRow] { list.items }
+    /// Até a lista que a tela quer chegar: a resposta de outra não encerra a espera.
+    var loading: Bool { !list.answered && error == nil }
     var loadingMore: Bool { list.loadingMore }
 
     /// Ao voltar de um envelope, as páginas que já estavam na lista vêm de novo, e a pessoa continua onde estava; puxar para
@@ -23,9 +24,9 @@ final class EnvelopeListModel {
     func reload(_ app: AppModel, scope: EnvelopeScope, fromTheTop: Bool = false) async {
         let query = Query(scope: scope, search: search)
         list.want(query)
-        loading = !list.answered
-        // A busca de antes termina depois desta começar: só a que a tela quer desliga o carregando.
-        defer { if list.wanted == query { loading = false } }
+        if !list.answered && !fromTheTop {
+            error = nil
+        }
         do {
             let fetch = { (cursor: String?) in
                 try await app.api.envelopes(scope: scope, search: query.search, page: cursor.flatMap(Int.init) ?? 1).slice
@@ -40,12 +41,16 @@ final class EnvelopeListModel {
             } else if let first {
                 list.first(query, first)
             }
-            error = nil
+            if list.wanted == query {
+                error = nil
+            }
         } catch is CancellationError {
             // Nova busca começou antes desta terminar.
         } catch {
-            list.fail(query)
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(query) {
+                self.error = text
+            }
         }
     }
 
@@ -56,8 +61,10 @@ final class EnvelopeListModel {
         do {
             list.more(query, cursor, try await app.api.envelopes(scope: query.scope, search: query.search, page: page).slice)
         } catch {
-            list.fail(query)
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(query) {
+                self.error = text
+            }
         }
     }
 
@@ -95,17 +102,17 @@ struct EnvelopesView: View {
                         Task { await model.reload(app, scope: app.envelopesScope) }
                     }
                 }
-                if model.loading && model.items.isEmpty {
-                    LoadingView()
-                } else if model.items.isEmpty {
-                    if model.error == nil {
-                        ContentCard {
-                            if model.search.isEmpty {
-                                EmptyState(symbol: "tray", title: app.envelopesScope.emptyMessage)
-                            } else {
-                                EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(model.search)”", message: "Busque pelo assunto ou pelo nome ou e-mail de um destinatário.")
-                            }
+                if model.list.isEmpty {
+                    ContentCard {
+                        if model.search.isEmpty {
+                            EmptyState(symbol: "tray", title: app.envelopesScope.emptyMessage)
+                        } else {
+                            EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(model.search)”", message: "Busque pelo assunto ou pelo nome ou e-mail de um destinatário.")
                         }
+                    }
+                } else if model.items.isEmpty {
+                    if model.loading {
+                        LoadingView()
                     }
                 } else {
                     ContentCard(padded: false) {

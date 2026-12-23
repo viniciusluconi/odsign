@@ -81,6 +81,27 @@ class PagedListTest {
         assertEquals("a tela já quer outra", completed, completed.startingWith(fresh) { it })
     }
 
+    /** Os envelopes de baixo que mudaram sobem para o topo, e um de cima pode ter saído: o resto da lista não some. */
+    @Test
+    fun anItemFromFarDownThatMovedUpTakesNothingWithIt() {
+        val none = emptyList<Int>()
+        for ((moved, gone) in listOf(listOf(120) to none, listOf(160) to none, listOf(250) to none, listOf(120, 145) to none, none to listOf(3), listOf(130) to listOf(3, 50))) {
+            val there = moved + ((1..400) - moved.toSet() - gone.toSet())
+            fun page(number: Int) = Slice(there.drop(number * 20 - 20).take(20), "${number + 1}".takeIf { number * 20 < there.size })
+            val old = PagedList<Int, String>().wanting("todos").first("todos", slice(1..160, "9"))
+            var fresh = PagedList<Int, String>().wanting("todos").first("todos", page(1))
+            for (number in 2..5) fresh = fresh.more("todos", "$number", page(number))
+            var list = old.startingWith(fresh) { it }
+            assertEquals("subiram $moved, saíram $gone", there.take(list.items.size), list.items)
+            assertTrue(list.items.size >= 158)
+            while (true) {
+                val cursor = list.nextToAsk ?: break
+                list = list.asking(cursor).more("todos", cursor, page(cursor.toInt()))
+            }
+            assertEquals("rolando até o fim: subiram $moved, saíram $gone", there, list.items)
+        }
+    }
+
     /** Puxar para atualizar com a página seguinte a caminho: ela só entra se ainda continua a lista. */
     @Test
     fun refreshWhileTheNextPageLoads() {

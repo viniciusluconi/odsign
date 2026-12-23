@@ -109,4 +109,100 @@ final class ListsTests: XCTestCase {
         XCTAssertFalse(model.loading)
         XCTAssertEqual(model.items.count, 20)
     }
+
+    /// Pede a lista e espera o pedido sair.
+    private func asking(_ server: TestServer, _ call: String, _ load: @escaping @MainActor () async -> Void) async -> Task<Void, Never> {
+        let before = server.calls.filter { $0 == call }.count
+        let task = Task { await load() }
+        await wait("o pedido saiu") { server.calls.filter { $0 == call }.count > before }
+        return task
+    }
+
+    /// Saiu da lista e voltou antes da primeira resposta: ela continua carregando, e não diz que está vazia.
+    func testComingBackBeforeTheFirstAnswerKeepsLoading() async {
+        let server = TestServer(total: 45)
+        let app = await signedIn(server)
+        let model = EnvelopeListModel()
+        server.close("GET envelopes#2")
+        let left = await asking(server, "GET envelopes") { await model.reload(app, scope: .situation(.all)) }
+        left.cancel()
+        let back = await asking(server, "GET envelopes") { await model.reload(app, scope: .situation(.all)) }
+        await left.value
+        XCTAssertTrue(model.loading)
+        XCTAssertFalse(model.list.isEmpty)
+        server.open("GET envelopes#2")
+        await back.value
+        XCTAssertFalse(model.loading)
+        XCTAssertEqual(model.items.count, 20)
+    }
+
+    /// "con", "contrato" e "con" de novo: a primeira busca termina com a última ainda a caminho.
+    func testGoingBackToTheSameSearchKeepsLoading() async {
+        let server = TestServer(total: 45)
+        let app = await signedIn(server)
+        let model = EnvelopeListModel()
+        server.finishesCancelled = true
+        for number in 1...3 {
+            server.close("GET envelopes#\(number)")
+        }
+        var searches: [Task<Void, Never>] = []
+        for search in ["con", "contrato", "con"] {
+            searches.last?.cancel()
+            model.search = search
+            searches.append(await asking(server, "GET envelopes") { await model.reload(app, scope: .situation(.all)) })
+        }
+        server.open("GET envelopes#1")
+        server.open("GET envelopes#2")
+        await searches[0].value
+        await searches[1].value
+        XCTAssertTrue(model.loading)
+        XCTAssertFalse(model.list.isEmpty)
+        server.open("GET envelopes#3")
+        await searches[2].value
+        XCTAssertEqual(model.items.count, 20)
+    }
+
+    /// O tempo de "con" acaba depois de "contrato" chegar: a lista certa fica sem o erro da outra.
+    func testTheErrorOfTheOldSearchDoesNotShowOverTheNewOne() async {
+        let server = TestServer(total: 45)
+        let app = await signedIn(server)
+        let model = EnvelopeListModel()
+        server.close("GET envelopes#1")
+        server.fail("GET envelopes#1", .timedOut)
+        model.search = "con"
+        let old = await asking(server, "GET envelopes") { await model.reload(app, scope: .situation(.all)) }
+        model.search = "contrato"
+        await model.reload(app, scope: .situation(.all))
+        server.open("GET envelopes#1")
+        await old.value
+        XCTAssertEqual(model.items.count, 20)
+        XCTAssertNil(model.error)
+    }
+
+    /// Notificações: Não lidas pedida antes de Todas chegar. A resposta de Todas não vira "Tudo lido por aqui", nem o erro dela
+    /// aparece na outra aba.
+    func testUnreadKeepsLoadingWhenTheOtherTabAnswers() async {
+        for failing in [false, true] {
+            let server = TestServer()
+            let app = await signedIn(server)
+            let model = NotificationsModel()
+            server.close("GET notifications#1")
+            server.close("GET notifications#2")
+            if failing {
+                server.fail("GET notifications#1", .timedOut)
+            }
+            let all = await asking(server, "GET notifications") { await model.load(app) }
+            model.filter = .unread
+            let unread = await asking(server, "GET notifications") { await model.load(app) }
+            server.open("GET notifications#1")
+            await all.value
+            XCTAssertTrue(model.loading)
+            XCTAssertFalse(model.list.isEmpty)
+            XCTAssertNil(model.error)
+            server.open("GET notifications#2")
+            await unread.value
+            XCTAssertFalse(model.loading)
+            XCTAssertFalse(model.items.isEmpty)
+        }
+    }
 }

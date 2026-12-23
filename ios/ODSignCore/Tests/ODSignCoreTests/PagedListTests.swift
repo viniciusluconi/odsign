@@ -60,6 +60,10 @@ final class PagedListTests: XCTestCase {
         list.fail("concluídos")
         XCTAssertTrue(list.items.isEmpty, "os itens de Todos não ficam em Concluídos")
         XCTAssertFalse(list.answered, "nem parece que Concluídos está vazia")
+        XCTAssertFalse(list.isEmpty)
+        XCTAssertFalse(list.fail("todos"), "o erro de outra lista não é desta")
+        list.first("concluídos", Slice(items: [], next: nil))
+        XCTAssertTrue(list.isEmpty)
     }
 
     /// Voltar à lista: as páginas que já estavam nela vêm de novo e, muito abaixo, só o começo; o resto continua.
@@ -90,6 +94,32 @@ final class PagedListTests: XCTestCase {
         short.want("concluídos")
         short.replace(with: fresh)
         XCTAssertEqual(short.items.count, 15, "a tela já quer outra")
+    }
+
+    /// Os envelopes de baixo que mudaram sobem para o topo, e um de cima pode ter saído: o resto da lista não some.
+    func testAnItemFromFarDownThatMovedUpTakesNothingWithIt() async throws {
+        for (moved, gone) in [([120], []), ([160], []), ([250], []), ([120, 145], []), ([], [3]), ([130], [3, 50])] as [([Int], [Int])] {
+            var list = all()
+            for page in 2...8 {
+                list.ask("\(page)")
+                list.more("todos", "\(page)", slice((page * 20 - 19)...(page * 20), "\(page + 1)"))
+            }
+            let there = moved + (1...400).filter { !moved.contains($0) && !gone.contains($0) }
+            let page = { (cursor: String?) in
+                let page = cursor.flatMap(Int.init) ?? 1
+                let end = min(page * 20, there.count)
+                return Slice(items: there[(page * 20 - 20)..<end].map(Row.init(id:)), next: end < there.count ? "\(page + 1)" : nil)
+            }
+            list.replace(with: try await list.reloaded("todos") { page($0) })
+            let shown = list.items.map(\.id)
+            XCTAssertEqual(shown, Array(there.prefix(shown.count)), "subiram \(moved), saíram \(gone)")
+            XCTAssertGreaterThanOrEqual(shown.count, 158)
+            while let cursor = list.nextToAsk {
+                list.ask(cursor)
+                list.more("todos", cursor, page(cursor))
+            }
+            XCTAssertEqual(list.items.map(\.id), there, "rolando até o fim: subiram \(moved), saíram \(gone)")
+        }
     }
 
     /// Puxar para atualizar com a página seguinte a caminho: ela só entra se ainda continua a lista.

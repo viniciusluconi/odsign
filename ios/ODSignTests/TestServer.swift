@@ -7,10 +7,13 @@ final class TestServer: HTTPTransport, @unchecked Sendable {
     private var _failure: URLError.Code?
     private var _calls: [String] = []
     private var _answers: [String: (Int, String)] = [:]
+    private var _failures: [String: URLError.Code] = [:]
     private var _closed: Set<String> = []
     private var _pages: [String] = []
     private let mock = MockTransport(store: MockStore())
     private let total: Int
+    /// Como o `URLSession` do app: o pedido cancelado vai até o fim.
+    var finishesCancelled = false
 
     init(total: Int = 0) {
         self.total = total
@@ -37,7 +40,7 @@ final class TestServer: HTTPTransport, @unchecked Sendable {
         lock.withLock { _answers = [:] }
     }
 
-    /// Segura as respostas de um caminho até `open`.
+    /// Segura as respostas de um caminho até `open`; "GET envelopes#2", só a do segundo pedido dele.
     func close(_ call: String) {
         lock.withLock { _ = _closed.insert(call) }
     }
@@ -46,14 +49,26 @@ final class TestServer: HTTPTransport, @unchecked Sendable {
         lock.withLock { _ = _closed.remove(call) }
     }
 
+    /// A falha da rede só nestes pedidos ("GET envelopes#2").
+    func fail(_ call: String, _ code: URLError.Code) {
+        lock.withLock { _failures[call] = code }
+    }
+
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let call = "\(request.httpMethod ?? "GET") \((request.url?.path ?? "").dropFirst("/api/app/".count))"
-        lock.withLock { _calls.append(call) }
-        while lock.withLock({ _closed.contains(call) }) {
-            try await Task.sleep(nanoseconds: 5_000_000)
+        let nth = lock.withLock {
+            _calls.append(call)
+            return "\(call)#\(_calls.filter { $0 == call }.count)"
+        }
+        while lock.withLock({ _closed.contains(call) || _closed.contains(nth) }) {
+            if finishesCancelled {
+                await Task.detached { try? await Task.sleep(nanoseconds: 5_000_000) }.value
+            } else {
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
         }
         let answer = lock.withLock { _answers[call] }
-        if let failure { throw URLError(failure) }
+        if let failure = failure ?? lock.withLock({ _failures[nth] }) { throw URLError(failure) }
         if let answer {
             return json(answer.1, answer.0, request)
         }

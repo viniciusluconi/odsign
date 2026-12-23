@@ -7,7 +7,6 @@ struct ContactsView: View {
     @Environment(AppModel.self) private var app
     @State private var list = PagedList<Contact, String>()
     @State private var search = ""
-    @State private var loading = true
     @State private var error: String?
     @State private var editing: EditingContact?
 
@@ -35,19 +34,19 @@ struct ContactsView: View {
                         Task { await load() }
                     }
                 }
-                if loading && items.isEmpty {
-                    LoadingView()
+                if list.isEmpty {
+                    ContentCard {
+                        if search.isEmpty {
+                            EmptyState(symbol: "person.2", title: "Nenhum contato ainda", message: "Adicione as pessoas com quem você assina com frequência.", actionTitle: "Adicionar contato") {
+                                editing = EditingContact(contact: nil)
+                            }
+                        } else {
+                            EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(search)”", message: "Busque pelo nome, pelo e-mail ou pela empresa.")
+                        }
+                    }
                 } else if items.isEmpty {
                     if error == nil {
-                        ContentCard {
-                            if search.isEmpty {
-                                EmptyState(symbol: "person.2", title: "Nenhum contato ainda", message: "Adicione as pessoas com quem você assina com frequência.", actionTitle: "Adicionar contato") {
-                                    editing = EditingContact(contact: nil)
-                                }
-                            } else {
-                                EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(search)”", message: "Busque pelo nome, pelo e-mail ou pela empresa.")
-                            }
-                        }
+                        LoadingView()
                     }
                 } else {
                     ContentCard(padded: false) {
@@ -132,19 +131,23 @@ struct ContactsView: View {
     private func load() async {
         let search = search
         list.want(search)
-        loading = true
-        // A busca de antes termina depois desta começar: só a que a tela quer desliga o carregando.
-        defer { if list.wanted == search { loading = false } }
+        if !list.answered {
+            error = nil
+        }
         do {
             let page = try await app.api.contacts(search: search)
             if Task.isCancelled { return }
             list.first(search, page.slice)
-            error = nil
+            if list.wanted == search {
+                error = nil
+            }
         } catch is CancellationError {
             // Outra busca começou antes desta terminar.
         } catch {
-            list.fail(search)
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(search) {
+                self.error = text
+            }
         }
     }
 

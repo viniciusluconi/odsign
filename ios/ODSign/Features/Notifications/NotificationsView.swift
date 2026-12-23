@@ -4,20 +4,22 @@ import SwiftUI
 @Observable
 @MainActor
 final class NotificationsModel {
-    private var list = PagedList<AppNotification, NotificationFilter>()
+    private(set) var list = PagedList<AppNotification, NotificationFilter>()
     var filter: NotificationFilter = .all
     var error: String?
-    var loading = false
 
     var items: [AppNotification] { list.items }
+    /// Até a aba que está na tela chegar: a resposta da outra não encerra a espera.
+    var loading: Bool { !list.answered && error == nil }
     var loadingMore: Bool { list.loadingMore }
 
     /// Ao voltar do envelope de um aviso, a pessoa continua onde estava; puxar para atualizar recomeça do topo.
     func load(_ app: AppModel, fromTheTop: Bool = false) async {
         let filter = filter
         list.want(filter)
-        loading = !list.answered
-        defer { loading = false }
+        if !list.answered && !fromTheTop {
+            error = nil
+        }
         do {
             var summary = app.summary
             let fetch = { (cursor: String?) in
@@ -31,10 +33,16 @@ final class NotificationsModel {
                 list.replace(with: try await list.reloaded(filter, fetch: fetch))
             }
             app.summary = summary
-            error = nil
+            if list.wanted == filter {
+                error = nil
+            }
+        } catch is CancellationError {
+            // Saiu da página antes da resposta: ao voltar, ela é pedida de novo.
         } catch {
-            list.fail(filter)
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(filter) {
+                self.error = text
+            }
         }
     }
 
@@ -45,8 +53,10 @@ final class NotificationsModel {
         do {
             list.more(filter, cursor, try await app.api.notifications(filter: filter, cursor: cursor).slice)
         } catch {
-            list.fail(filter)
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(filter) {
+                self.error = text
+            }
         }
     }
 
@@ -98,10 +108,10 @@ struct NotificationsView: View {
                 .padding(.vertical, 8)
                 .plainRow()
             }
-            if model.loading && model.items.isEmpty {
+            if model.items.isEmpty && model.loading {
                 LoadingView()
                     .plainRow()
-            } else if model.items.isEmpty && model.error == nil {
+            } else if model.list.isEmpty {
                 EmptyState(symbol: model.filter == .unread ? "checkmark.circle" : "bell", title: emptyTitle, message: "Os avisos de assinaturas, recusas e prazos dos seus envelopes aparecem aqui.")
                     .plainRow()
             }

@@ -107,7 +107,8 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
   servidor web, antes do app, e tem texto próprio.
 - **Envio em curso:** o X, o Descartar, o voltar do Android e o formulário ficam desativados, porque o que está na tela é o que
   está saindo. Se a tela fechar por outro motivo (a sessão que caiu) ou a pessoa sair de Usar modelo, o envio termina assim
-  mesmo e um aviso diz como terminou.
+  mesmo e um aviso diz como terminou. Na confirmação, os contadores ainda atualizam, mas Enviar outro documento já está livre.
+  No iPhone, Enviar espera todas as fotos escolhidas chegarem, também as de duas escolhas seguidas.
 - **O que chega de fora do app** (`Arrivals`: o arquivo do Compartilhar, o link e o aviso tocado) espera a conta carregar, a
   pessoa entrar, a conta ser reativada ou o envio em curso terminar. Com Preparar aberto, o arquivo entra no envelope em
   montagem, e o link ou o aviso pergunta antes de descartar (Descartar e abrir). O arquivo que chegou no meio de um envio é de
@@ -118,8 +119,9 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
 - **Listas com páginas** (`PagedList`: envelopes, contatos, modelos, notificações e a busca): a página seguinte vem ao chegar
   perto do fim, uma vez só; a resposta de outra lista (outra situação, aba ou busca) é descartada; sem resposta boa aparece só
   o erro, com o Tentar de novo, nunca o "Nenhum … ainda". Ao voltar de um envelope ou de um modelo, a lista vem de novo (até 5
-  páginas) e a pessoa continua onde estava; puxar para atualizar recomeça do topo. Sair da tela ou trocar de lista antes da
-  resposta não é erro.
+  páginas) e a pessoa continua onde estava, com o resto emendado depois do último item que veio de novo (o que mudou e subiu
+  para o topo não leva os outros junto); puxar para atualizar recomeça do topo. Sair da tela ou trocar de lista antes da
+  resposta não é erro, e a lista que a tela quer segue carregando até a resposta dela.
 - **Usar modelo:** cada pessoa vai com o `id` do papel que ocupa. No modelo só com o documento, sem papéis, a tela pergunta quem
   recebe (de 1 a 50 pessoas, com o Adicionar destinatário), e essas vão sem `id`.
 - **Bloqueio pela biometria:** fica acima de tudo, também do que o app apresenta por cima (Preparar, folhas, confirmações,
