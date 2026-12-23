@@ -304,6 +304,131 @@ class DocumentInvariantTest extends TestCase
         }
     }
 
+    /**
+     * O estado do botão que não é o nome de nenhum desenho (o LibreOffice troca o acento por "?") não apaga a opção escolhida: vale o
+     * valor do grupo. E o mesmo nome escrito de outro jeito continua sendo o mesmo desenho.
+     */
+    public function test_the_chosen_option_survives_a_state_that_names_no_drawing(): void
+    {
+        $pdf = new SamplePdf;
+        [$on, $off] = [$pdf->drawing('0 0 20 20 re f', 20, 20), $pdf->drawing('', 20, 20)];
+        $button = fn (string $entry, string $key, int $i) => $pdf->add("<< /Type /Annot /Subtype /Widget {$entry} /AP << /N << /{$key} {$on} 0 R /Off {$off} 0 R >> >> /F 4 /Rect [".(40 + 50 * $i).' 300 '.(60 + 50 * $i).' 320] >>');
+        // O grupo é o primeiro objeto depois dos três botões, que apontam para ele.
+        $group = $off + 4;
+        $buttons = [$button("/Parent {$group} 0 R /AS /Off", 'Sim', 0), $button("/Parent {$group} 0 R /AS /N?o", 'N#C3#A3o', 1), $button("/Parent {$group} 0 R /AS /Off", 'Talvez', 2)];
+        $this->assertSame($group, $pdf->add('<< /FT /Btn /Ff 49152 /T (multa) /V /N#C3#A3o /Kids ['.implode(' ', array_map(fn (int $n) => "{$n} 0 R", $buttons)).'] >>'));
+        $box = $button('/FT /Btn /T (aceito) /V /Sim! /AS /Sim!', 'Sim!', 3);
+        $pdf->catalog['AcroForm'] = "<< /Fields [{$group} 0 R {$box} 0 R] /NeedAppearances true >>";
+        $original = $pdf->page(SamplePdf::text(71, 700, 'Escolha'), annots: [...$buttons, $box])->bytes();
+        foreach ($this->everywhere($original) as $where => $bytes) {
+            $this->assertSame([false, true, false, true], $this->marked($bytes, 4), $where);
+        }
+    }
+
+    /** Num envelope em curso, vale a opção que a tela mostrou: a do valor do grupo, quando o formulário manda redesenhar os botões. */
+    public function test_old_envelopes_keep_the_option_the_screen_showed(): void
+    {
+        foreach (['/V /c' => ['b', [false, false, true]], '/V /b' => ['', [false, true, false]], '' => ['b', [false, false, false]]] as $value => [$state, $shown]) {
+            $pdf = new SamplePdf;
+            [$on, $off] = [$pdf->drawing('0 0 20 20 re f', 20, 20), $pdf->drawing('', 20, 20)];
+            $group = $off + 4;
+            $buttons = array_map(fn (string $key, int $i) => $pdf->add("<< /Type /Annot /Subtype /Widget /Parent {$group} 0 R /AS /".($key === $state ? $key : 'Off')." /AP << /N << /{$key} {$on} 0 R /Off {$off} 0 R >> >> /F 4 /Rect [".(40 + 50 * $i).' 300 '.(60 + 50 * $i).' 320] >>'), ['a', 'b', 'c'], [0, 1, 2]);
+            $pdf->add("<< /FT /Btn /Ff 49152 /T (g) {$value} /Kids [".implode(' ', array_map(fn (int $n) => "{$n} 0 R", $buttons)).'] >>');
+            $pdf->catalog['AcroForm'] = "<< /Fields [{$group} 0 R] /NeedAppearances true >>";
+            $original = $pdf->page(SamplePdf::text(71, 700, 'Escolha'), annots: $buttons)->bytes();
+            ['tela' => $screen, 'final' => $final, 'em curso' => $old] = $this->everywhere($original);
+            $this->assertSame($shown, $this->marked($old, 3), "em curso, {$value}");
+            // No envio novo, a tela já mostra o que o botão diz, como nos outros leitores.
+            foreach ([$screen, $final] as $bytes) {
+                $this->assertSame([false, $state === 'b', false], $this->marked($bytes, 3), $value);
+            }
+        }
+    }
+
+    /** A figura desenhada em volta de uma cláusula, sem a espessura escrita: os leitores a mostram, e ela fica. */
+    public function test_a_figure_with_a_color_keeps_its_line(): void
+    {
+        $shapes = ['/Subtype /Square /C [0 0 1]' => false, '/Subtype /Circle /C [0 0 1]' => false, '/Subtype /Square /C [0 0 1] /BS << /S /S >>' => true, '/Subtype /Circle /C [0 0 1] /BS << /S /S >>' => true, '/Subtype /Square /C [0 0 1] /Border [0 0 0]' => null];
+        $annots = array_map(fn (string $entry, int $i) => "<< /Type /Annot {$entry} /F 4 /Rect [".(40 + 50 * $i).' 300 '.(60 + 50 * $i).' 320] >>', array_keys($shapes), range(0, 4));
+        $original = (new SamplePdf)->page(SamplePdf::text(71, 700, 'Contrato'), annots: $annots)->bytes();
+        foreach ($this->everywhere($original) as $where => $bytes) {
+            // Sem dizer nada do contorno (false), a tela do envelope em curso não a mostrava.
+            $this->assertSame(array_map(fn (?bool $always) => $always ?? false ?: $always === false && $where !== 'em curso', array_values($shapes)), $this->marked($bytes, 5), $where);
+        }
+    }
+
+    /** O bit "invisível" só vale para um tipo de anotação que o leitor não conhece: o campo e o carimbo com ele aparecem na tela e ficam. */
+    public function test_a_field_with_the_invisible_bit_stays_as_on_the_screen(): void
+    {
+        $pdf = new SamplePdf;
+        $drawing = $pdf->drawing('0 0 20 20 re f', 20, 20);
+        $kinds = ['/Subtype /Widget /FT /Tx /T (a) /V (x) /F 5', '/Subtype /Stamp /F 1', '/Subtype /Widget /FT /Tx /T (b) /V (x) /F 3', '/Subtype /Desconhecido /F 1'];
+        $annots = array_map(fn (string $entry, int $i) => $pdf->add("<< /Type /Annot {$entry} /AP << /N {$drawing} 0 R >> /Rect [".(40 + 50 * $i).' 300 '.(60 + 50 * $i).' 320] >>'), $kinds, range(0, 3));
+        $pdf->catalog['AcroForm'] = "<< /Fields [{$annots[0]} 0 R {$annots[2]} 0 R] >>";
+        foreach ($this->everywhere($pdf->page(SamplePdf::text(71, 700, 'Contrato'), annots: $annots)->bytes()) as $where => $bytes) {
+            $this->assertSame([true, true, false, false], $this->marked($bytes, 4), $where);
+        }
+    }
+
+    /** Caixas que deixam o desenho para o leitor: as vazias ficam no documento, com o contorno que a tela mostra, e não só a marcada. */
+    public function test_empty_boxes_without_a_drawing_stay_in_the_document(): void
+    {
+        $pdf = new SamplePdf;
+        $look = '/MK << /BC [0] >> /Subtype /Widget /FT /Btn';
+        $kinds = ["{$look} /T (a) /V /Off /AS /Off", "{$look} /T (b)", "{$look} /T (c) /V /Sim /AS /Sim", "{$look} /Ff 32768 /T (d) /V /Sim /AS /Sim", "{$look} /Ff 32768 /T (e) /V /Sim"];
+        $annots = array_map(fn (string $entry, int $i) => $pdf->add("<< /Type /Annot {$entry} /F 4 /Rect [".(40 + 50 * $i).' 300 '.(60 + 50 * $i).' 320] >>'), $kinds, range(0, 4));
+        $pdf->catalog['AcroForm'] = '<< /Fields ['.implode(' ', array_map(fn (int $n) => "{$n} 0 R", $annots)).'] /NeedAppearances true >>';
+        foreach ($this->everywhere($pdf->page(SamplePdf::text(71, 700, 'Formulario'), annots: $annots)->bytes()) as $where => $bytes) {
+            $page = $this->draw($bytes)[0];
+            // A tela do envelope em curso não mostrava os botões de opção sem desenho.
+            $this->assertSame([true, true, true, $where !== 'em curso', $where !== 'em curso'], $this->marked($bytes, 5), $where);
+            $this->assertSame([false, false, true, $where !== 'em curso', false], array_map(fn (int $i) => $this->inked($page, 44 + 50 * $i, 842 - 316, 12, 12) > 5, range(0, 4)), "{$where}: o visto");
+        }
+    }
+
+    /** O contorno de um link (sublinhado, tracejado) fica como era, o endereço sem http continua abrindo e o link oculto não aparece. */
+    public function test_a_link_keeps_its_line_and_opens_without_http(): void
+    {
+        $kinds = ['www.example.com/a' => '/Border [0 0 0]', 'https://example.com/b' => '/BS << /W 1 /S /U >>', 'https://example.com/c' => '/BS << /W 2 /S /D /D [3 2] >>', 'https://example.com/d' => '/Border [0 0 1 [4 2]]', 'https://example.com/oculto' => '/Border [0 0 1] /F 2', 'www.exemplo' => '/Border [0 0 0]'];
+        $links = array_map(fn (string $uri, string $look, int $i) => "<< /Type /Annot /Subtype /Link {$look} /C [1 0 0] /Rect [71 ".(700 - 20 * $i).' 271 '.(712 - 20 * $i)."] /A << /S /URI /URI ({$uri}) >> >>", array_keys($kinds), $kinds, range(0, 5));
+        [$screen, $final] = $this->finish(['links' => (new SamplePdf)->page(SamplePdf::contract(), annots: $links)->bytes()]);
+        preg_match_all('#/Subtype /Link(?:(?!endobj).)*?(/BS <<(?:(?!>>).)*>>|/Border \[[^\]]*\]?\s?\])(?:(?!endobj).)*?/URI \(([^)]*)\)#s', $final, $found, PREG_SET_ORDER);
+        $lines = array_column(array_map(fn (array $m) => [$m[2], (string) preg_replace('/\s+/', ' ', $m[1])], $found), 1, 0);
+        $this->assertArrayHasKey('http://www.example.com/a', $lines);
+        $this->assertStringContainsString('/S /U', $lines['https://example.com/b']);
+        $this->assertMatchesRegularExpression('#/W 2 .*/S /D .*/D \[ 3 2\]#', $lines['https://example.com/c']);
+        $this->assertStringContainsString('1 [4 2 ]', $lines['https://example.com/d']);
+        foreach ([$screen[0], $final] as $bytes) {
+            $this->assertStringNotContainsString('example.com/oculto', $bytes);
+        }
+        $this->assertArrayNotHasKey('http://www.exemplo', $lines);
+    }
+
+    /** Um grupo pode esconder o conteúdo quando as camadas estão ligadas: escondido na tela, fica fora do documento. */
+    public function test_content_hidden_by_the_rule_of_a_group_stays_out_of_the_document(): void
+    {
+        $pdf = new SamplePdf;
+        $on = $pdf->add('<< /Type /OCG /Name (Ligada) >>');
+        $pdf->catalog['OCProperties'] = "<< /OCGs [{$on} 0 R] /D << /ON [{$on} 0 R] >> >>";
+        $drawing = $pdf->drawing('0 0 20 20 re f', 20, 20);
+        $rules = ['/P /AllOff' => false, '/P /AnyOff' => false, "/VE [/Not {$on} 0 R]" => false, "/VE [/Or [/Not {$on} 0 R] {$on} 0 R]" => true, '/P /AllOn' => true];
+        [$content, $names, $annots] = ['', '', []];
+        foreach (array_keys($rules) as $i => $rule) {
+            $group = $pdf->add("<< /Type /OCMD /OCGs [{$on} 0 R] {$rule} >>");
+            $names .= "/M{$i} {$group} 0 R ";
+            $x = 40 + 50 * $i;
+            $content .= "/OC /M{$i} BDC {$x} 300 20 20 re f EMC\n";
+            $annots[] = $pdf->add("<< /Type /Annot /Subtype /Stamp /F 4 /OC {$group} 0 R /AP << /N {$drawing} 0 R >> /Rect [{$x} 400 ".($x + 20).' 420] >>');
+        }
+        $original = $pdf->page($content, annots: $annots, resources: "/Properties << {$names} >>")->bytes();
+        foreach ($this->everywhere($original) as $where => $bytes) {
+            // Sem ler a regra do grupo, como faz o leitor que não acha a lista de camadas no documento final.
+            $bytes = $where === 'tela' ? $bytes : str_replace('/OCMD', '/XXXX', $bytes);
+            $this->assertSame(array_values($rules), $this->marked($bytes, 5), "{$where}: a página");
+            $this->assertSame(array_values($rules), $this->marked($bytes, 5, 400), "{$where}: o carimbo");
+        }
+    }
+
     /** Um código comprido, sem nenhum espaço, dentro de um campo de várias linhas: quebrado em instantes e sem perder nenhuma letra. */
     public function test_a_long_text_without_spaces_is_broken_quickly(): void
     {
@@ -364,6 +489,29 @@ class DocumentInvariantTest extends TestCase
             $this->assertStringNotContainsString('custos.txt', $bytes, $where);
             $this->assertStringNotContainsString('EmbeddedFile', $bytes, $where);
             $this->assertStringContainsString('CONTRATO', $this->words($bytes), $where);
+        }
+    }
+
+    /** O mesmo para o arquivo citado fora da lista de anexos: numa página, na estrutura, num campo ou num desenho; e para o campo oculto. */
+    public function test_files_mentioned_elsewhere_and_hidden_fields_never_reach_who_signs(): void
+    {
+        $pdf = new SamplePdf;
+        $file = $pdf->stream('CUSTO INTERNO: R$ 1.200,00', '/Type /EmbeddedFile');
+        $spec = $pdf->add("<< /Type /Filespec /F (custos.txt) /UF (custos.txt) /EF << /F {$file} 0 R >> >>");
+        $pdf->catalog['StructTreeRoot'] = "<< /Type /StructTreeRoot /K << /S /P /AF [{$spec} 0 R] >> >>";
+        $drawing = $pdf->stream('60 60 20 20 re f', "/Type /XObject /Subtype /Form /BBox [0 0 595 842] /AF [{$spec} 0 R]");
+        $field = $pdf->add("<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /F 4 /AF {$spec} 0 R /Rect [71 40 271 56] >>");
+        $hidden = $pdf->add('<< /Type /Annot /Subtype /Widget /FT /Tx /T (b) /V (MARGEM INTERNA) /F 2 /Rect [300 40 400 56] >>');
+        $pdf->catalog['AcroForm'] = "<< /Fields [{$field} 0 R {$hidden} 0 R] >>";
+        $original = $pdf->page(SamplePdf::contract(more: "/X1 Do\n"), annots: [$field, $hidden], extra: "/AF [{$spec} 0 R]", resources: "/XObject << /X1 {$drawing} 0 R >>")->bytes();
+        $this->assertStringContainsString('MARGEM INTERNA', $original);
+        [$screen, $final] = $this->finish(['com-anexo' => $original]);
+        foreach (['tela' => $screen[0], 'final' => $final, 'guardado como veio' => app(PdfService::class)->delivered($original)] as $where => $bytes) {
+            foreach (['custos.txt', 'EmbeddedFile', 'MARGEM INTERNA'] as $text) {
+                $this->assertStringNotContainsString($text, $bytes, $where);
+            }
+            $this->assertStringContainsString('CONTRATO', $this->words($bytes), $where);
+            $this->assertGreaterThan(300, $this->inked($this->draw($bytes)[0], 60, 842 - 80, 20, 20), "{$where}: o desenho fica");
         }
     }
 
@@ -641,6 +789,22 @@ class DocumentInvariantTest extends TestCase
         }
 
         return [$screen, $final];
+    }
+
+    /** @return array{tela: string, final: string, 'em curso': string} o arquivo num envio novo e num envelope que já estava em curso */
+    protected function everywhere(string $original): array
+    {
+        [$screen, $final] = $this->finish(['novo' => $original]);
+
+        return ['tela' => $screen[0], 'final' => $final, 'em curso' => $this->finish(['antigo' => $original], stored: $original)[1]];
+    }
+
+    /** @return list<bool> o que tem desenho, da esquerda para a direita, nas caixas de 20 pontos a cada 50 */
+    protected function marked(string $pdf, int $count, float $bottom = 300): array
+    {
+        $page = $this->draw($pdf)[0];
+
+        return array_map(fn (int $i) => $this->inked($page, 38 + 50 * $i, 842 - $bottom - 22, 24, 24) > 10, range(0, $count - 1));
     }
 
     /** Pontos escuros num retângulo da página (a partir do alto). */

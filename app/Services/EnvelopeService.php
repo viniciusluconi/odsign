@@ -183,6 +183,10 @@ class EnvelopeService
         if ($doc->original_path) {
             $this->storage->delete($doc->original_path);
         }
+        // O arquivo do "Documento original" que saiu no envio tem o documento retirado dentro: sai já, porque a correção pode não ser enviada.
+        if ($envelope->status === 'correct') {
+            rescue(fn () => app(ProofPackage::class)->forgetOldOriginals($envelope->fresh()));
+        }
     }
 
     public function reorderDocuments(Envelope $envelope, array $ids): void
