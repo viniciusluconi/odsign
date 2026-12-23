@@ -105,6 +105,8 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
   usa vários caracteres, e o corte não parte uma letra.
 - **O envelope em montagem** mora no pedido de abrir Preparar (`NewEnvelopeRequest`), e não na tela. O modo dele (o envio padrão
   ou o Aceite via WhatsApp) é o único que vale para a tela, as conferências e o formulário, também em Enviar outro documento.
+- **Rascunho:** quem pode enviar vê, no envelope, "Continue este rascunho no site.", com Abrir no site (Preparar, no navegador do
+  app; `EnvelopeDetail.draftAddress`); ao voltar, o envelope é lido de novo (23/12/2026).
 - **Tamanho do envio:** as conferências antes de enviar somam os documentos e avisam acima do limite de um pedido
   (`max_total_mb` das capacidades: 30 MB; sem ele, no servidor que ainda não informa, 28). A recusa por tamanho (413) vem do
   servidor web, antes do app, e tem texto próprio.

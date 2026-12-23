@@ -395,6 +395,18 @@ final class APIClientTests: XCTestCase {
         XCTAssertNil(URLSessionTransport().session.configuration.urlCache)
     }
 
+    /// O rascunho continua no site, para quem pode enviar; os demais envelopes não têm esse caminho.
+    func testOnlyADraftContinuesOnTheSite() async throws {
+        let client = APIClient(baseURL: base, transport: MockTransport(), token: { "ods_exemplo_do_app" })
+        let web = try await client.me().links.web
+        let rows = try await client.envelopes(scope: .situation(.all), search: "", page: 1).data
+        for row in rows {
+            let detail = try await client.envelope(id: row.id)
+            XCTAssertEqual(detail.draftAddress(web: web), row.envelopeStatus == .created ? "https://app.odsign.com.br/envelopes/\(row.id)/preparar" : nil, row.subject)
+        }
+        XCTAssertTrue(rows.contains { $0.envelopeStatus == .created })
+    }
+
     /// As recusas do servidor chegam sem falar em plano; o nome de um arquivo fica como está.
     func testServerMessagesDoNotMentionThePlan() {
         for (site, app) in [
