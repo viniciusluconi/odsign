@@ -42,6 +42,7 @@ import br.com.odsign.app.NewEnvelopeRequest
 import br.com.odsign.app.design.Icon
 import br.com.odsign.app.design.IncomingFiles
 import br.com.odsign.app.design.PdfPages
+import br.com.odsign.app.ui.components.ActionPair
 import br.com.odsign.app.ui.components.ButtonKind
 import br.com.odsign.app.ui.components.Callout
 import br.com.odsign.app.ui.components.ConfirmDialog
@@ -60,6 +61,7 @@ import br.com.odsign.app.ui.components.ProblemList
 import br.com.odsign.app.ui.components.SwitchRow
 import br.com.odsign.app.ui.components.consumeTouches
 import br.com.odsign.app.ui.components.contentWidth
+import br.com.odsign.app.ui.components.isTight
 import br.com.odsign.app.ui.components.testTagged
 import br.com.odsign.app.ui.envelopes.findActivity
 import br.com.odsign.app.ui.shell.FocusBar
@@ -284,12 +286,9 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                 }
                 // Barra fixa embaixo (o celular do web): Descartar e a ação principal por último, na largura que sobra.
                 HorizontalDivider(color = c.outlineVariant)
-                Row(
-                    Modifier.fillMaxWidth().background(c.card).navigationBarsPadding().imePadding().padding(horizontal = PageGutter, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OdsButton("Descartar", ::close, kind = ButtonKind.SECONDARY, enabled = !model.sending, testTag = "discard-envelope")
+                val compact = isTight()
+                ActionPair(Modifier.background(c.card).navigationBarsPadding().imePadding().padding(horizontal = PageGutter, vertical = 12.dp)) {
+                    OdsButton("Descartar", ::close, kind = ButtonKind.SECONDARY, enabled = !model.sending, compact = compact, testTag = "discard-envelope")
                     OdsButton(
                         "Enviar para assinatura", {
                             val sending = app.launch { model.send(app) }
@@ -297,8 +296,8 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                                 sending.join()
                                 if (model.created == null) scroll.animateScrollTo(0)
                             }
-                        }, Modifier.weight(1f),
-                        icon = "SendFilled", enabled = !model.sending, loading = model.sending, testTag = "send-envelope",
+                        },
+                        icon = "SendFilled", enabled = !model.sending, loading = model.sending, compact = compact, testTag = "send-envelope",
                     )
                 }
             }

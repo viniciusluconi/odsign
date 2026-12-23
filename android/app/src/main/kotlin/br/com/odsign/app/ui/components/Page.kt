@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import br.com.odsign.app.design.Icon
@@ -126,7 +125,7 @@ fun FeatureCard(
     ) {
         IconCircle(icon, background = c.card, tint = c.onPrimaryContainer)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium.semibold(), color = c.onPrimaryContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.bodyMedium.semibold(), color = c.onPrimaryContainer)
             text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant) }
         }
         value?.let { Text(it, style = MaterialTheme.typography.titleLarge.tabular().semibold(), color = c.onPrimaryContainer) }

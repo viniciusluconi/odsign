@@ -9,12 +9,16 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import br.com.odsign.app.ui.components.inFixedShape
 import br.com.odsign.app.ui.contacts.ContactsPage
 import br.com.odsign.app.ui.reports.ReportsPage
 import br.com.odsign.app.ui.templates.TemplatePage
@@ -338,7 +342,9 @@ private fun TopBar(app: AppModel, isRoot: Boolean, notificationsOpen: Boolean, o
         BadgedBox(
             badge = {
                 if (unseen > 0) {
-                    Badge(Modifier.padding(top = 6.dp, end = 6.dp), containerColor = c.danger, contentColor = c.onDanger) { Text(if (unseen > 99) "99+" else "$unseen") }
+                    Badge(Modifier.padding(top = 6.dp, end = 6.dp), containerColor = c.danger, contentColor = c.onDanger) {
+                        Text(if (unseen > 99) "99+" else "$unseen", style = LocalTextStyle.current.inFixedShape())
+                    }
                 }
             },
         ) {
@@ -596,18 +602,36 @@ fun FocusBar(
     closeIcon: String = "X",
     closeLabel: String = "Fechar",
     closeEnabled: Boolean = true,
+    singleLine: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = Ods.colors
-    Row(
-        Modifier.fillMaxWidth().background(c.card).statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OdsIconButton(closeIcon, closeLabel, onClose, Modifier.testTagged("focus-close"), tint = c.onSurface, enabled = closeEnabled)
-        Text(
-            title, style = MaterialTheme.typography.titleLarge, color = c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() },
-        )
-        actions()
+    Layout(
+        content = {
+            OdsIconButton(closeIcon, closeLabel, onClose, Modifier.testTagged("focus-close"), tint = c.onSurface, enabled = closeEnabled)
+            Text(
+                title, style = MaterialTheme.typography.titleLarge, color = c.onSurface, maxLines = if (singleLine) 1 else 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+        },
+        modifier = Modifier.fillMaxWidth().background(c.card).statusBarsPadding().padding(horizontal = 4.dp),
+    ) { (close, title, actions), constraints ->
+        val width = constraints.maxWidth
+        val loose = Constraints(maxWidth = width)
+        val icon = close.measure(loose)
+        val side = actions.measure(loose)
+        val start = icon.width + 4.dp.roundToPx()
+        val room = width - start - side.width
+        // Com a letra grande, a palavra que não cabe entre o fechar e as ações leva o título para a linha de baixo, inteiro.
+        val below = !singleLine && title.minIntrinsicWidth(Constraints.Infinity) > room
+        val margin = 12.dp.roundToPx()
+        val text = title.measure(Constraints(maxWidth = (if (below) width - 2 * margin else room).coerceAtLeast(0)))
+        val bar = maxOf(64.dp.roundToPx(), if (below) 0 else text.height + 2 * 8.dp.roundToPx())
+        layout(width, bar + if (below) text.height + margin else 0) {
+            icon.placeRelative(0, (bar - icon.height) / 2)
+            side.placeRelative(width - side.width, (bar - side.height) / 2)
+            if (below) text.placeRelative(margin, bar) else text.placeRelative(start, (bar - text.height) / 2)
+        }
     }
 }

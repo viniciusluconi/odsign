@@ -256,6 +256,13 @@ cadeado e o nome do plano); itens de 48 em pílula, ícone de 24 a 12 do texto 1
 primary-container com a tinta dele; no pé, acima de uma linha, **Configurações** e a conta (avatar de 32, o nome 14/20
 500 e a empresa ou o papel 12/16), que abre Meu perfil. Sem os Recentes (16/12/2026).
 
+**Celular estreito e letra grande no Android** (22/12/2026). Nenhum texto do app aparece cortado em 360 dp nem com a letra do
+aparelho a 200% (`LargeTextTest`); reticências, só no que é da pessoa (assunto, nomes, conta) e na dica da busca. O botão quebra a
+linha e cresce; Descartar e Enviar ficam lado a lado enquanto couberem e, senão, um embaixo do outro, com o Enviar por último
+(`ActionPair`); os botões segmentados perdem os ícones e, se ainda não couberem, viram uma lista de escolha; o prazo do envelope
+desce uma linha (`isTight`: menos de 400 dp ou letra acima do normal); as iniciais do avatar e o número do sino não crescem
+(`inFixedShape`). De 400 dp para cima, com a letra no tamanho normal, o desenho é o de sempre.
+
 **Páginas.**
 - **Início** (como o `Home.vue`): "Boas-vindas, Nome"; para o administrador com limite, o uso do mês no callout do
   `.ods-plan-banner` sem botão (contêiner do primary, raio 12, o ícone num círculo cheio, "**3** de 5 envelopes usados

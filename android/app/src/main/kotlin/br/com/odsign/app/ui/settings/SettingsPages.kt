@@ -1,9 +1,9 @@
 package br.com.odsign.app.ui.settings
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.LaunchedEffect
@@ -263,7 +263,7 @@ private fun Profile(app: AppModel, model: ProfileModel) {
                 pending != null -> {
                     Callout("Enviamos um código de 6 dígitos para $pending. Digite-o para trocar o e-mail de login.", tone = Tone.INFO)
                     CodeBoxes(code, { code = it }, error = errors["code"], testTag = "email-code")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                         OdsButton("Confirmar", {
                             run("confirm") {
                                 val result = app.api.confirmEmailChange(code)
@@ -284,7 +284,7 @@ private fun Profile(app: AppModel, model: ProfileModel) {
                         capitalization = KeyboardCapitalization.None, autoCorrect = false, imeAction = ImeAction.Next, testTag = "email-new",
                     )
                     OdsTextField(password, { password = it }, "Senha atual", error = errors["current_password"], password = true, testTag = "email-password")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                         OdsButton("Enviar código", {
                             run("request") {
                                 val result = app.api.requestEmailChange(email, password)
@@ -358,7 +358,7 @@ private fun Security(app: AppModel, model: ProfileModel) {
             OdsTextField(currentPassword, { currentPassword = it }, "Senha atual", error = errors["current_password"], password = true, imeAction = ImeAction.Next, testTag = "password-current")
             OdsTextField(newPassword, { newPassword = it }, "Senha nova", error = errors["password"], help = "Mínimo de 6 caracteres.", password = true, imeAction = ImeAction.Next, testTag = "password-new")
             OdsTextField(confirmation, { confirmation = it }, "Confirme a senha nova", password = true, testTag = "password-confirm")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 OdsButton("Alterar senha", {
                     run("password") {
                         app.show(app.api.changePassword(currentPassword, newPassword, confirmation))
@@ -398,7 +398,7 @@ private fun Security(app: AppModel, model: ProfileModel) {
                         SelectionContainer {
                             Text(pending.secret.orEmpty(), style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace), color = c.onSurface, modifier = Modifier.testTagged("totp-secret"))
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                             pending.uri?.let { uri ->
                                 OdsButton("Abrir no app autenticador", {
                                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
@@ -415,7 +415,7 @@ private fun Security(app: AppModel, model: ProfileModel) {
                         Text("Enviamos um código pelo WhatsApp para ${pending.phone.orEmpty()}. Digite-o para ativar.", style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
                     }
                     CodeBoxes(code, { code = it }, error = errors["code"], testTag = "two-factor-setup-code")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                         OdsButton("Ativar", {
                             run("confirm") {
                                 applied(app.api.twoFactorConfirm(code))
@@ -505,7 +505,7 @@ private fun RecoveryCodes(codes: List<String>, onDone: () -> Unit) {
             }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         OdsButton("Copiar", {
             SecretClipboard.copy(context, "Códigos de recuperação do ODSign", text)
         }, kind = ButtonKind.SECONDARY, icon = "Copy")

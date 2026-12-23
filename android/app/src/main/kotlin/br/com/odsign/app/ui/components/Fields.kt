@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -48,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
@@ -61,8 +64,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import br.com.odsign.app.design.Icon
 import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.app.ui.theme.tabular
@@ -209,11 +215,36 @@ fun SwitchRow(text: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit
     }
 }
 
-/** Uma escolha entre poucas (forma de envio): botões segmentados do M3 em outline-control, o escolhido no contêiner. */
+/**
+ * Uma escolha entre poucas (forma de envio): botões segmentados do M3 em outline-control, o escolhido no contêiner. Quando os
+ * nomes não cabem (celular estreito ou letra grande), primeiro saem os ícones; se ainda não couberem, vira uma lista.
+ */
 @Composable
 fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, icons: List<String?>? = null) {
     val c = Ods.colors
-    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val widest = with(LocalDensity.current) { options.maxOf { measurer.measure(it, style, maxLines = 1).size.width }.toDp() }
+        val room = maxWidth / options.size
+        when {
+            // O ícone de 18, os 8 até o texto e 4 de cada lado.
+            widest + 34.dp <= room -> Segments(options, selected, onSelect, icons, check = true)
+            widest + 24.dp <= room -> Segments(options, selected, onSelect, icons = null, check = false)
+            else -> Column(Modifier.clip(MaterialTheme.shapes.medium).border(1.dp, c.outlineControl, MaterialTheme.shapes.medium)) {
+                options.forEachIndexed { index, option ->
+                    if (index > 0) ListDivider()
+                    RadioRow(option, null, index == selected, { onSelect(index) }, icon = icons?.getOrNull(index))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit, icons: List<String?>?, check: Boolean) {
+    val c = Ods.colors
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, option ->
             SegmentedButton(
                 selected = index == selected,
@@ -229,7 +260,7 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
                 ),
                 icon = {
                     val icon = icons?.getOrNull(index)
-                    if (index == selected) {
+                    if (index == selected && check) {
                         Icon("Check", size = 18.dp)
                     } else if (icon != null) {
                         Icon(icon, size = 18.dp)
@@ -293,7 +324,12 @@ fun SearchPill(value: String, onValueChange: (String) -> Unit, placeholder: Stri
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, maxLines = 1)
+                    if (value.isEmpty()) {
+                        Text(
+                            placeholder, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 16.sp, stepSize = 0.5.sp),
+                        )
+                    }
                     inner()
                 }
                 if (value.isNotEmpty() && onClear != null) {

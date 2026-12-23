@@ -46,6 +46,7 @@ import br.com.odsign.app.ui.components.SearchPill
 import br.com.odsign.app.ui.components.StatusChip
 import br.com.odsign.app.ui.components.cardSegment
 import br.com.odsign.app.ui.components.contentWidth
+import br.com.odsign.app.ui.components.isTight
 import br.com.odsign.app.ui.components.pagedFooter
 import br.com.odsign.app.ui.components.testTagged
 import br.com.odsign.app.ui.theme.Ods
@@ -164,22 +165,28 @@ fun EnvelopeRowView(row: EnvelopeRow) {
             Text(Formatting.relative(row.updatedAt), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
         Text(row.recipients, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Sem espaço ao lado de quem falta, o prazo vai para a linha de baixo.
+        val tight = isTight()
+        val expiry = Formatting.expiry(row.expiresAt)?.takeIf { row.envelopeStatus.isInProgress && Formatting.isExpiringSoon(row.expiresAt) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             StatusChip(row.envelopeStatus, row.statusLabel)
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f)) {
                 if (row.isWaitingForMe) {
-                    Text("Sua vez de assinar", style = MaterialTheme.typography.labelLarge, color = c.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Sua vez de assinar", style = MaterialTheme.typography.labelLarge, color = c.accent)
                 } else if (row.waitingFor != null) {
-                    Text("Falta ${row.waitingFor}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "Falta ${row.waitingFor}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                        maxLines = if (tight) 2 else 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            val expiry = Formatting.expiry(row.expiresAt)
-            if (row.envelopeStatus.isInProgress && Formatting.isExpiringSoon(row.expiresAt) && expiry != null) {
+            if (expiry != null && !tight) {
                 Spacer(Modifier.width(8.dp))
-                Text(expiry, style = MaterialTheme.typography.labelMedium, color = c.warning, maxLines = 1)
+                Text(expiry, style = MaterialTheme.typography.labelMedium, color = c.warning)
             }
         }
+        if (expiry != null && tight) Text(expiry, style = MaterialTheme.typography.labelMedium, color = c.warning)
         if (row.envelopeStatus.isInProgress) {
             ProgressBar(row.progress / 100, Modifier.padding(top = 4.dp))
         }

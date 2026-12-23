@@ -131,7 +131,7 @@ fun PdfViewer(document: PreviewDocument, onClose: () -> Unit, open: (File) -> Do
     BackHandler(onBack = onClose)
 
     Column(Modifier.fillMaxSize().background(Ods.colors.surfaceContainer).consumeTouches()) {
-        FocusBar(document.title, onClose) {
+        FocusBar(document.title, onClose, singleLine = true) {
             OdsIconButton("Share", "Compartilhar", { TemporaryFiles.share(context, document.file) })
         }
         val loaded = pages

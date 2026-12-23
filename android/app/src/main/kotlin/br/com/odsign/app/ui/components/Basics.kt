@@ -44,15 +44,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import br.com.odsign.app.Toast
@@ -71,6 +76,10 @@ fun Modifier.tagged(tag: String?): Modifier = if (tag == null) this else testTag
 
 /** Largura máxima do conteúdo em telas largas (tablet na horizontal). */
 fun Modifier.contentWidth(): Modifier = this.widthIn(max = 640.dp)
+
+/** Celular estreito ou letra grande: o que fica lado a lado aperta ou passa para a linha de baixo. */
+@Composable
+fun isTight(): Boolean = LocalConfiguration.current.screenWidthDp < 400 || LocalDensity.current.fontScale > 1f
 
 // Botões (UiButton do web): pílula de 40 (48 de toque), 14/20 500, ícone de 18 a 8 do texto.
 
@@ -98,13 +107,15 @@ fun OdsButton(
     loading: Boolean = false,
     icon: String? = null,
     danger: Boolean = false,
+    compact: Boolean = false,
     testTag: String? = null,
     leading: (@Composable () -> Unit)? = null,
 ) {
     val c = Ods.colors
     val click = { if (!loading) onClick() }
     val hasLeading = icon != null || leading != null || loading
-    val padding = PaddingValues(start = if (hasLeading) 16.dp else 24.dp, end = 24.dp)
+    // O texto que não cabe numa linha vai para a segunda, e o botão cresce; numa linha, a altura é a de sempre.
+    val padding = PaddingValues(start = if (hasLeading || compact) 16.dp else 24.dp, end = if (compact) 16.dp else 24.dp, top = 8.dp, bottom = 8.dp)
     val content: @Composable RowScope.() -> Unit = {
         when {
             loading -> Spinner(size = 18.dp, color = LocalContentColor.current)
@@ -112,7 +123,7 @@ fun OdsButton(
             icon != null -> Icon(icon, size = 18.dp)
         }
         if (hasLeading) Spacer(Modifier.width(8.dp))
-        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
     val base = modifier.heightIn(min = 40.dp).tagged(testTag)
     when (kind) {
@@ -145,12 +156,46 @@ fun OdsButton(
         )
         ButtonKind.GHOST -> TextButton(
             click, base, enabled = enabled,
-            contentPadding = PaddingValues(start = if (hasLeading) 12.dp else 12.dp, end = 12.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             colors = ButtonDefaults.textButtonColors(contentColor = if (danger) c.danger else c.accent),
             content = content,
         )
     }
 }
+
+/**
+ * Duas ações na mesma linha, a principal por último e na largura que sobra. Quando os textos não cabem lado a lado (celular
+ * estreito ou letra grande), uma embaixo da outra, na largura toda. [content] tem os dois botões, nessa ordem.
+ */
+@Composable
+fun ActionPair(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier.fillMaxWidth()) { (first, main), constraints ->
+        val gap = 8.dp.roundToPx()
+        val width = constraints.maxWidth
+        if (first.maxIntrinsicWidth(Constraints.Infinity) + gap + main.maxIntrinsicWidth(Constraints.Infinity) <= width) {
+            val a = first.measure(Constraints(maxWidth = width))
+            val b = main.measure(Constraints.fixedWidth(width - gap - a.width))
+            layout(width, maxOf(a.height, b.height)) {
+                a.placeRelative(0, (maxOf(a.height, b.height) - a.height) / 2)
+                b.placeRelative(a.width + gap, (maxOf(a.height, b.height) - b.height) / 2)
+            }
+        } else {
+            val a = first.measure(Constraints.fixedWidth(width))
+            val b = main.measure(Constraints.fixedWidth(width))
+            layout(width, a.height + gap + b.height) {
+                a.placeRelative(0, 0)
+                b.placeRelative(0, a.height + gap)
+            }
+        }
+    }
+}
+
+/**
+ * O texto dentro de uma forma de tamanho fixo (as iniciais no avatar, o número no sino) não cresce com a letra do aparelho,
+ * que o cortaria na borda; o nome ou a descrição ao lado diz a mesma coisa.
+ */
+@Composable
+fun TextStyle.inFixedShape(): TextStyle = with(LocalDensity.current) { copy(fontSize = fontSize.value.dp.toSp(), lineHeight = lineHeight.value.dp.toSp()) }
 
 /** Botão de ícone (40, 48 de toque), ícone de 24 em on-surface-variant; [selected] no contêiner do primary (o sino aberto). */
 @Composable
@@ -373,7 +418,7 @@ fun Avatar(name: String, colorIndex: Int = 0, size: Dp = 40.dp) {
     Box(Modifier.size(size).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
         Text(
             initials,
-            style = (if (size >= 40.dp) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium).copy(fontWeight = FontWeight.W500),
+            style = (if (size >= 40.dp) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium).copy(fontWeight = FontWeight.W500).inFixedShape(),
             color = foreground,
         )
     }
@@ -392,7 +437,7 @@ fun IconCircle(icon: String, size: Dp = 40.dp, iconSize: Dp = 20.dp, background:
 fun OrderBadge(order: Int, size: Dp = 24.dp) {
     val c = Ods.colors
     Box(Modifier.size(size).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) {
-        Text("$order", style = MaterialTheme.typography.labelMedium.tabular(), color = c.onPrimary)
+        Text("$order", style = MaterialTheme.typography.labelMedium.tabular().inFixedShape(), color = c.onPrimary)
     }
 }
 

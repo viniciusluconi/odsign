@@ -387,7 +387,7 @@ fun RecipientRow(recipient: Recipient, order: Int?, colorIndex: Int) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(recipient.displayName, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
             if (recipient.contact.isNotEmpty()) {
-                Text(recipient.contact, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(recipient.contact, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(recipient.deliveryChannel.icon, size = 16.dp, tint = c.onSurfaceVariant)
@@ -397,7 +397,7 @@ fun RecipientRow(recipient: Recipient, order: Int?, colorIndex: Int) {
                     if (recipient.kind != RecipientKind.CC) (recipient.authLabel ?: recipient.authentication?.label)?.let { add(it) }
                     if (recipient.kind == RecipientKind.CC) add("Recebe uma cópia")
                 }
-                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             }
             timeline(recipient)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant) }
             if (recipient.recipientStatus == RecipientStatus.DECLINED) {
