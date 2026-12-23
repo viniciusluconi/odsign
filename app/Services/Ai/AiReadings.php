@@ -15,7 +15,7 @@ use App\Support\Hosting;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Envio com IA (11/12/2026, docs/integracoes/anthropic.md): quando a leitura do documento pela IA aparece, o limite de
+ * Preencher com IA (11/12/2026, docs/integracoes/anthropic.md): quando a leitura do documento pela IA aparece, o limite de
  * leituras do mês e o começo de uma leitura. A leitura nunca bloqueia nada: sem ela, Preparar é o envio de sempre.
  *
  * Aparece quando a funcionalidade `envelopes.ai_recipients` vale para a pessoa (de base: o plano não decide), a
@@ -114,7 +114,7 @@ class AiReadings
     {
         $state = $this->state($user);
         if (! $state['shown']) {
-            throw ValidationException::withMessages(['ai' => 'O envio com IA não está disponível nesta conta.']);
+            throw ValidationException::withMessages(['ai' => 'O Preencher com IA não está disponível nesta conta.']);
         }
         if (! $state['available']) {
             throw ValidationException::withMessages(['ai' => $state['reason']]);

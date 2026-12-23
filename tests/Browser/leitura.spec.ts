@@ -29,6 +29,15 @@ test('leitor de tela: o texto de cada página vem antes do botão Assinar', asyn
     expect(await sideways(page)).toBe(0);
 });
 
+test('quem só visualiza: a barra diz para ler e concluir, sem falar em campos', async ({ visit }) => {
+    const [link] = await sendEnvelope({ people: [{ type: 'viewer' }, {}] });
+    const page = await visit(DESKTOP);
+    await page.goto(link);
+    await expect(page.getByText('Leia o documento e selecione Concluir.')).toBeVisible();
+    await expect(page.getByText(/Você preencheu/)).toHaveCount(0);
+    await expect(signButton(page)).toHaveText('Concluir');
+});
+
 test('campos no celular: a folga em volta vale como toque, e a rubrica pequena fica só com o ícone', async ({ visit }) => {
     const field = { page: 1, x: 60, width: 140, height: 18, required: false };
     const [link] = await sendEnvelope({

@@ -442,7 +442,8 @@ const howText = computed(() => {
         case 'selfie':
             return `Leia o documento e selecione ${a} para tirar uma selfie segurando o seu documento pessoal.`;
         default:
-            return 'Você preencheu os campos obrigatórios. Revise e selecione Concluir.';
+            // Quem só visualiza não preenche nem assina nada.
+            return props.recipient.type === 'viewer' ? 'Leia o documento e selecione Concluir.' : 'Você preencheu os campos obrigatórios. Revise e selecione Concluir.';
     }
 });
 // ---------------------------------------------------------------- rubrica de todas as páginas
