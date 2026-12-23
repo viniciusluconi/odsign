@@ -15,6 +15,7 @@ use App\Services\Sms\SmsService;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Services\WhatsApp\WhatsAppSigning;
 use App\Support\Phone;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -121,15 +122,17 @@ class QueuedNotices
         return $service->obstacle($service->resolve($action) ?? $action, $e->account);
     }
 
-    /** O último convite ou lembrete não chegou à pessoa, por nenhum canal dela. */
-    public function lastFailed(Recipient $r): bool
+    /** O último convite ou lembrete não chegou à pessoa, por nenhum canal dela. Com $since, só se a falha foi de lá para cá. */
+    public function lastFailed(Recipient $r, ?CarbonInterface $since = null): bool
     {
         $model = self::MOBILE[$r->channel()] ?? null;
-        $mobile = fn () => $model::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->whereIn('action', self::ASKS)->latest('id')->value('status');
+        $mobile = $model ? $model::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->whereIn('action', self::ASKS)->latest('id')->first() : null;
         // O e-mail recusado entra na trilha depois do registro do envio.
-        $mail = fn () => AuditEvent::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->whereIn('action', ['sent', 'resent', 'reminder_sent', 'delivery_failed'])->latest('id')->value('action');
+        $mail = $r->email ? AuditEvent::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->whereIn('action', ['sent', 'resent', 'reminder_sent', 'delivery_failed'])->latest('id')->first() : null;
+        $recent = fn (?CarbonInterface $at) => ! $since || $at?->gte($since);
 
-        return (! $model || in_array($mobile(), ['failed', 'skipped'], true)) && (! $r->email || $mail() === 'delivery_failed');
+        return (! $model || (in_array($mobile?->status, ['failed', 'skipped'], true) && $recent($mobile->failed_at)))
+            && (! $r->email || ($mail?->action === 'delivery_failed' && $recent($mail->created_at)));
     }
 
     /**
@@ -237,6 +240,7 @@ class QueuedNotices
     /** O WhatsApp ou o provedor de SMS aceitou o aviso (uma vez por mensagem): registra na trilha, com a hora de agora. */
     public function left(WhatsappMessage|SmsMessage $m, ?string $notice = null): void
     {
+        $old = $notice === null;
         $notice = isset(self::TRAIL[(string) $notice]) ? $notice : match (true) {
             in_array($m->action, self::DONE, true) => self::COMPLETED,
             in_array($m->action, self::ASKS, true) => $m->action === 'signing_reminder' ? self::REMINDER : self::INVITE,
@@ -250,6 +254,10 @@ class QueuedNotices
             return;
         }
         $this->reached($r->id, (string) $m->to);
+        // Aviso posto na fila pela versão anterior, que registrava o envio nessa hora: não registra duas vezes.
+        if ($old && AuditEvent::where('envelope_id', $e->id)->where('recipient_id', $r->id)->whereIn('action', ['whatsapp_sent', 'sms_sent'])->where('created_at', '>=', $m->created_at)->exists()) {
+            return;
+        }
         // Quem também tem e-mail já teve o aviso registrado com ele.
         if (! $r->email) {
             $this->log($e, $r, $notice, system: true);

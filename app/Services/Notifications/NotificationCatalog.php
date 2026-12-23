@@ -2,6 +2,7 @@
 
 namespace App\Services\Notifications;
 
+use App\Jobs\SendWhatsAppQrMessage;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WhatsappTemplate;
@@ -649,7 +650,7 @@ class NotificationCatalog
     /** O canal parado, com o aviso esperando na fila. */
     protected static function stopped(string $channel): string
     {
-        return 'O envio por '.self::channel($channel).' está parado. A mensagem sai sozinha quando ele voltar.';
+        return 'O envio por '.self::channel($channel).' está parado. A mensagem sai sozinha se ele voltar em até '.SendWhatsAppQrMessage::WAIT_HOURS.' horas.';
     }
 
     /**

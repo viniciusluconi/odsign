@@ -950,6 +950,13 @@ class EnvelopeService
             $envelope->update(['status' => $envelope->delivered_at ? 'delivered' : 'sent', 'status_changed_at' => now()]);
             $this->audit->log($envelope, 'correction_canceled', (auth()->user()?->name ?? 'O remetente').' desistiu da correção sem mudar nada');
         });
+        // O convite que esperava a correção pode ter vencido ou falhado nesse tempo: quem está na vez e não o recebeu é chamado de novo.
+        $started = $envelope->auditEvents()->where('action', 'correction_started')->latest('id')->first()?->created_at;
+        foreach ($envelope->load('recipients')->recipients as $r) {
+            if ($r->status !== 'created' && $r->needsAction() && ! $r->isDone() && $r->routing_order === $envelope->current_routing_order && app(QueuedNotices::class)->lastFailed($r, $started)) {
+                $this->notifier->invitation($envelope, $r->setRelation('envelope', $envelope), $r->repeatToken());
+            }
+        }
     }
 
     /** Prazo vencido sem todas as assinaturas. false: alguém concluiu, recusou, anulou ou abriu a correção antes. */
