@@ -98,6 +98,7 @@ class UploadedImagesTest extends TestCase
             ->assertJsonPath('errors.files.0', 'Esta imagem tem resolução maior que a aceita. Salve-a menor ou em PDF e envie de novo.');
         $this->assertSame(1, $env->documents()->count());
         $this->assertSame('unreadable', app(IdDocumentService::class)->captureBytes($ana, 'front', 'cnh', $huge)['reason']);
+        $this->assertSame('unreadable', app(IdDocumentService::class)->captureSelfie($ana, 'cnh', $this->upload($huge, 'selfie.png'))['reason']);
         // Uma coluna só, com poucos pixels: cada linha custa memória do mesmo jeito.
         $this->assertNull(Raster::open($this->png(1, 30000)));
     }

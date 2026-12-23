@@ -573,9 +573,13 @@ onBeforeUnmount(() => barObserver?.disconnect());
 
 /** Os campos vão ao servidor um de cada vez, na ordem em que foram preenchidos. */
 let saving: Promise<void> = Promise.resolve();
+// A página que abriu de novo, na versão corrigida, não mostra o que esta ainda ia guardar.
+let gone = false;
+onBeforeUnmount(() => (gone = true));
 function save(f: FieldInfo, value: string | null) {
     f.value = value;
     saving = saving.then(async () => {
+        if (gone) return;
         try {
             await signingHttp(route('signing.field', [props.token, f.id]), 'PUT', { value });
             unsaved.delete(f.id!);
