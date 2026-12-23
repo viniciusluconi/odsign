@@ -8,6 +8,7 @@ use App\Services\EnvelopeService;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifier;
 use App\Services\Storage\DocumentStorageException;
+use App\Support\Dates;
 use App\Support\Tenant;
 use Illuminate\Console\Command;
 
@@ -83,10 +84,11 @@ class ProcessEnvelopeSchedules extends Command
         // partir dele. Antes, saíam minutos depois do convite.
         $invited = $current->max('sent_at');
 
-        if ($e->expires_at && $e->expire_warn_days > 0 && ! $e->expire_warned
-            && ($warnFrom = $e->deadline()->subDays($e->expire_warn_days))->isPast()) {
-            // Convidado já dentro do prazo do aviso: o convite saiu com a data limite ("Disponível até").
-            $warn = $current->reject(fn ($r) => $r->sent_at && $r->sent_at->gte($warnFrom));
+        // Às 9h de Brasília, como os avisos do plano: contado do último instante do prazo, sairia sempre à meia-noite.
+        $warnDay = $e->expires_at && $e->expire_warn_days > 0 && ! $e->expire_warned ? Dates::local($e->expires_at)->startOfDay()->subDays($e->expire_warn_days) : null;
+        if ($warnDay?->copy()->setTime(9, 0)->lte(now())) {
+            // Convidado nesse dia ou depois: o convite acabou de sair com a data limite ("Disponível até").
+            $warn = $current->reject(fn ($r) => $r->sent_at && $r->sent_at->gte($warnDay));
             // Marcado antes de enviar: se algo falhar no meio, a pessoa não recebe o mesmo aviso a cada hora. O aviso vale como
             // lembrete deste ciclo (um lembrete agora mandaria um 2º e-mail).
             $e->update(['expire_warned' => true] + ($warn->isNotEmpty() && $e->reminder_enabled ? ['last_reminder_at' => now()] : []));

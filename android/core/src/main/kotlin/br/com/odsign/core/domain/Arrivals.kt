@@ -39,12 +39,12 @@ object Arrivals {
         ADD("Documento adicionado ao envelope."),
         WAIT,
         WAIT_FOR_CONNECTION("Sem conexão com a internet. O documento abre quando a conta carregar."),
-        WAIT_FOR_SENDING("O documento abre quando o envio em curso terminar."),
+        WAIT_FOR_SENDING("O documento abre depois deste envio."),
         SIGN_IN("Entre na sua conta para enviar o documento."),
         REFUSE("O seu perfil não envia envelopes. Fale com o administrador da conta."),
         ;
 
-        /** O arquivo fica guardado até a conta carregar, a pessoa entrar ou o envio terminar. */
+        /** O arquivo fica guardado até a conta carregar, a pessoa entrar ou o envelope em envio sair ou fechar. */
         val waits: Boolean get() = this in setOf(WAIT, WAIT_FOR_CONNECTION, WAIT_FOR_SENDING, SIGN_IN)
     }
 

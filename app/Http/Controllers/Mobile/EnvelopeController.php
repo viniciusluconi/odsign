@@ -43,7 +43,7 @@ class EnvelopeController extends Controller
     public function index(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'filter' => ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail) {
+            'filter' => ['bail', 'nullable', 'string', function (string $attribute, mixed $value, \Closure $fail) {
                 if (! in_array($value, MobileEnvelopes::FILTERS, true) && MobileEnvelopes::folderId((string) $value) === null) {
                     $fail('Filtro inválido.');
                 }

@@ -37,7 +37,7 @@ public enum Arrivals {
         case signIn
         case refuse
 
-        /// O arquivo fica guardado até a conta carregar, a pessoa entrar ou o envio terminar.
+        /// O arquivo fica guardado até a conta carregar, a pessoa entrar ou o envelope em envio sair ou fechar.
         public var waits: Bool { [.wait, .waitForConnection, .waitForSending, .signIn].contains(self) }
 
         /// O aviso, quando a pessoa precisa saber onde o arquivo está.
@@ -46,7 +46,7 @@ public enum Arrivals {
             case .start, .wait: return nil
             case .add: return "Documento adicionado ao envelope."
             case .waitForConnection: return "Sem conexão com a internet. O documento abre quando a conta carregar."
-            case .waitForSending: return "O documento abre quando o envio em curso terminar."
+            case .waitForSending: return "O documento abre depois deste envio."
             case .signIn: return "Entre na sua conta para enviar o documento."
             case .refuse: return "O seu perfil não envia envelopes. Fale com o administrador da conta."
             }

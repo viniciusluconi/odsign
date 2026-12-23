@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Mail\EnvelopeNotification;
 use App\Models\User;
+use App\Services\IntegrationConfigurator;
 use App\Services\Mail\MailApiNotSentException;
 use App\Services\Mail\MailApiTransportException;
 use App\Services\Mail\MailFailure;
@@ -147,6 +149,29 @@ class MailDeliveryTest extends TestCase
 
         $this->assertSame(['Contrato', 'Aviso 1', 'Aviso 2'], array_column($this->viaApi(), 'subject'), 'o convite também sai, sem o Reply-To');
         $this->assertSame(0, DB::table('failed_jobs')->count());
+    }
+
+    /**
+     * O e-mail que a versão anterior deixou na fila leva o nome do remetente de antes (`failover`), que de fábrica termina no arquivo
+     * de log: o convite sumia, contado como entregue. Sai como os outros e, com tudo fora do ar, volta para a fila.
+     */
+    public function test_mail_queued_by_the_previous_version_never_ends_in_the_log_file(): void
+    {
+        $this->hostingerMail(self::SMTP_DOWN);
+        $down = true;
+        Http::fake(['api.mail.hostinger.com/*' => function () use (&$down) {
+            return $down ? Http::response(['error' => 'Service Unavailable'], 503) : Http::response(null, 204);
+        }]);
+        Mail::mailer('failover')->to('ana@teste.test')->queue(new EnvelopeNotification('Convite', 'Título', ['x']));
+        $this->work();
+        $this->assertSame([1, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()], 'espera e tenta de novo');
+        $down = false;
+        $this->travel(5)->minutes();
+        Mail::purge('failover'); // depois de uma falha, ele descansa 60 s no relógio de verdade
+        $this->work();
+        $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+        $this->assertSame('Convite', array_column($this->viaApi(), 'subject')[1] ?? null);
+        $this->assertSame(['smtp'], IntegrationConfigurator::mailConfig(['host' => 'smtp.exemplo.test'])['mail.mailers.failover.mailers']);
     }
 
     /** Token vencido, limite ou mensagem que só a API recusa: o SMTP de reserva entrega. */

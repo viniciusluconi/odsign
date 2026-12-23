@@ -65,7 +65,9 @@ class IntegrationConfigurator
     public static function mailConfig(array $c): array
     {
         $driver = in_array($c['driver'] ?? null, ['ses', 'hostinger'], true) ? $c['driver'] : 'smtp';
-        $config = ['mail.default' => $driver];
+        // `failover` é o nome que a versão de antes de 23/12/2026 gravou nos e-mails da fila: eles saem por aqui também, e nunca para o
+        // arquivo de log, a reserva que o Laravel traz de fábrica.
+        $config = ['mail.default' => $driver, 'mail.mailers.failover.mailers' => [$driver]];
         // Mail API da Hostinger: com o SMTP preenchido ele fica de reserva, para o que a API não aceitou e para a mensagem com
         // Reply-To de outro domínio, que ela não leva (HostingerTransport).
         $hasSmtp = $driver === 'hostinger' && trim((string) ($c['host'] ?? '')) !== '';

@@ -75,8 +75,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-user', fn (User $me, User $user) => ! $user->is_superadmin || feature('superadmin.team', $me) ? Access::allow() : Access::deny('Superadmins são gerenciados só em Equipe.'));
 
         // Pedidos seguidos da mesma pessoa; as senhas erradas têm também um teto por rede e um por conta (LoginAttempts). No passo que
-        // não leva o e-mail (a senha que liga o Google), a pessoa é a sessão.
-        RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by((mb_strtolower((string) $r->input('email')) ?: ($r->hasSession() ? $r->session()->getId() : '')).'|'.$r->ip()));
+        // não leva o e-mail (a senha que liga o Google), a pessoa é a sessão. Lido como texto (`strict`): com uma lista no lugar dele,
+        // a recusa é a do formulário.
+        RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(($r->string('email', '', true)->lower()->value() ?: ($r->hasSession() ? $r->session()->getId() : '')).'|'.$r->ip()));
         // Foto do documento, CPF e documentos pedidos na assinatura: conferir custa mais que abrir a página, então o limite é
         // menor, mas de cada link e de cada coisa. Quem assina ao lado pela mesma internet não conta para ele, e o teto por
         // rede protege o servidor.
@@ -94,7 +95,7 @@ class AppServiceProvider extends ServiceProvider
         // tem vários celulares pelo mesmo endereço. O limitador roda antes do auth.token, então acha o dono pelo próprio token.
         RateLimiter::for('api', fn (Request $r) => Limit::perMinute(120)->by(ApiToken::limitKey($r->bearerToken()) ?? $r->ip()));
         // Troca de código, renovação e revogação do OAuth: por aplicativo e IP.
-        RateLimiter::for('oauth-token', fn (Request $r) => Limit::perMinute(60)->by('oauth-token:'.mb_substr((string) ($r->getUser() ?: $r->input('client_id')), 0, 64).'|'.$r->ip()));
+        RateLimiter::for('oauth-token', fn (Request $r) => Limit::perMinute(60)->by('oauth-token:'.mb_substr((string) ($r->getUser() ?: $r->string('client_id', '', true)), 0, 64).'|'.$r->ip()));
         // Fale conosco pelo site (pela API pública, com o IP repassado pelo site): 5 a cada 10 minutos por quem está no site.
         $visitor = fn (Request $r) => SiteApiKey::visitorIp($r);
         RateLimiter::for('site-api-contact', fn (Request $r) => Limit::perMinutes(10, 5)->by('site-contact:'.$visitor($r))->response(fn (Request $r, array $headers) => response()->json(

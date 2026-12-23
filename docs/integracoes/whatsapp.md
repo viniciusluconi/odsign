@@ -124,7 +124,9 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   (`recipients.code_via`, 22/12/2026). Na recuperação de senha, a tela cita as duas possibilidades para qualquer e-mail: o
   canal de verdade diria se a conta existe. Na verificação em duas etapas, sem SMS,
   a pessoa tenta de novo ou usa um código de recuperação. Os avisos não têm reserva: esperam na fila
-  (`SendWhatsAppQrMessage`, até 24 h), também com o número desconectado (22/12/2026), e depois ficam em Envios com falha.
+  (`SendWhatsAppQrMessage`, até 24 h), também com o número desconectado (22/12/2026), e depois ficam em Envios com falha. Se o
+  número só volta depois dessas 24 h (bloqueio ou cota com data), a mensagem falha na hora e quem enviou é avisado, em vez de ler que
+  ela sai sozinha.
   Na hora de sair, só vai o que ainda vale (`QueuedNotices`, `docs/integracoes/mail.md`); com o envelope em correção, o
   convite que não saiu espera por ela.
 - **Webhook:** `POST /webhooks/whatsapp-qr`, HMAC SHA-512 do corpo (`X-Webhook-Hmac`) com o segredo da integração. O WAHA

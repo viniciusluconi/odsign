@@ -16,6 +16,8 @@ final class NewEnvelopeModel {
     var subjectEdited = false
     /// A última tentativa ficou sem resposta: o envelope pode ter saído.
     var unanswered = false
+    /// Fotos escolhidas que ainda não entraram na lista.
+    var readingPhotos = false
     @ObservationIgnored private var sendKey = SendKey<EnvelopeDraft>()
 
     init(files: [UploadFile] = [], mode: SendMode = .standard) {
@@ -74,7 +76,7 @@ final class NewEnvelopeModel {
     func send(_ app: AppModel) async {
         attempted = true
         error = nil
-        guard !sending, draft.problems(capabilities: app.me?.capabilities).isEmpty else { return }
+        guard !sending, !readingPhotos, draft.problems(capabilities: app.me?.capabilities).isEmpty else { return }
         sending = true
         defer {
             sending = false
@@ -82,6 +84,8 @@ final class NewEnvelopeModel {
         }
         do {
             created = try await app.api.createEnvelope(draft, key: sendKey.key(for: draft))
+            // Saiu: o que vem agora é só atualizar os contadores, e a tela já é a da confirmação.
+            sending = false
             // Preparar fechou no meio do envio: a pessoa fica sabendo como terminou.
             if app.newEnvelope?.model !== self {
                 app.show(message: "Envelope enviado.")
@@ -90,7 +94,8 @@ final class NewEnvelopeModel {
             await app.refreshSummary()
             await app.loadHome()
         } catch {
-            unanswered = (error as? APIError) == APIError.noAnswer
+            // Uma tentativa sem resposta pode ter saído, seja qual for o erro das seguintes.
+            unanswered = unanswered || (error as? APIError) == APIError.noAnswer
             let text = app.sendingMessage(for: error)
             self.error = text
             if app.state == .signedIn, app.newEnvelope?.model !== self {
@@ -256,10 +261,10 @@ struct PrepareView: View {
             Button {
                 Task { await model.send(app) }
             } label: {
-                ButtonLabel("Enviar para assinatura", symbol: "paperplane.fill", loading: model.sending)
+                ButtonLabel("Enviar para assinatura", symbol: "paperplane.fill", loading: model.sending || model.readingPhotos)
             }
             .pill(.filled)
-            .disabled(model.sending)
+            .disabled(model.sending || model.readingPhotos)
             .accessibilityIdentifier("send-envelope")
         }
         .padding(.horizontal, Theme.pageMargin)
@@ -478,16 +483,24 @@ struct PrepareView: View {
         }
     }
 
+    /// Uma por vez, e as do iCloud demoram: até a última chegar, Enviar espera, para o envelope não sair sem ela.
     private func loadPhotos(_ items: [PhotosPickerItem]) async {
+        model.readingPhotos = true
+        defer { model.readingPhotos = false }
         var number = model.draft.files.filter { $0.mimeType == "image/jpeg" }.count
+        var lost = 0
         for item in items {
             guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data), let jpeg = image.jpegData(compressionQuality: 0.85) else {
+                lost += 1
                 continue
             }
             number += 1
             model.add(UploadFile(filename: "Foto \(number).jpg", mimeType: "image/jpeg", data: jpeg))
         }
         photoItems = []
+        if lost > 0 {
+            app.show(message: lost == 1 ? "Uma foto não pôde ser lida e ficou de fora." : "\(lost) fotos não puderam ser lidas e ficaram de fora.")
+        }
     }
 }
 

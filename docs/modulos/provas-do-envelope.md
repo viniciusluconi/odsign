@@ -63,12 +63,18 @@ o mesmo arquivo que vai para o documento final:
   `App\Services\Pdf\PageAnnotations` escreve a aparência antes, com a Arial do ODSign, numa atualização incremental do
   arquivo. A que o próprio qpdf gera corta o texto de várias linhas e perde o alinhamento.
 - **Camada desligada** no arquivo (rascunho, versão anterior) fica de fora, como na tela: o arquivo é regravado sem ela pelo
-  Ghostscript.
+  Ghostscript. O carimbo ou o campo ligado a uma camada desligada também.
+- **Caixa de seleção e botão de opção:** vale o desenho que o arquivo escolhe (`/AS`), como em todos os leitores, mesmo que o valor
+  do campo diga outra coisa; sem a escolha, o do valor, como na tela.
 - **Comentários, anexos e anotações ocultas**, que a tela não mostra, saem do arquivo no envio: quem assina recebe só o que vê.
-- **Links para fora** continuam funcionando, em todas as páginas (também nas giradas e recortadas). Links internos (sumário),
-  marcadores e anexos do PDF não vão para o documento final.
+  Também os arquivos embutidos no próprio PDF.
+- **Links para fora** continuam funcionando, em todas as páginas (também nas giradas e recortadas): os de site, e-mail e telefone
+  (`OdsFpdi::links`). O que não é endereço (uma variável do modelo que ficou sem trocar) fica só com o texto. Links internos
+  (sumário), marcadores e anexos do PDF não vão para o documento final.
 - **Conteúdo em trechos**: o qpdf junta o conteúdo de cada página num trecho só. O FPDI ignora em silêncio o trecho que não
   consegue abrir ou que passa de 32 MB, e a página sairia incompleta.
+- **Montagem no envio** (23/12/2026, `PdfService::inspect`): o arquivo é montado como no documento assinado, até o último byte. O que
+  não dá para montar é recusado ali, e não depois de todos assinarem.
 - O que não pode ser levado inteiro (formulário dinâmico do Adobe, valor com ideograma ou emoji sem desenho, servidor sem o
   qpdf) é recusado no envio, com o que fazer: imprimir em PDF e enviar o arquivo novo.
 

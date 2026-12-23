@@ -63,7 +63,7 @@ class ProfileController extends Controller
     public function requestEmail(Request $request, EmailChanges $changes): JsonResponse
     {
         $user = $request->user();
-        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
         $data = $request->validate([
             'email' => ['required', 'email:filter', 'max:190', Rule::unique('users')->ignore($user->id)],
             'current_password' => ['required', 'string'],

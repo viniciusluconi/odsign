@@ -300,7 +300,7 @@
             A {{ $tsa::NAME }} atesta que esta versão do documento já existia na data e hora indicadas. Emitido em <b>{{ $ts->issued_at->copy()->timezone('UTC')->format('d/m/Y H:i:s') }} UTC</b> ({{ $fmt($ts->issued_at) }} {{ $tz }}) · série {{ strtoupper((string) $ts->meta('serial')) }} · política {{ $ts->meta('policy') }}.
             O arquivo .tsr acompanha o pacote ZIP (openssl ts -verify). Autoridade independente da ICP-Brasil.
         @elseif ($ts && $ts->status === 'failed')
-            Não emitido até a geração deste comprovante: {{ $ts->last_error }} Situação atualizada em {!! $link($verifyUrl) !!}.
+            Não emitido até a geração deste comprovante. Situação atualizada em {!! $link($verifyUrl) !!}.
         @elseif ($ts)
             Pendente: solicitado e ainda não emitido em {{ $fmt(now()) }}. Situação atualizada em {!! $link($verifyUrl) !!}.
         @else
@@ -314,7 +314,7 @@
             Assinatura PAdES{{ ! empty($seal['policy']) ? ' ('.$seal['policy'].')' : '' }} aplicada a este PDF como última operação; confira no leitor de PDF ou em {!! $link($iti) !!}.
             @if (! empty($seal['development']))<div class="dev">CREDENCIAL DE DESENVOLVIMENTO — fictícia, sem validade jurídica (não é ICP-Brasil).</div>@endif
         @elseif (($sealProof ?? null) && $sealProof->status !== 'issued')
-            {{ $sealProof->status === 'failed' ? 'Não aplicado: '.$sealProof->last_error : 'Pendente: este arquivo ainda não tem o selo; a versão selada substitui esta assim que emitida.' }}
+            {{ $sealProof->status === 'failed' ? 'Não aplicado a este comprovante.' : 'Pendente: este arquivo ainda não tem o selo; a versão selada substitui esta assim que emitida.' }}
         @else
             Este comprovante não tem selo eletrônico.
         @endif

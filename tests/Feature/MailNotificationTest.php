@@ -15,6 +15,7 @@ use App\Services\IntegrationConfigurator;
 use App\Services\SigningService;
 use App\Support\Branding;
 use App\Support\Dates;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /** Integração de e-mail (SMTP/SES): sempre com Mail::fake ou mock, nunca um servidor real. */
@@ -367,6 +369,27 @@ class MailNotificationTest extends TestCase
         $this->assertCount(0, $this->mailsTo('um@teste.test', 'Expira em breve: '), 'o convite já trouxe a data limite');
         $this->assertNotNull(Recipient::findByToken($this->tokenFrom($invite[0])), 'o link do convite continua valendo');
         $this->assertTrue((bool) $env->fresh()->expire_warned);
+    }
+
+    /** "Expira em breve" sai às 9h de Brasília, uma vez, e nunca no dia em que a pessoa foi convidada: o convite já diz a data. */
+    #[TestWith([10, 2, '2026-12-30 09:00'])]
+    #[TestWith([3, 3, null])]
+    #[TestWith([4, 3, '2026-12-23 09:00'])]
+    public function test_the_expiration_warning_leaves_in_the_morning(int $days, int $before, ?string $when): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-22 14:30', 'America/Sao_Paulo'));
+        $sender = User::factory()->create();
+        $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]],
+            settings: ['reminder_enabled' => false, 'expire_enabled' => true, 'expire_after_days' => $days, 'expire_warn_days' => $before]);
+        $left = [];
+        for ($hour = Carbon::parse('2026-12-22 15:00', 'America/Sao_Paulo'); $env->fresh()->status !== 'expired'; $hour->addHour()) {
+            $this->travelTo($hour->copy());
+            $this->artisan('envelopes:process-schedules')->assertSuccessful();
+            for ($i = count($left), $n = $this->mailsTo('um@teste.test', 'Expira em breve: ')->count(); $i < $n; $i++) {
+                $left[] = $hour->format('Y-m-d H:i');
+            }
+        }
+        $this->assertSame($when ? [$when] : [], $left);
     }
 
     public function test_queued_mail_is_encrypted_so_links_and_tokens_are_not_readable_in_the_jobs_table(): void

@@ -78,7 +78,7 @@ php artisan support:atende --off                             # desliga o chat no
 
 Desligado é a configuração, sem mudar código: `php artisan support:atende --off` (chat e assistente) e `DOCS_DOMAIN=` vazio no
 `.env` (central; é também o padrão de `config/site.php`), com `php artisan config:clear`, `php artisan optimize` e o reinício de
-`queue` e `scheduler`. O que cada ponto faz (`HelpCenterOffTest`):
+`queue`, `queue-fast` e `scheduler`. O que cada ponto faz (`HelpCenterOffTest`):
 
 | Onde | Com o atendimento e a central desligados |
 |---|---|

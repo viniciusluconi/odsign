@@ -197,8 +197,12 @@ fun EnvelopePage(app: AppModel, id: String) {
         detail != null -> Refreshable(model.refreshing, onRefresh = {
             scope.launch {
                 model.refreshing = true
-                model.load(app)
-                model.refreshing = false
+                try {
+                    model.load(app)
+                } finally {
+                    // Também quando a pessoa sai da tela antes da resposta.
+                    model.refreshing = false
+                }
             }
         }) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {

@@ -4,6 +4,7 @@ namespace App\Services\WhatsApp\Qr;
 
 use App\Models\WhatsappMessage;
 use App\Support\Dates;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -50,6 +51,12 @@ class QrSender
             (bool) ($until = $this->qr->pausedUntil()) => 'Envios pelo QR Code parados até '.Dates::dateTime($until).': '.($this->qr->state()['pause_reason'] ?? 'limite do WhatsApp'),
             default => $this->overLimit(),
         };
+    }
+
+    /** O número só volta depois de $limit, o prazo de um aviso que está na fila? (sem data de volta, não dá para saber) */
+    public function stoppedPast(CarbonInterface $limit): bool
+    {
+        return (bool) $this->qr->pausedUntil()?->gt($limit);
     }
 
     /** Limite por hora ou por dia atingido (null: dentro dos limites). */

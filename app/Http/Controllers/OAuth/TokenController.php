@@ -24,7 +24,7 @@ class TokenController extends Controller
         try {
             $client = $this->server->authenticateClient($request);
             $input = $request->request->all();
-            $body = match ($request->request->get('grant_type')) {
+            $body = match ($input['grant_type'] ?? null) {
                 'authorization_code' => $this->server->exchangeCode($client, $input),
                 'refresh_token' => $this->server->refresh($client, $input),
                 null, '' => throw OAuthError::token('invalid_request', 'Informe o grant_type.'),

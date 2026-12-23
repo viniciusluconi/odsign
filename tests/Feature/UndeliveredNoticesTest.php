@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendWhatsAppQrMessage;
 use App\Models\ApiToken;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
@@ -21,6 +22,7 @@ use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -203,7 +205,7 @@ class UndeliveredNoticesTest extends TestCase
         $this->assertSame([], $this->bell());
         $this->travel(10)->minutes();
         $this->work();
-        $waiting = 'O convite de “Proposta” ainda não saiu para Bruno e Bia | O envio por WhatsApp está parado. A mensagem sai sozinha quando ele voltar. Se tiver pressa, corrija a forma de envio ou copie o link de assinatura no envelope.';
+        $waiting = 'O convite de “Proposta” ainda não saiu para Bruno e Bia | O envio por WhatsApp está parado. A mensagem sai sozinha se ele voltar em até 24 horas. Se tiver pressa, corrija a forma de envio ou copie o link de assinatura no envelope.';
         $this->assertSame([$waiting], $this->bell());
         $this->travel(3)->hours();
         $this->work();
@@ -219,6 +221,85 @@ class UndeliveredNoticesTest extends TestCase
     }
 
     /** O número está no ar e a fila anda no ritmo dele: esperar a vez não é problema. */
+    /** Número bloqueado até $hours horas à frente (463): o WAHA recusa o envio e diz até quando vale. */
+    protected function blockedFor(int $hours): void
+    {
+        $until = now()->addHours($hours);
+        Http::fake([
+            'waha:3000/api/sendText' => fn () => $until->isFuture() ? Http::response(['exception' => ['message' => 'server returned error 463']], 500) : Http::response(['id' => 'true_x@c.us_MSG'.uniqid(), 'ack' => 1], 201),
+            'waha:3000/api/*imelock*' => Http::response(['isActive' => true, 'timeEnforcementEnds' => $until->timestamp]),
+        ]);
+        $this->whatsappReady();
+    }
+
+    /** A fila e a varredura por este tempo, de 20 em 20 minutos. */
+    protected function hours(int $hours): void
+    {
+        for ($i = 0; $i < $hours * 3; $i++) {
+            $this->work();
+            $this->artisan('notifications:sweep')->run();
+            $this->travel(20)->minutes();
+        }
+    }
+
+    /** O número só volta depois do prazo da mensagem: ela não promete sair sozinha, quem enviou sabe logo, e o Reenviar de mais tarde sai. */
+    public function test_number_stopped_for_longer_than_the_message_waits(): void
+    {
+        $this->blockedFor(30);
+        $env = $this->sent($this->sender, [$this->person('Bruno', null, '(11) 98765-4321')], ['subject' => 'Proposta']);
+        $this->hours(1);
+        $this->assertSame('failed', WhatsappMessage::sole()->status);
+        $this->assertSame(['O convite de “Proposta” não chegou a Bruno | Por WhatsApp: não conseguimos enviar agora. Reenvie mais tarde, corrija a forma de envio ou copie o link de assinatura no envelope.'], $this->bell());
+
+        $this->hours(7);
+        // Agora faltam 22 horas: a mensagem nova espera.
+        $this->post(route('envelopes.resend', $env))->assertSessionHas('success', 'O convite ainda não saiu para Bruno. O envio por WhatsApp está parado. A mensagem sai sozinha se ele voltar em até 24 horas.');
+        $this->hours(26);
+        $this->assertSame(['failed', 'accepted'], WhatsappMessage::orderBy('id')->pluck('status')->all(), 'quando o número volta, o reenviado sai');
+    }
+
+    /** Trocado para o e-mail durante o bloqueio, o convite chegou: a mensagem antiga que vence na fila não vira aviso de falha. */
+    public function test_invite_moved_to_email_is_not_reported_when_the_old_message_expires(): void
+    {
+        $this->number('WORKING');
+        $this->whatsappReady();
+        $this->number('FAILED');
+        $env = $this->sent($this->sender, [$this->person('Bruno', null, '(11) 98765-4321')], ['subject' => 'Proposta']);
+        $this->hours(2);
+        $this->assertCount(1, $this->bell(), 'ainda não saiu');
+        $this->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $this->sendFromScreen($env->fresh(), $this->screenPayload($env, [$env->recipients[0]->id => ['channel' => 'email', 'email' => 'bruno@teste.test', 'phone' => null]]))->assertSessionHasNoErrors();
+        $message = WhatsappMessage::sole();
+        (new SendWhatsAppQrMessage($message->id, 'convite'))->failed(new MaxAttemptsExceededException);
+        $this->assertSame('canceled', $message->fresh()->status);
+        $this->assertCount(1, $this->bell());
+    }
+
+    /** O convite venceu na fila com a correção aberta por dias: quem desiste dela chama a pessoa de novo. */
+    #[TestWith(['whatsapp'])]
+    #[TestWith(['sms'])]
+    public function test_giving_up_a_long_correction_invites_who_was_left_out(string $channel): void
+    {
+        $down = true;
+        $sent = 0;
+        Http::fake(['smsmais.com/send' => function (HttpRequest $r) use (&$down, &$sent) {
+            $sent += $down ? 0 : 1;
+
+            return $down ? Http::response(['error' => 'busy'], 503) : Http::response([['id' => 1001, 'to' => $r['messages'][0]['destinations'][0]['to'], 'msg' => $r['messages'][0]['msg'], 'externalId' => $r['messages'][0]['id']]]);
+        }]);
+        $channel === 'sms' ? $this->smsReady(['signing_invite', 'signing_reminder', 'envelope_completed']) : $this->whatsappReady();
+        $env = $this->sent($this->sender, [$this->person('Bruno', null, '(11) 98765-4321', ['channel' => $channel])], ['subject' => 'Proposta']);
+        $this->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $this->hours(5);
+        $down = false;
+        $this->travel(3)->days();
+        $this->hours(1);
+        $this->post(route('envelopes.correct.cancel', $env))->assertSessionHasNoErrors();
+        $this->hours(1);
+        $this->assertSame(1, $channel === 'sms' ? $sent : $this->whatsappTexts()->count());
+        $this->assertSame([], $this->bell());
+    }
+
     public function test_queue_moving_at_the_pace_of_the_number_is_not_a_problem(): void
     {
         $this->whatsappReady();
@@ -250,7 +331,7 @@ class UndeliveredNoticesTest extends TestCase
         }
         $this->travel(35)->minutes();
         $this->work();
-        $this->assertSame(['Os convites do envio em massa “Alunos 2027” ainda não saíram | O envio por WhatsApp está parado. A mensagem sai sozinha quando ele voltar.'], $this->bell());
+        $this->assertSame(['Os convites do envio em massa “Alunos 2027” ainda não saíram | O envio por WhatsApp está parado. A mensagem sai sozinha se ele voltar em até 24 horas.'], $this->bell());
         $this->assertSame(route('batches.show', $batch, false), NotificationCatalog::present(UserNotification::where('user_id', $this->sender->id)->where('type', 'envelope.delivery_failed')->sole())['url']);
     }
 
@@ -281,7 +362,7 @@ class UndeliveredNoticesTest extends TestCase
         $remind = fn () => $this->travel(10)->minutes() ?? $this->post(route('envelopes.recipients.remind', [$env, $env->recipients->first()]));
         $remind()->assertSessionHas('success', 'Lembrete enviado a Bruno.');
         $this->work();
-        $stopped = 'O envio por WhatsApp está parado. A mensagem sai sozinha quando ele voltar.';
+        $stopped = 'O envio por WhatsApp está parado. A mensagem sai sozinha se ele voltar em até 24 horas.';
         $sent = 2;
         foreach (['FAILED', 'MISSING', 'UNREACHABLE', 'bloqueado'] as $down) {
             app(QrConnection::class)->remember($down === 'bloqueado' ? ['paused_until' => now()->addHours(2)->toIso8601String()] : ['status' => $down]);
@@ -368,7 +449,7 @@ class UndeliveredNoticesTest extends TestCase
         $resend();
         $this->number('FAILED');
         WhatsappMessage::where('status', 'queued')->delete();
-        $held = '"Proposta" foi reenviado, mas ainda não saiu para Bruno e Caio. O envio por WhatsApp está parado. A mensagem sai sozinha quando ele voltar.';
+        $held = '"Proposta" foi reenviado, mas ainda não saiu para Bruno e Caio. O envio por WhatsApp está parado. A mensagem sai sozinha se ele voltar em até 24 horas.';
         $resend()->assertSessionHas('success', $held);
         $resend()->assertSessionHas('success', $held); // o de antes ainda está na fila
 
@@ -393,7 +474,7 @@ class UndeliveredNoticesTest extends TestCase
         $this->number('FAILED');
 
         $this->post(route($route, str_ends_with($route, 'remind') ? [$env, $bruno] : $env))
-            ->assertSessionHas('success', "{$message} O envio por WhatsApp está parado. A mensagem sai sozinha quando ele voltar.");
+            ->assertSessionHas('success', "{$message} O envio por WhatsApp está parado. A mensagem sai sozinha se ele voltar em até 24 horas.");
         $this->assertSame(['signing_invite'], WhatsappMessage::pluck('action')->all());
         $this->number('WORKING');
         $this->travel(3)->hours();

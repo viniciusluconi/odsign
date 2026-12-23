@@ -184,8 +184,12 @@ class CompletionCertificateTest extends TestCase
         $this->assertSame(['failed', 'failed'], [$env->proof('timestamp')->status, $env->proof('seal')->status]);
         $words = $this->words($this->download($env, 'certificate'));
         $this->assertStringContainsString('Não emitido até a geração deste comprovante', $words);
-        $this->assertStringContainsString('Não aplicado: O certificado de selo expirou em', $words);
+        $this->assertStringContainsString('Não aplicado a este comprovante', $words);
         $this->assertStringNotContainsString('Pendente', $words);
+        // O motivo técnico é da equipe: quem recebe o documento não tem o que fazer com ele.
+        foreach ([$words, $this->package($this->download($env, 'package'))['LEIA-ME.txt']] as $text) {
+            $this->assertDoesNotMatchRegularExpression('/Superadmin|tentativa|FreeTSA indispon|expirou/i', $text);
+        }
     }
 
     /** O selado nunca é regravado: o carimbo que chega depois aparece na verificação e na tela. */

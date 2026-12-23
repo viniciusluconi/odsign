@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToAccount;
 use App\Models\Concerns\LogsActivity;
 use App\Support\Dates;
 use App\Support\NameSearch;
+use App\Support\RowLock;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -194,13 +195,12 @@ class Envelope extends Model
     /**
      * Trava a linha do envelope até o fim da transação e lê a situação gravada agora. Assinar, recusar, anular, corrigir,
      * expirar e concluir passam por aqui antes de gravar: vale quem chegou primeiro, e o outro vê a situação nova em vez de
-     * escrever por cima dela com a que leu no começo da requisição. No PostgreSQL, a trava é a que não segura os registros na
-     * trilha (a chave estrangeira deles lê esta linha): quem abre o documento não espera outra pessoa assinar ou concluir.
+     * escrever por cima dela com a que leu no começo da requisição. A trava não segura os registros na trilha (RowLock): quem abre
+     * o documento não espera outra pessoa assinar ou concluir.
      */
     public function lockStatus(): string
     {
-        $query = static::withoutGlobalScopes()->whereKey($this->getKey());
-        $status = (string) $query->lock($query->getConnection()->getDriverName() === 'pgsql' ? 'for no key update' : true)->value('status');
+        $status = (string) RowLock::on(static::withoutGlobalScopes()->whereKey($this->getKey()))->value('status');
         $this->setAttribute('status', $status)->syncOriginalAttribute('status');
 
         return $status;

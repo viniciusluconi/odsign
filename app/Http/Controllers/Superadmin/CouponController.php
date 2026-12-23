@@ -126,7 +126,7 @@ class CouponController extends Controller
     protected function validated(Request $request, ?Coupon $coupon = null): array
     {
         if (! $coupon) {
-            $request->merge(['code' => Coupon::normalize($request->input('code'))]);
+            $request->merge(['code' => Coupon::normalize($request->string('code', '', true)->value())]);
         }
         $planIds = $this->planOptions()->keys()->all();
         $rules = [

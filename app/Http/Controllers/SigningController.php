@@ -122,7 +122,7 @@ class SigningController extends Controller
                 // Documento assinado exibido na própria página depois da conclusão.
                 'final_url' => $state === 'completed' && $e->final_document_path && ! $locked ? route('signing.final', $token) : null,
                 'proofs' => $e->final_document_path ? ['package' => $e->hasIssuedProofs(), 'timestamp_issued' => (bool) $e->proof('timestamp')?->isIssued()] : null,
-                'expires_at' => Presenter::date($e->expires_at),
+                'expires_at' => Presenter::date($e->deadline()),
             ],
             'recipient' => [
                 'id' => $r->id,

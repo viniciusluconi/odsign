@@ -42,7 +42,8 @@ class Presenter
             'sender_avatar_url' => $e->sender?->avatarUrl(),
             'folder_id' => $e->folder_id,
             'updated_at' => self::date($e->updated_at),
-            'expires_at' => self::date($e->expires_at),
+            // O fim do dia do prazo: o envelope enviado até 22/12/2026 guarda a hora do envio, e os apps o davam por vencido nela.
+            'expires_at' => self::date($e->deadline()),
             // A exclusão é definitiva (02/12/2026): o campo fica na API v1 só pela compatibilidade.
             'deleted' => false,
         ];
@@ -106,7 +107,7 @@ class Presenter
             'completed_at' => self::date($e->completed_at),
             'voided_at' => self::date($e->voided_at),
             'declined_at' => self::date($e->declined_at),
-            'expires_at' => self::date($e->expires_at),
+            'expires_at' => self::date($e->deadline()),
             'updated_at' => self::date($e->updated_at),
             'deleted_at' => null,
             'documents' => $e->documents->map(fn (Document $d) => self::document($d))->values(),

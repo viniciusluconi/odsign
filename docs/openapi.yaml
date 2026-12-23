@@ -1045,6 +1045,10 @@ paths:
         `Content-Disposition`. Antes da conclusão, todos os tipos respondem `404` ("Documento ainda não
         concluído."); o carimbo do tempo responde `404` enquanto não for emitido.
 
+        O documento assinado é montado alguns segundos depois da última assinatura: espere o evento
+        `envelope.completed` do webhook, ou a situação `completed` na consulta. O envelope só com cópias, sem
+        ninguém para assinar, também conclui assim, logo depois do envio.
+
         | `kind` | Arquivo |
         |---|---|
         | `signed` | **Documento assinado** (PDF): os documentos com a trilha de assinaturas no fim. É o arquivo do `final_sha256` |
@@ -2769,7 +2773,7 @@ components:
         channel:
           allOf:
             - "$ref": "#/components/schemas/Channel"
-          description: "Forma de envio do convite e dos lembretes. Sem ela, vale a do modelo quando o pedido traz o `phone`; sem o `phone`, é o e-mail."
+          description: "Forma de envio do convite e dos lembretes. Sem ela, vale a do modelo quando o pedido traz o `phone`; sem o `phone`, é o e-mail, a não ser que o `email` seja o da pessoa do modelo: aí valem o celular e a forma de envio dela."
         auth_method:
           "$ref": "#/components/schemas/AuthMethod"
         auth_methods:

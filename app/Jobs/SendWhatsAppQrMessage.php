@@ -16,13 +16,17 @@ use Illuminate\Queue\MaxAttemptsExceededException;
 /**
  * Aviso de envelope (convite, lembrete, documento concluído) pelo WhatsApp por QR Code, no horário reservado pelo
  * QrSender::nextSlot e na vez dele (claimTurn). Com o freio (sessão fora, 463, 475) ou os limites por hora e por dia, volta
- * para a fila e espera, por até 24 h; o que perdeu o sentido na espera não sai (QueuedNotices). Falhas de rede são tentadas
+ * para a fila e espera, por até 24 h; se o número só volta depois disso, falha já, para quem enviou saber (sino). O que perdeu
+ * o sentido na espera não sai (QueuedNotices). Falhas de rede são tentadas
  * de novo (3 vezes), o envio sem resposta não, e o resto fica como "Falhou" em Envios com falha. O payload vai cifrado: leva
  * o texto completo, com o link pessoal.
  */
 class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
+
+    /** Quanto um aviso espera pelo número. */
+    public const WAIT_HOURS = 24;
 
     public int $maxExceptions = 3;
 
@@ -38,7 +42,7 @@ class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
 
     public function retryUntil(): DateTimeInterface
     {
-        return now()->addDay();
+        return now()->addHours(self::WAIT_HOURS);
     }
 
     public function handle(QrSender $sender): void
@@ -61,8 +65,7 @@ class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
             return;
         }
         if ($reason = $sender->blocked()) {
-            $message->update(['error' => $reason]);
-            $this->release($sender->retryIn());
+            $this->wait($message, $sender, $reason);
 
             return;
         }
@@ -76,7 +79,7 @@ class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
             $sender->deliver($message, $this->text, notice: true);
         } catch (WahaException $e) {
             if ($e->restriction || $e->sessionDown) {
-                $this->release($sender->retryIn());
+                $this->wait($message, $sender, $sender->blocked() ?? $e->getMessage());
 
                 return;
             }
@@ -92,10 +95,23 @@ class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
         $notices->left($message, $notice);
     }
 
+    /** O número parou: o aviso volta para a fila ou, se ele só volta depois do prazo do aviso, falha agora, e não daqui a dias. */
+    protected function wait(WhatsappMessage $message, QrSender $sender, string $reason): void
+    {
+        if ($sender->stoppedPast($message->created_at->copy()->addHours(self::WAIT_HOURS))) {
+            $message->update(['status' => 'failed', 'failed_at' => now(), 'error' => $reason]);
+
+            return;
+        }
+        $message->update(['error' => $reason]);
+        $this->release($sender->retryIn());
+    }
+
     public function failed(?\Throwable $e): void
     {
         $message = WhatsappMessage::find($this->messageId);
-        if ($message && $message->status === 'queued') {
+        // O que perdeu o sentido na espera (o convite já foi por e-mail, a pessoa assinou) fica cancelado, sem aviso de falha.
+        if ($message && $message->status === 'queued' && ! app(QueuedNotices::class)->drops($message, $this->notice ?? null)) {
             $message->update(['status' => 'failed', 'failed_at' => now(), 'error' => $message->error ?: ($e instanceof MaxAttemptsExceededException ? 'O envio demorou demais e foi cancelado.' : 'Falha no envio: '.($e?->getMessage() ?? 'erro desconhecido'))]);
         }
     }

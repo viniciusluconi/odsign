@@ -45,7 +45,7 @@ class PagedModel<T, K : Any>(private val id: (T) -> Any, private val fetch: susp
     /** Só depois de uma resposta boa: com erro ou carregando, a lista vazia não quer dizer nada. */
     val isEmpty: Boolean get() = list.answered && items.isEmpty()
 
-    /** Ao voltar para a mesma lista, as páginas que já estavam nela vêm de novo, e a pessoa continua onde estava. */
+    /** Ao voltar para a mesma lista, ela vem de novo (até [RELOADED_PAGES] páginas), e a pessoa continua onde estava. */
     suspend fun reload(app: AppModel, key: K, fromTheTop: Boolean = false) {
         val another = list.loaded != key
         val shown = if (another || fromTheTop) 0 else items.size
@@ -53,11 +53,14 @@ class PagedModel<T, K : Any>(private val id: (T) -> Any, private val fetch: susp
         loading = another
         try {
             var fresh = PagedList<T, K>().wanting(key).first(key, fetch(app, key, null))
-            while (fresh.items.size < shown) {
+            var pages = 1
+            // Muito abaixo na lista, só o começo vem de novo: cada página é um pedido, e o servidor aceita um tanto por minuto.
+            while (fresh.items.size < shown && pages < RELOADED_PAGES) {
                 val cursor = fresh.nextToAsk ?: break
                 fresh = fresh.asking(cursor).more(key, cursor, fetch(app, key, cursor), id)
+                pages += 1
             }
-            list = list.replacedBy(fresh)
+            list = if (fresh.items.size < shown) list.startingWith(fresh, id) else list.replacedBy(fresh)
             error = null
             moreError = null
             // Vale no próximo desenho: a carga não espera a lista aparecer nem o dedo que a arrasta.
@@ -107,6 +110,8 @@ class PagedModel<T, K : Any>(private val id: (T) -> Any, private val fetch: susp
         moreError = null
     }
 }
+
+private const val RELOADED_PAGES = 5
 
 /**
  * Pede a página seguinte quando o fim da lista se aproxima; o pedido não depende do que a lista desenha enquanto espera, e o

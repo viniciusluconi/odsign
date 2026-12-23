@@ -44,7 +44,8 @@ services:
       BACKEND: http://app:8000
       RESOLVERS: 127.0.0.11
       RESOLVER_CONFIG: "valid=5s ipv6=off"
-      NGINX_WORKER_PROCESSES: "2"
+      # Um envelope com milhares de valores ocupa um processo por alguns segundos: com quatro, os outros pedidos seguem (+4 MB).
+      NGINX_WORKER_PROCESSES: "4"
       MODSEC_RULE_ENGINE: "On"
       # 30 MB, como o nginx (client_max_body_size) e o PHP (post_max_size): quem passa recebe o 413 deles, e não um 403 daqui.
       MODSEC_REQ_BODY_LIMIT: "31457280"

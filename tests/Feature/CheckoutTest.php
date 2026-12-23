@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Billing\BillingService;
 use App\Support\Dates;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -214,6 +215,33 @@ class CheckoutTest extends TestCase
         $this->actingAs($admin)->postJson(route('settings.plan.checkout'), $this->card())->assertStatus(429);
         // Pix continua liberado.
         $this->assertNotSame(429, $this->actingAs($admin)->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix'])->status());
+    }
+
+    /** Pagamento que falha é o que mais escreve no log: com o Asaas recusando, fora do ar ou devolvendo os dados, e com um erro nosso no meio. */
+    public function test_the_card_never_reaches_the_log_or_the_database_when_the_payment_fails(): void
+    {
+        $log = storage_path('logs/cartao.log');
+        config(['logging.default' => 'cartao', 'logging.channels.cartao' => ['driver' => 'single', 'path' => $log, 'level' => 'debug']]);
+        $answers = [
+            'recusado' => fn () => Http::response(['errors' => [['code' => 'invalid_creditCard', 'description' => 'Cartão recusado.']]], 400),
+            'devolve os dados' => fn (HttpRequest $r) => Http::response(['errors' => [['description' => 'Dados inválidos: '.$r->body()]], 'request' => $r->data()], 400),
+            'fora do ar' => fn (HttpRequest $r) => Http::response('<html>'.$r->body(), 503),
+            'sem conexão' => fn () => throw new ConnectionException('cURL error 28: Operation timed out'),
+            'erro nosso' => fn () => throw new \LogicException('Falha interna no meio do pagamento'),
+        ];
+        foreach ($answers as $case => $answer) {
+            Http::swap(new Factory);
+            $this->fakeAsaas('PENDING', 'CREDIT_CARD', ['*/subscriptions' => $answer]);
+            $this->actingAs($this->admin(['document' => '529.982.247-25']))->post(route('settings.plan.checkout'), $this->card());
+            $this->assertNotSame('active', Subscription::latest('id')->value('status'), $case);
+            $stored = collect(['subscriptions', 'payments', 'activity_log', 'accounts', 'user_notifications', 'jobs', 'failed_jobs', 'sessions', 'cache'])->map(fn (string $t) => DB::table($t)->get());
+            $written = json_encode([$stored, session()->all()], JSON_UNESCAPED_SLASHES).(string) @file_get_contents($log);
+            foreach (['4111 1111', '41111111', '"023"', 'ccv', '12/'.substr((string) (now()->year + 3), 2)] as $secret) {
+                $this->assertStringNotContainsString($secret, $written, "{$case}: {$secret}");
+            }
+        }
+        $this->assertStringContainsString('Falha interna no meio do pagamento', (string) file_get_contents($log), 'o log estava ligado');
+        @unlink($log);
     }
 
     public function test_card_without_answer_from_asaas_is_never_retried_blindly_and_is_reconciled(): void

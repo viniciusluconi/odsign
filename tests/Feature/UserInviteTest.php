@@ -3,12 +3,14 @@
 namespace Tests\Feature;
 
 use App\Mail\EnvelopeNotification;
+use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\User;
 use App\Services\Auth\PasswordLinks;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -195,5 +197,26 @@ class UserInviteTest extends TestCase
         $this->assertTrue($this->get((string) $mail->actionUrl)->viewData('page')['props']['action'] !== null, 'abre com a sessão do app aberta');
 
         $this->withSession(['impersonator_id' => User::factory()->superadmin()->create()->id])->post(route('settings.password.link'))->assertForbidden();
+    }
+
+    /** A equipe corrige o endereço do convite e, no mesmo Salvar, muda a conta ou bloqueia: o convite sai de novo, ou a tela diz que não saiu. */
+    #[TestWith(['nada mais'])]
+    #[TestWith(['a conta'])]
+    #[TestWith(['o bloqueio'])]
+    public function test_the_invite_corrected_by_the_team_with_another_change(string $also): void
+    {
+        $admin = User::factory()->create(['last_login_at' => now()]);
+        $this->actingAs($admin)->post(route('settings.users.store'), ['name' => 'Bia', 'email' => 'bia@errado.test', 'role' => 'sender'])->assertSessionHasNoErrors();
+        $bia = User::where('email', 'bia@errado.test')->sole();
+        $account = $also === 'a conta' ? Account::factory()->create(['name' => 'Conta Nova']) : $bia->account;
+        $this->actingAs(User::factory()->superadmin()->create())->put(route('superadmin.users.update', $bia), ['name' => 'Bia', 'email' => 'bia@certo.test', 'role' => 'sender',
+            'account_id' => $account->id, 'status' => $also === 'o bloqueio' ? 'blocked' : 'active'])->assertSessionHasNoErrors()
+            ->assertSessionHas('success', fn (string $m) => str_contains($m, $also === 'o bloqueio' ? 'O convite não foi enviado' : 'Enviamos o convite para bia@certo.test'));
+
+        $mails = $this->mailsTo('bia@certo.test');
+        $this->assertCount($also === 'o bloqueio' ? 0 : 1, $mails);
+        if ($mails->isNotEmpty()) {
+            $this->assertStringContainsString($account->name, json_encode([$mails[0]->heading, $mails[0]->lines, $mails[0]->details], JSON_UNESCAPED_UNICODE));
+        }
     }
 }

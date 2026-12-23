@@ -1,11 +1,13 @@
 package br.com.odsign.app
 
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,5 +120,68 @@ class LibraryScreensTest : ScreenTest() {
         compose.onNodeWithTag("use-template").performClick()
         waitUntil { server.calls("POST templates/m1/use").isNotEmpty() }
         assertTrue(server.body("POST templates/m1/use").contains("\"phone\":\"+4791234567\""))
+    }
+
+    /** Sair da página no meio do envio não esconde a recusa do servidor, como o limite do mês. */
+    @Test
+    fun refusalAfterLeavingTheTemplateIsTold() {
+        val server = TestServer().apply {
+            answer = { request, route ->
+                when {
+                    request.method == "GET" && route == "templates/m1" -> TestServer.json(
+                        """{"data":{"id":"m1","name":"Termo","documents":1,"documents_list":[{"id":1,"name":"Termo.pdf","pages":1}],"recipients":[{"id":1,"role":"Cliente","name":"Ana","email":"ana@x.test","channel":"email"}]}}""",
+                    )
+                    request.method == "POST" && route == "templates/m1/use" ->
+                        TestServer.json("""{"message":"O limite de envelopes do mês foi atingido.","errors":{"envelope":["O limite de envelopes do mês foi atingido."]}}""", 422)
+                    else -> null
+                }
+            }
+        }
+        val app = launch(server)
+        waitFor("Visão geral")
+        compose.runOnIdle { app.navigate(Destination.TEMPLATES); app.push(Route.Template("m1")) }
+        waitForTag("role-0-name")
+        server.latency = 1_000
+        compose.onNodeWithTag("use-template").performScrollTo().performClick()
+        waitUntil { server.calls("POST templates/m1/use").isNotEmpty() }
+        pressBack()
+        server.latency = 0
+        waitUntil { app.toast != null }
+        assertEquals("O limite de envelopes do mês foi atingido.", app.toast?.message)
+    }
+
+    /** Só o campo da forma de envio aparece: o pedaço que ficou no outro não vai, porque ninguém teria como corrigir o erro dele. */
+    @Test
+    fun whatIsLeftHalfTypedInTheHiddenFieldIsNotSent() {
+        val server = TestServer().apply {
+            answer = { request, route ->
+                if (request.method == "GET" && route == "templates/m1") {
+                    TestServer.json(
+                        """{"data":{"id":"m1","name":"Termo","documents":1,"documents_list":[{"id":1,"name":"Termo.pdf","pages":1}],
+                           "recipients":[{"id":1,"role":"Cliente","name":"Ana","channel":"whatsapp"},{"id":2,"role":"Fiador","name":"Bia","channel":"email"}]}}""",
+                    )
+                } else {
+                    null
+                }
+            }
+        }
+        val app = launch(server)
+        waitFor("Visão geral")
+        compose.runOnIdle { app.push(Route.Template("m1")) }
+        waitForTag("role-0-phone")
+        compose.onNodeWithTag("role-0-phone").performTextReplacement("119876")
+        compose.onAllNodesWithText("E-mail")[0].performScrollTo().performClick()
+        waitForTag("role-0-email")
+        compose.onNodeWithTag("role-0-email").performTextReplacement("ana@x.test")
+        compose.onNodeWithTag("role-1-email").performScrollTo().performTextReplacement("bia@")
+        compose.onAllNodesWithText("WhatsApp")[1].performScrollTo().performClick()
+        waitForTag("role-1-phone")
+        compose.onNodeWithTag("role-1-phone").performScrollTo().performTextReplacement("21987654321")
+        compose.onNodeWithTag("template").performScrollToNode(hasTestTag("use-template"))
+        compose.onNodeWithTag("use-template").performClick()
+        waitUntil { server.calls("POST templates/m1/use").isNotEmpty() }
+        val people = server.body("POST templates/m1/use")
+        assertTrue(people, people.contains("ana@x.test") && people.contains("+5521987654321"))
+        assertFalse(people, people.contains("9876\"") || people.contains("bia@"))
     }
 }

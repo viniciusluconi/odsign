@@ -223,7 +223,7 @@ fun Workspace(app: AppModel) {
             app.newEnvelope?.let { request ->
                 Box(Modifier.semantics { contentDescription = "Enviar documento" }) {
                     androidx.compose.runtime.key(request.id) {
-                        PreparePage(app, request, onClose = { app.newEnvelope = null })
+                        PreparePage(app, request, onClose = app::closeEnvelope)
                     }
                 }
             }

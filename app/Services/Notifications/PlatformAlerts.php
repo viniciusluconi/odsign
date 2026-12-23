@@ -279,6 +279,7 @@ class PlatformAlerts
             'kind' => $proof->kind === 'seal' ? 'selo eletrônico' : 'carimbo do tempo',
             'account' => Account::query()->whereKey($proof->account_id)->value('name'),
             'error' => $proof->last_error,
+            'final' => false, // junta com o documento sem selo (documentNotSealed), que não tem volta; esta prova dá para reemitir
         ], 'envelope_proof', $proof->id, 'proofs-failed'));
     }
 

@@ -44,6 +44,9 @@ fun WhatsAppPage(app: AppModel) {
             if (!ready) {
                 val reason = when {
                     feature?.locked != null -> "O aceite via WhatsApp faz parte do plano ${feature.locked}. Fale com o administrador da conta."
+                    // O motivo do servidor, como no site: o do plano e o do limite são uma frase inteira; os outros completam a nossa.
+                    feature?.reason != null && feature.code in listOf("plan", "quota") ->
+                        "${feature.reason?.replaceFirstChar(Char::uppercaseChar)} Fale com o administrador da conta."
                     feature?.reason != null -> "O aceite via WhatsApp ${feature.reason} Fale com o administrador da conta."
                     else -> "O aceite via WhatsApp não está disponível para esta conta."
                 }

@@ -7,6 +7,7 @@ use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\Integration;
 use App\Models\Plan;
+use App\Models\Setting;
 use App\Models\SmsAction;
 use App\Models\User;
 use App\Models\UserNotification;
@@ -22,9 +23,11 @@ use App\Services\WhatsApp\WhatsAppCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Services\WhatsApp\WhatsAppSigning;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -372,5 +375,30 @@ class WhatsAppQrTest extends TestCase
         unset($config['gows']['storage']['contacts']);
         $start();
         $this->assertSame(2, $puts());
+    }
+
+    /** Enquanto a conferência de 5 em 5 minutos espera o WAHA, um envio pode pausar o número (475), ou a equipe, retomar: vale o que foi gravado por último. */
+    #[TestWith([null, '2027-01-02T12:00:00+00:00'])]
+    #[TestWith(['2027-01-02T12:00:00+00:00', null])]
+    public function test_the_check_does_not_undo_what_changed_while_it_waited(?string $before, ?string $after): void
+    {
+        $this->qrReady();
+        app(QrConnection::class)->remember(['paused_until' => $before]);
+        Setting::get('app.name'); // o cache dos ajustes já está cheio
+        $this->app->forgetScopedInstances(); // a conferência é outro processo
+        $asked = false;
+        Http::fake(function (HttpRequest $r) use (&$asked, $after) {
+            if (str_contains($r->url(), '/api/sessions/') && ! $asked) {
+                $asked = true;
+                $row = Setting::query()->whereKey(QrConnection::STATE_KEY);
+                $row->update(['value' => json_encode(['paused_until' => $after] + json_decode((string) $row->value('value'), true))]);
+                Cache::store()->forget('settings.all');
+            }
+
+            return Http::response(['name' => 'odsign', 'status' => 'WORKING', 'me' => ['id' => '5511999990000@c.us', 'pushName' => 'ODSign']]);
+        });
+        $this->artisan('whatsapp:qr-check')->assertSuccessful();
+        $this->app->forgetScopedInstances();
+        $this->assertSame([true, $after], [$asked, app(QrConnection::class)->state()['paused_until']]);
     }
 }

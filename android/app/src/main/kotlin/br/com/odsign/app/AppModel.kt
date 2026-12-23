@@ -183,6 +183,9 @@ class AppModel(
 
     /** O envelope em montagem quando a sessão caiu, com o usuário dele: volta se a mesma pessoa entrar de novo. */
     private var keptEnvelope: Pair<Int, NewEnvelopeRequest>? = null
+
+    /** Os arquivos que esperavam quando a sessão caiu, com o dono: o que chega depois, na entrada, é de quem entrar. */
+    private var keptFiles: Pair<Int, List<UploadFile>>? = null
     private var loadingAccount = false
     private val logouts = Mutex()
     private var backgroundedAt: Long? = null
@@ -267,6 +270,8 @@ class AppModel(
             if (person == session.data.user.id) newEnvelope = request
         }
         keptEnvelope = null
+        keptFiles?.let { (person, files) -> if (person == session.data.user.id) waitingFiles.addAll(0, files) }
+        keptFiles = null
         openWaiting()
         requestPushPermission()
         launch { finishLogouts() }
@@ -278,6 +283,7 @@ class AppModel(
         waitingLink = null
         waitingFiles.clear()
         keptEnvelope = null
+        keptFiles = null
         forgetSession()
         launch { finishLogouts() }
     }
@@ -301,6 +307,10 @@ class AppModel(
         val open = newEnvelope?.takeIf { it.model.stage == DraftStage.EDITING || it.model.stage == DraftStage.SENDING }
         forgetSession()
         if (person != null && open != null) keptEnvelope = person to open
+        if (person != null && waitingFiles.isNotEmpty()) {
+            keptFiles = person to waitingFiles.toList()
+            waitingFiles.clear()
+        }
         auth.error = ApiError.Unauthorized.message
     }
 
@@ -448,6 +458,13 @@ class AppModel(
         linkToConfirm = null
         newEnvelope = null
         open(link)
+        openWaiting()
+    }
+
+    /** Preparar fechou, com o envelope enviado ou descartado: abre o que esperava por isso. */
+    fun closeEnvelope() {
+        newEnvelope = null
+        openWaiting()
     }
 
     private fun show(link: DeepLink) {
@@ -473,12 +490,15 @@ class AppModel(
             waitingLink = null
             open(it)
         }
+        // Com um envelope em montagem na tela (o envio dele falhou, ou ele voltou com a sessão), o arquivo que chegou depois é de
+        // outro envio: espera este sair ou fechar.
+        if (draftStage == DraftStage.EDITING || draftStage == DraftStage.SENDING) return
         val files = waitingFiles.toList()
         waitingFiles.clear()
         files.forEach(::receivedFile)
     }
 
-    /** Um envio terminou: abre o que chegou no meio dele, e a confirmação do envio vira um aviso. */
+    /** Um envio terminou: abre o que chegou no meio dele, e a confirmação do envio vira um aviso. Se ele falhou, os arquivos esperam. */
     fun sendingFinished(model: PrepareModel) {
         if (waitingLink == null && waitingFiles.isEmpty()) return
         if (model.created != null) show("Envelope enviado.")

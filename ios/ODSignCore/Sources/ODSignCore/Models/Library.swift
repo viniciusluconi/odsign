@@ -220,9 +220,6 @@ public struct TemplateFill: Hashable, Identifiable, Sendable {
             if normalizedPhone == nil {
                 problems.append("Informe um celular válido com DDD para \(who).")
             }
-            if !email.trimmingCharacters(in: .whitespaces).isEmpty && !EmailAddress.isValid(email) {
-                problems.append("Confira o e-mail de \(who).")
-            }
         }
         if let capabilities, !capabilities.isAvailable(channel: channel) {
             problems.append(capabilities.option(channel: channel)?.reason ?? "O envio por \(channel.label) não está disponível.")
@@ -233,7 +230,10 @@ public struct TemplateFill: Hashable, Identifiable, Sendable {
     /// Um item de `recipients` do `POST /templates/{id}/use`.
     public var body: TemplateUseRecipient {
         let mail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        return TemplateUseRecipient(id: roleId, name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: mail.isEmpty ? nil : mail, phone: PhoneNumber.sendable(phone), channel: channel.rawValue)
+        // Só o campo da forma de envio aparece na tela. O do outro vai se estiver certo: pela metade, a pessoa não teria como corrigir.
+        let address = channel == .email ? mail : (EmailAddress.isValid(mail) ? mail : "")
+        let number = channel == .email ? normalizedPhone.map { "+" + $0 } : PhoneNumber.sendable(phone)
+        return TemplateUseRecipient(id: roleId, name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: address.isEmpty ? nil : address, phone: number, channel: channel.rawValue)
     }
 }
 

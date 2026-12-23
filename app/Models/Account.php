@@ -8,6 +8,7 @@ use App\Models\Concerns\LogsActivity;
 use App\Services\Billing\BillingService;
 use App\Services\WebhookDispatcher;
 use App\Support\Dates;
+use App\Support\RowLock;
 use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -83,7 +84,7 @@ class Account extends Model
      */
     public static function lockForBilling(int $id): void
     {
-        static::query()->whereKey($id)->lockForUpdate()->value('id');
+        RowLock::on(static::query()->whereKey($id))->value('id');
     }
 
     /** Último dia de um período de $days dias que começa em $start (aaaa-mm-dd), contando o primeiro. */
@@ -229,7 +230,15 @@ class Account extends Model
     /** Precisa assinar um plano pago para voltar a enviar: teste grátis, período grátis ou plano cancelado encerrado. */
     public function mustSubscribe(): bool
     {
-        return $this->trialEnded() || $this->freeEnded() || $this->canceledPlanEnded();
+        return $this->trialEnded() || $this->trialExpired() || $this->freeEnded() || $this->canceledPlanEnded();
+    }
+
+    /** Teste grátis que já passou do último dia: o agendador o encerra (TrialService); até ele rodar, nada novo é enviado (limit). */
+    public function trialExpired(): bool
+    {
+        $sub = $this->subscription;
+
+        return $sub?->status === 'trial' && $sub->trial_ends_at && $sub->trial_ends_at->toDateString() < Dates::today();
     }
 
     /**
@@ -254,7 +263,7 @@ class Account extends Model
     {
         $awaiting = $this->awaitingPlan() ? $this->setting(self::AWAITING_PLAN) : [];
         $reason = $awaiting['reason'] ?? match (true) {
-            $this->trialEnded() => 'trial',
+            $this->trialEnded(), $this->trialExpired() => 'trial',
             $this->canceledPlanEnded() => 'canceled',
             default => 'free',
         };

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { BarChart3, Bell, LayoutGrid, ShieldCheck, CircleCheck, Clock, FilePen, FileCheck, UploadFilled, PenLine, Rocket, SendFilled, Sparkles, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -86,9 +86,14 @@ async function upload(files: FileList | File[] | null | undefined) {
         uploading.value = false;
         if (fileInput.value) fileInput.value.value = '';
     };
-    if (envelope) router.visit(envelope.url, { onFinish: done });
-    else done();
+    if (envelope && !left) return router.visit(envelope.url, { onFinish: done });
+    done();
+    // A pessoa já está em outra tela: ela não é puxada de volta.
+    const url = envelope?.url;
+    if (url) toast('O documento foi carregado. O envelope está em Envelopes › Rascunhos.', 'success', { label: 'Abrir', run: () => router.visit(url) });
 }
+let left = false;
+onBeforeUnmount(() => (left = true));
 function onDrop(ev: DragEvent) {
     dragging.value = false;
     if (canSend.value) upload(ev.dataTransfer?.files);

@@ -181,10 +181,11 @@ class CompletionService
             }
         };
         $until = Dates::local($envelope->completed_at->copy()->addDays(self::LINK_DAYS))->endOfDay()->utc();
-        // Envelope sem prazo: os links sem validade passam a valer pelos mesmos dias, agora só para baixar o documento.
-        foreach (['token', 'share_token'] as $link) {
-            Recipient::where('envelope_id', $envelope->id)->whereNotNull("{$link}_hash")->whereNull("{$link}_expires_at")->update(["{$link}_expires_at" => $until]);
-        }
+        // Envelope sem prazo: os links sem validade passam a valer pelos mesmos dias, agora só para baixar o documento. O copiado por
+        // quem enviou também, se venceu entre a assinatura e a conclusão (o do convite, issueToken renova abaixo).
+        Recipient::where('envelope_id', $envelope->id)->whereNotNull('token_hash')->whereNull('token_expires_at')->update(['token_expires_at' => $until]);
+        Recipient::where('envelope_id', $envelope->id)->whereNotNull('share_token_hash')->where(fn ($q) => $q->whereNull('share_token_expires_at')->orWhere('share_token_expires_at', '<', now()))
+            ->update(['share_token_expires_at' => $until]);
         // Um aviso por e-mail ou celular: o remetente que também assina recebe só o dele, e destinatários repetidos, uma vez.
         $notified = [$envelope->watcher()?->email];
         foreach ($envelope->recipients as $r) {

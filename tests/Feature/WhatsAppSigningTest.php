@@ -156,6 +156,21 @@ class WhatsAppSigningTest extends TestCase
         return end($this->sent) ?: [];
     }
 
+    /** A Meta responde 503 enquanto $down for verdadeiro (ou por esse número de vezes, para o modelo $only). */
+    protected function metaThatFails(bool|int &$down, ?string $only = null): void
+    {
+        $this->fakeMeta(['graph.facebook.com/v27.0/222/messages*' => function (HttpRequest $r) use (&$down, $only) {
+            if ($down && ($only === null || ($r['template']['name'] ?? '') === $only)) {
+                $down = is_int($down) ? $down - 1 : $down;
+
+                return Http::response(['error' => ['code' => 131016, 'message' => 'Service unavailable']], 503);
+            }
+            $this->sent[] = $r->data();
+
+            return Http::response(['contacts' => [['wa_id' => '5511987654321']], 'messages' => [['id' => 'wamid.OUT'.(count($this->sent) + 1)]]]);
+        }]);
+    }
+
     // ---------------------------------------------------------------- modelos
 
     public function test_template_with_document_header_and_quick_replies_is_built_and_sent_with_the_pdf(): void
@@ -503,6 +518,29 @@ class WhatsAppSigningTest extends TestCase
         $signed = collect($this->sent)->firstWhere('template.name', 'odsign_assinado');
         $this->assertNotNull($signed, 'conversa fechada: vai o modelo');
         $this->assertNull(collect($this->sent)->firstWhere('type', 'document'));
+    }
+
+    /** Com a Meta oscilando, o documento assinado que saiu na terceira tentativa conta uma vez na cota. */
+    public function test_signed_document_tried_again_counts_once(): void
+    {
+        $this->ready();
+        $down = 2;
+        $this->metaThatFails($down, 'odsign_assinado');
+        $env = $this->draft($this->sender(), ['name' => 'Ana Primeira', 'routing_order' => 1]);
+        $env->update(['signing_order_enabled' => true]);
+        $second = $env->recipients()->create(['type' => 'signer', 'name' => 'Bruno Segundo', 'email' => 'bruno@example.com', 'routing_order' => 2, 'auth_methods' => ['link'], 'status' => 'created', 'account_id' => $env->account_id]);
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', 'wamid.IN1');
+        $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token'], '52998224725', true, 'wamid.IN2');
+        $before = WhatsappMessage::countingQuota($env->account_id)->count();
+        $this->travel(2)->days();
+        $this->useQueue();
+        app(SigningService::class)->finish($second->fresh()->setRelation('envelope', $env->fresh()));
+        for ($i = 0; $i < 6; $i++) {
+            $this->work();
+            $this->travel(3)->minutes();
+        }
+        $this->assertSame([0, 1, 1], [$down, collect($this->sent)->where('template.name', 'odsign_assinado')->count(), WhatsappMessage::countingQuota($env->account_id)->count() - $before]);
     }
 
     /** Foto de documento como a câmera manda (cartão claro com texto sobre a mesa escura). */
@@ -875,6 +913,33 @@ class WhatsAppSigningTest extends TestCase
     }
 
     /** O número não tem WhatsApp (a situação chega depois do aceite): o remetente é avisado, como no convite com o link. */
+    /** A tentativa que não saiu não conta na cota nem segura o Reenviar: anulado o envelope, nada conta; desistida a correção, o pedido sai de novo. */
+    public function test_a_request_tried_again_counts_once_and_survives_a_correction(): void
+    {
+        $this->ready();
+        $down = true;
+        $this->metaThatFails($down);
+        $sender = $this->sender();
+        [$voided, $corrected] = [$this->draft($sender), $this->draft($sender)];
+        $this->useQueue();
+        $quota = fn () => WhatsappMessage::countingQuota($sender->account_id)->count();
+        foreach ([$voided, $corrected] as $env) {
+            $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        }
+        $this->work();
+        $down = false;
+        $this->post(route('envelopes.void', $voided), ['reason' => 'Enviado por engano'])->assertSessionHasNoErrors();
+        $this->post(route('envelopes.correct', $corrected))->assertSessionHasNoErrors();
+        $this->travel(10)->minutes();
+        $this->work();
+        $this->assertSame([0, 0], [count($this->sent), $quota()]);
+
+        $this->post(route('envelopes.correct.cancel', $corrected))->assertSessionHasNoErrors();
+        $this->work();
+        $this->assertSame(['odsign_assinar'], array_column(array_column($this->sent, 'template'), 'name'));
+        $this->assertSame(1, $quota());
+    }
+
     public function test_request_that_was_not_delivered_reaches_the_sender(): void
     {
         $this->ready();

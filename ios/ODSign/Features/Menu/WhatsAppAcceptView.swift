@@ -82,6 +82,12 @@ struct WhatsAppAcceptView: View {
         .workspacePage()
     }
 
+    /// O motivo do servidor, como no site: o do plano e o do limite são uma frase inteira; os outros dizem o que falta depois de "O aceite via WhatsApp".
+    static func why(_ reason: String?, planIssue: Bool) -> String {
+        let reason = reason ?? "não está disponível agora."
+        return planIssue ? reason.prefix(1).uppercased() + reason.dropFirst() : "O aceite via WhatsApp \(reason)"
+    }
+
     /// Fora do plano: o plano que tem; indisponível: o motivo do servidor (e Ver planos para o administrador quando é
     /// de plano ou da cota do mês).
     @ViewBuilder
@@ -92,7 +98,7 @@ struct WhatsAppAcceptView: View {
             }
         } else if let state, !state.available {
             let planIssue = state.code == "plan" || state.code == "quota"
-            Callout("O aceite via WhatsApp \(state.reason ?? "não está disponível agora.")\(planIssue && !isAdmin ? " Fale com o administrador da conta." : "")", title: "O aceite via WhatsApp está indisponível", tone: state.code == "quota" ? .warning : .info, actionTitle: planIssue && isAdmin ? "Ver planos" : nil) {
+            Callout("\(Self.why(state.reason, planIssue: planIssue))\(planIssue && !isAdmin ? " Fale com o administrador da conta." : "")", title: "O aceite via WhatsApp está indisponível", tone: state.code == "quota" ? .warning : .info, actionTitle: planIssue && isAdmin ? "Ver planos" : nil) {
                 app.openPlan()
             }
         }

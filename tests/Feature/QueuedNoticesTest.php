@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
+use App\Services\AuditLogger;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\WhatsApp\Qr\QrConnection;
@@ -24,6 +25,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\FakesSms;
 use Tests\Concerns\RunsTheQueue;
 use Tests\Concerns\SendsEnvelopes;
@@ -462,8 +464,10 @@ class QueuedNoticesTest extends TestCase
         $this->assertCount(1, $this->whatsappTexts());
     }
 
-    /** Aviso posto na fila antes desta versão, sem o tipo do aviso nem cifra: sai e entra na trilha do mesmo jeito. */
-    public function test_jobs_queued_by_the_previous_version_still_run(): void
+    /** Aviso posto na fila antes desta versão, sem o tipo do aviso nem cifra: sai, e o envio fica uma vez só na trilha, que ela já registrava ao pôr na fila. */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_jobs_queued_by_the_previous_version_still_run(bool $recorded): void
     {
         $this->whatsappReady();
         $env = $this->sent($this->sender, [$this->person('Carlos Souza', null, '(11) 98765-4321')]);
@@ -474,9 +478,16 @@ class QueuedNoticesTest extends TestCase
         unset($job->notice);
         $payload['data']['command'] = serialize($job);
         DB::table('jobs')->where('id', $row->id)->update(['payload' => json_encode($payload)]);
+        $r = $env->recipients->first();
+        if ($recorded) {
+            foreach (['sent', 'whatsapp_sent'] as $action) {
+                app(AuditLogger::class)->log($env, $action, 'Convite enviado a Carlos Souza', $r);
+            }
+        }
+        $this->travel(2)->hours();
         $this->work();
         $this->assertCount(1, $this->whatsappTexts());
-        $this->assertSame(['sent', 'whatsapp_sent'], $this->trail($env->recipients->first()));
+        $this->assertSame(['sent', 'whatsapp_sent'], $this->trail($r));
         $this->assertSame(0, DB::table('failed_jobs')->count());
     }
 }

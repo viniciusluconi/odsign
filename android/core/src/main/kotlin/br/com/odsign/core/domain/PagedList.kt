@@ -29,6 +29,15 @@ data class PagedList<T, K : Any>(
     /** A mesma lista pedida de novo, com as páginas que já tinha; se a tela já quer outra, não vale mais. */
     fun replacedBy(fresh: PagedList<T, K>): PagedList<T, K> = if (fresh.wanted == wanted) fresh else this
 
+    /** As primeiras páginas pedidas de novo: o resto da lista continua como estava, e ela segue de onde tinha parado. */
+    fun startingWith(fresh: PagedList<T, K>, id: (T) -> Any): PagedList<T, K> {
+        if (fresh.wanted != wanted || fresh.next == null) return replacedBy(fresh)
+        // O resto começa depois do último item que veio de novo: os de cima podem ter mudado de lugar ou saído.
+        val known = fresh.items.mapTo(mutableSetOf(), id)
+        val last = items.indexOfLast { id(it) in known }
+        return if (last < 0) fresh else fresh.copy(items = fresh.items + items.drop(last + 1), next = next, asked = null)
+    }
+
     fun asking(cursor: String): PagedList<T, K> = copy(asked = cursor)
 
     fun more(key: K, cursor: String, slice: Slice<T>, id: (T) -> Any): PagedList<T, K> {

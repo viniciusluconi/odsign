@@ -351,6 +351,10 @@ class OpenApiSpec
                         `Content-Disposition`. Antes da conclusão, todos os tipos respondem `404` ("Documento ainda não
                         concluído."); o carimbo do tempo responde `404` enquanto não for emitido.
 
+                        O documento assinado é montado alguns segundos depois da última assinatura: espere o evento
+                        `envelope.completed` do webhook, ou a situação `completed` na consulta. O envelope só com cópias, sem
+                        ninguém para assinar, também conclui assim, logo depois do envio.
+
                         | `kind` | Arquivo |
                         |---|---|
                         | `signed` | **Documento assinado** (PDF): os documentos com a trilha de assinaturas no fim. É o arquivo do `final_sha256` |
@@ -690,7 +694,7 @@ class OpenApiSpec
                     'type' => ['$ref' => '#/components/schemas/RecipientType'],
                     'routing_order' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'description' => 'Ordem de assinatura (padrão: a do modelo). Vale com a ordem de assinatura ligada.'],
                     'phone' => ['type' => 'string', 'maxLength' => 30, 'description' => 'Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país. Obrigatório com `channel=whatsapp` ou `sms`.'],
-                    'channel' => ['allOf' => [['$ref' => '#/components/schemas/Channel']], 'description' => 'Forma de envio do convite e dos lembretes. Sem ela, vale a do modelo quando o pedido traz o `phone`; sem o `phone`, é o e-mail.'],
+                    'channel' => ['allOf' => [['$ref' => '#/components/schemas/Channel']], 'description' => 'Forma de envio do convite e dos lembretes. Sem ela, vale a do modelo quando o pedido traz o `phone`; sem o `phone`, é o e-mail, a não ser que o `email` seja o da pessoa do modelo: aí valem o celular e a forma de envio dela.'],
                     'auth_method' => ['$ref' => '#/components/schemas/AuthMethod'],
                     'auth_methods' => ['type' => 'array', 'maxItems' => count(Recipient::AUTH_METHODS), 'items' => ['$ref' => '#/components/schemas/AuthMethod'], 'description' => 'Várias formas de autenticação, no lugar de `auth_method`. O link pessoal vale só sozinho e há um código por pessoa.'],
                     'require_tax_id' => ['type' => 'boolean', 'default' => false, 'description' => '`true`: o signatário digita o CPF ou o CNPJ (com conferência dos dígitos) antes de assinar, e o número vai para a trilha de assinaturas.'],
