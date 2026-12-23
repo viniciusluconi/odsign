@@ -375,7 +375,7 @@ class TaxIdAndSelfieTest extends TestCase
         $this->captureSelfie($t, $this->selfiePhoto(face: 0))->assertOk()->assertJson(['accepted' => false, 'reason' => 'no_face']);
         $this->captureSelfie($t, $this->selfiePhoto(face: 80))->assertOk()->assertJson(['accepted' => false, 'reason' => 'face_small']);
         $this->captureSelfie($t, $this->selfiePhoto(card: false))->assertOk()->assertJson(['accepted' => false, 'reason' => 'no_document']);
-        $this->captureSelfie($t, $this->selfiePhoto(dim: 170))->assertOk()->assertJson(['accepted' => false, 'reason' => 'dark']);
+        $this->captureSelfie($t, $this->selfiePhoto(dim: 200))->assertOk()->assertJson(['accepted' => false, 'reason' => 'dark']);
         $this->assertSame(0, IdentityDocument::count(), 'fotos recusadas não são guardadas');
         $this->assertSame(0, AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_captured')->count(), 'tentativas não entram na trilha');
 

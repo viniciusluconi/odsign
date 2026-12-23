@@ -70,6 +70,17 @@ class CameraCaptureTest extends TestCase
         return $img;
     }
 
+    /** Fora de foco. O borrado sai na foto reduzida a um terço: no tamanho inteiro, o GD levaria segundos. */
+    protected function blurred(GdImage $img): GdImage
+    {
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        $small = imagescale($img, intdiv($w, 3), intdiv($h, 3), IMG_BILINEAR_FIXED);
+        imagefilter($small, IMG_FILTER_GAUSSIAN_BLUR);
+        imagefilter($small, IMG_FILTER_GAUSSIAN_BLUR);
+
+        return imagescale($small, $w, $h, IMG_BILINEAR_FIXED);
+    }
+
     protected function jpeg(GdImage $img): string
     {
         ob_start();
@@ -180,6 +191,34 @@ class CameraCaptureTest extends TestCase
     }
 
     // ---------------------------------------------------------------- selfie com documento
+
+    public function test_the_same_light_is_enough_for_every_skin_tone(): void
+    {
+        foreach (['selfie_pele_clara', 'selfie_pele_escura', 'selfie_pele_mais_escura'] as $name) {
+            foreach (['luz normal' => 1.0, 'meia luz' => 0.5] as $scene => $light) {
+                [, , $token] = $this->link('selfie');
+                $this->assertSame(['aceita'], $this->insist($token, 'selfie', $this->dim($this->image($name), $light), 1), "{$name}, {$scene}");
+            }
+            [, , $token] = $this->link('selfie');
+            $this->assertSame(['dark', 'dark', 'dark'], $this->insist($token, 'selfie', $this->dim($this->image($name), 0.17), 3), "{$name}, quarto escuro");
+        }
+    }
+
+    public function test_soft_focus_selfie_passes_after_two_refusals_but_never_without_a_face(): void
+    {
+        $soft = $this->blurred($this->image('selfie_pele_clara'));
+        [, , $token] = $this->link('selfie');
+        $this->assertSame('A foto ficou tremida ou fora de foco. Segure o celular firme e tente de novo.', $this->send($token, 'selfie', $soft)->json('message'));
+        $this->assertSame(['blur', 'aceita'], $this->insist($token, 'selfie', $soft, 4));
+
+        // Sem o rosto (a parede no lugar dele), a foto volta sempre, nítida ou não, com muita ou pouca luz.
+        foreach (['nítida' => fn ($i) => $i, 'borrada' => fn ($i) => $this->blurred($i), 'meia luz' => fn ($i) => $this->dim($i, 0.5)] as $what => $edit) {
+            $faceless = $this->image('selfie_pele_clara');
+            imagefilledrectangle($faceless, 0, 0, 325, imagesy($faceless), imagecolorat($faceless, 4, 4));
+            [, , $token] = $this->link('selfie');
+            $this->assertNotContains('aceita', $this->insist($token, 'selfie', $edit($faceless), 4), $what);
+        }
+    }
 
     public function test_face_search_leaves_no_php_warnings(): void
     {
@@ -373,6 +412,10 @@ class CameraCaptureTest extends TestCase
         $this->assertGreaterThanOrEqual(IdDocumentService::FILL_DENSITY, $this->onPage('idCapture', 'fillDensity'));
         $this->assertLessThan(IdDocumentService::BLUR_MAX, $this->onPage('idCapture', 'maxBlur'));
         $this->assertGreaterThan(ImageAnalyzer::TOLERANT[1], $this->onPage('idCapture', 'SHOT_PEAK'));
+        $this->assertGreaterThan(IdDocumentService::SELFIE_FACE_LIGHT_MIN, $this->onPage('selfieCapture', 'faceDark'));
+        $this->assertGreaterThan(IdDocumentService::SELFIE_SHARPNESS_MIN, $this->onPage('selfieCapture', 'minSharpness'));
+        $this->assertLessThan(IdDocumentService::SELFIE_BLUR_MAX, $this->onPage('selfieCapture', 'maxBlur'));
+        $this->assertGreaterThan(IdDocumentService::CARD_MIN_SCORE, $this->onPage('selfieCapture', 'cardScore'));
         $this->assertGreaterThan(IdDocumentService::SELFIE_MIN_SIDE, $this->onPage('selfieCapture', 'MIN_SIDE'));
         // O mesmo recorte, do mesmo jeito.
         $this->assertSame((float) IdDocumentService::SELFIE_FACE_IN_CARD, $this->onPage('selfieCapture', 'FACE_IN_CARD'));

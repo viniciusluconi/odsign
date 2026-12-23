@@ -24,6 +24,9 @@ final class FaceDetector
     /** Largura da imagem na rede, múltipla de 32: um rosto que ocupa a moldura fica com 45 a 70 px. */
     public const WIDTH = 128;
 
+    /** A largura em que a página vê a mesma cena: lá, a rede recebe o quadro inteiro da câmera, maior que a foto enviada. */
+    public const PAGE_WIDTH = 96;
+
     /** Lado do quadrado do rosto (de uma orelha à outra, do queixo à testa) sobre a largura da caixa da rede. */
     public const SIZE_RATIO = 1.05;
 
@@ -42,11 +45,12 @@ final class FaceDetector
 
     /**
      * Rostos na imagem, do maior para o menor: centro (x, y) e lado do quadrado (size), em pixels da imagem original, e
-     * a pontuação (0 a 1). $width é a largura usada na rede (a imagem é reduzida antes, para ficar rápido).
+     * a pontuação (0 a 1). $width é a largura usada na rede (a imagem é reduzida antes, para ficar rápido) e $gain, quantas
+     * vezes clarear a cópia que ela vê (a foto não muda).
      *
      * @return list<array{x: float, y: float, size: float, score: float}>
      */
-    public function detect(GdImage $img, int $width = self::WIDTH, float $minScore = self::MIN_SCORE): array
+    public function detect(GdImage $img, int $width = self::WIDTH, float $minScore = self::MIN_SCORE, float $gain = 1.0): array
     {
         $w = imagesx($img);
         $h = imagesy($img);
@@ -62,9 +66,9 @@ final class FaceDetector
         for ($y = 0; $y < $rows; $y++) {
             for ($x = 0; $x < $cols; $x++) {
                 $c = imagecolorat($small, $x, $y);
-                $rgb[0][] = (float) ($c & 0xFF);
-                $rgb[1][] = (float) (($c >> 8) & 0xFF);
-                $rgb[2][] = (float) (($c >> 16) & 0xFF);
+                $rgb[0][] = min(255.0, $gain * ($c & 0xFF));
+                $rgb[1][] = min(255.0, $gain * (($c >> 8) & 0xFF));
+                $rgb[2][] = min(255.0, $gain * (($c >> 16) & 0xFF));
             }
         }
         $faces = [];

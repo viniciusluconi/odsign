@@ -14,12 +14,13 @@
  * - A cada ~150 ms: o rosto (resources/js/lib/faceDetect.ts) é medido contra a oval (longe, perto, fora do centro, luz),
  *   com folga: o rosto pode passar um pouco da oval. O documento conta quando há perto da moldura dele o retângulo de um
  *   cartão (resources/js/lib/cardFinder.ts) ou a foto do titular impressa nele (um rosto pequeno, achado pelo mesmo
- *   detector). São as mesmas contas do servidor, para a moldura verde não ser recusada depois. Mensagens na ordem do que mais atrapalha; as molduras ficam verdes quando estão
- *   boas, mas a foto só sai pelo botão Tirar a foto.
+ *   detector). O foco é o do recorte que seria enviado. São as mesmas contas do servidor, para a moldura verde não ser
+ *   recusada depois. Mensagens na ordem do que mais atrapalha; as molduras ficam verdes quando estão boas, mas a foto só
+ *   sai pelo botão Tirar a foto.
  * - A foto é o recorte das duas molduras, do quadro do vídeo SEM espelhar (o texto do documento fica legível), com a
  *   posição das molduras (`guides`) em frações da foto. O servidor refaz tudo (app/Services/Identity).
  */
-import { CARD_RATIO, FrameAnalyzer, expand, toVideoRect, type FrameReport, type Rect } from '@/lib/idCapture';
+import { CARD_RATIO, FrameAnalyzer, LIVE, expand, toVideoRect, type FrameReport, type Rect } from '@/lib/idCapture';
 import { CARD_MARGIN_X, CARD_MARGIN_Y, CARD_WIDTH, findCard } from '@/lib/cardFinder';
 import { FACE_INPUT, loadFaceDetector, type Face, type FaceDetector } from '@/lib/faceDetect';
 
@@ -92,9 +93,15 @@ export const SELFIE_LIVE = {
     /** Distância do centro do rosto ao centro da oval, em frações da oval. */
     maxOffsetX: 0.3,
     maxOffsetY: 0.28,
-    /** Luz no rosto (0–255) e diferença para o fundo que indica luz forte atrás da pessoa. */
-    faceDark: 55,
+    /**
+     * Luz no rosto (0–255), baixa de propósito: a mesma luz mede menos na pele escura, e só o rosto no escuro de verdade
+     * volta (IdDocumentService::SELFIE_FACE_LIGHT_MIN). Com o fundo claro assim, a luz está atrás da pessoa.
+     */
+    faceDark: 15,
     backlight: 55,
+    /** Foto borrada: pouca nitidez e muito desfoque ao mesmo tempo (IdDocumentService: abaixo de 12 e acima de 0,75). */
+    minSharpness: 14,
+    maxBlur: 0.72,
     /** Cartão: pontuação do retângulo (um pouco acima do mínimo do servidor, IdDocumentService::CARD_MIN_SCORE) e reflexo. */
     cardScore: 0.3,
     cardGlare: 0.12,
@@ -128,6 +135,8 @@ export interface SelfieReport {
     docPhoto: boolean;
     faceOk: boolean;
     cardOk: boolean;
+    /** O recorte que seria enviado está nítido. */
+    sharp: boolean;
 }
 
 /** Na moldura do documento, rosto a partir desta fração da largura da foto enviada é o da pessoa. */
@@ -205,10 +214,11 @@ export class SelfieAnalyzer {
             face.ratio <= L.maxFace &&
             Math.abs(face.dx) <= L.maxOffsetX &&
             Math.abs(face.dy) <= L.maxOffsetY &&
-            face.brightness >= L.faceDark &&
-            !(face.brightness < 75 && face.frame - face.brightness > L.backlight);
+            face.brightness >= L.faceDark;
         const cardOk = card.glare <= L.cardGlare && (cardScore >= L.cardScore || docPhoto);
-        return { face, card, cardScore: score, docPhoto, faceOk, cardOk };
+        const shot = this.card.shot(video, selfieCrop(video, guides, mirrored));
+        const sharp = shot.light >= LIVE.minLight && (shot.sharpness >= L.minSharpness || shot.blur <= L.maxBlur);
+        return { face, card, cardScore: score, docPhoto, faceOk, cardOk, sharp };
     }
 
     /** O retângulo de um documento perto da moldura, medido como no servidor (CardFinder::find). */
@@ -292,8 +302,7 @@ export function selfieGuidance(r: SelfieReport | null, detector: boolean): strin
     const f = r.face;
     if (detector) {
         if (!f.found) return 'Encaixe seu rosto na moldura oval, olhando para a câmera';
-        if (f.brightness < 75 && f.frame - f.brightness > L.backlight) return 'Luz forte atrás de você: fique de frente para a luz';
-        if (f.brightness < L.faceDark) return 'Pouca luz no rosto: procure um lugar mais claro';
+        if (f.brightness < L.faceDark) return f.frame - f.brightness > L.backlight ? 'Luz forte atrás de você: fique de frente para a luz' : 'Pouca luz no rosto: procure um lugar mais claro';
         if (f.ratio < L.minFace) return 'Aproxime o celular do rosto';
         if (f.ratio > L.maxFace) return 'Afaste um pouco o celular';
         if (Math.abs(f.dx) > L.maxOffsetX || Math.abs(f.dy) > L.maxOffsetY) return 'Centralize o rosto na moldura oval';
@@ -301,7 +310,7 @@ export function selfieGuidance(r: SelfieReport | null, detector: boolean): strin
     const c = r.card;
     if (c.glare > L.cardGlare || c.brightness > 250) return 'Reflexo no documento: incline-o um pouco';
     if (!r.cardOk) return 'Segure o documento inteiro na moldura ao lado do rosto';
-    if (f.move > L.maxMove || c.motion > 22) return 'Segure firme…';
+    if (!r.sharp || f.move > L.maxMove || c.motion > 22) return 'Segure firme…';
     return detector ? 'Tudo certo: toque em Tirar a foto' : 'Rosto e documento nas molduras? Toque em Tirar a foto';
 }
 

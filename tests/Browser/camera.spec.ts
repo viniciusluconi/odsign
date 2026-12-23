@@ -92,6 +92,16 @@ test('documento: com o RG aberto sobre a mesa, a moldura fica verde e a mesma fo
     await expect(page.getByText('Frente reconhecida')).toBeVisible();
 });
 
+for (const skin of ['clara', 'escura', 'mais_escura']) {
+    test(`selfie: pele ${skin.replace('_', ' ')} diante da parede clara, as molduras ficam verdes e a mesma foto é aceita`, async ({ visit }) => {
+        const page = await visit(PHONE);
+        await openCamera(page, 'selfie', selfieScene(`selfie_pele_${skin}`));
+        await expect(page.getByText('Tudo certo: toque em Tirar a foto')).toBeVisible();
+        await shutter(page).click();
+        await expect(page.getByRole('heading', { name: 'Selfie aceita' })).toBeVisible();
+    });
+}
+
 test('selfie: com o documento na outra mão, as molduras trocam de lado sozinhas', async ({ visit }) => {
     const page = await visit(PHONE);
     await openCamera(page, 'selfie', selfieScene('selfie_pele_clara', true));

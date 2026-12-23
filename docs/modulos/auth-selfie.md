@@ -28,9 +28,9 @@ oferecem a foto do rosto com o documento; a orientação de captura segue o padr
 
 | Onde | O quê |
 |---|---|
-| `App\Services\Identity\FaceDetector` | Rede YuNet em PHP puro (22/12/2026, no lugar da cascata pico): `detect($img)` devolve os rostos (centro, lado, pontuação de 0 a 1), do maior para o menor, numa versão de 128 px da imagem; `available()` = pesos legíveis e GD. ~0,15 s por busca sem JIT. Não reconhece nem compara pessoas. |
+| `App\Services\Identity\FaceDetector` | Rede YuNet em PHP puro (22/12/2026, no lugar da cascata pico): `detect($img)` devolve os rostos (centro, lado, pontuação de 0 a 1), do maior para o menor, numa versão de 128 px da imagem (ou na largura pedida, e com a luz multiplicada por `gain`); `available()` = pesos legíveis e GD. ~0,15 s por busca sem JIT. Não reconhece nem compara pessoas. |
 | `App\Services\Identity\CardFinder` | Acha perto da moldura o retângulo inteiro de um cartão, deitado ou em pé e inclinado até 24°: `find($img, $frame)` devolve a pontuação (positiva: parece um documento), a inclinação e os lados, ou null. ~0,5 s sem JIT. Não lê nem identifica o documento. |
-| `IdDocumentService::captureSelfie()` | Limite de 30 tentativas/hora (o mesmo do documento); GD lê a foto (menor lado ≥ `SELFIE_MIN_SIDE` = 360 px, proporção 0,45–2,4) e reduz a 1600 px; recusa escura (`dark`, média < 40); acha o rosto (`FaceDetector`), ignorando os que ficam dentro da moldura do documento (a foto do titular impressa), fora os de ao menos 25% da largura (`SELFIE_FACE_IN_CARD`: rosto e documento em lados trocados); recusa sem rosto (`no_face`; sem o documento também, `no_face_no_document`), rosto pequeno (`face_small`, < `SELFIE_FACE_MIN` = 18% da largura), luz atrás (`backlight`), rosto escuro (`face_dark`) e tremida (`blur`, nitidez < `SELFIE_SHARPNESS_MIN` = 12); procura o documento (`findCard`) na moldura informada pela página (`meta.guides.card`, frações da foto, só diz onde procurar) ou, sem ela, dos dois lados do rosto; documento = um retângulo com ao menos `CARD_MIN_SCORE` (0; −1,5 depois de 2 recusas por falta do documento na mesma hora, `CARD_MIN_SCORE_RELAXED`) ou um rosto pequeno dentro da zona (a foto do titular). Com o Tesseract instalado, lê a zona do documento (uma leitura): marcadores oficiais registram o tipo e contam como documento; sem leitura, nada é recusado por isso. Recusa sem documento (`no_document`). Aceita: `store()` (JPEG 90 sem EXIF, SHA-256, `Crypt`, substituição numa transação com o envelope travado, só se ainda for a vez da pessoa (`SigningService::whileSigning`, 23/12/2026): duas fotos ao mesmo tempo, do computador e do celular, ficam com a última, sem erro no `unique(recipient_id, side)`, e nenhuma muda depois de assinar) e `identity_document_captured` ("Selfie de … com o documento pessoal tirada pela câmera frontal do navegador, com o rosto detectado e o documento ao lado (tipo informado: CNH)"; sem a certeza de que é a frontal, "pela câmera do navegador"). Recusada: nada guardado, trilha intacta, `Log::warning` só com as medidas (inclusive `face` e `card`). |
+| `IdDocumentService::captureSelfie()` | Limite de 30 tentativas/hora (o mesmo do documento); GD lê a foto (menor lado ≥ `SELFIE_MIN_SIDE` = 360 px, proporção 0,45–2,4) e reduz a 1600 px; recusa escura (`dark`, ponto claro da foto < 48, como no documento pessoal); acha o rosto (`FaceDetector`; sem ele, procura de novo na foto espelhada e menor, como a página a vê, e, com pouca luz, clareada: `faceSearches`), ignorando os que ficam dentro da moldura do documento (a foto do titular impressa), fora os de ao menos 25% da largura (`SELFIE_FACE_IN_CARD`: rosto e documento em lados trocados; `person`); recusa sem rosto (`no_face`; sem o documento também, `no_face_no_document`), rosto pequeno (`face_small`, < `SELFIE_FACE_MIN` = 18% da largura), rosto no escuro de verdade (`face_dark`, luz < `SELFIE_FACE_LIGHT_MIN` = 12) e tremida (`blur`, nitidez < `SELFIE_SHARPNESS_MIN` = 12 **e** desfoque > `SELFIE_BLUR_MAX` = 0,75, até 2 recusas por isso na mesma hora: depois bastam o rosto e o documento identificados); procura o documento (`findCard`) na moldura informada pela página (`meta.guides.card`, frações da foto, só diz onde procurar) ou, sem ela, dos dois lados do rosto; documento = um retângulo com ao menos `CARD_MIN_SCORE` (0; −1,5 depois de `STRIKES` = 2 recusas por falta do documento na mesma hora, `CARD_MIN_SCORE_RELAXED`) ou um rosto pequeno dentro da zona (a foto do titular). Com o Tesseract instalado, lê a zona do documento (uma leitura): marcadores oficiais registram o tipo e contam como documento; sem leitura, nada é recusado por isso. Recusa sem documento (`no_document`). Aceita: `store()` (JPEG 90 sem EXIF, SHA-256, `Crypt`, substituição numa transação com o envelope travado, só se ainda for a vez da pessoa (`SigningService::whileSigning`, 23/12/2026): duas fotos ao mesmo tempo, do computador e do celular, ficam com a última, sem erro no `unique(recipient_id, side)`, e nenhuma muda depois de assinar) e `identity_document_captured` ("Selfie de … com o documento pessoal tirada pela câmera frontal do navegador, com o rosto detectado e o documento ao lado (tipo informado: CNH)"; sem a certeza de que é a frontal, "pela câmera do navegador"). Recusada: nada guardado, trilha intacta, `Log::warning` só com as medidas (inclusive `face` e `card`). |
 | `IdDocumentService::selfieAvailable()` | Só o detector (o OCR é extra). |
 | `SigningController::identityCapture` | Mesma rota (`signing.identity.store`): para `selfie`, `side` precisa ser `selfie`; para `document`, frente ou verso. Termo aceito antes (mensagem própria da selfie); mesma validação do arquivo. `qrCode` vale para as duas formas (continuar no celular). |
 | `SigningService` | `authenticate()`: `selfie` exige a selfie aceita (erro em `selfie`). `authState()`: `selfie` com `available`, `types`, `photo` (tipo, rótulo e data) e `handoff_url`. |
@@ -60,7 +60,7 @@ oferecem a foto do rosto com o documento; a orientação de captura segue o padr
   (`faceDetect.ts`, 204 KB, carregada do build com hash enquanto a pessoa lê a introdução) no quadro todo reduzido a 128
   px no lado maior; o rosto da pessoa é o mais perto da oval, com pelo menos 30% dela e fora da moldura do documento (lá,
   só um rosto grande demais para ser a foto do titular). Medidas contra a oval (`SELFIE_LIVE`: rosto entre 50% e 125% da
-  oval, centro a até 30%/28%, luz ≥ 55, luz atrás). O
+  oval, centro a até 30%/28%, luz do rosto ≥ 15). O
   documento conta (`cardOk`) sem reflexo e com o retângulo de um cartão (`cardFinder.ts`, a mesma conta do servidor, com
   corte de 0,3, um pouco mais exigente; vale o melhor dos dois últimos quadros) **ou a foto do titular** impressa nele.
   Mensagens na ordem do que mais atrapalha (`selfieGuidance`), cada moldura verde quando está boa, "Tudo certo: toque em
@@ -156,12 +156,35 @@ Os que ainda passam sem documento têm no fundo um retângulo de verdade do tama
   (`FACE_IN_CARD`, a regra do servidor), e as molduras trocam de lado sozinhas.
 - **Internet lenta**: a câmera abre sem esperar os pesos do detector, e a orientação do rosto entra quando eles chegam. Sem
   eles, a moldura do rosto não fica verde, e o botão libera em 3 s.
+- **Moldura verde é foto aceita**: as duas só ficam verdes com o recorte que seria enviado nítido (`sharp`, as contas do
+  servidor com um pouco mais de exigência); sem isso, "Segure firme…".
+
+## A mesma luz para todos (23/12/2026)
+
+A mesma luz mede menos num rosto de pele escura do que num de pele clara, então a claridade do rosto não serve de limite:
+achado o rosto, a foto segue. Só volta a que está mesmo no escuro, pelo ponto claro da foto inteira (`LIGHT_MIN`) e por um
+mínimo bem baixo no rosto (`SELFIE_FACE_LIGHT_MIN`). "Luz forte atrás de você" ficou só como dica ao vivo, com o rosto no
+escuro. A nitidez é conferida junto com o desfoque, porque um rosto diante da parede lisa tem pouco detalhe mesmo em foco.
+
+Conferido com 674 selfies desenhadas, com documento fictício (os 10 tons da escala Monk em 5 fundos e 3 luzes, acessórios,
+distância, contraluz, foco e documento inclinado ou tapado), e 16 sem o rosto ou sem o documento:
+
+| Selfie | Aceita |
+|---|---|
+| Cada um dos 10 tons | 15 de 15, na 1ª foto |
+| Contra a luz | 9 de 9, na 1ª foto |
+| Todas as cenas | 606 de 674 na 1ª foto e 652 até a 3ª |
+| Com as duas molduras verdes | todas |
+| Sem rosto, até a 3ª foto | nenhuma de 8 |
+
+Ao mudar um limite da selfie, confira de novo com todos os tons: `tests/Feature/CameraCaptureTest.php` tem três deles, em luz
+normal, meia luz e quarto escuro.
 
 ## Limitações conhecidas
 
 - Limites calibrados com rostos sintéticos (testes) e uma foto real de referência; calibre com fotos reais pelas linhas
-  "Documento pessoal recusado na assinatura." do log do app (`reason` `no_face`, `face_small`, `backlight`, `face_dark`,
-  `blur`, `no_document`, `no_face_no_document`, com `face` e `card`).
+  "Documento pessoal recusado na assinatura." do log do app (`reason` `dark`, `no_face`, `face_small`, `face_dark`, `blur`,
+  `no_document`, `no_face_no_document`, com `light`, `face` e `card`).
 - Outro objeto retangular do tamanho de um cartão passa (cartão de banco, caderneta), como no documento pessoal: a
   conferência é só da forma. A selfie continua para a conferência humana.
 - Os documentos da calibração foram postos nas fotos por computador. O corte (`CARD_MIN_SCORE`) deve ser revisto com as
@@ -178,7 +201,9 @@ só o signatário da selfie envia a selfie (documento pessoal: 422 em `side`; li
 malformados ignorados, nada muda depois de assinar (422 `envelope`), limite de 30 tentativas por hora (`rate_limit`, nada
 guardado nem registrado), troca selfie → documento na correção descarta a foto, funcionalidade desligada (padrão
 global) e funcionalidade do plano (desde 30/11/2026: fora do plano, cadeado com o plano mais barato; ajuste da conta desliga em Preparar, no envio e no
-`GET /api/v1/account`, com o motivo "não está liberada para a sua conta.").
+`GET /api/v1/account`, com o motivo "não está liberada para a sua conta."). A mesma luz para cada tom de pele, o foco suave,
+a busca do rosto sem avisos do PHP e a página (webcam simples, documento na outra mão, detector que demora a baixar) ficam em
+`tests/Feature/CameraCaptureTest.php` e `tests/Browser/camera.spec.ts` (`docs/modulos/auth-document.md` › Testes).
 
 ## Integridade
 

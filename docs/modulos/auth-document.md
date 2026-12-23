@@ -307,6 +307,12 @@ tecido, granito, mão, rosto, foto preta):
   com o borrado, sem depender da quantidade de detalhe). O documento fictício dos testes (`documentPhoto`) tem fundo de
   segurança, quadros, foto e texto fino; o borrado é feito na foto reduzida a 1/4 (no tamanho inteiro, o GD levaria
   segundos). OCR (`Process::fake`) e SMS simulados.
+- `tests/Feature/CameraCaptureTest.php` (23/12/2026), com fotos desenhadas em `tests/Fixtures/camera`: o que a moldura verde
+  aceita o servidor aceita, documento gasto depois de 2 recusas por lado, o que não é documento sempre recusado, documento
+  escuro com boa luz, a mesma luz para todos os tons de pele, foto inteira do WhatsApp e em pé, prova que não muda depois de
+  assinar, limites por link e o que a trilha diz da câmera e do tipo.
+- `tests/Browser/camera.spec.ts` (23/12/2026), num Chrome com a câmera trocada por essas fotos: os botões da recusa em vários
+  tamanhos de tela, moldura verde aceita, câmera bloqueada no celular e o Continuar no celular passando por uma falha.
 - `tests/Feature/S3StorageTest.php`: foto da trilha com o armazenamento fora do ar ou com arquivo que não decifra e
   visualização registrada só depois da leitura.
 

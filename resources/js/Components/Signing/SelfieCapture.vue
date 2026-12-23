@@ -179,8 +179,8 @@ async function switchCamera() {
 }
 
 // ---------------------------------------------------------------- foto e verificação no servidor
-const faceOk = computed(() => !!report.value?.faceOk);
-const cardOk = computed(() => !!report.value?.cardOk);
+const faceOk = computed(() => !!report.value?.sharp && report.value.faceOk);
+const cardOk = computed(() => !!report.value?.sharp && report.value.cardOk);
 const ready = computed(() => faceOk.value && cardOk.value);
 /** Disparo manual: com rosto e documento bem enquadrados ou, depois de 3 s tentando, sempre (o servidor confere). */
 const canShoot = computed(() => !busy.value && !rejection.value && (ready.value || now.value - startedAt.value > 3000));
@@ -330,7 +330,7 @@ onBeforeUnmount(() => {
 });
 
 /** Recusas que são só do rosto; a do documento é `no_document`, e as demais (luz, foco, envio) valem para a foto toda. */
-const FACE_REASONS = ['no_face', 'face_small', 'face_dark', 'backlight'];
+const FACE_REASONS = ['no_face', 'face_small', 'face_dark'];
 const tone = (ok: boolean, failed: boolean) => (rejection.value && failed ? 'stroke-danger-600' : ok ? 'stroke-success-600' : 'stroke-white');
 const faceTone = computed(() => tone(faceOk.value, reason.value !== 'no_document'));
 const cardTone = computed(() => tone(cardOk.value, !FACE_REASONS.includes(reason.value ?? '')));
@@ -432,7 +432,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                 <ellipse :cx="oval.cx" :cy="oval.cy" :rx="oval.rx" :ry="oval.ry" fill="none" stroke-width="3" class="transition-colors duration-200" :class="faceTone" />
                 <rect :x="guides.card.x" :y="guides.card.y" :width="guides.card.w" :height="guides.card.h" rx="10" fill="none" stroke-width="3" class="transition-colors duration-200" :class="cardTone" />
                 <!-- Silhueta do documento (some quando ele entra na moldura) -->
-                <svg v-if="!cardOk && step === 'camera'" :x="guides.card.x + guides.card.w * 0.12" :y="guides.card.y + guides.card.h * 0.14" :width="guides.card.w * 0.76" :height="guides.card.h * 0.72" viewBox="0 0 160 100" fill="none" stroke="white" stroke-width="3" opacity="0.45">
+                <svg v-if="!report?.cardOk && step === 'camera'" :x="guides.card.x + guides.card.w * 0.12" :y="guides.card.y + guides.card.h * 0.14" :width="guides.card.w * 0.76" :height="guides.card.h * 0.72" viewBox="0 0 160 100" fill="none" stroke="white" stroke-width="3" opacity="0.45">
                     <rect x="6" y="14" width="44" height="58" rx="4" />
                     <circle cx="28" cy="36" r="10" />
                     <path d="M14 66c3-9 25-9 28 0" />
