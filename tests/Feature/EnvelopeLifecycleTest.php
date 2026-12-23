@@ -8,11 +8,15 @@ use App\Models\Envelope;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\AuditLogger;
 use App\Services\CompletionService;
 use App\Services\EnvelopeService;
+use App\Services\Notifications\NotificationCatalog;
 use App\Services\SigningService;
+use App\Services\Sms\SmsActions;
 use App\Services\WebhookDispatcher;
+use App\Services\WhatsApp\PlainTexts;
 use App\Support\EnvelopeQuota;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -518,6 +522,9 @@ class EnvelopeLifecycleTest extends TestCase
         $to = fn ($m) => collect($m->details)->firstWhere('label', 'Para')['value'] ?? null;
         $this->assertSame(['Sócio Um', 'Sócia Dois'], $this->mailsTo('contato@empresa.test')->map($to)->all());
         $this->assertNull($to($this->mailsTo('ana@teste.test')[0]));
+        // A página de cada link também diz de quem ele é.
+        $shared = fn ($m) => $this->get(route('signing.show', $this->tokenFrom($m)))->viewData('page')['props']['recipient']['shared'];
+        $this->assertSame([true, true, false], [...$this->mailsTo('contato@empresa.test')->map($shared), $shared($this->mailsTo('ana@teste.test')[0])]);
     }
 
     public function test_an_envelope_only_with_copies_does_not_say_that_everyone_signed(): void
@@ -527,6 +534,14 @@ class EnvelopeLifecycleTest extends TestCase
         foreach (['caio@teste.test', $sender->email] as $to) {
             $m = $this->mailsTo($to)->last();
             $this->assertDoesNotMatchRegularExpression('/assina(do|ram|tura)/u', implode(' ', $m->lines).' '.$m->lead);
+        }
+        $this->assertFalse($this->get(route('signing.show', $this->tokenFrom($this->mailsTo('caio@teste.test')->last())))->viewData('page')['props']['envelope']['has_signers']);
+        $bell = NotificationCatalog::present(UserNotification::where('type', 'envelope.completed')->sole());
+        $this->assertSame('O documento já pode ser baixado.', $bell['body']);
+        // Pelo celular, a mesma mensagem serve aos dois casos e diz até quando o link vale.
+        foreach ([PlainTexts::default('envelope_completed'), SmsActions::ACTIONS['envelope_completed']['default']] as $text) {
+            $this->assertDoesNotMatchRegularExpression('/assinad[oa]/u', $text);
+            $this->assertStringContainsString('em até 30 dias', $text);
         }
     }
 

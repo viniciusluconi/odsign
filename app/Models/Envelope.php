@@ -207,6 +207,18 @@ class Envelope extends Model
         return $this->is_template || in_array($this->status, ['created', 'correct'], true);
     }
 
+    /** Alguém assina neste envelope? O que só tem cópias ou visualizadores é concluído sem assinatura nenhuma. */
+    public function hasSigners(): bool
+    {
+        return $this->recipients->contains(fn (Recipient $r) => $r->signs());
+    }
+
+    /** Outra pessoa do envelope recebe no mesmo e-mail ou celular (casal, sócios): o nome diz de quem é cada link. */
+    public function sharesContact(Recipient $r): bool
+    {
+        return $this->recipients->contains(fn (Recipient $o) => $o->id !== $r->id && (($r->email && strcasecmp((string) $o->email, $r->email) === 0) || ($r->phone && $o->phone === $r->phone)));
+    }
+
     public function statusLabel(): string
     {
         return self::STATUS_LABELS[$this->status] ?? $this->status;

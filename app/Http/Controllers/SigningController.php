@@ -103,6 +103,7 @@ class SigningController extends Controller
                 'status' => $e->status,
                 'void_reason' => $e->status === 'voided' ? $e->void_reason : null,
                 'has_final' => (bool) $e->final_document_path,
+                'has_signers' => $e->hasSigners(),
                 // Documento assinado exibido na própria página depois da conclusão.
                 'final_url' => $state === 'completed' && $e->final_document_path && ! $locked ? route('signing.final', $token) : null,
                 'proofs' => $e->final_document_path ? ['package' => $e->hasIssuedProofs(), 'timestamp_issued' => (bool) $e->proof('timestamp')?->isIssued()] : null,
@@ -113,6 +114,7 @@ class SigningController extends Controller
                 'name' => $r->name,
                 'email' => $r->email,
                 'type' => $r->type,
+                'shared' => $e->sharesContact($r),
                 'initials' => mb_strtoupper(collect(preg_split('/\s+/', trim((string) $r->name)))->filter()->map(fn ($p) => mb_substr($p, 0, 1))->take(3)->implode('')),
                 'has_signature' => (bool) $r->signature_path,
                 'signature_type' => $r->signature_type,

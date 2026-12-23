@@ -84,7 +84,7 @@ class EnvelopeAlerts
         NotificationCenter::safely(function () use ($e) {
             $this->center->resolve('envelope.action_required', 'envelope', $e->id);
             if ($sender = $this->sender($e)) {
-                $this->center->send($sender, 'envelope.completed', $this->base($e), 'envelope', $e->id, "completed:{$e->id}", once: true);
+                $this->center->send($sender, 'envelope.completed', $this->base($e) + ($e->hasSigners() ? [] : ['unsigned' => true]), 'envelope', $e->id, "completed:{$e->id}", once: true);
             }
         });
     }
