@@ -40,6 +40,9 @@ por QR Code e os apps do celular no layout do site), e a revisão completa de 22
 - Webhooks em fila própria, com o mesmo X-Delivery em todas as tentativas: o servidor de um cliente que não responde só atrasa as entregas dele
 - Servidor: download lento não segura o site, e o log da aplicação é um arquivo por dia, apagado depois de 14
 - Limites de tentativas por minuto contados por tela: usar uma não bloqueia outra
+- Assinatura sempre da versão que está na tela da pessoa, e só pelo contato atual dela
+- Entrada: os limites contam os erros, por rede e por conta, no site e nos apps; imagens com as medidas conferidas antes de abrir; conversor de Word sem saída para a internet
+- Avisos do envelope vão a quem cuida dele na conta, e não a quem já saiu dela
 - Atendimento e central de ajuda do Libredesk desligados por configuração, com o código mantido
 - Testes num navegador de verdade e a suíte também no PHP 8.5 e no PostgreSQL 19; bibliotecas com falha conhecida atualizadas
 
