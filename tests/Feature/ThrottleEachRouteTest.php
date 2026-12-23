@@ -26,10 +26,10 @@ class ThrottleEachRouteTest extends TestCase
     /** Sem login, a conta é por endereço de rede: num escritório, todo mundo sai pelo mesmo. */
     public function test_people_on_the_same_network_do_not_block_what_others_are_doing(): void
     {
-        $code = fn () => $this->post(route('login.two-factor.verify'), ['code' => '000000'])->getStatusCode();
+        $code = fn () => $this->post(route('login.code.verify'), ['code' => '000000'])->getStatusCode();
         $this->assertSame([302, 429], array_values(array_unique(array_map($code, range(1, 11)))));
 
         $this->post(route('signup.start'), ['email' => 'ana@teste.test'])->assertStatus(302);
-        $this->post(route('login.code.verify'), ['code' => '000000'])->assertStatus(302);
+        $this->post(route('login.two-factor.verify'), ['code' => '000000'])->assertStatus(302);
     }
 }

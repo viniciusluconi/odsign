@@ -66,7 +66,7 @@ router.on('networkError', () => {
 router.on('httpException', (event) => {
     const { status, headers, data } = event.detail.response;
     // A página de depuração do Laravel (APP_DEBUG) continua abrindo na janela do Inertia.
-    if (status < 400 || headers['x-inertia'] || (status === 500 && data)) return;
+    if (status < 400 || headers['x-inertia'] || (status === 500 && String(data).includes('<html'))) return;
     if (asked) toast(httpProblem(status), 'error');
     return false;
 });

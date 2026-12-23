@@ -84,10 +84,27 @@ WhatsApp e SMS sem limite nos cinco. Quem manda é o Superadmin › Planos. Falt
 
 Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
 
-- **Documento:** o que fazer com a rubrica e o carimbo numa folha sem espaço em branco, com o PDF que já chega assinado
-  digitalmente e com os documentos concluídos antes das correções; por quanto tempo guardar as fotos de quem recusou.
+- **Documento:** o que fazer com os documentos concluídos antes das correções. (A rubrica e o carimbo sem espaço em branco, o PDF que já
+  chega assinado digitalmente e o prazo das fotos de quem não assinou foram respondidos em 23/12/2026: `docs/decisoes.md`.)
 - **Envio e avisos:** salvar o rascunho sozinho em Preparar; lembretes só em horário comercial; aviso da correção esquecida; ler a
   devolução de e-mail; o ritmo do envio em massa pelo número do QR Code.
+
+### Aprovado, para depois desta publicação
+
+- **E-mail que volta por caixa inexistente** (decisão de 23/12/2026): hoje só a recusa na hora do envio avisa quem enviou
+  (`MailFailure::ADDRESS`); a devolução que chega minutos depois, na caixa que envia, não é lida. Como fazer:
+  1. Conferir na Mail API da Hostinger se ela lista e lê as mensagens recebidas pela caixa que envia, ou avisa por webhook, e se o envio
+     devolve o ID da mensagem ou aceita um cabeçalho próprio. Sem isso, ler a caixa por IMAP.
+  2. Guardar em cada e-mail de envelope o ID da mensagem com o envelope, a pessoa e o aviso (o que `EnvelopeNotification::about` já
+     leva), por 30 dias.
+  3. Uma rotina a cada 10 minutos, com a integração de e-mail ligada, lê só as mensagens de devolução (`multipart/report`,
+     `report-type=delivery-status`) que chegaram desde a última leitura, casa cada uma pelo ID da mensagem original e descarta o resto
+     sem ler nem guardar: o que as pessoas respondem não é lido.
+  4. Só a falha definitiva (`Status` 5.1.x: caixa ou domínio que não existe) conta. Caixa cheia (5.2.2) e falhas 4.x.x, não.
+  5. O aviso é o que já existe: `EnvelopeAlerts::mailFailed` com `MailFailure::ADDRESS`, que registra na trilha e avisa quem enviou no
+     sino, uma vez por mensagem e só enquanto a pessoa ainda precisa do convite.
+  6. Na primeira execução, começar da hora em que ela foi ligada, e não das devoluções antigas da caixa.
+  7. Antes de ligar, a frase na Política de privacidade: as devoluções da caixa que envia são lidas só para avisar quem enviou.
 
 ### No servidor e nos painéis
 
@@ -97,8 +114,9 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
 11. **Códigos por SMS:** conferir com um celular a confirmação pelo Firebase, o código do signatário a partir de 07/01/2027 e o
     webhook de entrega da SMS Mais (`integracoes/sms.md`).
 12. **WhatsApp:** rever os modelos recusados pela Meta e apagar o `confirmacao_cadastro`, sem uso desde 07/12/2026. Na mesma
-    revisão, que pede nova aprovação: `odsign_convite` e `odsign_lembrete` com um texto que sirva a quem não assina, e
-    `odsign_concluido` sem "certificado de conclusão".
+    revisão, que pede nova aprovação: `odsign_convite` e `odsign_lembrete` com um texto que sirva a quem não assina; e criar e, depois
+    de aprovados, escolher em Mensagens o `odsign_concluido_v2` e o `odsign_assinar_v2` (passo a passo em
+    `integracoes/whatsapp.md`, Modelo de cada ação).
 13. **IA:** rodar `php artisan ai:test-recipients` com documentos reais, se ainda não foi feito (`integracoes/anthropic.md`).
 14. **Integração sem código:** apagar a linha `codex_personal_10`, sobra das Revisões de IA encerradas em 01/12/2026.
 15. **Servidor de aplicação:** plano para o PHP-FPM no lugar do servidor embutido (`instalacao.md`), sempre sem o JIT.

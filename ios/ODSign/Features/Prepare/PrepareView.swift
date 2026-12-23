@@ -16,8 +16,9 @@ final class NewEnvelopeModel {
     var subjectEdited = false
     /// A última tentativa ficou sem resposta: o envelope pode ter saído.
     var unanswered = false
-    /// Fotos escolhidas que ainda não entraram na lista.
-    var readingPhotos = false
+    /// Fotos escolhidas que ainda não entraram na lista, de todas as escolhas.
+    private var photosToRead = 0
+    var readingPhotos: Bool { photosToRead > 0 }
     @ObservationIgnored private var sendKey = SendKey<EnvelopeDraft>()
 
     init(files: [UploadFile] = [], mode: SendMode = .standard) {
@@ -47,6 +48,23 @@ final class NewEnvelopeModel {
         if !subjectEdited && draft.subject.isEmpty {
             draft.subject = PlainText.limited(file.baseName, to: PlainText.subject)
         }
+    }
+
+    /// Uma por vez, e as do iCloud demoram: até a última chegar, Enviar espera, para o envelope não sair sem ela. Devolve
+    /// quantas não puderam ser lidas.
+    func addPhotos(_ photos: [() async -> Data?]) async -> Int {
+        photosToRead += photos.count
+        var lost = 0
+        for photo in photos {
+            if let jpeg = await photo() {
+                let number = draft.files.filter { $0.mimeType == "image/jpeg" }.count + 1
+                add(UploadFile(filename: "Foto \(number).jpg", mimeType: "image/jpeg", data: jpeg))
+            } else {
+                lost += 1
+            }
+            photosToRead -= 1
+        }
+        return lost
     }
 
     func upsert(_ recipient: DraftRecipient) {
@@ -191,11 +209,13 @@ struct PrepareView: View {
         .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: isWhatsApp ? 1 : 10, matching: .images)
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
+            // A escolha seguinte começa vazia, mesmo com estas ainda chegando.
+            photoItems = []
             Task { await loadPhotos(items) }
         }
         .quickLookPreview($previewURL)
         .sheet(item: $editing) { item in
-            RecipientEditorView(recipient: item.recipient, isNew: item.isNew, capabilities: app.me?.capabilities, recent: model.recent, whatsappOnly: isWhatsApp) { saved in
+            RecipientEditorView(recipient: item.recipient, isNew: item.isNew, capabilities: app.me?.capabilities, recent: model.recent, whatsappOnly: isWhatsApp, suggest: suggestContacts) { saved in
                 model.upsert(saved)
             } onDelete: {
                 model.remove(item.recipient.id)
@@ -211,6 +231,12 @@ struct PrepareView: View {
     /// Outra tela por cima de Preparar: a pergunta do link espera ela fechar (no destinatário, aparece sobre ele).
     private var isCovered: Bool {
         editing != nil || showImporter || showScanner || showPhotos || previewURL != nil
+    }
+
+    /// Os contatos da conta com o nome digitado; sem resposta, a pessoa segue digitando.
+    private func suggestContacts(_ text: String) async -> [Contact] {
+        guard app.me?.features?.contacts.available ?? false else { return [] }
+        return (try? await app.api.suggestedContacts(for: text)) ?? []
     }
 
     private var problems: [String] {
@@ -280,6 +306,9 @@ struct PrepareView: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let notice = app.waitingNotice {
+                    Callout(notice, tone: .accent)
+                }
                 if !problems.isEmpty {
                     Callout(problems.joined(separator: "\n"), title: "Antes de enviar")
                         .accessibilityIdentifier("prepare-problems")
@@ -483,21 +512,13 @@ struct PrepareView: View {
         }
     }
 
-    /// Uma por vez, e as do iCloud demoram: até a última chegar, Enviar espera, para o envelope não sair sem ela.
     private func loadPhotos(_ items: [PhotosPickerItem]) async {
-        model.readingPhotos = true
-        defer { model.readingPhotos = false }
-        var number = model.draft.files.filter { $0.mimeType == "image/jpeg" }.count
-        var lost = 0
-        for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data), let jpeg = image.jpegData(compressionQuality: 0.85) else {
-                lost += 1
-                continue
+        let lost = await model.addPhotos(items.map { item in
+            {
+                guard let data = try? await item.loadTransferable(type: Data.self) else { return nil }
+                return UIImage(data: data)?.jpegData(compressionQuality: 0.85)
             }
-            number += 1
-            model.add(UploadFile(filename: "Foto \(number).jpg", mimeType: "image/jpeg", data: jpeg))
-        }
-        photoItems = []
+        })
         if lost > 0 {
             app.show(message: lost == 1 ? "Uma foto não pôde ser lida e ficou de fora." : "\(lost) fotos não puderam ser lidas e ficaram de fora.")
         }

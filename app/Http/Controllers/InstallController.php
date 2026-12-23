@@ -14,22 +14,26 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** Primeira instalação: cria conta + Superadmin uma única vez. Depois, 404. */
 class InstallController extends Controller
 {
     public function show(): Response
     {
-        abort_if(Installation::done(), 404);
-        $db = ['ok' => true, 'driver' => config('database.default'), 'error' => null];
+        $error = null;
         try {
-            DB::connection()->getPdo();
+            abort_if(Installation::done(), 404);
             DB::table('migrations')->count();
+        } catch (HttpException $e) {
+            throw $e;
         } catch (\Throwable $e) {
-            $db = ['ok' => false, 'driver' => config('database.default'), 'error' => 'Banco indisponível ou sem migrations: '.$e->getMessage()];
+            // O endereço e o nome do banco vêm na falha: ela vai só para o log, porque esta página é aberta.
+            report($e);
+            $error = 'O banco não respondeu ou ainda está sem as tabelas. Confira a conexão no .env e rode as migrações; o motivo está no log.';
         }
 
-        return Inertia::render('Install', ['database' => $db]);
+        return Inertia::render('Install', ['database' => ['ok' => $error === null, 'driver' => config('database.default'), 'error' => $error]]);
     }
 
     public function store(Request $request, FeatureManager $features)

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasNumericKey;
+use App\Models\Concerns\PrunesMessages;
 use App\Support\Dates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,7 @@ use Illuminate\Support\Str;
  */
 class SmsMessage extends Model
 {
-    use HasNumericKey;
+    use HasNumericKey, PrunesMessages;
 
     public const STATUS_LABELS = [
         'queued' => 'Na fila',

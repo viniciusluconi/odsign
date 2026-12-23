@@ -18,7 +18,7 @@ public enum SampleData {
             maxTotalMb: 30
         ),
         notifications: NotificationSummary(unseen: 2, unread: 3),
-        links: AppLinks(web: "https://app.odsign.com.br", help: "https://ajuda.odsign.com.br", terms: "https://odsign.com.br/termos-de-uso", privacy: "https://odsign.com.br/privacidade", plan: "https://app.odsign.com.br/configuracoes/plano"),
+        links: AppLinks(web: "https://app.odsign.com.br", help: "https://ajuda.odsign.com.br", terms: "https://odsign.com.br/termos-de-uso", privacy: "https://odsign.com.br/privacidade"),
         features: AppFeatures(
             templates: FeatureState(available: true),
             contacts: FeatureState(available: true),

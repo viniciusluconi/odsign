@@ -2,6 +2,7 @@
 
 namespace App\Services\Pdf;
 
+use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\Field;
 use App\Models\Recipient;
@@ -10,6 +11,8 @@ use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
 use App\Support\Hosting;
 use App\Support\ImageMetadata;
+use App\Support\Phone;
+use App\Support\Raster;
 use App\Support\Text;
 use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
 use Carbon\CarbonInterface;
@@ -39,10 +42,22 @@ class PdfService
 
     protected const INITIALS_EDGE = 7;
 
-    /** Maior lado de uma imagem e, no PNG, quantos pontos: cabem as fotos dos celulares, e quem assina consegue abrir a página. */
-    protected const MAX_SIDE = 20_000;
+    /** Carimbo do envelope no pé da página: tamanho da letra, altura, respiro dos lados e até quanto encolhe na folha estreita. */
+    protected const STAMP_SIZE = 6.5;
 
-    protected const MAX_PIXELS = 50_000_000;
+    protected const STAMP_H = 10;
+
+    protected const STAMP_PAD = 3;
+
+    protected const STAMP_MIN_SCALE = .6;
+
+    /**
+     * Páginas do último documento montado (renderFinal) em que o carimbo ou a rubrica de cada pessoa não teve espaço em branco e
+     * ficou só na trilha, pelo número da página no documento assinado.
+     *
+     * @var array{stamp: list<int>, initials: array<int, list<int>>}
+     */
+    public array $noRoom = ['stamp' => [], 'initials' => []];
 
     /** Orientação EXIF da foto (como o celular estava): se está espelhada e quanto girar, em graus, no sentido do relógio. */
     protected const ORIENTATIONS = [2 => [true, 0], 3 => [false, 180], 4 => [true, 180], 5 => [true, 270], 6 => [false, 90], 7 => [true, 90], 8 => [false, 270]];
@@ -264,6 +279,15 @@ class PdfService
     }
 
     /**
+     * O PDF tem assinatura digital? Só a feita conta (com os trechos assinados do arquivo), e não o campo ainda por assinar. Montar o
+     * documento assinado muda o arquivo, e ela deixa de valer nele.
+     */
+    public static function isDigitallySigned(string $path): bool
+    {
+        return self::isPdf($path) && preg_match('~/ByteRange\s*\[\s*\d+\s+\d+\s+\d+\s+\d+~', (string) file_get_contents($path)) === 1;
+    }
+
+    /**
      * O arquivo vai até o fim? O PDF ou a foto que ficou pela metade no caminho (um download interrompido) ainda abre: o
      * qpdf 12 remonta o PDF só com as páginas que chegaram, e a foto aparece cortada. O PDF termina com o endereço do índice,
      * e nenhum objeto vem depois; o JPEG e o PNG terminam com a marca de fim.
@@ -326,7 +350,7 @@ class PdfService
             if (! $w || ! $h || ! in_array($type, [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
                 throw new RuntimeException(self::BAD_IMAGE);
             }
-            if (max($w, $h) > self::MAX_SIDE || ($type === IMAGETYPE_PNG && $w * $h > self::MAX_PIXELS)) {
+            if ($type === IMAGETYPE_JPEG ? max($w, $h) > Raster::MAX_SIDE : ! Raster::fits([$w, $h, $type])) {
                 throw new RuntimeException(self::LARGE_IMAGE);
             }
             if (! self::isComplete($path)) {
@@ -411,6 +435,8 @@ class PdfService
         $pdf = $this->newPdf();
         $temps = [];
         $ink = null;
+        $number = 0;
+        $this->noRoom = ['stamp' => [], 'initials' => []];
         // Quem rubricou todas as páginas (opção do remetente; um clique antes de assinar), na ordem do envelope.
         $initialers = $envelope->recipients
             ->filter(fn (Recipient $r) => $r->initialsAllPages() && $r->initialed_at && in_array($r->status, ['signed', 'completed'], true))
@@ -425,21 +451,23 @@ class PdfService
                 $count = $pdf->setSourceFile($local);
                 $byPage = $envelope->fields->where('document_id', $doc->id)->groupBy('page');
                 $ink?->close();
-                $ink = $initialers->isNotEmpty() ? PageInk::open($local) : null;
+                $ink = $envelope->envelope_id_stamping || $initialers->isNotEmpty() ? PageInk::open($local) : null;
 
                 for ($i = 1; $i <= $count; $i++) {
                     $size = $this->importPage($pdf, $i);
-
-                    $stampRight = $envelope->envelope_id_stamping ? $this->stamp($pdf, $envelope, (float) $size['height']) : 0.0;
-                    if ($initialers->isNotEmpty()) {
-                        [$w, $h] = [(float) $size['width'], (float) $size['height']];
-                        $taken = $byPage->get($i, collect())->filter(fn (Field $f) => $f->isFilled())
-                            ->map(fn (Field $f) => ['x' => (float) $f->x, 'y' => (float) $f->y, 'w' => (float) $f->width, 'h' => (float) $f->height])->values()->all();
-                        if ($stampRight > 0) {
-                            $taken[] = ['x' => 0.0, 'y' => $h - 28, 'w' => $stampRight + 4, 'h' => 28.0];
-                        }
-                        $slots = $this->initialsSlots($initialers->count(), $w, $h, $taken, fn (float $x, float $y, float $bw, float $bh) => $ink?->blank($i, $w, $h, $x, $y, $bw, $bh) ?? true);
-                        $this->initials($pdf, $initialers, $slots, $tz);
+                    $number++;
+                    [$w, $h] = [(float) $size['width'], (float) $size['height']];
+                    $taken = $byPage->get($i, collect())->filter(fn (Field $f) => $f->isFilled())
+                        ->map(fn (Field $f) => ['x' => (float) $f->x, 'y' => (float) $f->y, 'w' => (float) $f->width, 'h' => (float) $f->height])->values()->all();
+                    $room = $this->room($pdf, $envelope, $initialers->count(), $w, $h, $taken, fn (float $x, float $y, float $bw, float $bh) => (bool) $ink?->blank($i, $w, $h, $x, $y, $bw, $bh));
+                    if ($room['stamp']) {
+                        $this->stamp($pdf, $envelope, $room['stamp']);
+                    } elseif ($envelope->envelope_id_stamping) {
+                        $this->noRoom['stamp'][] = $number;
+                    }
+                    $this->initials($pdf, $initialers->take(count($room['initials'])), $room['initials'], $tz);
+                    foreach ($initialers->slice(count($room['initials'])) as $r) {
+                        $this->noRoom['initials'][$r->id][] = $number;
                     }
 
                     foreach ($byPage->get($i, collect()) as $field) {
@@ -487,50 +515,130 @@ class PdfService
     }
 
     /**
-     * Carimbo do envelope no canto inferior esquerdo de cada página, minimalista (02/12/2026): uma linha em Arial 6,5 pt,
-     * sem moldura nem símbolo, com o nome do sistema, o ID do envelope e o endereço da verificação como link (anotação da
-     * TCPDF), sobre um fundo branco justo para não se misturar ao conteúdo da página. Devolve a borda direita do carimbo
-     * (as rubricas não passam por cima dele).
+     * O que cabe numa página: o lugar do carimbo do envelope (null: não cabe) e os das rubricas, até $people. Tudo o que o ODSign
+     * acrescenta cai em espaço em branco (23/12/2026): sem ele, nada é desenhado, e a trilha diz em que páginas.
+     *
+     * @param  list<array{x: float, y: float, w: float, h: float}>  $taken  campos preenchidos da página
+     * @param  callable(float, float, float, float): bool  $blank
+     * @return array{stamp: array{x: float, y: float, w: float, h: float, scale: float}|null, initials: list<array{x: float, y: float}>}
      */
-    protected function stamp(OdsFpdi $pdf, Envelope $envelope, float $pageHeight): float
+    protected function room(OdsFpdi $pdf, Envelope $envelope, int $people, float $pageWidth, float $pageHeight, array $taken, callable $blank): array
+    {
+        $fits = function (float $x, float $y, float $w, float $h) use (&$taken, $blank): bool {
+            foreach ($taken as $t) {
+                if ($x < $t['x'] + $t['w'] && $x + $w > $t['x'] && $y < $t['y'] + $t['h'] && $y + $h > $t['y']) {
+                    return false;
+                }
+            }
+
+            return $blank($x - 1, $y - 1, $w + 2, $h + 2);
+        };
+        $stamp = $envelope->envelope_id_stamping ? $this->stampSlot($pdf, $envelope, $pageWidth, $pageHeight, $fits) : null;
+        if ($stamp) {
+            $taken[] = ['x' => $stamp['x'] - 4, 'y' => $stamp['y'] - 4, 'w' => $stamp['w'] + 8, 'h' => $stamp['h'] + 8];
+        }
+
+        return ['stamp' => $stamp, 'initials' => $people ? $this->initialsSlots($people, $pageWidth, $pageHeight, $fits) : []];
+    }
+
+    /**
+     * Espaço em branco das páginas de um documento ainda não assinado, para quem envia saber antes, em Preparar: em cada uma, se o
+     * carimbo do envelope cabe e quantas rubricas cabem (até 50, o máximo de pessoas). Página que não deu para conferir a tempo (arquivo muito grande) fica null.
+     *
+     * @return list<array{stamp: bool, initials: int}|null>
+     */
+    public function marginRoom(Envelope $envelope, Document $document): array
+    {
+        $file = $this->storage->toTemp($document->pdf_path);
+        $ink = PageInk::open($file, seconds: 20);
+        try {
+            $pdf = $this->newPdf();
+
+            return collect($document->page_sizes)->map(function (array $size, int $i) use ($pdf, $envelope, $ink) {
+                if ($ink && ! $ink->knows($i + 1)) {
+                    return null;
+                }
+                [$w, $h] = [(float) $size['w'], (float) $size['h']];
+                $room = $this->room($pdf, $envelope, 50, $w, $h, [], fn (float $x, float $y, float $bw, float $bh) => (bool) $ink?->blank($i + 1, $w, $h, $x, $y, $bw, $bh));
+
+                return ['stamp' => $room['stamp'] || ! $envelope->envelope_id_stamping, 'initials' => count($room['initials'])];
+            })->values()->all();
+        } finally {
+            $ink?->close();
+            @unlink($file);
+        }
+    }
+
+    /** @return list<array{0: string, 1: string, 2: array{0: int, 1: int, 2: int}, 3: float, 4?: string}> texto, estilo, cor, largura e link de cada parte do carimbo */
+    protected function stampParts(OdsFpdi $pdf, Envelope $envelope, float $size): array
     {
         PdfFont::register($pdf);
-        $size = 6.5;
         $url = Notifier::url('verify.show');
         $shown = rtrim((string) preg_replace('#^https?://#', '', $url), '/');
         $parts = [[(string) config('app.name', 'ODSign'), 'B', [14, 19, 47]], [' · Envelope '.strtoupper($envelope->id).' · Verifique em ', '', [87, 93, 111]], [$shown, '', [47, 75, 227]]];
-        $widths = [];
-        foreach ($parts as [$text, $style]) {
-            $pdf->SetFont(PdfFont::FAMILY, $style, $size);
-            $widths[] = $pdf->GetStringWidth($text);
+
+        return array_map(function (array $part) use ($pdf, $size, $url, $shown) {
+            $pdf->SetFont(PdfFont::FAMILY, $part[1], $size);
+
+            return [...$part, $pdf->GetStringWidth($part[0]), $part[0] === $shown ? $url : ''];
+        }, $parts);
+    }
+
+    /**
+     * Lugar do carimbo do envelope no pé da página: no canto esquerdo ou, se ele não está em branco, um pouco acima ou abaixo e no
+     * canto direito. Na folha estreita (cupom), a linha encolhe até caber; null quando não há lugar.
+     *
+     * @param  callable(float, float, float, float): bool  $fits
+     * @return array{x: float, y: float, w: float, h: float, scale: float}|null
+     */
+    protected function stampSlot(OdsFpdi $pdf, Envelope $envelope, float $pageWidth, float $pageHeight, callable $fits): ?array
+    {
+        $width = array_sum(array_column($this->stampParts($pdf, $envelope, self::STAMP_SIZE), 3)) + 2 * self::STAMP_PAD;
+        $edge = $pageWidth >= $width + 36 ? 18.0 : 6.0;
+        $scale = min(1.0, ($pageWidth - 2 * $edge) / $width);
+        if ($scale < self::STAMP_MIN_SCALE) {
+            return null;
         }
-        $pad = 3;
-        $h = 10;
-        $x = 18;
-        $y = $pageHeight - 14 - $h;
-        $w = array_sum($widths) + 2 * $pad;
-        $pdf->SetFillColor(255, 255, 255);
-        $pdf->Rect($x, $y, $w, $h, 'F');
+        [$w, $h] = [$width * $scale, self::STAMP_H * $scale];
+        foreach ([24, 17, 34] as $bottom) {
+            foreach ([$edge, $pageWidth - $edge - $w] as $x) {
+                if ($fits($x, $y = $pageHeight - $bottom, $w, $h)) {
+                    return ['x' => $x, 'y' => $y, 'w' => $w, 'h' => $h, 'scale' => $scale];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Carimbo do envelope no pé de cada página, minimalista (02/12/2026): uma linha em Arial 6,5 pt, sem moldura, fundo nem
+     * símbolo, com o nome do sistema, o ID do envelope e o endereço da verificação como link (anotação da TCPDF).
+     *
+     * @param  array{x: float, y: float, w: float, h: float, scale: float}  $slot
+     */
+    protected function stamp(OdsFpdi $pdf, Envelope $envelope, array $slot): void
+    {
+        $size = self::STAMP_SIZE * $slot['scale'];
         $paddings = $pdf->getCellPaddings();
         $pdf->setCellPaddings(0, 0, 0, 0);
-        $pdf->SetXY($x + $pad, $y);
-        foreach ($parts as $i => [$text, $style, $rgb]) {
+        $parts = $this->stampParts($pdf, $envelope, $size);
+        $pdf->SetXY($slot['x'] + self::STAMP_PAD * $slot['scale'], $slot['y']);
+        foreach ($parts as [$text, $style, $rgb, $width, $link]) {
             $pdf->SetFont(PdfFont::FAMILY, $style, $size);
             $pdf->SetTextColor(...$rgb);
-            $pdf->Cell($widths[$i], $h, $text, 0, 0, 'L', false, $i === 2 ? $url : '', 0, false, 'T', 'M');
+            $pdf->Cell($width, $slot['h'], $text, 0, 0, 'L', false, $link, 0, false, 'T', 'M');
         }
         $pdf->setCellPaddings($paddings['L'], $paddings['T'], $paddings['R'], $paddings['B']);
-
-        return $x + $w;
     }
 
     /**
      * Rubricas eletrônicas na margem lateral da página, uma por linha numa coluna só e sem fundo (22/12/2026): as iniciais
      * em destaque e, embaixo, "Rubrica" e a data, sem moldura. A coluna é estreita para caber na margem de 1,27 cm do Word e
-     * só ocupa espaço em branco (initialsSlots). A trilha diz quem rubricou e quando.
+     * só ocupa espaço em branco (initialsSlots). A trilha diz quem rubricou, quando e em que páginas não houve lugar.
      *
      * @param  Collection<int, Recipient>  $people
-     * @param  list<array{x: float, y: float, scale: float}>  $slots  um lugar por pessoa, na mesma ordem
+     * @param  list<array{x: float, y: float}>  $slots  um lugar por pessoa, na mesma ordem
      */
     protected function initials(OdsFpdi $pdf, Collection $people, array $slots, string $tz): void
     {
@@ -538,18 +646,18 @@ class PdfService
         $paddings = $pdf->getCellPaddings();
         $pdf->setCellPaddings(0, 0, 0, 0);
         foreach ($people->values() as $i => $r) {
-            ['x' => $x, 'y' => $y, 'scale' => $k] = $slots[$i];
+            ['x' => $x, 'y' => $y] = $slots[$i];
             $lines = [
                 [$r->initialsText(), 'B', 9, 10, [14, 19, 47]], // nanquim
                 ['Rubrica', '', 5.25, 6, [87, 93, 111]], // grafite
                 [$r->initialed_at->copy()->timezone($tz)->format('d/m/Y'), '', 5.25, 6, [87, 93, 111]],
             ];
             foreach ($lines as [$text, $style, $size, $height, $rgb]) {
-                $pdf->SetFont(PdfFont::FAMILY, $style, $size * $k);
+                $pdf->SetFont(PdfFont::FAMILY, $style, $size);
                 $pdf->SetTextColor(...$rgb);
                 $pdf->SetXY($x, $y);
-                $pdf->Cell(self::INITIALS_W * $k, $height * $k, $text, 0, 0, 'L', false, '', 1, false, 'T', 'M');
-                $y += $height * $k;
+                $pdf->Cell(self::INITIALS_W, $height, $text, 0, 0, 'L', false, '', 1, false, 'T', 'M');
+                $y += $height;
             }
         }
         $pdf->setCellPaddings($paddings['L'], $paddings['T'], $paddings['R'], $paddings['B']);
@@ -557,47 +665,34 @@ class PdfService
 
     /**
      * Lugares das rubricas na página, de cima para baixo e encostados no pé: a coluna da margem direita; se ela não tem
-     * espaço em branco para todos, a da esquerda; depois, as duas. O que já tem conteúdo ($blank) ou foi desenhado pelo
-     * ODSign ($taken) é pulado. Quando nenhuma margem comporta (página com imagem até a borda), ficam na margem direita
-     * assim mesmo, sem fundo, e encolhem se forem mais do que cabe na altura.
+     * espaço em branco para todos, a da esquerda; depois, as duas. Quando nem as duas comportam todos, volta só os lugares que
+     * há, na ordem das pessoas: as outras ficam na trilha (23/12/2026).
      *
-     * @param  list<array{x: float, y: float, w: float, h: float}>  $taken
-     * @param  callable(float, float, float, float): bool  $blank
-     * @return list<array{x: float, y: float, scale: float}>
+     * @param  callable(float, float, float, float): bool  $fits
+     * @return list<array{x: float, y: float}>
      */
-    protected function initialsSlots(int $count, float $pageWidth, float $pageHeight, array $taken, callable $blank): array
+    protected function initialsSlots(int $count, float $pageWidth, float $pageHeight, callable $fits): array
     {
-        $free = fn (float $x, float $y) => ! collect($taken)->contains(fn (array $t) => $x < $t['x'] + $t['w'] && $x + self::INITIALS_W > $t['x'] && $y < $t['y'] + $t['h'] && $y + self::INITIALS_H > $t['y']);
-        $column = function (float $x, callable $fits) use ($count, $pageHeight): array {
+        $column = function (float $x) use ($count, $pageHeight, $fits): array {
             $slots = [];
             for ($y = $pageHeight - 16 - self::INITIALS_H; $y >= 16 && count($slots) < $count;) {
-                $ok = $fits($x, $y);
+                $ok = $fits($x, $y, self::INITIALS_W, self::INITIALS_H);
                 if ($ok) {
-                    array_unshift($slots, ['x' => $x, 'y' => $y, 'scale' => 1.0]);
+                    array_unshift($slots, ['x' => $x, 'y' => $y]);
                 }
                 $y -= $ok ? self::INITIALS_H + self::INITIALS_GAP : 2;
             }
 
             return $slots;
         };
-        $right = $pageWidth - self::INITIALS_EDGE - self::INITIALS_W;
-        foreach ([fn (float $x, float $y) => $free($x, $y) && $blank($x - 1, $y - 1, self::INITIALS_W + 2, self::INITIALS_H + 2), $free] as $fits) {
-            $first = $column($right, $fits);
-            if (count($first) === $count) {
-                return $first;
-            }
-            $second = $column(self::INITIALS_EDGE, $fits);
-            if (count($second) === $count) {
-                return $second;
-            }
-            if (count($first) + count($second) >= $count) {
-                return [...$first, ...array_slice($second, count($first) - $count)];
-            }
+        $first = $column($pageWidth - self::INITIALS_EDGE - self::INITIALS_W);
+        // Folha tão estreita que as duas colunas se encostariam: só a direita.
+        if (count($first) === $count || $pageWidth < 2 * (self::INITIALS_EDGE + self::INITIALS_W + self::INITIALS_GAP)) {
+            return $first;
         }
-        $step = self::INITIALS_H + self::INITIALS_GAP;
-        $scale = min(1.0, max(1.0, $pageHeight - 32) / ($count * $step));
+        $second = $column(self::INITIALS_EDGE);
 
-        return array_map(fn (int $i) => ['x' => $pageWidth - self::INITIALS_EDGE - self::INITIALS_W * $scale, 'y' => $pageHeight - 16 - ($count - $i) * $step * $scale, 'scale' => $scale], range(0, $count - 1));
+        return count($second) === $count ? $second : [...$first, ...array_slice($second, max(0, count($first) + count($second) - $count))];
     }
 
     protected function drawField(OdsFpdi $pdf, Field $field): void
@@ -651,6 +746,7 @@ class PdfService
                 break;
             default:
                 $value = (string) Text::nfc($field->value);
+                $value = $field->type === 'name' ? PdfFont::drawable($value) : $value;
                 $pdf->SetFont(PdfFont::FAMILY, '', (int) $field->font_size);
                 $pdf->SetTextColor($r, $g, $b);
                 $pdf->SetXY($x, $y);
@@ -679,7 +775,7 @@ class PdfService
     {
         $envelope->loadMissing(['recipients.identityDocuments', 'documents', 'auditEvents', 'sender', 'account', 'fields']);
 
-        return $this->layout('pdf.certificate', ['envelope' => $envelope, 'mode' => 'trail', 'completedAt' => $completedAt, 'icp' => $icp, 'seal' => null, 'timestamp' => null, 'sealProof' => null], 'da trilha');
+        return $this->layout('pdf.certificate', ['envelope' => $envelope, 'mode' => 'trail', 'completedAt' => $completedAt, 'icp' => $icp, 'noRoom' => $this->noRoom, 'seal' => null, 'timestamp' => null, 'sealProof' => null], 'da trilha');
     }
 
     /**
@@ -692,7 +788,14 @@ class PdfService
         File::ensureDirectoryExists($fonts);
         $html = view($view, $data)->render();
         // Nomes gravados antes de 22/12/2026 podem ter o acento separado da letra, que a Arial não desenha.
-        $pdf = DomPdf::loadHTML(preg_match('/\p{M}/u', $html) ? Text::nfc($html) : $html)->setPaper('a4')->setOption([
+        $html = preg_match('/\p{M}/u', $html) ? (string) Text::nfc($html) : $html;
+        // Nome só com letras que ela não tem: a pessoa aparece pelo e-mail ou pelo celular, em vez de sem nome nenhum.
+        foreach (($data['envelope'] ?? null)?->recipients ?? [] as $r) {
+            if (filled($name = Text::nfc($r->name)) && trim(PdfFont::drawable($name)) === '') {
+                $html = str_replace(e($name), e($r->email ?: Phone::mask((string) $r->phone)), $html);
+            }
+        }
+        $pdf = DomPdf::loadHTML(PdfFont::drawable($html))->setPaper('a4')->setOption([
             'defaultFont' => 'Arial', 'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
             // O DomPDF multiplica o line-height pela altura da fonte (ascendente − descendente do hhea, (1984 + 494) / 2048 =
             // 1,21 em na Inter) vezes esta razão: com 1/1,21 as entrelinhas do CSS da trilha valem exatamente o que está escrito.

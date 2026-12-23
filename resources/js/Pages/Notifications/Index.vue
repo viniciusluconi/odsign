@@ -11,7 +11,9 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import NotificationList from '@/Components/Notifications/NotificationList.vue';
+import { useConfirm } from '@/composables/useConfirm';
 import { deleteRead, markAllRead, markSeen, summary, useNotificationFeed, type NotificationFilter } from '@/lib/notifications';
 
 /**
@@ -34,6 +36,18 @@ const tabs = computed(() => [
     { key: 'unread', label: 'Não lidas', count: summary.unread || undefined },
 ]);
 const categoryOptions = computed(() => [{ value: null, label: 'Todas' }, ...props.categories.map((c) => ({ value: c.key, label: c.label }))]);
+
+const { request, ask } = useConfirm();
+function confirmDeleteRead() {
+    const category = props.categories.find((c) => c.key === topic.value)?.label;
+    ask({
+        title: 'Excluir as notificações lidas?',
+        body: `Todas as que você já leu${category ? ` na categoria ${category}` : ''} saem de vez. Não dá para desfazer.`,
+        confirm: 'Excluir',
+        danger: true,
+        run: (done) => void deleteRead(topic.value).then(done),
+    });
+}
 
 watch([tab, topic], ([f, c]) => {
     feed.filter = f;
@@ -68,7 +82,7 @@ onMounted(() => {
                     <UiTooltip :text="summary.unread ? null : 'Nenhuma notificação não lida.'">
                         <UiButton variant="ghost" :disabled="!summary.unread" @click="markAllRead(topic)"><CheckCheck :size="18" />Marcar todas como lidas</UiButton>
                     </UiTooltip>
-                    <UiButton variant="ghost" @click="deleteRead(topic)"><Trash2 :size="18" />Excluir lidas</UiButton>
+                    <UiButton variant="ghost" @click="confirmDeleteRead"><Trash2 :size="18" />Excluir lidas</UiButton>
                 </div>
             </UiFilterBar>
             <UiListPanel class="py-2">
@@ -76,5 +90,6 @@ onMounted(() => {
             </UiListPanel>
             <p class="mt-3 text-xs text-on-surface-variant">As notificações ficam disponíveis por 90 dias. O histórico completo de cada envelope continua na trilha de auditoria.</p>
         </div>
+        <ConfirmDialog v-model:request="request" />
     </AppLayout>
 </template>

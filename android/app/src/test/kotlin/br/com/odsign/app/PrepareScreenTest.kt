@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import br.com.odsign.core.api.NetworkException
 import br.com.odsign.core.auth.DeepLink
 import org.junit.Assert.assertEquals
@@ -140,6 +141,36 @@ class PrepareScreenTest : ScreenTest() {
         assertEquals(1, app.sentCount)
     }
 
+    /** Ver envelope com outro documento esperando: abre o envelope que saiu, sem perguntar se descarta nada, e o documento depois. */
+    @Test
+    fun theEnvelopeJustSentOpensBeforeTheFileThatWaits() {
+        val server = TestServer()
+        val post = java.util.concurrent.CountDownLatch(1)
+        val summary = java.util.concurrent.CountDownLatch(1)
+        var sent = false
+        server.answer = { request, route ->
+            if (request.method == "POST" && route == "envelopes") {
+                post.await()
+                sent = true
+            }
+            if (sent && request.method == "GET" && route == "notifications/summary") summary.await()
+            null
+        }
+        val app = prepareAndSend(server, latency = 0)
+        compose.runOnIdle { app.receivedFile(pdf("Contrato do Bruno.pdf")) }
+        waitFor("“Contrato do Bruno.pdf” abre depois deste envelope.")
+        post.countDown()
+        waitForTag("open-sent")
+        // O aviso de baixo cobre o botão enquanto dura.
+        waitUntil { app.toast == null }
+        tap("open-sent")
+        waitFor("Contrato do Bruno.pdf")
+        assertFalse(has("Descartar este envelope?"))
+        assertEquals(null, app.linkToConfirm)
+        assertTrue("${app.stack.toList()}", app.stack.single() is Route.Envelope)
+        summary.countDown()
+    }
+
     /** Na confirmação, os contadores ainda atualizam, mas o envio já terminou: o que chega de fora abre na hora. */
     @Test
     fun theConfirmationIsNotStillSending() {
@@ -153,5 +184,42 @@ class PrepareScreenTest : ScreenTest() {
         waitFor("Você recebe um aviso a cada assinatura")
         assertFalse(app.newEnvelope!!.model.sending)
         held.countDown()
+    }
+
+    /** Ao digitar o nome, os contatos da conta: escolher um preenche a pessoa toda; seguir para o e-mail fecha a lista. */
+    @Test
+    fun accountContactsAreSuggestedWhileTypingTheName() {
+        val server = TestServer()
+        server.answer = { request, route ->
+            if (route == "contacts" && request.query["suggest"] == "1") {
+                TestServer.json("""{"data":[{"id":1,"name":"Adriana Sá"},{"id":2,"name":"Ana Souza","phone":"5511987654300","company":"Vértice"}],"meta":{"page":1,"per_page":30,"total":2,"last_page":1}}""")
+            } else {
+                null
+            }
+        }
+        val app = launch(server)
+        waitFor("Visão geral")
+        compose.runOnIdle { app.startNewEnvelope(pdf("Contrato.pdf")) }
+        waitForTag("add-recipient")
+        compose.onNodeWithTag("add-recipient").performScrollTo().performClick()
+        waitForTag("recipient-name")
+        compose.onNodeWithTag("recipient-name").performTextInput("an")
+        waitForTag("suggestion-1")
+        assertEquals("an", server.calls("GET contacts").last().query["q"])
+        compose.onNodeWithTag("suggestion-2").performClick()
+        waitUntil { !hasTag("suggestion-2") }
+        assertTrue(has("(11) 98765-4300"))
+        live(500)
+        assertFalse("o nome escolhido não abre a lista de novo", hasTag("suggestion-2"))
+        compose.onNodeWithTag("save-recipient").performClick()
+        waitUntil { !hasTag("recipient-name") }
+        assertEquals("Ana Souza", app.newEnvelope!!.model.draft.recipients.single().name)
+
+        compose.onNodeWithTag("add-recipient").performScrollTo().performClick()
+        waitForTag("recipient-name")
+        compose.onNodeWithTag("recipient-name").performTextInput("Ana Nova")
+        compose.onNodeWithTag("recipient-phone").performScrollTo().performTextInput("11")
+        live(500)
+        assertFalse(hasTag("suggestion-1"))
     }
 }

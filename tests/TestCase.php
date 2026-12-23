@@ -6,6 +6,7 @@ use App\Models\Envelope;
 use App\Models\Setting;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
+use App\Support\Dates;
 use App\Support\Installation;
 use App\Support\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -62,6 +63,12 @@ abstract class TestCase extends BaseTestCase
             Setting::put('installed_at', now()->toIso8601String());
         }
         $this->withoutVite();
+    }
+
+    /** 9h de Brasília do dia seguinte: os lembretes e os avisos de prazo só saem das 8h às 20h, a qualquer hora que a suíte rode. */
+    protected function startInTheMorning(): void
+    {
+        $this->travelTo(now(Dates::tz())->addDay()->setTime(9, 0)->utc());
     }
 
     /**

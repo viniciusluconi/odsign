@@ -40,10 +40,15 @@ function offline(e: unknown): never {
     throw e instanceof TypeError ? new HttpError(httpProblem(0), 0) : e;
 }
 
-export async function http<T = unknown>(url: string, method = 'GET', body?: unknown): Promise<T> {
+/** A página aberta pode acompanhar os pedidos dela: cabeçalhos a mais e o que fazer com uma recusa (useSigningVersion). */
+export const pageRequests: { headers?: () => Record<string, string>; refused?: (error: HttpError) => void } = {};
+
+/** Com `keepalive`, o pedido segue mesmo que a página feche em seguida. */
+export async function http<T = unknown>(url: string, method = 'GET', body?: unknown, { keepalive = false } = {}): Promise<T> {
     const isForm = body instanceof FormData;
     const res = await fetch(url, {
         method,
+        keepalive,
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
@@ -51,6 +56,7 @@ export async function http<T = unknown>(url: string, method = 'GET', body?: unkn
             'X-Requested-With': 'XMLHttpRequest',
             // Códigos por SMS pelo Firebase (lib/firebaseSms.ts): o servidor devolve o desafio em vez de enviar o SMS.
             'X-Sms-Firebase': '1',
+            ...pageRequests.headers?.(),
             ...(isForm || body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
@@ -60,7 +66,9 @@ export async function http<T = unknown>(url: string, method = 'GET', body?: unkn
     if (!res.ok) {
         const errors = (data && data.errors) || {};
         const first = Object.values(errors as Record<string, string[]>)[0]?.[0];
-        throw new HttpError(first || data.message || httpProblem(res.status), res.status, errors);
+        const error = new HttpError(first || data.message || httpProblem(res.status), res.status, errors);
+        pageRequests.refused?.(error);
+        throw error;
     }
     return data as T;
 }

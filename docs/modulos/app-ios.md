@@ -80,7 +80,10 @@ estão em [`app-menu-e-configuracoes.md`](app-menu-e-configuracoes.md).
 
 Regras do app em `App\Support\MobileApp`: tipos de aviso que o app lista (`NOTIFICATION_TYPES`, os de envelopes: os de
 conta, plano e cobrança falam em contratar), mensagens sem caminho de contratação (`neutral`, `neutralReason`, sem a
-palavra "plano"), recusas do login, links públicos e o apple-app-site-association. O `me` não tem plano nem preço.
+palavra "plano"), recusas do login, links públicos e o apple-app-site-association. O `me` leva o `links.plan` e o nome do
+plano nos itens com cadeado só para o Android: o iPhone não os mostra e tira o plano das mensagens que o servidor escreve
+como no site (`PlainText.withoutPlan`, 23/12/2026). O `AppStoreTextsTest` confere que nenhuma tela dele fala em plano, preço
+ou compra.
 
 O app não tem painel do Superadmin (o do iPhone, de 02/12/2026, saiu em 07/12/2026, com as rotas `/api/app/superadmin/*` e o
 campo `me.user.superadmin`; sem o campo, as versões 1.2.0 e 1.3.0 escondem o painel): o Superadmin é só no site, e quem é
@@ -97,30 +100,42 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
 
 - **Celular:** o número guardado (dígitos com o código do país) entra no campo por `PhoneNumber.editable`: o brasileiro com a
   máscara e o de outro país com o "+", como o `phoneFieldValue` do site. Vale nos recentes, nos contatos, nos papéis do modelo
-  e na agenda do aparelho; sem o "+", o servidor leria o número como brasileiro.
+  e na agenda do aparelho; sem o "+", o servidor leria o número como brasileiro. Ao digitar, a máscara nunca tira o cursor do
+  lugar: no Android, ele fica atrás dos mesmos algarismos (`PhoneField`); no iPhone, em que trocar o texto leva o cursor para o
+  fim, a correção no meio fica como foi digitada (`PhoneNumber.typing(_:previous:)`). Com o celular completo, o algarismo a mais
+  é ignorado.
+- **Caixas do código** (`OneTimeCode`): o cursor não aparece nelas, então cada algarismo entra no fim, também depois de um toque
+  no meio, e colar um código inteiro troca o que havia.
 - **Texto** (`PlainText`): o nome do arquivo e o que vai no envio saem com o acento junto da letra (NFC), porque o arquivo do iPhone ou
   do Mac pode vir com ele separado, e a busca não o acharia; os limites (assunto, motivos) contam como o servidor, em que um emoji
   usa vários caracteres, e o corte não parte uma letra.
 - **O envelope em montagem** mora no pedido de abrir Preparar (`NewEnvelopeRequest`), e não na tela. O modo dele (o envio padrão
   ou o Aceite via WhatsApp) é o único que vale para a tela, as conferências e o formulário, também em Enviar outro documento.
+- **Rascunho:** quem pode enviar vê, no envelope, "Continue este rascunho no site.", com Abrir no site (Preparar, no navegador do
+  app; `EnvelopeDetail.draftAddress`); ao voltar, o envelope é lido de novo (23/12/2026).
 - **Tamanho do envio:** as conferências antes de enviar somam os documentos e avisam acima do limite de um pedido
   (`max_total_mb` das capacidades: 30 MB; sem ele, no servidor que ainda não informa, 28). A recusa por tamanho (413) vem do
   servidor web, antes do app, e tem texto próprio.
 - **Envio em curso:** o X, o Descartar, o voltar do Android e o formulário ficam desativados, porque o que está na tela é o que
   está saindo. Se a tela fechar por outro motivo (a sessão que caiu) ou a pessoa sair de Usar modelo, o envio termina assim
-  mesmo e um aviso diz como terminou.
+  mesmo e um aviso diz como terminou. Na confirmação, os contadores ainda atualizam, mas Enviar outro documento já está livre.
+  No iPhone, Enviar espera todas as fotos escolhidas chegarem, também as de duas escolhas seguidas.
 - **O que chega de fora do app** (`Arrivals`: o arquivo do Compartilhar, o link e o aviso tocado) espera a conta carregar, a
   pessoa entrar, a conta ser reativada ou o envio em curso terminar. Com Preparar aberto, o arquivo entra no envelope em
   montagem, e o link ou o aviso pergunta antes de descartar (Descartar e abrir). O arquivo que chegou no meio de um envio é de
-  outro envelope: se o envio falha, ele espera este sair ou fechar, e nunca abre para outra pessoa que entre depois.
+  outro envelope: se o envio falha, ele espera este sair ou fechar, e nunca abre para outra pessoa que entre depois (o dono é
+  quem usou o app por último, também com o app aberto sem rede). Enquanto espera, Preparar diz o nome dele e que abre depois;
+  compartilhado de novo, ele não entra no envelope aberto.
 - **Aberto sem rede:** o app entra sem a conta, e o `ensureAccount` a carrega quando a rede volta: ao carregar o Início (também
   ao puxar para atualizar), ao abrir a gaveta e ao voltar para o app. As opções de entrar que não vieram são lidas de novo ao
   abrir o painel da entrada.
 - **Listas com páginas** (`PagedList`: envelopes, contatos, modelos, notificações e a busca): a página seguinte vem ao chegar
   perto do fim, uma vez só; a resposta de outra lista (outra situação, aba ou busca) é descartada; sem resposta boa aparece só
   o erro, com o Tentar de novo, nunca o "Nenhum … ainda". Ao voltar de um envelope ou de um modelo, a lista vem de novo (até 5
-  páginas) e a pessoa continua onde estava; puxar para atualizar recomeça do topo. Sair da tela ou trocar de lista antes da
-  resposta não é erro.
+  páginas) e a pessoa continua onde estava, com o resto emendado depois do último item que veio de novo (o que mudou e subiu
+  para o topo não leva os outros junto); o envelope aberto que já não é da situação sai dela; puxar para atualizar recomeça do topo. A busca começa vazia ao
+  ser aberta de novo. Sair da tela ou trocar de lista antes da
+  resposta não é erro, e a lista que a tela quer segue carregando até a resposta dela.
 - **Usar modelo:** cada pessoa vai com o `id` do papel que ocupa. No modelo só com o documento, sem papéis, a tela pergunta quem
   recebe (de 1 a 50 pessoas, com o Adicionar destinatário), e essas vão sem `id`.
 - **Bloqueio pela biometria:** fica acima de tudo, também do que o app apresenta por cima (Preparar, folhas, confirmações,
@@ -207,8 +222,8 @@ links de assinatura (`/assinar`, `/s/`) **não** abrem no app: o signatário seg
 
 Desde 16/12/2026 (decisão do dono, no lugar do Liquid Glass de 05/12/2026) as telas do iPhone são refeitas **no layout do
 app web**, com a especificação comum aos dois apps em [`docs/design-system.md`](../design-system.md) › Apps do celular, e
-a composição do SwiftUI. Só o app do cliente: nada do Superadmin; Plano e cobrança só como a página do site no navegador do
-app, para o administrador (16/12/2026, [`app-menu-e-configuracoes.md`](app-menu-e-configuracoes.md)).
+a composição do SwiftUI. Só o app do cliente: nada do Superadmin, e nada de Plano e cobrança (23/12/2026; saiu antes de a
+versão 1.5.0 ir para a App Store, pela regra 3.1.3).
 
 - **Cores**: só os papéis de `palette.css`, claro e escuro pela aparência do iPhone (`-ODSignDark` força o escuro nas
   capturas), em `Theme.swift` com `UIColor { traits in … }`: primary `#2f4be3` (no escuro só como fundo), o
@@ -242,9 +257,8 @@ app, para o administrador (16/12/2026, [`app-menu-e-configuracoes.md`](app-menu-
   (`nav-home`), Envelopes (`nav-envelopes`, que abre e fecha na própria lista: Todos, Rascunhos com o número, Em curso,
   Concluídos, `nav-envelopes-<filtro>`, e as pastas de `GET /folders`, `nav-folder-<id>`, que abrem a lista com
   `filter=f{id}`), Aceite via WhatsApp (`nav-whatsapp`, com `me.features.whatsapp_signing`; some com o código `off` ou
-  `not_ready`), Plano e cobrança (`nav-plan`, só com `links.plan`; a página do site no navegador do app), Modelos,
-  Contatos e Relatórios (`nav-templates`, `nav-contacts`, `nav-reports`; fora do plano, o cadeado com o nome do plano, e
-  o toque explica, com Ver planos para o administrador) e, no pé, Configurações (`nav-settings`) e a conta. Sem os
+  `not_ready`), Modelos, Contatos e Relatórios (`nav-templates`, `nav-contacts`, `nav-reports`; no que a conta não tem, só o
+  cadeado, e o toque diz que não está disponível para esta conta, sem falar em plano) e, no pé, Configurações (`nav-settings`) e a conta. Sem os
   Recentes.
 - **Navegação**: a página da gaveta (`AppModel.destination`: Início, Envelopes com a situação, Configurações) e as
   telas empilhadas por cima no `NavigationStack` com o caminho tipado (`AppModel.path`, `AppRoute`: envelope,
@@ -267,8 +281,7 @@ app, para o administrador (16/12/2026, [`app-menu-e-configuracoes.md`](app-menu-
   do `AuthMethod` do envio padrão); Modelos (a lista com a busca, o modelo com os documentos e os papéis e o Usar modelo,
   que pede, para cada papel, o nome, a forma de envio e o e-mail ou o celular, envia e mostra a confirmação); Contatos (a
   lista com a busca, Adicionar, editar numa folha e Excluir com a confirmação, de vez); Relatórios (as abas 7, 30, 90 e
-  12 meses, os números em cartões de destaque e o gráfico de enviados e concluídos no Swift Charts). Plano e cobrança
-  abre a página do site no Safari do app.
+  12 meses, os números em cartões de destaque e o gráfico de enviados e concluídos no Swift Charts).
 - **Meu perfil e Segurança** (16/12/2026): Meu perfil com o nome (Salvar), o e-mail de login com Alterar e-mail (o
   e-mail novo e a senha atual numa folha; depois o código de 6 dígitos na própria página, com Cancelar a troca) e o
   celular só leitura (a confirmação segue no site); Segurança com Alterar senha (numa folha, com "Não sabe a senha
@@ -374,4 +387,4 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-App do iPhone (`ios/`, desde 14/11/2026; estratégia e regras da App Store em `docs/estrategia-app-ios.md`, técnica em `docs/modulos/app-ios.md`, comandos em `ios/README.md`): SwiftUI, iOS 17+, só iPhone, claro e escuro pelo sistema; núcleo `ios/ODSignCore` só com Foundation (modelos, cliente, PKCE, telefone igual ao `App\Support\Phone`, dados de exemplo; testes no Linux com `docker run swift:6.2-noble`), projeto pelo XcodeGen (`ios/project.yml`, `.xcodeproj` fora do git) e marca por `php ios/scripts/brand.php` (logotipos, cores e ícone do app de `06-icone-app`); telas no layout do app web desde 16/12/2026 (gaveta lateral no estilo do app do Claude, cabeçalho único, as páginas do web; SF Pro com Dynamic Type e SF Symbols em contorno; só os papéis de cor de `palette.css`, em `Theme.swift`; só a marca do WhatsApp pelo gerador do app web, `node scripts/icons/build.mjs`, "ios" no `scripts/icons/map.json`). É complemento gratuito de serviço B2B (regra 3.1.3(c); a 3.1.3(f) não cobre mais assinatura eletrônica): nenhuma tela de plano, preço, teste grátis ou compra no app nem nas respostas da API do app (`MobileApp::neutral`/`neutralReason`), fora Plano e cobrança, que desde 16/12/2026 abre a página do site no navegador do app só para o administrador (`links.plan`, `app-menu-e-configuracoes.md`). Login, cadastro e senha nas telas do app desde 30/11/2026 (`app-login.md`). O login antigo pelo navegador do sistema com PKCE (`/app/entrar` → login de sempre, sem Google e sem cadastro → `odsign://entrar?code=`) segue só para as versões antigas: `AppLogins`, chamado pelo `LoginHandoffs::complete`, troca o código de 120 s em `POST /api/app/sessions` por token do aparelho (`api_tokens.kind = device`, `auth.token:device`; o token pessoal não abre o app e vice-versa; conta parada = 403 `inactive`, sem desconectar). API do app em `/api/app/*` (nomes `mobile.*`, fora do contrato da API v1), conferida e gravada como fixtures do núcleo pelo `MobileAppFixturesTest` (`MOBILE_FIXTURES_OUT`). Push = o aviso de envelope do sino (`MobileApp::NOTIFICATION_TYPES`, não informativo, preferência "no app") por `PushNotifications`/`ApnsClient` (credenciais lidas na hora: integração `apns` ou `IOS_TEAM_ID`/`APNS_*`), com o texto do sino desde 14/12/2026, quando a Apple passou a valer como suboperadora (`LegalInfo::appleSubprocessor`); Universal Links pelo `/.well-known/apple-app-site-association` (com `IOS_TEAM_ID`); Excluir minha conta é pedido à equipe (`platform.account_deletion`). Conta da revisão da Apple: `php artisan ios:review-account` (`ReviewAccount`; marca `accounts.settings.app_review`, cortesia, exemplos com destinatários em example.com e os e-mails retidos; rodar de novo antes de cada envio; saída com a senha só em `ios/signing/`). CI em `.github/workflows/ios.yml` (núcleo no Linux a cada push; simulador, capturas e TestFlight no `macos-26` só por disparo manual ou tag `ios-v*`); ou o build de envio pelo Codemagic, `codemagic.yaml`, na conta pessoal por exceção do dono); certificado e perfil sem Mac por `php ios/scripts/asc.php` (arquivos em `ios/signing/`, fora do git). Mudou a API do app = fixtures + testes do núcleo; tela nova = APIs do iOS 17, e as do iOS 26 só dentro de `if #available(iOS 26.0, *)` com o equivalente de antes (o app só compila no CI).
+App do iPhone (`ios/`, desde 14/11/2026; estratégia e regras da App Store em `docs/estrategia-app-ios.md`, técnica em `docs/modulos/app-ios.md`, comandos em `ios/README.md`): SwiftUI, iOS 17+, só iPhone, claro e escuro pelo sistema; núcleo `ios/ODSignCore` só com Foundation (modelos, cliente, PKCE, telefone igual ao `App\Support\Phone`, dados de exemplo; testes no Linux com `docker run swift:6.2-noble`), projeto pelo XcodeGen (`ios/project.yml`, `.xcodeproj` fora do git) e marca por `php ios/scripts/brand.php` (logotipos, cores e ícone do app de `06-icone-app`); telas no layout do app web desde 16/12/2026 (gaveta lateral no estilo do app do Claude, cabeçalho único, as páginas do web; SF Pro com Dynamic Type e SF Symbols em contorno; só os papéis de cor de `palette.css`, em `Theme.swift`; só a marca do WhatsApp pelo gerador do app web, `node scripts/icons/build.mjs`, "ios" no `scripts/icons/map.json`). É complemento gratuito de serviço B2B (regra 3.1.3(c); a 3.1.3(f) não cobre mais assinatura eletrônica): nenhuma tela de plano, preço, teste grátis ou compra no app nem nas respostas da API do app (`MobileApp::neutral`/`neutralReason`), sem exceção no iPhone desde 23/12/2026 (no Android, Plano e cobrança abre a página do site para o administrador, `links.plan`, `app-menu-e-configuracoes.md`). Login, cadastro e senha nas telas do app desde 30/11/2026 (`app-login.md`). O login antigo pelo navegador do sistema com PKCE (`/app/entrar` → login de sempre, sem Google e sem cadastro → `odsign://entrar?code=`) segue só para as versões antigas: `AppLogins`, chamado pelo `LoginHandoffs::complete`, troca o código de 120 s em `POST /api/app/sessions` por token do aparelho (`api_tokens.kind = device`, `auth.token:device`; o token pessoal não abre o app e vice-versa; conta parada = 403 `inactive`, sem desconectar). API do app em `/api/app/*` (nomes `mobile.*`, fora do contrato da API v1), conferida e gravada como fixtures do núcleo pelo `MobileAppFixturesTest` (`MOBILE_FIXTURES_OUT`). Push = o aviso de envelope do sino (`MobileApp::NOTIFICATION_TYPES`, não informativo, preferência "no app") por `PushNotifications`/`ApnsClient` (credenciais lidas na hora: integração `apns` ou `IOS_TEAM_ID`/`APNS_*`), com o texto do sino desde 14/12/2026, quando a Apple passou a valer como suboperadora (`LegalInfo::appleSubprocessor`); Universal Links pelo `/.well-known/apple-app-site-association` (com `IOS_TEAM_ID`); Excluir minha conta é pedido à equipe (`platform.account_deletion`). Conta da revisão da Apple: `php artisan ios:review-account` (`ReviewAccount`; marca `accounts.settings.app_review`, cortesia, exemplos com destinatários em example.com e os e-mails retidos; rodar de novo antes de cada envio; saída com a senha só em `ios/signing/`). CI em `.github/workflows/ios.yml` (núcleo no Linux a cada push; simulador, capturas e TestFlight no `macos-26` só por disparo manual ou tag `ios-v*`); ou o build de envio pelo Codemagic, `codemagic.yaml`, na conta pessoal por exceção do dono); certificado e perfil sem Mac por `php ios/scripts/asc.php` (arquivos em `ios/signing/`, fora do git). Mudou a API do app = fixtures + testes do núcleo; tela nova = APIs do iOS 17, e as do iOS 26 só dentro de `if #available(iOS 26.0, *)` com o equivalente de antes (o app só compila no CI).

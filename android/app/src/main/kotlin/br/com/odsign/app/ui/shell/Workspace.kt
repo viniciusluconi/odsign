@@ -22,6 +22,7 @@ import br.com.odsign.app.ui.components.inFixedShape
 import br.com.odsign.app.ui.contacts.ContactsPage
 import br.com.odsign.app.ui.reports.ReportsPage
 import br.com.odsign.app.ui.templates.TemplatePage
+import br.com.odsign.app.ui.templates.TemplateListModel
 import br.com.odsign.app.ui.templates.TemplatesPage
 import br.com.odsign.app.ui.whatsapp.WhatsAppPage
 import br.com.odsign.core.models.FeatureItem
@@ -111,6 +112,7 @@ import br.com.odsign.app.ui.home.HomePage
 import br.com.odsign.app.ui.notifications.NotificationsModel
 import br.com.odsign.app.ui.notifications.NotificationsPage
 import br.com.odsign.app.ui.root.PdfViewer
+import br.com.odsign.app.ui.search.SearchModel
 import br.com.odsign.app.ui.search.SearchPage
 import br.com.odsign.app.ui.send.PreparePage
 import br.com.odsign.app.ui.settings.DeleteAccountPage
@@ -135,6 +137,9 @@ fun Workspace(app: AppModel) {
     val home = remember { HomeModel() }
     val envelopes = remember { EnvelopeListModel() }
     val notifications = remember { NotificationsModel() }
+    val templates = remember { TemplateListModel() }
+    // Guardada enquanto está aberta, também por baixo de um envelope; aberta de novo, começa vazia.
+    val search = remember(Route.Search in app.stack) { SearchModel() }
     val drawer = remember { DrawerController() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -193,7 +198,7 @@ fun Workspace(app: AppModel) {
                             Destination.HOME -> HomePage(app, home)
                             Destination.ENVELOPES -> EnvelopesPage(app, envelopes)
                             Destination.WHATSAPP -> WhatsAppPage(app)
-                            Destination.TEMPLATES -> TemplatesPage(app)
+                            Destination.TEMPLATES -> TemplatesPage(app, templates)
                             Destination.CONTACTS -> ContactsPage(app)
                             Destination.REPORTS -> ReportsPage(app)
                             Destination.SETTINGS -> SettingsPage(app)
@@ -205,7 +210,7 @@ fun Workspace(app: AppModel) {
                                 is Route.Audit -> AuditPage(app, route.id)
                                 is Route.Template -> TemplatePage(app, route.id)
                                 Route.Notifications -> NotificationsPage(app, notifications)
-                                Route.Search -> SearchPage(app)
+                                Route.Search -> SearchPage(app, search)
                                 is Route.Settings -> SettingsSectionPage(app, route.section)
                                 Route.DeleteAccount -> DeleteAccountPage(app)
                             }

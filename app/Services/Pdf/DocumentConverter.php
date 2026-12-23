@@ -117,13 +117,15 @@ class DocumentConverter
     }
 
     /**
-     * LibreOffice local, numa pasta temporária própria (com o perfil dentro: duas conversões ao mesmo tempo com o
+     * LibreOffice local, numa pasta temporária própria (com o perfil e os temporários dele dentro: duas conversões ao mesmo tempo com o
      * perfil padrão falham), apagada no fim, com a cópia do documento.
      */
     protected function libreOffice(string $soffice, string $path, string $name): string
     {
         $dir = sys_get_temp_dir().'/odc'.Str::random(16);
         File::ensureDirectoryExists($dir);
+        // O arquivo pode citar imagens e estilos de outros endereços: o conversor não busca nenhum (proxy numa porta fechada).
+        $env = ['HOME' => $dir, 'TMPDIR' => $dir, 'http_proxy' => 'http://127.0.0.1:9', 'https_proxy' => 'http://127.0.0.1:9', 'no_proxy' => ''];
         try {
             copy($path, $dir.'/'.$name);
             // Perfil já criado numa conversão anterior (storage/app/libreoffice): copiado para a pasta desta conversão,
@@ -136,10 +138,10 @@ class DocumentConverter
                 $command = [
                     $soffice, '-env:UserInstallation=file://'.$dir.'/perfil', '--headless', '--convert-to', self::LOCAL_FORMAT, '--outdir', $dir, $dir.'/'.$name,
                 ];
-                $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run($command);
+                $result = Process::timeout(self::TIMEOUT)->path($dir)->env($env)->run($command);
                 // Com o perfil novo, o LibreOffice só cria o perfil e sai com 81 (pedido de reinício), sem converter.
                 if ($result->exitCode() === 81) {
-                    $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run($command);
+                    $result = Process::timeout(self::TIMEOUT)->path($dir)->env($env)->run($command);
                 }
                 $ok = $result->successful();
                 if ($ok && ! is_dir($template) && is_dir($dir.'/perfil')) {

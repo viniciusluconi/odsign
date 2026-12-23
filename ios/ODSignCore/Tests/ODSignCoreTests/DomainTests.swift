@@ -28,6 +28,9 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(PhoneNumber.typing("5511987654321"), "(11) 98765-4321", "colou com o 55 na frente")
         XCTAssertEqual(PhoneNumber.typing("55991234567"), "(55) 99123-4567", "55 também é um DDD")
         XCTAssertEqual(PhoneNumber.typing("(55) 99123-45678"), "(55) 99123-4567", "um dígito a mais não troca o número")
+        for ddd in 11...99 {
+            XCTAssertEqual("55\(ddd)987654321".reduce("") { PhoneNumber.typing($0 + String($1)) }, "(\(ddd)) 98765-4321", "tecla a tecla, com o 55 do país")
+        }
         XCTAssertEqual(PhoneNumber.typing("(55) 11 3333-4444"), "(11) 3333-4444", "colou com o código do país entre parênteses")
     }
 
@@ -238,5 +241,72 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(recipient.normalizedPhone, "5511987654321")
         XCTAssertEqual(recipient.channel, .whatsapp)
         XCTAssertEqual(recipient.authMethod, .selfie)
+    }
+
+    /// As sugestões do nome em Preparar: sem acentos, em qualquer ordem, e antes quem começa com o texto.
+    func testContactSuggestions() {
+        func contact(_ id: Int, _ name: String, email: String? = nil, phone: String? = nil, company: String? = nil) -> Contact {
+            Contact(id: id, name: name, email: email, phone: phone, taxId: nil, company: company)
+        }
+        let book = [contact(1, "Adriana Sá"), contact(2, "Ana  Júlia"), contact(3, "Bruno Ana"), contact(4, "Carlos", email: "ana@x.test", company: "Ana Ltda"), contact(5, "José da Silva")]
+        func names(_ text: String) -> [String] { ContactSuggestions.best(book, for: text).map(\.name) }
+        XCTAssertEqual(names("ana"), ["Ana  Júlia", "Bruno Ana", "Adriana Sá"], "o e-mail e a empresa de outra pessoa não a trazem")
+        XCTAssertEqual(names("silva JOSE"), ["José da Silva"])
+        XCTAssertEqual(names("ana julia"), ["Ana  Júlia"])
+        XCTAssertEqual(names("a"), [], "a partir de 2 letras")
+        XCTAssertEqual(ContactSuggestions.best([book[3]], for: "ana@x").map(\.name), ["Carlos"], "com @, vale o que o servidor achou")
+        XCTAssertEqual(ContactSuggestions.best((1...9).map { contact($0, "Ana \($0)") }, for: "ana").count, 5)
+    }
+
+    /// O contato escolhido troca a pessoa toda, e a forma de envio segue o que ele tem, como no site.
+    func testAChosenContactFillsTheRecipient() {
+        func options(_ channels: Channel...) -> Capabilities {
+            Capabilities(authMethods: [], channels: Channel.allCases.map { CapabilityOption(key: $0.rawValue, label: $0.label, available: channels.contains($0), reason: nil) }, fileTypes: [], maxFiles: 10, maxFileMb: 25)
+        }
+        func fill(_ email: String?, _ phone: String?, from channel: Channel, auth: AuthMethod = .link, _ capabilities: Capabilities) -> DraftRecipient {
+            var recipient = DraftRecipient(name: "Ma", email: "outra@x.test", phone: "", kind: .viewer, channel: channel, authMethod: auth)
+            recipient.fill(with: Contact(id: 1, name: "Marcos", email: email, phone: phone, taxId: nil, company: nil), capabilities: capabilities)
+            XCTAssertEqual(recipient.name, "Marcos")
+            XCTAssertEqual(recipient.email, email ?? "")
+            XCTAssertEqual(recipient.kind, .viewer)
+            return recipient
+        }
+        XCTAssertEqual(fill("m@x.test", "5561998765432", from: .email, options(.email, .whatsapp)).channel, .whatsapp)
+        XCTAssertEqual(fill("m@x.test", "5561998765432", from: .email, options(.email, .sms)).channel, .email, "sem o WhatsApp, o padrão é o e-mail")
+        XCTAssertEqual(fill(nil, "5561998765432", from: .email, options(.email, .sms)).channel, .sms, "só com celular")
+        XCTAssertEqual(fill(nil, "5561998765432", from: .email, options(.email, .sms)).normalizedPhone, "5561998765432")
+        XCTAssertEqual(fill("m@x.test", nil, from: .whatsapp, options(.email, .whatsapp)).channel, .email, "sem celular")
+        XCTAssertEqual(fill("m@x.test", "5561998765432", from: .email, auth: .email, options(.email, .whatsapp)).channel, .email, "o código por e-mail pede o e-mail")
+        XCTAssertEqual(fill(nil, "5561998765432", from: .email, auth: .email, options(.email, .whatsapp)).authMethod, .link)
+        XCTAssertEqual(fill(nil, nil, from: .whatsapp, options(.email, .whatsapp)).channel, .whatsapp, "só com o nome, nada muda")
+    }
+
+    /// Corrigir no meio do número: o texto que a pessoa digitou não é trocado, e o cursor do iPhone fica no lugar.
+    func testFixingTheMiddleOfThePhone() {
+        XCTAssertEqual("11987654321".reduce("") { PhoneNumber.typing($0 + String($1), previous: $0) }, "(11) 98765-4321")
+        XCTAssertEqual(PhoneNumber.typing("(11) 9865-4321", previous: "(11) 98765-4321"), "(11) 9865-4321", "apagou o 7")
+        XCTAssertEqual(PhoneNumber.typing("(11) 98065-4321", previous: "(11) 9865-4321"), "(11) 98065-4321", "digitou o 0 no lugar")
+        XCTAssertEqual(PhoneNumber.typing("(11) 987654321", previous: "(11) 98765-4321"), "(11) 987654321", "apagou o traço")
+        XCTAssertEqual(PhoneNumber.typing("(11) 987065-4321", previous: "(11) 98765-4321"), "(11) 98765-4321", "a mais no meio não empurra o último")
+        XCTAssertEqual(PhoneNumber.typing("(11) 98765-432", previous: "(11) 98765-4321"), "(11) 9876-5432", "no fim, a máscara de sempre")
+        XCTAssertEqual(PhoneNumber.typing("5531998765431", previous: "(11) 98765-4321"), "(31) 99876-5431", "colou por cima")
+        XCTAssertEqual(PhoneNumber.typing("+351912345671", previous: "(11) 98765-4321"), "+351912345671")
+        for ddd in 11...99 where !"\(ddd)".contains("0") {
+            XCTAssertEqual("55\(ddd)987654321".reduce("") { PhoneNumber.typing($0 + String($1), previous: $0) }, "(\(ddd)) 98765-4321", "com o 55 do país")
+        }
+    }
+
+    /// As caixas do código: sem cursor à vista, cada algarismo entra no fim, e colar um código inteiro troca o que havia.
+    func testOneTimeCode() {
+        func typed(_ input: String, _ previous: String) -> String { OneTimeCode.typed(input, previous: previous, length: 6) }
+        XCTAssertEqual(typed("1", ""), "1")
+        XCTAssertEqual(typed("1a", "1"), "1")
+        XCTAssertEqual(typed("12534", "1234"), "12345", "a tecla caiu no meio")
+        XCTAssertEqual(typed("134", "1234"), "123", "apagou no meio")
+        XCTAssertEqual(typed("1234567", "123456"), "123456", "a mais, com o código completo")
+        XCTAssertEqual(typed("987 654", ""), "987654")
+        XCTAssertEqual(typed("123987654", "123"), "987654")
+        XCTAssertEqual(typed("654321", "123456"), "654321", "trocou o que estava selecionado")
+        XCTAssertEqual(typed("", "123456"), "")
     }
 }

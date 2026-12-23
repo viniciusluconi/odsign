@@ -43,6 +43,10 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
   os envelopes; para os demais, só as dos próprios envios. Os envios da mesma pessoa (mesmo nome, sem e-mail ou celular
   diferente) viram uma sugestão só, quem já está nos contatos sugeridos com o mesmo e-mail ou celular não
   se repete, e modelos e links de teste ficam de fora. Sem ninguém com o nome, nada abre e o preenchimento segue à mão.
+- **Nos apps** (23/12/2026): o Nome do destinatário em Preparar sugere os contatos da conta com as mesmas regras (até 5, embaixo
+  do campo, `ContactSuggestions` nos dois núcleos, pelo `GET /api/app/contacts?q=&suggest=1`); escolher um troca a pessoa toda e
+  a forma de envio como no site (`DraftRecipient.fill`). No Aceite via WhatsApp, só quem tem celular. Os envios recentes
+  seguem no Preencher, sem o rótulo Envio recente nas sugestões, e o app não liga o destinatário ao contato.
 - **Ligação com o destinatário** (`recipients.contact_id`): vale enquanto o nome é o mesmo (`nameKey`: sem acentos,
   maiúsculas e espaços extras) e nenhum e-mail ou celular **que vai no envio** difere do contato (a regra de
   `ContactBook::match`, igual à do `linked` de Preparar). Escolher a sugestão troca a pessoa toda; contato só com

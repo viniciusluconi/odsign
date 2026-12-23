@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\Field;
 use App\Models\IdentityDocument;
@@ -16,6 +17,7 @@ use App\Services\Verification\EmailCodes;
 use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppCodes;
 use App\Support\Dates;
+use App\Support\Raster;
 use App\Support\ShortLink;
 use App\Support\TaxId;
 use App\Support\Tenant;
@@ -65,10 +67,12 @@ class SigningService
             $e->status === 'voided' => 'voided',
             $e->status === 'completed' => 'completed',
             $e->status === 'declined' => 'declined',
-            $e->status === 'expired' || ($e->status !== 'correct' && $e->deadline()?->isPast()) => 'expired',
-            $r->status === 'declined' => 'declined',
-            // Todos concluíram a parte deles e o PDF final ainda está sendo gerado (ou será refeito pela rotina).
+            $e->status === 'expired' => 'expired',
+            // Todos concluíram a parte deles e o PDF final ainda está sendo gerado (ou será refeito pela rotina). Antes do prazo: quem
+            // assinou no último minuto não lê que ele acabou.
             in_array($r->status, ['signed', 'completed'], true) && $e->recipients->every(fn (Recipient $x) => ! $x->needsAction() || $x->isDone()) => 'finalizing',
+            $e->status !== 'correct' && $e->deadline()?->isPast() => 'expired',
+            $r->status === 'declined' => 'declined',
             in_array($r->status, ['signed', 'completed'], true) => 'signed',
             $e->status === 'correct' => 'correcting',
             $r->routing_order > $e->current_routing_order => 'waiting',
@@ -80,6 +84,40 @@ class SigningService
     public function showsDocument(Recipient $r): bool
     {
         return ! $this->locked($r) && in_array($this->state($r), ['sign', 'signed', 'finalizing', 'completed'], true);
+    }
+
+    /** Resposta a quem age sobre a versão que o remetente já corrigiu. */
+    public const OUTDATED = 'O remetente corrigiu este documento depois que você abriu esta página. Leia a versão atual antes de continuar.';
+
+    /**
+     * Impressão do que a página mostra a esta pessoa e que muda numa correção: os documentos, na ordem, e o que ela assina (nome,
+     * papel, rubrica, formas de autenticação e o que é pedido antes). A página a devolve em cada ação (useSigningVersion).
+     */
+    public function version(Recipient $r): string
+    {
+        $e = $r->envelope;
+
+        return hash('sha256', serialize([
+            $e->documents()->orderBy('id')->get()->map(fn (Document $d) => [$d->id, $d->sha256])->all(),
+            $e->subject, $r->name, $r->type, $r->signAsLabel(), $r->initialsAllPages(), $r->authMethods(), $r->requiresTaxId(),
+            array_map(fn (array $a) => [$a['name'], $a['help'], $a['required']], SignerAttachments::requests($r)),
+        ]));
+    }
+
+    /**
+     * A pessoa só age sobre o que leu: a versão da tela ($seen) tem de ser a atual. Sem ela no pedido (página aberta antes de 22/12/2026),
+     * vale o envelope que nunca foi corrigido. Fechado ou fora da vez, quem responde é a situação dele.
+     *
+     * @throws ValidationException
+     */
+    public function assertShown(Recipient $r, ?string $seen): void
+    {
+        if ($this->state($r) !== 'sign' || $this->locked($r)) {
+            return;
+        }
+        if ($seen === null ? $r->envelope->auditEvents()->where('action', 'corrected')->exists() : ! hash_equals($this->version($r), $seen)) {
+            throw ValidationException::withMessages(['version' => self::OUTDATED]);
+        }
     }
 
     public function open(Recipient $r): void
@@ -169,16 +207,16 @@ class SigningService
         return "signing-access-code:{$r->id}";
     }
 
-    /** Remetente exigiu código pelo WhatsApp e ele ainda não foi confirmado nesta sessão. */
+    /** Remetente exigiu código pelo WhatsApp e ele ainda não foi confirmado nesta sessão, neste celular. */
     public function needsWhatsApp(Recipient $r): bool
     {
-        return $r->whatsapp_auth && $r->phone && ! session("signing.whatsapp.{$r->id}");
+        return $r->whatsapp_auth && $r->phone && session("signing.whatsapp.{$r->id}") !== $r->phone;
     }
 
-    /** Remetente exigiu código por SMS e ele ainda não foi confirmado nesta sessão. */
+    /** Remetente exigiu código por SMS e ele ainda não foi confirmado nesta sessão, neste celular. */
     public function needsSms(Recipient $r): bool
     {
-        return (bool) $r->sms_auth && $r->phone && ! session("signing.sms.{$r->id}");
+        return (bool) $r->sms_auth && $r->phone && session("signing.sms.{$r->id}") !== $r->phone;
     }
 
     /** Documento ainda fechado: falta o código de acesso ou o código pelo celular (WhatsApp ou SMS). */
@@ -331,20 +369,7 @@ class SigningService
 
     protected function decodePng(string $data): string
     {
-        $raw = base64_decode(preg_replace('#^data:image/\w+;base64,#', '', $data), true);
-        if (! $raw || strlen($raw) > 3 * 1024 * 1024) {
-            throw ValidationException::withMessages(['signature' => 'Imagem de assinatura inválida (máx. 3 MB).']);
-        }
-        $img = @imagecreatefromstring($raw);
-        if (! $img) {
-            throw ValidationException::withMessages(['signature' => 'Imagem de assinatura inválida.']);
-        }
-        imagesavealpha($img, true);
-        ob_start();
-        imagepng($img);
-        imagedestroy($img);
-
-        return (string) ob_get_clean();
+        return Raster::signature($data) ?? throw ValidationException::withMessages(['signature' => 'Imagem de assinatura inválida ou grande demais (até 3 MB). Faça a assinatura de novo.']);
     }
 
     /** Estado da rubrica para a tela (null quando o remetente não pediu). */
@@ -376,10 +401,12 @@ class SigningService
      * ao celular; documento pessoal, a frente e o verso aceitos (pelo WhatsApp, só a frente); selfie com documento, a selfie aceita. Antes de tudo,
      * o CPF ou CNPJ, quando o remetente pediu. Assinatura pelo WhatsApp: $origin ['channel' => 'whatsapp', 'user_agent'
      * => ...] vem da confirmação no WhatsApp (WhatsAppSigning), sem IP da pessoa; pela página, vale como o link pessoal.
+     * $seen: a versão que a pessoa leu (version()).
      */
-    public function finish(Recipient $r, ?string $code = null, bool $initials = false, ?array $origin = null): void
+    public function finish(Recipient $r, ?string $code = null, bool $initials = false, ?array $origin = null, ?string $seen = null): void
     {
         $this->assertCanAct($r);
+        $this->assertShown($r, $seen);
         if ($r->type !== 'viewer' && $missing = $this->missing($r)) {
             throw ValidationException::withMessages(['fields' => 'Preencha os campos obrigatórios: '.implode(', ', array_unique($missing)).'.']);
         }
@@ -406,13 +433,17 @@ class SigningService
 
         // A assinatura e o registro dela na trilha entram juntos, com o envelope travado: se alguém recusou, anulou ou abriu
         // a correção nesse meio-tempo, nada é gravado, e o segundo toque em Assinar não assina de novo.
-        $signed = DB::transaction(function () use ($r, $e, $tz, $rubricate, $origin) {
+        $signed = DB::transaction(function () use ($r, $e, $tz, $rubricate, $origin, $seen) {
             $e->lockStatus();
             if (in_array(Recipient::whereKey($r->id)->value('status'), ['signed', 'completed'], true)) {
                 return false;
             }
             if ($this->state($r) !== 'sign') {
                 throw ValidationException::withMessages(['envelope' => 'Este documento não está mais disponível para assinatura. Abra o link de novo para ver a situação dele.']);
+            }
+            // De novo com o envelope travado: uma correção inteira cabe entre a conferência acima e esta linha.
+            if ($current = Recipient::find($r->id)) {
+                $this->assertShown($current, $seen);
             }
             if ($rubricate) {
                 $r->update(['initialed_at' => now()]);
@@ -458,6 +489,10 @@ class SigningService
     public function decline(Recipient $r, string $reason): void
     {
         $this->assertCanAct($r);
+        // Só quem assina, aprova ou testemunha recusa: a recusa encerra o envelope de todos.
+        if (! $r->signs()) {
+            throw ValidationException::withMessages(['reason' => 'Só quem assina pode recusar o documento. Em caso de dúvida, fale com quem enviou.']);
+        }
         $e = $r->envelope;
         DB::transaction(function () use ($r, $e, $reason) {
             $e->lockStatus();
@@ -471,7 +506,7 @@ class SigningService
         });
         $this->notifier->declined($e, $r);
         // Demais destinatários já notificados recebem um aviso cada (sem repetir para o remetente nem para o mesmo e-mail).
-        $notified = [$e->sender?->email, $r->email];
+        $notified = [$e->watcher()?->email, $r->email];
         foreach ($e->recipients as $other) {
             if ($other->id === $r->id || ! in_array($other->status, ['sent', 'delivered', 'signed'], true)
                 || collect($notified)->contains(fn ($email) => Notifier::sameEmail($email, $other->email))) {

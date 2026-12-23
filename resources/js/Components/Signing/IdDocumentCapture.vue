@@ -5,6 +5,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import CameraErrorPanel from '@/Components/Signing/CameraErrorPanel.vue';
 import CaptureCard from '@/Components/Signing/CaptureCard.vue';
 import CaptureHandoff from '@/Components/Signing/CaptureHandoff.vue';
+import CaptureStuck from '@/Components/Signing/CaptureStuck.vue';
 import CaptureTips from '@/Components/Signing/CaptureTips.vue';
 import DocTypeChoice from '@/Components/Signing/DocTypeChoice.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
@@ -42,7 +43,7 @@ interface Captured {
 
 const props = defineProps<{
     token: string;
-    sender: string;
+    sender: { name: string; email: string };
     types: Record<string, string>;
     front: Captured | null;
     back: Captured | null;
@@ -86,6 +87,8 @@ const startedAt = ref(0);
 const now = ref(Date.now());
 const rejection = ref<string | null>(null);
 const preview = ref<string | null>(null);
+/** Recusas seguidas deste lado: na terceira, a tela diz o que tentar e com quem falar. */
+const refusals = ref(0);
 let attempts = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let clock: ReturnType<typeof setInterval> | undefined;
@@ -208,6 +211,7 @@ async function shoot() {
         );
         const res = await signingHttp<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
         if (res.accepted) {
+            refusals.value = 0;
             sides[side.value] = { type: docType.value, recognized: res.recognized ?? '', captured_at: res.captured_at ?? null, preview: preview.value };
             preview.value = null;
             if (side.value === 'front' && !sides.back) {
@@ -219,6 +223,7 @@ async function shoot() {
                 step.value = sides.front && sides.back ? 'done' : 'intro';
             }
         } else {
+            refusals.value++;
             rejection.value = res.message;
             step.value = 'camera';
         }
@@ -259,6 +264,7 @@ function handoff() {
 /** Refazer um lado já aceito (a nova foto substitui a anterior). */
 async function redo(s: Side) {
     side.value = s;
+    refusals.value = 0;
     await start(camera.value?.deviceId);
 }
 
@@ -314,11 +320,12 @@ onBeforeUnmount(() => {
 const sideTitle = computed(() => (side.value === 'front' ? 'Frente do documento' : 'Verso do documento'));
 const frameStyle = computed(() => ({ left: `${frame.value.x}px`, top: `${frame.value.y}px`, width: `${frame.value.w}px`, height: `${frame.value.h}px` }));
 const tone = computed(() => (rejection.value ? 'danger' : ready.value ? 'success' : 'idle'));
-const TIPS = [
+const TIPS = computed(() => [
     { icon: CreditCard, text: 'Use o documento original, fora do plástico.' },
-    { icon: Sun, text: 'Fique num lugar iluminado, sem reflexo sobre o documento.' },
-    { icon: ScanLine, text: 'Coloque-o sobre uma superfície escura, encaixe-o inteiro na moldura e toque em Tirar a foto.' },
-];
+    { icon: Sun, text: 'Limpe a lente da câmera e fique num lugar iluminado, sem reflexo sobre o documento.' },
+    { icon: ScanLine, text: 'Coloque o documento sobre uma superfície escura, encaixe-o inteiro na moldura e toque em Tirar a foto.' },
+    ...(docType.value === 'other' ? [{ icon: IdCard, text: 'No passaporte, a frente é a página com a foto. No verso, fotografe a capa ou outra página.' }] : []),
+]);
 </script>
 
 <template>
@@ -328,7 +335,7 @@ const TIPS = [
                 <template v-if="step === 'intro'">
                     <IdCard :size="32" class="mb-3 text-accent-600" />
                     <h2 class="pr-10 text-xl font-semibold">Fotografe seu documento pessoal</h2>
-                    <p class="mt-1 text-sm text-on-surface-variant">{{ sender }} pediu a foto de um documento oficial com foto para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera do navegador: primeiro a frente, depois o verso.</p>
+                    <p class="mt-1 text-sm text-on-surface-variant">{{ sender.name }} pediu a foto de um documento oficial com foto para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera do navegador: primeiro a frente, depois o verso.</p>
 
                     <DocTypeChoice v-model="docType" class="mt-5" :types="types" legend="Qual documento você vai usar?" name="doc-type" />
 
@@ -416,6 +423,7 @@ const TIPS = [
                         <UiButton variant="secondary" class="!border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
                         <UiButton v-if="!mobile" variant="secondary" class="!border-white/40 !bg-white/10 !text-white" @click="handoff"><Smartphone :size="20" />Continuar no celular</UiButton>
                     </div>
+                    <CaptureStuck v-if="rejection && refusals >= 3" tip="Coloque o documento sobre um fundo escuro e liso." :sender="sender" />
                 </div>
             </div>
 
@@ -426,7 +434,7 @@ const TIPS = [
             <div v-if="step === 'turn'" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-nanquim/85 p-6 text-center" role="status">
                 <CircleCheck :size="48" class="text-success-600" />
                 <p class="text-xl font-medium">Frente reconhecida</p>
-                <p class="text-white/80">Agora vire o documento para fotografar o verso.</p>
+                <p class="text-white/80">Agora vire o documento para fotografar o verso.{{ docType === 'other' ? ' No passaporte, a capa ou outra página.' : '' }}</p>
                 <UiButton variant="primary" @click="continueBack">Fotografar o verso</UiButton>
             </div>
 

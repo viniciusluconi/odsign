@@ -60,6 +60,21 @@ public struct DraftRecipient: Hashable, Identifiable, Sendable {
         self.init(name: recent.name, email: recent.email ?? "", phone: PhoneNumber.editable(recent.phone), channel: channel, authMethod: AuthMethod(rawValue: recent.authMethod ?? "link") ?? .link)
     }
 
+    /// O contato escolhido nas sugestões troca a pessoa toda. Com celular, o convite vai pelo WhatsApp ou SMS já escolhido ou
+    /// pelo disponível; sem celular, ou com o código por e-mail, pelo e-mail. O contato só com o nome não muda a forma de envio.
+    public mutating func fill(with contact: Contact, capabilities: Capabilities?) {
+        name = contact.name
+        email = contact.email ?? ""
+        phone = PhoneNumber.editable(contact.phone)
+        guard !email.isEmpty || !phone.isEmpty else { return }
+        let keepsEmail = !email.isEmpty && (authMethod == .email || (channel == .email && capabilities?.defaultChannel ?? .email == .email))
+        let byPhone = channel != .email ? channel : [Channel.whatsapp, .sms].first { capabilities?.isAvailable(channel: $0) ?? false }
+        channel = phone.isEmpty || keepsEmail ? .email : byPhone ?? .email
+        if channel != .email && authMethod == .email {
+            authMethod = .link
+        }
+    }
+
     public var normalizedPhone: String? { PhoneNumber.normalize(phone) }
 
     /// No Aceite via WhatsApp, só o nome e o celular (a pessoa confirma com o CPF na conversa).

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Services\CompletionService;
 use App\Services\EnvelopeService;
 use App\Services\Pdf\OdsFpdi;
 use App\Services\Pdf\PdfService;
@@ -435,6 +436,101 @@ class DocumentInvariantTest extends TestCase
         [, $final] = $this->finish(['rubricas' => $original], people: $people, stamp: true);
         $this->assertPagesKept($this->draw($original), $this->draw($final), "{$w}×{$h}, margem {$margin}, {$people} pessoas");
         $this->assertSame(2 * $people, substr_count($this->words($final, last: 2), 'Rubrica'), 'a rubrica de cada pessoa em cada página');
+    }
+
+    /**
+     * Folhas em que nem tudo cabe (23/12/2026): o que o ODSign acrescenta só cai em espaço em branco, e o que não coube está na
+     * trilha, com as páginas. Preparar conta o mesmo antes do envio.
+     */
+    #[DataProvider('crampedSheets')]
+    public function test_what_does_not_fit_stays_only_in_the_trail(string $sheet, int $people): void
+    {
+        $original = $this->crampedSheet($sheet);
+        [, $final] = $this->finish([$sheet => $original], people: $people, stamp: true);
+        $env = Envelope::query()->latest('created_at')->firstOrFail();
+        $before = $this->draw($original);
+        $this->assertPagesKept($before, $this->draw($final), "{$sheet}, {$people} pessoas");
+
+        $noRoom = app(PdfService::class);
+        $noRoom->renderFinal($env->fresh());
+        ['stamp' => $stamp, 'initials' => $initials] = $noRoom->noRoom;
+        $drawn = $this->words($final, last: 2);
+        $this->assertSame(2 * $people - array_sum(array_map(count(...), $initials)), substr_count($drawn, 'Rubrica'), 'cada rubrica está na página ou na trilha');
+        $this->assertSame(2 - count($stamp), substr_count($drawn, 'Verifique em'), 'e o carimbo também');
+        $trail = $this->words($final);
+        $this->assertSame((bool) $stamp, str_contains($trail, 'o número do envelope fica só na trilha'));
+        $this->assertSame(count($initials), substr_count($trail, 'a rubrica fica só na trilha'));
+
+        $room = $this->actingAs($env->sender)->getJson(route('documents.room', [$env, $env->documents->sole()]))->assertOk()->json('pages');
+        $this->assertSame($stamp, array_keys(array_filter([1 => $room[0], 2 => $room[1]], fn (array $p) => ! $p['stamp'])));
+        foreach ([1, 2] as $page) {
+            $this->assertSame($people - min($people, $room[$page - 1]['initials']), count(array_filter($initials, fn (array $pages) => in_array($page, $pages, true))));
+        }
+        if (in_array($sheet, ['cheia', 'paisagem cheia', 'digitalizada escura'], true)) {
+            $this->assertSame([[1, 2], $people], [$stamp, count($initials)], 'nenhum lugar');
+        }
+    }
+
+    /** O comprovante, gerado depois (e de novo quando o carimbo do tempo sai), repete o que a conclusão guardou. */
+    public function test_the_certificate_also_tells_what_did_not_fit(): void
+    {
+        $this->finish(['cheia' => $this->crampedSheet('cheia')], people: 2, stamp: true);
+        $env = Envelope::query()->latest('created_at')->firstOrFail();
+        app(CompletionService::class)->complete($env);
+        $env->refresh();
+        $this->assertSame('completed', $env->status);
+        $words = $this->words(app(PdfService::class)->certificate($env));
+        $this->assertSame(2, substr_count($words, 'a rubrica fica só na trilha'));
+        $this->assertStringContainsString('o número do envelope fica só na trilha', $words);
+    }
+
+    /** @return iterable<string, array{0: string, 1: int}> */
+    public static function crampedSheets(): iterable
+    {
+        foreach (['A6', 'cheia', 'digitalizada', 'digitalizada escura', 'cupom de 80 mm', 'paisagem cheia'] as $sheet) {
+            foreach ([1, 10, 50] as $people) {
+                yield "{$sheet} e {$people}" => [$sheet, $people];
+            }
+        }
+    }
+
+    /** Duas páginas da folha pedida. */
+    protected function crampedSheet(string $sheet): string
+    {
+        $pdf = new SamplePdf;
+        [$w, $h, $margin] = match ($sheet) {
+            'A6' => [297.64, 419.53, 20],
+            'cupom de 80 mm' => [226.77, 600, 8],
+            'paisagem cheia' => [841.89, 595.28, 4],
+            default => [595.28, 841.89, 4],
+        };
+        if (! str_starts_with($sheet, 'digitalizada')) {
+            // As cheias são uma tabela de borda a borda.
+            $rules = str_contains($sheet, 'cheia') ? implode('', array_map(fn (int $y) => "4 {$y} ".($w - 8)." .5 re f\n", range(4, (int) $h, 15))) : '';
+            $page = SamplePdf::contract($w, $h, $margin, $rules);
+
+            return $pdf->page($page, $w, $h)->page($page, $w, $h)->bytes();
+        }
+        // Papel fotografado: com ruído e um fio fino na margem; o escuro é cinza por inteiro.
+        [$light, $ink] = $sheet === 'digitalizada' ? [238, 40] : [110, 20];
+        mt_srand(7);
+        $image = imagecreatetruecolor(1240, 1754);
+        imagefill($image, 0, 0, (int) imagecolorallocate($image, $light, $light, $light));
+        for ($i = 0; $i < 60000; $i++) {
+            $level = $light + mt_rand(-10, 10);
+            [$x, $y] = [mt_rand(0, 1239), mt_rand(0, 1753)];
+            imagefilledrectangle($image, $x, $y, $x + 3, $y + 3, (int) imagecolorallocate($image, $level, $level, $level));
+        }
+        for ($y = 150; $y < 1600; $y += 32) {
+            imagefilledrectangle($image, 130, $y, 1090 - $y % 90, $y + 12, (int) imagecolorallocate($image, $ink, $ink, $ink));
+        }
+        imageline($image, 1190, 0, 1190, 1753, (int) imagecolorallocate($image, $ink, $ink, $ink));
+        ob_start();
+        imagejpeg($image, null, 85);
+        $scan = $pdf->stream((string) ob_get_clean(), '/Type /XObject /Subtype /Image /Width 1240 /Height 1754 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode');
+        $draw = "q {$w} 0 0 {$h} 0 0 cm /I Do Q";
+
+        return $pdf->page($draw, $w, $h, resources: "/XObject << /I {$scan} 0 R >>")->page($draw, $w, $h, resources: "/XObject << /I {$scan} 0 R >>")->bytes();
     }
 
     /** @return array<string, array{0: float, 1: float, 2: float, 3: int}> */

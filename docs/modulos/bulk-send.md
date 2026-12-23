@@ -46,6 +46,10 @@ As regras gerais do envio ficam em `docs/modulos/envelopes-send.md`.
   recusada com "O modelo mudou depois da conferência. Envie a planilha de novo.".
 - **Função fixa** (já tem nome e e-mail ou celular no modelo): célula vazia mantém a pessoa do modelo; com outro contato
   na linha, valem só os dados da linha (o celular do modelo não vai para a outra pessoa).
+- **WhatsApp por QR Code** (23/12/2026): quem tem e-mail na linha recebe por ele, também na função que no modelo recebe pelo
+  WhatsApp. O que sobra para o número vai na fila do envio em massa, com metade dos limites por hora e por dia dele
+  (`docs/integracoes/whatsapp.md`). A conferência diz quantos convites são e em quanto tempo devem sair (`whatsappPace`), e a tela
+  do lote, quantos ainda faltam (`whatsappWaiting`). Pela Cloud API nada muda.
 - **Confirmação**: uma por conferência (token de 32 caracteres, de quem conferiu e do mesmo modelo); um segundo pedido
   ao mesmo tempo é recusado ("Este envio em massa já está sendo iniciado.") e, depois, o token já não vale. O limite de
   envelopes do mês é conferido antes (a planilha inteira precisa caber) e de novo antes de cada linha.
@@ -72,6 +76,8 @@ As regras gerais do envio ficam em `docs/modulos/envelopes-send.md`.
 - `tests/Feature/BulkSendIntegrityTest.php`: bloco interrompido, convite que faltou, fila que desiste, bloco demorado, modelo
   que muda depois da conferência, conferência e envio com as mesmas regras, cotas do mês, formatos do Excel, linhas
   repetidas e quem perdeu o plano.
+- `tests/Feature/BulkSendWhatsAppTest.php`: e-mail no lugar do WhatsApp por QR Code, o lote que não atrasa os outros avisos, o
+  excedente do dia seguinte, a espera de dias com o número fora e os lembretes contados da saída do convite.
 - `tests/Feature/SessionsAndBatchCancelTest.php` (cancelar e quem pode), `tests/Feature/TenantIsolationTest.php`
   (rotas com o lote de outra conta), `tests/Feature/NotificationCenterTest.php` (aviso do fim do lote),
   `tests/Feature/FeatureExplainTest.php` e `tests/Feature/PlanCatalogTest.php` (dependência e planos).

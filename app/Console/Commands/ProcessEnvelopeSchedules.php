@@ -6,13 +6,14 @@ use App\Jobs\CompleteEnvelope;
 use App\Models\Envelope;
 use App\Services\EnvelopeService;
 use App\Services\Notifications\EnvelopeAlerts;
+use App\Services\Notifications\QueuedNotices;
 use App\Services\Notifier;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\Dates;
 use App\Support\Tenant;
 use Illuminate\Console\Command;
 
-/** Executado a cada hora: pede de novo a conclusão que não saiu, envia lembretes, avisos de expiração e expira envelopes vencidos. */
+/** Executado a cada hora: pede de novo a conclusão que não saiu, envia lembretes e avisos de expiração (das 8h às 20h) e expira envelopes vencidos; avisa das correções esquecidas. */
 class ProcessEnvelopeSchedules extends Command
 {
     protected $signature = 'envelopes:process-schedules';
@@ -48,7 +49,9 @@ class ProcessEnvelopeSchedules extends Command
             }
         });
 
-        $this->info("Lembretes: {$this->done['reminded']} · Avisos: {$this->done['warned']} · Expirados: {$this->done['expired']} · Concluídos: {$this->done['completed']}");
+        $forgotten = $alerts->forgottenCorrections(); // só no sino do site, sem tocar no celular
+
+        $this->info("Lembretes: {$this->done['reminded']} · Avisos: {$this->done['warned']} · Expirados: {$this->done['expired']} · Concluídos: {$this->done['completed']} · Correções paradas: {$forgotten}");
 
         return self::SUCCESS;
     }
@@ -79,6 +82,11 @@ class ProcessEnvelopeSchedules extends Command
             return null;
         }
 
+        // Lembrete e aviso de prazo só chegam das 8h às 20h de Brasília: o que cairia fora sai na primeira execução da manhã.
+        if (! Dates::isDaytime(now())) {
+            return null;
+        }
+
         $current = $e->recipients->filter(fn ($r) => $r->needsAction() && ! $r->isDone() && $r->routing_order === $e->current_routing_order);
         // Último convite da ordem atual (envio, vez da ordem, correção ou reenvio): lembrete e aviso contam a
         // partir dele. Antes, saíam minutos depois do convite.
@@ -86,7 +94,8 @@ class ProcessEnvelopeSchedules extends Command
 
         // Às 9h de Brasília, como os avisos do plano: contado do último instante do prazo, sairia sempre à meia-noite.
         $warnDay = $e->expires_at && $e->expire_warn_days > 0 && ! $e->expire_warned ? Dates::local($e->expires_at)->startOfDay()->subDays($e->expire_warn_days) : null;
-        if ($warnDay?->copy()->setTime(9, 0)->lte(now())) {
+        $warnAt = $warnDay?->copy()->setTime(9, 0);
+        if ($warnAt?->lte(now())) {
             // Convidado nesse dia ou depois: o convite acabou de sair com a data limite ("Disponível até").
             $warn = $current->reject(fn ($r) => $r->sent_at && $r->sent_at->gte($warnDay));
             // Marcado antes de enviar: se algo falhar no meio, a pessoa não recebe o mesmo aviso a cada hora. O aviso vale como
@@ -100,6 +109,11 @@ class ProcessEnvelopeSchedules extends Command
             return 'warned';
         }
 
+        // O aviso de prazo sai daqui a pouco, às 9h, e vale como o lembrete de hoje: sem ele agora, a pessoa não recebe dois.
+        if ($warnAt?->isSameDay(Dates::local(now())) && $current->contains(fn ($r) => ! $r->sent_at || $r->sent_at->lt($warnDay))) {
+            return null;
+        }
+
         if (! $e->reminder_enabled || ! feature('reminders', $e->sender) || $e->reminders_sent >= $e->reminder_max) {
             return null;
         }
@@ -110,6 +124,10 @@ class ProcessEnvelopeSchedules extends Command
             [$last, $wait] = [$invited, $e->reminder_delay_days];
         }
         if (! $last || $last->copy()->addDays(max(1, $wait))->isFuture()) {
+            return null;
+        }
+        // O convite de todos ainda espera na fila do celular: o lembrete não entraria nela e só gastaria uma das vezes.
+        if ($current->every(fn ($r) => app(QueuedNotices::class)->isWaiting($r))) {
             return null;
         }
         // Contado antes de enviar, pelo mesmo motivo do aviso.

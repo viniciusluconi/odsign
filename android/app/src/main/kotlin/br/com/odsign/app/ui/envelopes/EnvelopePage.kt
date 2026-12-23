@@ -99,7 +99,7 @@ class EnvelopeDetailModel(val id: String) {
 
     suspend fun load(app: AppModel) {
         try {
-            detail = app.api.envelope(id)
+            detail = app.api.envelope(id).also(app::saw)
             error = null
         } catch (error: Exception) {
             this.error = app.message(error)
@@ -109,7 +109,7 @@ class EnvelopeDetailModel(val id: String) {
     suspend fun perform(label: String, app: AppModel, success: String, action: suspend () -> EnvelopeDetail) {
         busy = label
         try {
-            detail = action()
+            detail = action().also(app::saw)
             app.show(success)
         } catch (error: Exception) {
             app.show(error)
@@ -137,13 +137,13 @@ fun EnvelopePage(app: AppModel, id: String) {
     val context = LocalContext.current
     var confirmResend by remember { mutableStateOf(false) }
     var showVoid by remember { mutableStateOf(false) }
-    var signing by remember { mutableStateOf(false) }
+    var away by remember { mutableStateOf(false) }
 
     LaunchedEffect(id) { model.load(app) }
-    // Voltou da página de assinatura: o envelope e os contadores mudam.
+    // Voltou da página de assinatura ou do rascunho no site: o envelope e os contadores mudam.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (signing) {
-            signing = false
+        if (away) {
+            away = false
             scope.launch {
                 model.load(app)
                 app.refreshSummary()
@@ -183,7 +183,7 @@ fun EnvelopePage(app: AppModel, id: String) {
         model.busy = "sign"
         try {
             val url = app.api.signingUrl(id)
-            signing = true
+            away = true
             WebPages.open(context, url)
         } catch (error: Exception) {
             app.show(error)
@@ -218,6 +218,12 @@ fun EnvelopePage(app: AppModel, id: String) {
                         onSign = ::sign, onResend = { confirmResend = true }, onDownload = { share(EnvelopeFile.SIGNED) },
                         onHistory = { app.push(Route.Audit(detail.id)) }, onVoid = { showVoid = true },
                     )
+                    app.me?.links?.web?.let(detail::draftAddress)?.let { address ->
+                        Callout("Continue este rascunho no site.", tone = Tone.ACCENT, actionTitle = "Abrir no site", action = {
+                            away = true
+                            WebPages.open(context, address)
+                        })
+                    }
                     Notices(detail)
                     Documents(detail, model.busy) { preview(it) }
                     Recipients(detail)

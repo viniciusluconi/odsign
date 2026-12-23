@@ -38,12 +38,17 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   quem chegou primeiro, e o outro recebe a mensagem certa. A assinatura e o registro dela na trilha entram na mesma
   transação, e o segundo toque em Assinar não assina de novo. A mesma trava protege destinatários e documentos: o pedido de
   envio que chega duas vezes não troca quem já foi convidado.
+- **Recusar é só de quem assina** (23/12/2026), aprova ou testemunha (`Recipient::signs`): a recusa encerra o envelope de
+  todos. Quem só visualiza ou recebe uma cópia não vê o Recusar em Outras ações, e o servidor não aceita
+  (`SigningService::decline`).
 - **O prazo vale o dia inteiro** (22/12/2026): as mensagens dizem só a data, e o envelope aceita assinatura até o fim desse
   dia em Brasília (`Envelope::deadline`), também nos enviados antes.
 - **O link diz o que houve** (22/12/2026): em curso, ele vale enquanto der para assinar, sem validade própria; prazo
   prorrogado na correção vale para o link que a pessoa já tem. Anulado ou expirado, ele abre a página com a situação e sem
   acesso ao documento (`SigningService::showsDocument`): quem recebe pelo celular não tem outro aviso. Concluído, vale 30
   dias (`CompletionService::LINK_DAYS`; o e-mail diz até quando) e depois diz a quem pedir a cópia.
+- **Correção esquecida** (23/12/2026): enquanto as correções não são enviadas, ninguém assina e o envelope não expira nem lembra
+  ninguém. Depois de 2 dias, quem enviou recebe um aviso no sino, uma vez por correção (`envelope.correction_waiting`).
 - **Correção** (22/12/2026): trocar, incluir, retirar ou reordenar documento fica na trilha e impede desistir da correção.
   Outra pessoa no mesmo cartão (nome, e-mail, celular, forma de envio, tipo ou ordem diferentes) começa do zero: aceite do
   termo, desenho, rubrica, o que digitou nos campos, CPF, fotos e anexos são de quem estava antes. O valor, a data e a cidade
@@ -55,6 +60,14 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
 - **Acentos** (22/12/2026): nome de arquivo do Mac e texto colado dele podem trazer o acento separado da letra. Todo texto que chega
   (tela, API, apps, planilha do envio em massa e nome de arquivo) é gravado com os dois juntos (`ComposeAccents`, `Text::nfc`),
   menos a senha: separado, ele vira um quadradinho na trilha, e a busca não acha o nome.
+- **A pessoa só assina o que leu** (22/12/2026): a página manda em cada ação a versão que está mostrando
+  (`SigningService::version`, no cabeçalho `X-Signing-Version`: os documentos na ordem, o papel, a rubrica e os pedidos a
+  ela). Se o remetente corrigiu depois, o servidor recusa (`assertShown`) e a página abre de novo na versão atual, com o
+  aviso (`useSigningVersion`). O aceite do termo, o desenho e a rubrica dados antes saem quando o documento, o papel ou a
+  rubrica muda; o CPF, as fotos e os arquivos enviados continuam. Mudança só de prazo ou mensagem não interrompe ninguém.
+  Os apps assinam por esta mesma página. Rota nova de ação na página: resolver o link por `SigningController::acting`.
+  Celular ou e-mail corrigido: o código que saiu para o contato antigo deixa de valer, e o documento aberto com o código do
+  número antigo pede o do novo.
 - **Assinar** (página do envelope, lista, Início e iPhone) só com o envelope em curso (`sent`/`delivered`) e na vez da
   pessoa: anulado, expirado, recusado ou em correção, o destinatário continua "Enviado", mas o botão não aparece e o
   `envelopes.sign-now` volta com o aviso (23/11/2026). O
@@ -67,6 +80,11 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
 - Arquivos: até 10 por envelope, 25 MB cada e 30 MB no mesmo pedido (22/12/2026). As telas enviam um arquivo por pedido; a
   API e os apps, todos juntos, e recebem os três limites em `capabilities` (`max_files`, `max_file_mb`, `max_total_mb`) e o
   413 com o motivo (`docs/instalacao.md` › Limites do envio).
+- **Imagens enviadas** (22/12/2026): quem abre imagem no servidor usa `App\Support\Raster`, que confere as medidas no
+  cabeçalho antes (até 50 megapixels, o que cabe na memória de um processo): assinatura, rubrica, foto do documento pelo
+  WhatsApp, foto do perfil e PNG enviado como documento. A foto JPEG entra no PDF sem ser aberta, com qualquer resolução de
+  câmera; o PNG com transparência sai sobre o branco e a no máximo 300 dpi. A assinatura e a rubrica são guardadas em até
+  800 × 400 pixels, com a transparência (nos PDFs elas saem em no máximo 317 × 70).
 - Limites dos destinatários iguais nos três canais (tela, API v1 e iPhone): até 50 por envelope, `routing_order` de 1 a
   50 e e-mail de até 190 caracteres (28/11/2026).
 - **Pesquisa e listas** (22/12/2026): `Envelope::matching` é a pesquisa da lista, do cabeçalho, dos apps e do atendimento: o
@@ -143,9 +161,20 @@ O Início, Envelopes e Contatos seguem com os botões de sempre.
 - **Salvar ou enviar que não deu certo**: sem internet, com o servidor fora ou com a sessão vencida, Preparar continua na tela
   com tudo o que foi digitado. Com a sessão vencida, o servidor responde só o aviso (`ErrorPage::keepsScreen`), que abre o
   login em outra aba; as outras ações seguem levando ao login.
+- **O rascunho se guarda sozinho** (23/12/2026, `useDraftSave`, `PUT /envelopes/{id}/rascunho`): pouco depois de cada mudança e
+  ao voltar, recarregar ou fechar a aba, com o que estiver pela metade, sem erro na tela e sem registro na trilha. O cabeçalho
+  diz só **Salvo** ou **Não salvo** (sem internet, com o servidor fora ou a sessão vencida; tenta de novo sozinho). Vale só
+  para o rascunho: na correção de um envelope enviado e no modelo, nada é gravado sem a pessoa mandar.
+  - Duas abas: cada uma manda a versão do rascunho que tem (`DraftVersion`), e a que ficou para trás não grava, avisa e oferece
+    **Recarregar**. A mesma aba continua mesmo que a resposta anterior não tenha chegado.
+  - O que faltava guardar ao sair fica na própria aba (`sessionStorage`), até o servidor confirmar; quem volta pelo histórico do
+    navegador recebe a tela de novo do servidor, e não a de antes.
+  - Enviar, Guardar e fechar e Descartar esperam o pedido a caminho. Com o nome sendo digitado, espera a pessoa sair do campo.
+    Com **Sou o único signatário** recém-marcado, a lista de antes continua guardada até a pessoa sair da tela.
 - **Guardar e fechar** aceita o contato pela metade: o rascunho e o modelo ficam como a pessoa os deixou, e a conferência é do
-  envio. O celular só fica gravado inteiro (`Recipient::phone`), e o aviso diz de quem ele ficou em branco. Na correção, cada
-  mudança entra na trilha de um envelope já enviado: o contato pela metade volta.
+  envio. `Recipient::phone` só guarda o número inteiro; o pela metade fica em `phone_draft`, que só Preparar lê. Na correção,
+  cada mudança entra na trilha de um envelope já enviado: o contato pela metade volta.
+- **Excluir um documento** pede confirmação, com o nome do arquivo (23/12/2026): sai na hora e não volta.
 - **Definir a ordem de assinatura** numera a lista como ela está, depois de quem já assinou. Os números já postos ficam, também
   ao desmarcar e marcar de novo; o mesmo número é assinar junto.
 - **Sou o único signatário**: desmarcar devolve a lista como estava.
@@ -233,10 +262,23 @@ listas do pedido, com ou sem ordem de assinatura. O que ninguém conseguiria pre
 convite: posição que não existe, página que o documento não tem, canto do campo fora da folha e tipo fora de
 `EnvelopeApiController::FIELD_TYPES`. São até 500 campos por pedido.
 
+Termo de quem assina (23/12/2026): diz que o e-mail **ou o celular** fica na trilha e no comprovante, e que os documentos pedidos são
+abertos pelo remetente **e pelos administradores da conta dele**. O aceite registra a data na trilha (`consented`), sem o texto nem a
+versão do termo: quem já aceitou não é perguntado de novo.
+
+Baixar antes de assinar (23/12/2026): o menu **Outras ações** da página de assinatura tem **Baixar o documento**, o mesmo PDF do Documento
+original, só na vez da pessoa e com o código de acesso já digitado (`signing.download`, `original`). Na espera da vez, na correção ou
+com o envelope anulado, vencido ou recusado, não. O download fica no histórico.
+
 Na página de assinatura (23/12/2026), cada campo vai ao servidor ao sair dele, um de cada vez. O que o servidor recusa, ou a
 conexão perde, fica na tela como a pessoa digitou, marcado e pendente, também no campo opcional: **Assinar** manda de novo e leva
 a ele. O campo de número aceita 1234,56, 1.234,56 e 1234.56, e o documento sai com o que foi digitado. O campo de texto não é
 controlado pelo Vue (`defaultValue`): o leitor desenha folhas enquanto a pessoa digita, e `:value` apagaria o texto pela metade.
+
+## Mensagem de quem enviou
+
+No topo da página de assinatura, a mensagem que passa de 6 linhas aparece recolhida, com **Ver mensagem inteira**
+(`SenderMessage.vue`, 23/12/2026): o documento fica perto, e o leitor de tela lê o texto todo.
 
 ## Links curtos da assinatura
 

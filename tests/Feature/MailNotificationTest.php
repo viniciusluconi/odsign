@@ -82,9 +82,10 @@ class MailNotificationTest extends TestCase
 
     protected function sign(string $token, string $name): void
     {
-        $this->post(route('signing.consent', $token));
-        $this->postJson(route('signing.adopt', $token), ['type' => 'draw', 'full_name' => $name, 'initials' => 'XX', 'signature' => self::PNG, 'initials_image' => self::PNG])->assertOk();
-        $this->post(route('signing.finish', $token))->assertRedirect();
+        $page = ['X-Signing-Version' => app(SigningService::class)->version(Recipient::findByToken($token))];
+        $this->post(route('signing.consent', $token), [], $page);
+        $this->postJson(route('signing.adopt', $token), ['type' => 'draw', 'full_name' => $name, 'initials' => 'XX', 'signature' => self::PNG, 'initials_image' => self::PNG], $page)->assertOk();
+        $this->post(route('signing.finish', $token), [], $page)->assertRedirect();
     }
 
     public function test_invitation_goes_once_to_current_routing_order_with_own_token_from_app_url(): void
@@ -281,6 +282,7 @@ class MailNotificationTest extends TestCase
 
     public function test_reminders_and_expiration_warning_are_sent_once_to_current_signers(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, [
             ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
@@ -312,6 +314,7 @@ class MailNotificationTest extends TestCase
 
     public function test_reminder_waits_for_the_latest_invitation_of_the_current_order_and_resend(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, [
             ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
@@ -354,6 +357,7 @@ class MailNotificationTest extends TestCase
 
     public function test_expiration_warning_does_not_replace_an_invitation_sent_inside_the_warning_window(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]],
             settings: ['reminder_enabled' => false, 'expire_enabled' => true, 'expire_after_days' => 2, 'expire_warn_days' => 3]);

@@ -173,6 +173,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiStatus'])->middleware('throttle:120,1')->name('envelopes.ai.status');
     Route::delete('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiDiscard'])->name('envelopes.ai.discard');
     Route::put('/envelopes/{envelope}', [EnvelopeController::class, 'update'])->name('envelopes.update');
+    Route::put('/envelopes/{envelope}/rascunho', [EnvelopeController::class, 'autosave'])->middleware('throttle:120,1')->name('envelopes.autosave');
     Route::get('/envelopes/{envelope}/campos', [EnvelopeController::class, 'editor'])->name('envelopes.editor');
     Route::post('/envelopes/{envelope}/enviar', [EnvelopeController::class, 'send'])->middleware('can:send')->name('envelopes.send');
     Route::post('/envelopes/{envelope}/reenviar', [EnvelopeController::class, 'resend'])->name('envelopes.resend');
@@ -196,6 +197,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/envelopes/{envelope}/documentos', [DocumentController::class, 'store'])->name('documents.store');
     Route::put('/envelopes/{envelope}/documentos/ordem', [DocumentController::class, 'reorder'])->name('documents.reorder');
     Route::get('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'show'])->name('documents.show');
+    Route::get('/envelopes/{envelope}/documentos/{document}/enviado', [DocumentController::class, 'uploaded'])->name('documents.uploaded');
+    Route::get('/envelopes/{envelope}/documentos/{document}/espaco', [DocumentController::class, 'room'])->middleware('throttle:60,1')->name('documents.room');
     Route::delete('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 
     // Modelos. Criar, duplicar e usar pedem o portão send (o Visualizador só consulta, como em "Salvar como modelo");

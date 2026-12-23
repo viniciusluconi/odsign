@@ -75,6 +75,12 @@ abstract class VerificationCodes
         return $code?->usable() ? $code : null;
     }
 
+    /** Os códigos já enviados deixam de valer (o contato mudou). */
+    public function cancel(string $purpose, Model $subject): void
+    {
+        $this->query($purpose, $subject)->whereNull('consumed_at')->update(['consumed_at' => now()]);
+    }
+
     /**
      * Gera, guarda e envia um novo código para o destino informado (celular ou e-mail). Os anteriores deixam de valer.
      * Falhas viram RuntimeException com mensagem para a pessoa (sem detalhes técnicos).

@@ -156,15 +156,20 @@ const hasProofs = computed(() => !!proofs.value && (!!proofs.value.timestamp || 
  * levam o nome do documento na segunda linha (os outros, a dica) e o ícone de baixar fica à direita; o carimbo e o selo
  * ficam só na aba Detalhes (o cartão Provas da lateral saiu em 02/12/2026).
  */
-type DownloadItem = { kind: string; label: string; hint: string; file?: string };
+type DownloadItem = { kind: string; label: string; hint: string; file?: string; href?: string };
 const downloads = computed<DownloadItem[]>(() => {
     if (!e.value.documents.length) return [];
     const file = e.value.documents.map((d) => d.name).join(', ');
-    if (!e.value.has_final) return [{ kind: 'original', label: 'Documento original', file, hint: 'Ainda não concluído' }];
+    // O PDF que chegou com assinatura digital, como veio: só nele ela vale (e só quem gerencia o envelope o baixa).
+    const uploaded = e.value.documents
+        .filter((d) => d.digitally_signed && props.can.manage)
+        .map((d) => ({ kind: `uploaded-${d.id}`, label: 'Arquivo com a assinatura digital', file: d.name, hint: '', href: route('documents.uploaded', [e.value.id, d.id]) }));
+    if (!e.value.has_final) return [{ kind: 'original', label: 'Documento original', file, hint: 'Ainda não concluído' }, ...uploaded];
     const tsr = proofs.value?.timestamp?.issued ? ', carimbo do tempo (.tsr)' : '';
     return [
         { kind: 'signed', label: 'Documento assinado', file, hint: 'Com a trilha de assinaturas no final' },
         { kind: 'original', label: 'Documento original', file, hint: 'Como foi enviado, antes das assinaturas' },
+        ...uploaded,
         ...(e.value.has_certificate ? [{ kind: 'certificate', label: 'Comprovante', hint: 'Com as provas de integridade' }] : []),
         { kind: 'package', label: 'Trilha completa (.zip)', hint: `Assinado, original, comprovante${proofs.value?.seal?.issued ? ' selado' : ''}${tsr} e instruções` },
     ];
@@ -337,7 +342,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     <UiCard v-if="downloads.length" title="Documentos" :padded="false">
                         <ul class="divide-y divide-outline-variant">
                             <li v-for="d in downloads" :key="d.kind">
-                                <a :href="route('envelopes.download', [e.id, d.kind])" class="ods-list-item">
+                                <a :href="d.href ?? route('envelopes.download', [e.id, d.kind])" class="ods-list-item">
                                     <span class="ods-list-text">
                                         <span class="block font-medium">{{ d.label }}</span>
                                         <span v-if="d.file" class="ods-list-detail truncate" v-tooltip.truncated="d.file">{{ d.file }}</span>

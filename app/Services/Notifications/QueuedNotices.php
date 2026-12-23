@@ -2,6 +2,7 @@
 
 namespace App\Services\Notifications;
 
+use App\Jobs\SendWhatsAppQrMessage;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\Payment;
@@ -141,8 +142,11 @@ class QueuedNotices
      */
     protected function waiting(string $model, Recipient $r): Builder
     {
-        // Um dia é o máximo que um aviso espera pelo número: registro mais velho perdeu o job e não segura os seguintes.
-        return $model::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->where('status', 'queued')->whereIn('action', self::ASKS)->where('created_at', '>=', now()->subHours(25));
+        // Um dia é o máximo que um aviso espera pelo número (os de um envio em massa, duas semanas): registro mais velho perdeu o
+        // job e não segura os seguintes.
+        return $model::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->where('status', 'queued')->whereIn('action', self::ASKS)
+            ->where(fn ($q) => $q->where('created_at', '>=', now()->subHours(25))
+                ->when($model === WhatsappMessage::class, fn ($q) => $q->orWhere(fn ($b) => $b->where('bulk', true)->where('created_at', '>=', now()->subHours(SendWhatsAppQrMessage::BULK_WAIT_HOURS + 1)))));
     }
 
     // ---------------------------------------------------------------- antes de sair
@@ -237,10 +241,17 @@ class QueuedNotices
 
     // ---------------------------------------------------------------- depois de sair
 
-    /** O WhatsApp ou o provedor de SMS aceitou o aviso (uma vez por mensagem): registra na trilha, com a hora de agora. */
-    public function left(WhatsappMessage|SmsMessage $m, ?string $notice = null): void
+    /**
+     * O WhatsApp ou o provedor de SMS aceitou o aviso (uma vez por mensagem): registra na trilha, com a hora de agora.
+     *
+     * @param  bool  $confirmed  quem chama não é a fila: o provedor confirmou depois a mensagem que tinha ficado sem resposta
+     */
+    public function left(WhatsappMessage|SmsMessage $m, ?string $notice = null, bool $confirmed = false): void
     {
-        $old = $notice === null;
+        // Da fila sem um dos tipos daqui, o aviso é da versão anterior, que registrava o envio ao pôr na fila. O pedido com o PDF
+        // leva o nome ("Convite"): dele só faltava o registro do WhatsApp.
+        $old = ! $confirmed && ! isset(self::TRAIL[(string) $notice]);
+        $named = $old && $notice !== null;
         $notice = isset(self::TRAIL[(string) $notice]) ? $notice : match (true) {
             in_array($m->action, self::DONE, true) => self::COMPLETED,
             in_array($m->action, self::ASKS, true) => $m->action === 'signing_reminder' ? self::REMINDER : self::INVITE,
@@ -254,12 +265,11 @@ class QueuedNotices
             return;
         }
         $this->reached($r->id, (string) $m->to);
-        // Aviso posto na fila pela versão anterior, que registrava o envio nessa hora: não registra duas vezes.
-        if ($old && AuditEvent::where('envelope_id', $e->id)->where('recipient_id', $r->id)->whereIn('action', ['whatsapp_sent', 'sms_sent'])->where('created_at', '>=', $m->created_at)->exists()) {
+        if ($old && AuditEvent::where('envelope_id', $e->id)->where('recipient_id', $r->id)->whereIn('action', ['whatsapp_sent', 'sms_sent', 'copy_sent'])->where('created_at', '>=', $m->created_at)->exists()) {
             return;
         }
         // Quem também tem e-mail já teve o aviso registrado com ele.
-        if (! $r->email) {
+        if (! $r->email && ! $named) {
             $this->log($e, $r, $notice, system: true);
         }
         $this->logMobile($e, $r, $m, self::TRAIL[$notice][2]);

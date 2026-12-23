@@ -134,10 +134,11 @@ final class ODSignUITests: XCTestCase {
         let app = launch()
         XCTAssertTrue(element(app, containing: "Boas-vindas, Carla").waitForExistence(timeout: 15))
         openDrawer(app)
-        for identifier in ["nav-send", "nav-home", "nav-envelopes", "nav-whatsapp", "nav-plan", "nav-templates", "nav-contacts", "nav-reports", "nav-settings"] {
+        for identifier in ["nav-send", "nav-home", "nav-envelopes", "nav-whatsapp", "nav-templates", "nav-contacts", "nav-reports", "nav-settings"] {
             XCTAssertTrue(app.buttons[identifier].waitForExistence(timeout: 5), identifier)
         }
         XCTAssertFalse(element(app, containing: "Recentes").exists, "sem os Recentes")
+        XCTAssertFalse(element(app, containing: "Plano").exists, "sem Plano e cobrança (regra 3.1.3 da App Store)")
         // A abertura é animada: espera terminar antes da captura.
         sleep(1)
         capture(app, "90-gaveta")

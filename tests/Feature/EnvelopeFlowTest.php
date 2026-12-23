@@ -282,6 +282,7 @@ class EnvelopeFlowTest extends TestCase
 
     public function test_reminders_and_expiration_command(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->draftWithTwoSigners($sender);
         $env->update(['reminder_enabled' => true, 'reminder_delay_days' => 1]);

@@ -18,7 +18,7 @@ interromper, agrupar eventos do mesmo assunto).
 |---|---|
 | Novas (`seen_at` nulo) | Contador do sino ("9+" a partir de 10). Zera ao abrir o painel ou a página; o título da aba leva o contador, como "(3) Envelopes · ODSign". |
 | Não lidas (`read_at` nulo) | O título em destaque; o ícone fica sempre no círculo cinza-claro padrão, lido ou não e de qualquer tipo, também em Preferências de notificação (12/12/2026, no lugar da cor cheia da situação de 08/12/2026). O botão do envelope no aviso alterna a leitura. Abrir também marca como lido. |
-| Excluir (02/12/2026) | **Excluir** no aviso e **Excluir lidas** (todas as lidas, da categoria aberta) apagam de vez, sem Desfazer; acabaram o Arquivar, a aba Arquivadas e o "Devolver à caixa de entrada". A migração `2026_12_02_120000_hard_delete_everything` apagou as arquivadas e a coluna `archived_at`. Os apps do celular usam **Excluir** desde a 1.2.0; para as versões mais antigas, o servidor ainda trata `archive` como `delete`, ignora `unarchive` e devolve a aba Arquivadas (`filter=archived`) vazia (pendência em `docs/pendencias.md`). |
+| Excluir (02/12/2026) | **Excluir** no aviso e **Excluir lidas** (todas as lidas, da categoria aberta) apagam de vez, sem Desfazer, depois da confirmação (23/12/2026, na página e na folha do sino); acabaram o Arquivar, a aba Arquivadas e o "Devolver à caixa de entrada". A migração `2026_12_02_120000_hard_delete_everything` apagou as arquivadas e a coluna `archived_at`. Os apps do celular usam **Excluir** desde a 1.2.0; para as versões mais antigas, o servidor ainda trata `archive` como `delete`, ignora `unarchive` e devolve a aba Arquivadas (`filter=archived`) vazia (pendência em `docs/pendencias.md`). |
 | Informativos (`silent`) | Entram na lista já vistos e lidos ("abriu o documento", "pagamento confirmado"): não acendem o sino nem enchem as não lidas. |
 | Agrupamento (`group_key`) | Eventos do mesmo assunto juntam no aviso ainda não lido (por 7 dias): "Bruno Lima e Ana Souza abriram…". O aviso sobe para o topo e volta a acender o sino. |
 | Uma vez (`once`) | Um único aviso por `group_key`, lido ou não: limites do mês, cada cobrança, cada mensagem que falhou, cada prazo, cada conclusão. |
@@ -36,6 +36,9 @@ veio antes diz "Agora é a sua vez.".
 
 ## Catálogo (`NotificationCatalog::TYPES`)
 
+Os avisos "remetente" vão a quem enviou, enquanto está ativo na conta do envelope. Sem ele (bloqueado, excluído ou em outra conta),
+vão ao administrador ativo mais antigo dela, no sino e por e-mail (`Envelope::watcher`, 23/12/2026).
+
 | Tipo | Categoria / público | Quando | Observações |
 |---|---|---|---|
 | `envelope.action_required` | Para você / usuário da conta com o e-mail do destinatário | Convite enviado (inclusive correção) | Resolvido ao assinar/recusar ou encerrar o envelope |
@@ -45,6 +48,7 @@ veio antes diz "Agora é a sua vez.".
 | `envelope.declined` | Envelopes / remetente | Recusa, com o motivo | Também por e-mail (preferência) |
 | `envelope.expiring` | Envelopes / remetente | Junto do aviso "expira em breve" aos destinatários | Um por prazo |
 | `envelope.expired` | Envelopes / remetente | Expiração (antes não havia aviso ao remetente) | — |
+| `envelope.correction_waiting` | Envelopes / remetente | O envelope está há 2 dias em correção (23/12/2026, `EnvelopeAlerts::forgottenCorrections`, na rotina de hora em hora) | Um por correção; no máximo 5 por pessoa em 24 horas, os das correções mais recentes antes, e só as de até 90 dias; só no sino do site |
 | `envelope.voided` | Envelopes / remetente | Outra pessoa (administrador) anulou | Quem anulou o próprio envelope não recebe |
 | `envelope.delivery_failed` | Envelopes / remetente | Convite, lembrete ou documento concluído que não chegou, por e-mail, WhatsApp ou SMS, ou que ainda espera na fila do celular (22/12/2026) | E-mail: no fim das tentativas da fila (`EnvelopeAlerts::mailFailed`), também na trilha (`delivery_failed`). WhatsApp e SMS: varredura a cada 5 min (`notifications:sweep`), últimas 48 h: falhou, sem cota ou sem confirmação há 30 min, um por mensagem; parado há 30 min com o número do QR Code fora do ar ou bloqueado, um por envelope ou por envio em massa. Só enquanto a pessoa ainda precisa do aviso e se outra mensagem não tomou o lugar. O texto diz o que houve e o que fazer (`NotificationCatalog::PROBLEMS`: cota, número, endereço, descadastro, não entregue, sem confirmação, serviço); o erro do provedor fica só no Superadmin |
 | `plan.limit_warning` / `plan.limit_reached` | Conta e plano / administradores | 80% e 100% dos envelopes do mês | Mesma contagem de `EnvelopeService::assertMonthlyLimit`; um por mês |
@@ -52,6 +56,7 @@ veio antes diz "Agora é a sua vez.".
 | `billing.plan_activated` | Conta e plano / administradores | Pagamento da contratação confirmado | No lugar do "pagamento confirmado" dessa cobrança; se o pedido já tinha sido cancelado, diz até quando o plano vale, sem renovação |
 | `billing.payment_confirmed` | Conta e plano / administradores | Cobrança paga (webhook ou marcada à mão) | Informativo |
 | `billing.payment_overdue` | Conta e plano / administradores | Cobrança vencida (webhook ou `markLocalOverdue`), o envio que vai parar em 3 dias e o que parou (`overdueLimit`, estes dois também por e-mail) | Obrigatório (`locked`); pedido não pago de contratação fica de fora |
+| `account.webhook_failed` | Conta e plano / administradores | Um evento não chegou ao webhook da conta em 6 horas de tentativas (23/12/2026) | Um por webhook e dia; leva o endereço do servidor (sem o caminho), o evento e o último erro |
 | `account.legal_changed` | Conta e plano / administradores | Mudança relevante na Política de privacidade ou no Acordo, com o resumo | Obrigatório (`locked`); um por versão; disparo manual (`AccountAlerts::legalChanged`), junto do e-mail; abre a Política |
 | `platform.signup` | Plataforma / Superadmin com Contas | Conta criada pelo cadastro público | — |
 | `platform.checkout_paid` | Plataforma / Superadmin com Cobranças | Contratação online paga | — |

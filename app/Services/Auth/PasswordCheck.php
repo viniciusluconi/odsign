@@ -19,14 +19,27 @@ use RuntimeException;
  */
 class PasswordCheck
 {
-    public function __construct(protected FirebaseAuth $firebase) {}
+    public function __construct(protected FirebaseAuth $firebase, protected LoginAttempts $attempts) {}
 
     /**
      * @param  array{email: string, password: string}  $credentials
      *
-     * @throws RuntimeException muitas tentativas ou usuário desativado no Firebase
+     * @throws RuntimeException muitas tentativas (LoginAttempts ou o Firebase) ou usuário desativado no Firebase
      */
     public function user(array $credentials, string $feature): ?User
+    {
+        [$email, $ip] = [$credentials['email'], request()->ip()];
+        if ($wait = $this->attempts->blocked($email, $ip)) {
+            throw new RuntimeException($wait);
+        }
+        $user = $this->check($credentials, $feature);
+        $user ? $this->attempts->succeeded($email, $ip) : $this->attempts->failed($email, $ip);
+
+        return $user;
+    }
+
+    /** @param  array{email: string, password: string}  $credentials */
+    protected function check(array $credentials, string $feature): ?User
     {
         $guard = Auth::guard('web');
         $candidate = $guard->getProvider()->retrieveByCredentials(['email' => $credentials['email'], 'status' => 'active']);

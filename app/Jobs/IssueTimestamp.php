@@ -30,7 +30,7 @@ class IssueTimestamp implements ShouldBeUnique, ShouldQueue
         $this->process(function (EnvelopeProof $proof) use ($timestamps) {
             if (! TimestampService::enabled()) {
                 // Religada dentro do prazo das tentativas, a prova sai.
-                throw ProofException::transient('Integração FreeTSA desligada em Superadmin › Integrações.');
+                throw ProofException::transient('FreeTSA e DigiCert desligadas em Superadmin › Integrações.');
             }
             $timestamps->issue($proof);
         });

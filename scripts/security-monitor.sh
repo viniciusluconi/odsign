@@ -2,14 +2,16 @@
 # Executado por um timer do root. Os marcadores evitam repetir o aviso a cada verificação.
 set -euo pipefail
 umask 077
-state=/var/lib/odsign-security
+state=${ODSIGN_SECURITY_STATE:-/var/lib/odsign-security}
 compose=(docker compose -f docker-compose.yml -f docker-compose.override.yml)
 report() {
     local event=$1 stamp="$state/alert-$1" now
     now=$(date +%s)
     if [[ -f $stamp ]] && ((now - $(stat -c %Y "$stamp") < 86400)); then return; fi
     logger -p authpriv.warning -t odsign-security "ODSign: $event"
-    "${compose[@]}" exec -T app php artisan odsign:security-alert "$event" && touch "$stamp"
+    # O app pode não aceitar o aviso (fora do ar, ou de uma versão que ainda não o conhece): fica no journal, a próxima vez tenta
+    # de novo, e a conferência segue. Parar aqui (set -e) esconderia o que vem depois, como o backup que falhou.
+    "${compose[@]}" exec -T app php artisan odsign:security-alert "$event" && touch "$stamp" || true
 }
 # Com ODSIGN_HOST_FIREWALL=none (servidor dividido com o Orvya, sem o ufw; docs/instalacao.md), a proteção conferida é
 # nenhuma porta de container do ODSign publicada fora de 127.0.0.1.

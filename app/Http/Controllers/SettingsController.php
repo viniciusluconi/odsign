@@ -32,6 +32,7 @@ use App\Support\ListPage;
 use App\Support\NameSearch;
 use App\Support\OutboundUrl;
 use App\Support\Phone;
+use App\Support\Raster;
 use App\Support\RecentPassword;
 use App\Support\TaxId;
 use Illuminate\Http\RedirectResponse;
@@ -267,18 +268,9 @@ class SettingsController extends Controller
             'initials_image' => ['nullable', 'string'],
             'font' => ['nullable', 'string', 'max:50'],
         ], [], ['full_name' => 'nome completo', 'initials' => 'iniciais']);
-        $invalid = ['signature' => 'Não conseguimos ler a imagem da assinatura (até 3 MB). Tente de novo ou use outra.'];
-        $decode = fn ($d) => base64_decode(preg_replace('#^data:image/\w+;base64,#', '', $d), true);
-        $sig = $decode($data['signature']);
-        if (! $sig || strlen($sig) > 3 * 1024 * 1024 || ! @imagecreatefromstring($sig)) {
-            throw ValidationException::withMessages($invalid);
-        }
-        $raw = ! empty($data['initials_image']) ? $decode($data['initials_image']) : null;
-        // Rubrica também precisa ser imagem válida: vai para o PDF final (TCPDF) e não pode quebrar a conclusão.
-        if ($raw && (strlen($raw) > 3 * 1024 * 1024 || ! @imagecreatefromstring($raw))) {
-            throw ValidationException::withMessages($invalid);
-        }
-        UserSignature::replace($request->user(), $data, $sig, $raw);
+        // As duas vão para o PDF final na assinatura: guardadas só depois de abertas e reduzidas.
+        $image = fn (string $data) => Raster::signature($data) ?? throw ValidationException::withMessages(['signature' => 'Não conseguimos ler a imagem da assinatura (até 3 MB). Tente de novo ou use outra.']);
+        UserSignature::replace($request->user(), $data, $image($data['signature']), ! empty($data['initials_image']) ? $image($data['initials_image']) : null);
 
         return back()->with('success', 'Assinatura salva.');
     }
@@ -468,11 +460,13 @@ class SettingsController extends Controller
     {
         $this->authorizeManaging($request, $user);
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
-        $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
+        // Só os desta conta passam para quem exclui: os que a pessoa deixou em outra ficam com o administrador de lá.
+        $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->where('account_id', $user->account_id)->exists();
         try {
             $erasure->user($user, $request->user());
-        } catch (ValidationException $e) {
-            return back()->with('error', $e->validator->errors()->first());
+        } catch (ValidationException) {
+            // O motivo traz o nome da outra conta, que é da equipe do ODSign, e não deste administrador.
+            return back()->with('error', "{$user->name} tem envelopes em outra conta. Bloqueie o acesso e fale com o atendimento para excluir.");
         }
 
         return back()->with('success', $moved ? "Usuário excluído. Os envelopes e modelos de {$user->name} passaram para você." : 'Usuário excluído.');
@@ -600,7 +594,7 @@ class SettingsController extends Controller
         $accountId = $this->apiAccountId($request);
         $data = $request->validate($this->webhookRules(), [], ['url' => 'URL', 'events' => 'eventos']);
         $secret = 'whsec_'.Str::random(32);
-        Webhook::create(['url' => $data['url'], 'events' => array_values($data['events']), 'account_id' => $accountId, 'secret' => $secret, 'active' => true]);
+        Webhook::create(['url' => OutboundUrl::normalize($data['url']), 'events' => array_values($data['events']), 'account_id' => $accountId, 'secret' => $secret, 'active' => true]);
 
         // Segredo exibido uma única vez, num aviso fixo da página (não em toast, que some antes de copiar).
         return $this->toApi('webhooks')->with('success', 'Webhook criado. Copie o segredo agora: ele não será exibido de novo.')->with('newWebhookSecret', $secret);
@@ -610,7 +604,7 @@ class SettingsController extends Controller
     {
         $this->apiAccountId($request, $webhook);
         $data = $request->validate($this->webhookRules() + ['active' => ['boolean']], [], ['url' => 'URL', 'events' => 'eventos']);
-        $webhook->update(['url' => $data['url'], 'events' => array_values($data['events'])] + (array_key_exists('active', $data) ? ['active' => (bool) $data['active']] : []));
+        $webhook->update(['url' => OutboundUrl::normalize($data['url']), 'events' => array_values($data['events'])] + (array_key_exists('active', $data) ? ['active' => (bool) $data['active']] : []));
 
         return $this->toApi('webhooks')->with('success', 'Webhook atualizado.');
     }

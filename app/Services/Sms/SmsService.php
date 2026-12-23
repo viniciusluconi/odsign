@@ -633,7 +633,7 @@ class SmsService
         }
         $this->applyProviderStatus($message, $provider, (string) ($found['status'] ?? ''), SmsMaisClient::time($found['at'] ?? null));
         if ($doubt && ! $inQueue) {
-            app(QueuedNotices::class)->left($message);
+            app(QueuedNotices::class)->left($message, confirmed: true);
         }
     }
 
@@ -836,7 +836,7 @@ class SmsService
             $message->update($data);
         }
         if ($doubt) {
-            app(QueuedNotices::class)->left($message);
+            app(QueuedNotices::class)->left($message, confirmed: true);
         }
     }
 }

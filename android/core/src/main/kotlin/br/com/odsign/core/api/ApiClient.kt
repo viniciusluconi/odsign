@@ -1,6 +1,7 @@
 package br.com.odsign.core.api
 
 import br.com.odsign.core.auth.AppLogin
+import br.com.odsign.core.domain.ContactSuggestions
 import br.com.odsign.core.domain.EnvelopeFile
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.models.AuditEvent
@@ -329,6 +330,12 @@ class ApiClient(
         return send("GET", "contacts", query = query, serializer = Page.serializer(Contact.serializer()))
     }
 
+    /** As sugestões do nome em Preparar: antes, os contatos que começam com o texto. */
+    suspend fun suggestedContacts(text: String): List<Contact> {
+        val query = listOf("page" to "1", "q" to text.trim(), "suggest" to "1")
+        return ContactSuggestions.best(send("GET", "contacts", query = query, serializer = Page.serializer(Contact.serializer())).data, text)
+    }
+
     suspend fun createContact(input: ContactInput): Contact =
         sendJson("POST", "contacts", input.body, ContactBody.serializer(), dataOf(Contact.serializer())).data
 
@@ -602,7 +609,7 @@ class ApiClient(
         private const val TIMEOUT = 30_000
 
         /** Quanto esperar o envio de um envelope: os arquivos sobem e o servidor converte o Word antes de responder. */
-        private const val SENDING_TIMEOUT = 180_000
+        internal const val SENDING_TIMEOUT = 180_000
 
         private fun encode(text: String): String = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 

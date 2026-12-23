@@ -11,7 +11,7 @@ use App\Services\FeatureManager;
  * Recursos que a pessoa não tem por causa do plano da conta, com o plano à venda mais barato que os tem: o app mostra o
  * recurso com cadeado ("No plano Business", levando o administrador a Plano e cobrança) em vez de escondê-lo. O que o
  * administrador ou o Superadmin desligou (ajuste de usuário ou de conta) segue escondido: não é questão de plano. Só no
- * app web: a API e o app do iPhone não falam de planos (MobileApp::neutral).
+ * app web: a API e o app do iPhone não falam de planos (MobileApp::neutral e, no iPhone, PlainText.withoutPlan).
  */
 class PlanLocks
 {

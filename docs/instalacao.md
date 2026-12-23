@@ -32,10 +32,11 @@ docker build -t postgres:19.0 'https://github.com/docker-library/postgres.git#86
 ```
 
 Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única vez; depois a rota retorna 404).
-Serviços: app :8000 · Gotenberg :3000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
+Serviços: app :8000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
 :8025 e S3 de teste (s3mock) :9090. Sem porta:
 `queue` (filas `default`, `slow` e `webhooks`, nessa prioridade: conclusão, e-mails e envios; provas e lotes; webhooks),
-`queue-fast` (só a `default`, 22/12/2026) e `scheduler` (agendador). Com os dois processos, a conclusão de um envelope grande ou
+`queue-fast` (só a `default`, 22/12/2026), `scheduler` (agendador) e `gotenberg` (Word para PDF, numa rede só com o app, as filas e o agendador e sem saída para a internet,
+22/12/2026; para falar com ele fora do Compose: `docker compose exec app curl http://gotenberg:3000/health`). Com os dois processos, a conclusão de um envelope grande ou
 um selo não seguram códigos, convites e avisos; com os webhooks por último, na própria fila (23/12/2026), o sistema de um
 cliente que não responde não segura as provas nem os lotes das outras contas (`docs/integracoes/webhooks.md`).
 
@@ -169,6 +170,9 @@ do anterior.
   `/etc/nginx/sites-available/10-odsign-app`, rode `nginx -t` e `systemctl reload nginx`, e recrie o WAF
   (`docker compose up -d --force-recreate waf`). Sem a linha no nginx, o campo `port` sai vazio, e um cliente poderia
   mandar o cabeçalho por conta própria.
+- **Cabeçalhos do proxy** (22/12/2026): o app usa só o IP, o host, a porta e o protocolo (`trustProxies` em
+  `bootstrap/app.php`), que o WAF preenche. O nginx do host e o WAF tiram esses e os demais `X-Forwarded-*` do que o visitante
+  manda. No nginx do host, copie as linhas `proxy_set_header X-Forwarded-*` e `Forwarded` do mesmo arquivo.
 - **Pedido judicial:** os registros só saem por ordem judicial (art. 15, § 3º e art. 22). Para achar os acessos de
   alguém: `grep '"user":ID' storage/logs/access/access-*.log` ou pelo IP.
 - **Cópia fora do servidor:** os arquivos ficam só no disco da VPS; o backup do banco não os leva.
@@ -337,8 +341,8 @@ O ClamAV atualiza as assinaturas via `clamav-freshclam`. O serviço web recebe o
 
 O Ubuntu instala correções de segurança pelo `unattended-upgrades`. O timer `odsign-security-audit.timer` executa as auditorias do Composer e do npm toda segunda-feira. As mudanças de dependências passam pelos testes antes da publicação.
 
-Consulte o sino do Superadmin com acesso ao módulo Sistema para falhas repetidas de senha no aplicativo, novas permissões administrativas e alertas da VPS. No Painel, **Filas** fica com falha quando um trabalho pronto espera há 10 minutos ou mais em qualquer uma delas (o texto diz qual), e **Agendador**, quando ele não roda há 5 (`SystemInfo`). O mesmo teste, `php artisan system:check`, roda fora do app, no timer abaixo, porque um agendador parado não avisa que parou. De hora em hora, `system:prune` apaga o cache vencido, as falhas da fila com mais de 30 dias, os links de senha vencidos e as cópias temporárias que um processo interrompido deixou há mais de 3 horas; os quatro serviços do PHP dividem o mesmo `/tmp` (volume `temporarios`), porque a limpeza roda no do agendador.
+Consulte o sino do Superadmin com acesso ao módulo Sistema para falhas repetidas de senha no aplicativo, novas permissões administrativas e alertas da VPS. No Painel, **Filas** fica com falha quando um trabalho pronto espera há 10 minutos ou mais em qualquer uma delas (o texto diz qual), e **Agendador**, quando ele não roda há 5 (`SystemInfo`). O mesmo teste, `php artisan system:check`, roda fora do app, no timer abaixo, porque um agendador parado não avisa que parou. De hora em hora, `system:prune` apaga o cache vencido, as falhas da fila com mais de 30 dias, os links de senha vencidos e o que um processo interrompido deixou na pasta temporária há mais de 3 horas (cópias de documentos, as fotos que o DomPDF e o TCPDF abrem para montar os PDFs e os envios recebidos pela metade); os quatro serviços do PHP dividem o mesmo `/tmp` (volume `temporarios`), porque a limpeza roda no do agendador.
 
 O S3 tem limite de espera (`IntegrationConfigurator::S3_HTTP`): 5 s para conectar e 10 s de transferência parada, com uma nova tentativa; depois, a tela diz que o armazenamento está fora do ar e o resto do site segue.
 
-A verificação da VPS roda a cada cinco minutos por `odsign-security-monitor.timer` e também grava alertas no journal com o identificador `odsign-security`. Os relatórios da auditoria e da varredura local ficam em `/var/lib/odsign-security`, acessível ao root.
+A verificação da VPS roda a cada cinco minutos por `odsign-security-monitor.timer` e também grava alertas no journal com o identificador `odsign-security`. O timer roda uma cópia do script: depois de mudar `scripts/security-monitor.sh`, ou de voltar a uma versão anterior, copie de novo (`install -o root -g root -m 0700 scripts/security-monitor.sh /usr/local/lib/odsign/security-monitor.sh`). O aviso que o app não aceita fica no journal e é repetido na vez seguinte, sem parar a conferência. Em manutenção, a fila e o agendador não trabalham: passados 5 minutos, o aviso de que eles pararam é esperado. Os relatórios da auditoria e da varredura local ficam em `/var/lib/odsign-security`, acessível ao root.

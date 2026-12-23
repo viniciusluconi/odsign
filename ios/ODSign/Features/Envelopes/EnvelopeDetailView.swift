@@ -17,7 +17,9 @@ final class EnvelopeDetailModel {
 
     func load(_ app: AppModel) async {
         do {
-            detail = try await app.api.envelope(id: id)
+            let fresh = try await app.api.envelope(id: id)
+            detail = fresh
+            app.saw(fresh)
             error = nil
         } catch {
             self.error = app.message(for: error)
@@ -28,7 +30,9 @@ final class EnvelopeDetailModel {
         busy = label
         defer { busy = nil }
         do {
-            detail = try await action()
+            let fresh = try await action()
+            detail = fresh
+            app.saw(fresh)
             app.show(message: success)
         } catch {
             app.show(error)
@@ -69,6 +73,12 @@ struct EnvelopeDetailView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await model.load(app) }
+        .onChange(of: app.webPage == nil) { _, closed in
+            // Voltou do site: o rascunho pode ter mudado ou saído.
+            if closed {
+                Task { await model.load(app) }
+            }
+        }
         .quickLookPreview($previewURL)
         .sheet(item: $sharedFile) { file in
             ShareSheet(items: [file.url])
@@ -248,6 +258,11 @@ struct EnvelopeDetailView: View {
 
     @ViewBuilder
     private func notices(_ detail: EnvelopeDetail) -> some View {
+        if let web = app.me?.links.web, let address = detail.draftAddress(web: web) {
+            Callout("Continue este rascunho no site.", tone: .accent, actionTitle: "Abrir no site") {
+                app.openWeb(address)
+            }
+        }
         switch detail.envelopeStatus {
         case .voided:
             Callout(Self.endedLine(detail), title: "Envelope anulado", tone: .neutral)

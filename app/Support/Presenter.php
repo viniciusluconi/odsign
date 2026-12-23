@@ -189,6 +189,7 @@ class Presenter
             'page_sizes' => $d->page_sizes,
             'size' => $d->size,
             'restricted' => (bool) $d->restricted,
+            'digitally_signed' => (bool) $d->digitally_signed,
             'url' => $url ?? route('documents.show', [$d->envelope_id, $d->id]),
         ];
     }

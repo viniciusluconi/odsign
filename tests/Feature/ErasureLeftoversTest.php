@@ -28,11 +28,14 @@ use App\Services\IntegrationConfigurator;
 use App\Services\SignupService;
 use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsService;
+use App\Services\Storage\DocumentStorage;
 use App\Services\Verification\EmailCodes;
 use App\Support\EnvelopeQuota;
+use App\Support\ShortLink;
 use App\Support\SignupOrigin;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
@@ -43,6 +46,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
@@ -62,6 +66,9 @@ class ErasureLeftoversTest extends TestCase
      *
      * Sem marca nenhuma, ficam também o envio que conta no limite do mês (deleted_envelope_sends), a linha das mensagens, que
      * conta nos limites do plano e do número, e, no log de atividades, quem excluiu, o número do que saiu e quando.
+     *
+     * Do envelope concluído, fica o SHA-256 do documento assinado, com a data da conclusão (erased_documents, 23/12/2026): quem
+     * assinou e leva o PDF verdadeiro à verificação pública lê que ele foi concluído aqui, e não que foi alterado.
      */
     protected const MAY_STAY = [
         'envelope' => [
@@ -72,6 +79,7 @@ class ErasureLeftoversTest extends TestCase
             // Os envelopes que a pessoa enviou continuam na conta, com a trilha (a prova do documento) e os convites que saíram.
             'audit_events.actor_email', 'audit_events.actor_name', 'audit_events.description', 'sms_messages.body',
         ],
+        'concluído' => ['erased_documents.sha256'],
         'account' => [
             'activity_log.target_id',
             // O CPF ou CNPJ de quem pagou, com o valor e a data, por 5 anos: guarda fiscal, prometida na Política (AccountDeletionTest).
@@ -169,6 +177,49 @@ class ErasureLeftoversTest extends TestCase
         $this->assertDeletionLogged($sa, $account, "#{$account->id}");
         $this->assertSame($before, $this->scan($others), 'nada da outra conta mudou');
         $this->assertNotEmpty($this->files("envelopes/{$stays->account_id}/{$stays->id}"));
+    }
+
+    /** Do envelope concluído fica o código do arquivo e a data, sem nome, assunto, envelope nem conta (23/12/2026). */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_a_deleted_completed_envelope_leaves_only_the_hash_and_the_date(bool $wholeAccount): void
+    {
+        $sender = User::factory()->create(['timezone' => 'America/Sao_Paulo']);
+        $this->travelTo('2026-11-20 01:30:00'); // 22h30 do dia 19 em Brasília, a data da trilha
+        [$env, $other] = [$this->completed($sender, 'ZZPESSOAZZ'), $this->completed(User::factory()->create(), 'Outra')];
+        $marks = ['código do arquivo' => $env->final_sha256, 'pessoa' => 'ZZPESSOAZZ', 'e-mail' => 'zzpessoazz@fora.test', 'assunto' => 'ZZASSUNTOZZ ZZPESSOAZZ'];
+        $bytes = app(DocumentStorage::class)->get($env->final_document_path);
+        // Os endereços do app, antes de o teste passar pelo da verificação.
+        $destroy = ['envelope' => route('envelopes.destroy', $env), 'account' => route('superadmin.accounts.destroy', $sender->account)];
+        $check = fn (string $bytes) => $this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('contrato-ODSign.pdf', $bytes)])->assertOk()->viewData('page')['props']['result'];
+        $this->assertSame('contract', $check($bytes)['match']);
+
+        $wholeAccount
+            ? $this->actingAs(User::factory()->superadmin()->create())->delete($destroy['account'])->assertSessionHas('success')
+            : $this->actingAs($sender)->delete($destroy['envelope'])->assertSessionHas('success');
+        auth()->logout();
+
+        $this->assertModelMissing($env);
+        $this->assertLeftOnly('concluído', $marks);
+        $this->assertSame([['sha256' => $env->final_sha256, 'completed_on' => '2026-11-19']], DB::table('erased_documents')->get()->map(fn ($row) => (array) $row)->all());
+        $answer = ['valid' => false, 'match' => 'erased', 'completed_on' => '19/11/2026', 'live' => ['timestamp' => null, 'seal' => null]];
+        $this->assertSame($answer, $check($bytes));
+        // Pelo hash e pelo endereço impresso no comprovante, a mesma resposta; o arquivo mudado continua não encontrado.
+        foreach ([$env->final_sha256, ShortLink::verifyCode($env->final_sha256)] as $code) {
+            $this->get(route('verify.show', $code))->assertInertia(fn ($p) => $p->where('result.match', 'erased')->where('result.completed_on', '19/11/2026'));
+        }
+        $this->assertNull($check($bytes.' ')['match']);
+        $this->get(route('verify.show', $other->final_sha256))->assertInertia(fn ($p) => $p->where('result.match', 'contract'));
+    }
+
+    protected function completed(User $sender, string $name): Envelope
+    {
+        $env = $this->draft($sender);
+        $this->sendFromScreen($env, [$this->person($name, strtolower($name).'@fora.test')], ['subject' => "ZZASSUNTOZZ {$name}"])->assertSessionHasNoErrors();
+        $this->signAs($this->tokenFrom($this->mailsTo(strtolower($name).'@fora.test')->last()));
+        $this->assertSame('completed', $env->fresh()->status);
+
+        return $env->fresh();
     }
 
     public function test_the_log_forgets_a_deleted_contact_or_partner_and_keeps_who_did_it(): void

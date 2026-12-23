@@ -115,6 +115,7 @@ class AccessCodeTest extends TestCase
             ->where('recipient.signature_image', null));
         $this->assertSame('sent', $r->fresh()->status, 'abrir sem o código não marca como visualizado');
         $this->get(route('signing.document', [$t, $env->documents()->first()->id]))->assertForbidden();
+        $this->get(route('signing.download', [$t, 'original']))->assertRedirect(route('signing.show', $t));
         $this->postJson(route('signing.adopt', $t), ['type' => 'draw', 'full_name' => 'Ana', 'initials' => 'A', 'signature' => self::PNG])
             ->assertUnprocessable()->assertJsonValidationErrors('access_code');
         $this->post(route('signing.finish', $t))->assertSessionHasErrors('access_code');

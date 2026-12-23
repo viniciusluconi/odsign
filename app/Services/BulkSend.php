@@ -3,14 +3,17 @@
 namespace App\Services;
 
 use App\Jobs\SendEnvelopeBatch;
+use App\Jobs\SendWhatsAppQrMessage;
 use App\Models\Account;
 use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
 use App\Models\EnvelopeBatchRow;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Models\WhatsappMessage;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Sms\SmsService;
+use App\Services\WhatsApp\Qr\QrSender;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Csv;
 use App\Support\Dates;
@@ -173,6 +176,9 @@ class BulkSend
             $rows[] = $row;
         }
         $rows = $this->withinQuota($template, $rows, $channels);
+        if ($slow = $this->whatsappPace($template, $rows)) {
+            $warnings[] = $slow;
+        }
         $valid = count(array_filter($rows, fn ($r) => ! $r['errors']));
 
         return ['rows' => $rows, 'valid' => $valid, 'invalid' => count($rows) - $valid, 'flagged' => count(array_filter($rows, fn ($r) => $r['warnings'])), 'warnings' => $warnings, 'remaining' => $this->envelopes->remainingThisMonth($account)];
@@ -230,6 +236,46 @@ class BulkSend
         }
 
         return $rows;
+    }
+
+    /**
+     * WhatsApp por QR Code: o que a planilha manda por ele vai aos poucos, na fila do envio em massa (QrSender::bulkWait). Antes de
+     * confirmar, quem envia lê quantos convites são e quanto demoram.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    protected function whatsappPace(Envelope $template, array $rows): ?string
+    {
+        if (! app(WhatsAppService::class)->qrMode()) {
+            return null;
+        }
+        // Só quem é chamado agora: com ordem de assinatura, os outros recebem quando chegar a vez deles.
+        $asked = $template->recipients->values()->filter(fn (Recipient $r) => $r->needsAction());
+        $now = $asked->where('routing_order', $asked->min('routing_order'))->keys()->all();
+        $n = collect($rows)->reject(fn ($r) => $r['errors'])->flatMap(fn ($r) => $r['people'])->filter(fn ($p) => $p['channel'] === 'whatsapp' && in_array($p['index'], $now, true))->count();
+        if (! $n) {
+            return null;
+        }
+        $sender = app(QrSender::class);
+
+        return ($n === 1 ? '1 convite vai pelo WhatsApp' : "{$n} convites vão pelo WhatsApp").', aos poucos: '.self::pace($sender).' Devem sair em '.$sender->bulkEstimate($n).'. Quem tem e-mail na planilha recebe por e-mail.';
+    }
+
+    protected static function pace(QrSender $sender): string
+    {
+        $limits = $sender->bulkLimits();
+
+        return "até {$limits['hour']} por hora e {$limits['day']} por dia. O que passar disso sai no dia seguinte.";
+    }
+
+    /** O que a tela do lote diz enquanto houver convite dele na fila do WhatsApp por QR Code (null: nenhum). */
+    public function whatsappWaiting(EnvelopeBatch $batch): ?string
+    {
+        $n = WhatsappMessage::where('bulk', true)->where('status', 'queued')->where('action', 'signing_invite')
+            ->where('created_at', '>=', now()->subHours(SendWhatsAppQrMessage::BULK_WAIT_HOURS))
+            ->whereIn('envelope_id', $batch->envelopes()->whereIn('status', Envelope::IN_PROGRESS)->select('id'))->count();
+
+        return $n ? ($n === 1 ? 'Falta sair 1 convite' : "Faltam sair {$n} convites").' pelo WhatsApp. Eles vão aos poucos: '.self::pace(app(QrSender::class)).' Não precisa enviar de novo.' : null;
     }
 
     /** Guarda a prévia conferida até a confirmação (o envio não lê a planilha de novo). */
@@ -548,7 +594,7 @@ class BulkSend
      * @param  list<string|null>  $cells
      * @param  list<array<string, mixed>>  $roles
      * @param  array{roles: array<int, array<string, int>>, subject: int|null, message: int|null}  $map
-     * @param  array{email: bool, whatsapp: bool, sms: bool, remaining: array{whatsapp: int|null, sms: int|null}}  $channels
+     * @param  array{email: bool, whatsapp: bool, sms: bool, qr: bool, remaining: array{whatsapp: int|null, sms: int|null}}  $channels
      * @return array<string, mixed>
      */
     protected function row(int $line, array $cells, array $roles, array $map, array $channels): array
@@ -580,12 +626,12 @@ class BulkSend
                 $errors[] = "{$who}: celular inválido ({$phoneCell}). Use o DDD, como (11) 91234-5678.";
             }
             $validEmail = $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL);
-            // Forma de envio: a que a autenticação do modelo exige; senão, a do modelo, quando a linha tem o contato dela; senão, a
-            // outra que estiver disponível.
+            // Forma de envio: a que a autenticação do modelo exige; com o WhatsApp por QR Code, que envia pouco por dia, o e-mail de
+            // quem tem (23/12/2026); senão, a do modelo, quando a linha tem o contato dela; senão, a outra que estiver disponível.
             $auth = $role['auth_methods'];
             $required = in_array('whatsapp_sign', $auth, true) ? 'whatsapp' : (in_array('email', $auth, true) ? 'email' : null);
             $can = array_filter(['email' => (bool) $validEmail, 'whatsapp' => $phone && $channels['whatsapp'], 'sms' => $phone && $channels['sms']]);
-            $channel = collect([$required, $role['channel'], 'email', 'whatsapp', 'sms'])->first(fn (?string $c) => $c && isset($can[$c]));
+            $channel = collect([$required, $channels['qr'] && $role['channel'] === 'whatsapp' ? 'email' : null, $role['channel'], 'email', 'whatsapp', 'sms'])->first(fn (?string $c) => $c && isset($can[$c]));
             if (! $channel && ($validEmail || $phone || $emailCell !== '' || $phoneCell !== '' || $name !== '')) {
                 $errors[] = $phone ? "{$who}: informe o e-mail (o envio por WhatsApp e SMS não está disponível no seu plano)." : "{$who}: informe o e-mail ou o celular.";
             } elseif (! $channel) {
@@ -721,12 +767,12 @@ class BulkSend
         return $rows;
     }
 
-    /** @return array{email: bool, whatsapp: bool, sms: bool, remaining: array{whatsapp: int|null, sms: int|null}} formas de envio do convite disponíveis para a conta e o que resta da cota do mês */
+    /** @return array{email: bool, whatsapp: bool, sms: bool, qr: bool, remaining: array{whatsapp: int|null, sms: int|null}} formas de envio do convite disponíveis para a conta, se o WhatsApp é o do QR Code e o que resta da cota do mês */
     protected function channels(?Account $account): array
     {
-        $wa = app(WhatsAppService::class)->senderOptions($account);
+        $wa = ($whatsapp = app(WhatsAppService::class))->senderOptions($account);
         $sms = app(SmsService::class)->senderOptions($account);
 
-        return ['email' => true, 'whatsapp' => $wa['available'] && $wa['invite'], 'sms' => $sms['available'] && $sms['invite'], 'remaining' => ['whatsapp' => $wa['remaining'], 'sms' => $sms['remaining']]];
+        return ['email' => true, 'whatsapp' => $wa['available'] && $wa['invite'], 'sms' => $sms['available'] && $sms['invite'], 'qr' => $whatsapp->qrMode(), 'remaining' => ['whatsapp' => $wa['remaining'], 'sms' => $sms['remaining']]];
     }
 }

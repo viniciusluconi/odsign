@@ -204,7 +204,7 @@ class EnvelopeLifecycleTest extends TestCase
         $c = $this->tokenFrom($this->mailsTo('carlos@teste.test')[0]);
         auth()->logout();
         $this->get(route('signing.show', $c))->assertInertia(fn ($p) => $p->where('recipient.has_signature', false)->where('needsConsent', true)->where('recipient.signature_image', null));
-        $this->post(route('signing.finish', $c))->assertSessionHasErrors('signature');
+        $this->post(route('signing.finish', $c), [], $this->openPage($c))->assertSessionHasErrors('signature');
         $this->assertSame('404', $this->pageState($t), 'o link de quem saiu não abre mais');
     }
 
@@ -431,6 +431,7 @@ class EnvelopeLifecycleTest extends TestCase
 
     public function test_one_broken_envelope_does_not_stop_the_routine_nor_repeats_reminders(): void
     {
+        $this->startInTheMorning();
         $settings = ['reminder_enabled' => true, 'reminder_delay_days' => 1, 'reminder_frequency_days' => 2, 'expire_enabled' => true, 'expire_after_days' => 30];
         $broken = $this->sent(User::factory()->create(), [$this->person('Associação', 'associacao@teste.test')], $settings);
         $this->sent(User::factory()->create(), [$this->person('Bruno', 'bruno@teste.test')], $settings);

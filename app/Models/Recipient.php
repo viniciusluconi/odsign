@@ -4,10 +4,12 @@ namespace App\Models;
 
 use App\Models\Concerns\HasNumericKey;
 use App\Services\Notifier;
+use App\Services\Pdf\PdfFont;
 use App\Services\SigningService;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\TaxId;
+use App\Support\Text;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -472,10 +474,13 @@ class Recipient extends Model
         return $this->signs() && $this->initials === true;
     }
 
-    /** Iniciais da rubrica: a primeira letra de até três nomes ("Maria da Silva Souza" → "MSS"), sem "da", "de"... */
+    /**
+     * Iniciais da rubrica: a primeira letra de até três nomes ("Maria da Silva Souza" → "MSS"), sem "da", "de" nem o que a fonte do
+     * PDF não desenha (emoji).
+     */
     public function initialsText(): string
     {
-        $words = collect(preg_split('/\s+/u', trim((string) $this->name)) ?: [])
+        $words = collect(preg_split('/\s+/u', trim(PdfFont::drawable((string) Text::nfc($this->name)))) ?: [])
             ->filter(fn ($w) => $w !== '' && ! in_array(mb_strtolower($w), ['da', 'das', 'de', 'do', 'dos', 'e'], true))->values();
         $picked = $words->count() > 3 ? collect([$words->first(), $words->get(1), $words->last()]) : $words;
 

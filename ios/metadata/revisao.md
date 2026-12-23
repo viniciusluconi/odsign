@@ -32,9 +32,7 @@ ODSign is a B2B electronic signature service sold to companies (accounts are bus
 multiple users, contracted directly with ODSign under a service agreement). This iOS app is a free
 companion for the users of those business accounts (guideline 3.1.3(c)): there is no in-app purchase.
 "Criar conta" creates a free business account (e-mail confirmed by a 6-digit code, name and password)
-without any plan or price shown. Account administrators (like the demo user) also see "Plano e
-cobrança" in the side menu, which opens the company account's plan and billing page on the ODSign
-website in SFSafariViewController; nothing is bought inside the app.
+and the app never shows a plan, a price or a purchase, nor links to one.
 
 Sign-in: on the first screen tap "Já tenho uma conta", then "Usar e-mail e senha", type the demo
 e-mail and password above and tap "Entrar". "Continuar com a Apple" (Sign in with Apple) is offered
@@ -43,8 +41,8 @@ next to "Continuar com o Google" (guideline 4.8).
 
 Main features to review:
 1. Side menu (button at the top left, or swipe from the left edge): Enviar documento, Início,
-   Envelopes (by status and folders), Modelos, Contatos, Relatórios and Configurações, the same
-   items as the ODSign website ("Aceite via WhatsApp" is listed only when that channel is available).
+   Envelopes (by status and folders), Modelos, Contatos, Relatórios and Configurações, as on the
+   ODSign website.
 2. Início (Home): upload area, overview counters and quick access.
 3. Envelopes: list by status, folders and search; open one to see recipients, documents (preview),
    history, resend and void.

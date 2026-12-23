@@ -58,11 +58,13 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -72,6 +74,8 @@ import androidx.compose.ui.unit.sp
 import br.com.odsign.app.design.Icon
 import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.app.ui.theme.tabular
+import br.com.odsign.core.domain.OneTimeCode
+import br.com.odsign.core.domain.PhoneNumber
 import kotlinx.coroutines.delay
 
 /**
@@ -143,16 +147,57 @@ fun OdsTextField(
             else -> null
         },
         shape = MaterialTheme.shapes.extraSmall,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = c.accent,
-            unfocusedBorderColor = c.outline,
-            focusedLabelColor = c.accent,
-            cursorColor = c.accent,
-            focusedContainerColor = c.card,
-            unfocusedContainerColor = c.card,
-            disabledContainerColor = c.card,
-            errorContainerColor = c.card,
-        ),
+        colors = fieldColors(),
+    )
+}
+
+@Composable
+private fun fieldColors() = Ods.colors.let { c ->
+    OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = c.accent,
+        unfocusedBorderColor = c.outline,
+        focusedLabelColor = c.accent,
+        cursorColor = c.accent,
+        focusedContainerColor = c.card,
+        unfocusedContainerColor = c.card,
+        disabledContainerColor = c.card,
+        errorContainerColor = c.card,
+    )
+}
+
+/**
+ * O celular com a máscara. O cursor fica atrás dos mesmos algarismos, e não na posição de antes: com ele parado, 11987654321
+ * digitado virava (19) 65431-2781.
+ */
+@Composable
+fun PhoneField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    imeAction: ImeAction = ImeAction.Default,
+    testTag: String? = null,
+) {
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    // O valor mudou por fora (um contato escolhido): o cursor vai para o fim.
+    val shown = if (field.text == value) field else TextFieldValue(value, TextRange(value.length))
+    OutlinedTextField(
+        value = shown,
+        onValueChange = { typed ->
+            val masked = PhoneNumber.typing(typed.text, typed.selection.end, shown.text)
+            field = if (masked.text == typed.text) typed else TextFieldValue(masked.text, TextRange(masked.cursor))
+            if (masked.text != value) onValueChange(masked.text)
+        },
+        modifier = modifier.fillMaxWidth().tagged(testTag),
+        label = { Text(label) },
+        supportingText = error?.let { { Text(it) } },
+        isError = error != null,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = imeAction),
+        shape = MaterialTheme.shapes.extraSmall,
+        colors = fieldColors(),
     )
 }
 
@@ -377,8 +422,8 @@ fun CodeBoxes(
     val label = "Código de $length dígitos"
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BasicTextField(
-            value = value,
-            onValueChange = { onValueChange(it.filter(Char::isDigit).take(length)) },
+            value = TextFieldValue(value, TextRange(value.length)),
+            onValueChange = { typed -> OneTimeCode.typed(typed.text, value, length).let { if (it != value) onValueChange(it) } },
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }

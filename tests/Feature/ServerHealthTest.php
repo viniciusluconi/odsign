@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\IntegrationConfigurator;
+use App\Services\Pdf\DocumentConverter;
+use App\Services\Pdf\PageInk;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\SystemInfo;
 use App\Support\Queues;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -103,6 +106,27 @@ class ServerHealthTest extends TestCase
         $this->assertStringContainsString('system:check', File::get(base_path('scripts/security-monitor.sh')));
     }
 
+    /** Um aviso que o app não aceita (fora do ar, ou da versão anterior, que não o conhece) não cala os seguintes. */
+    public function test_a_refused_alert_does_not_hide_the_failed_backup(): void
+    {
+        $dir = sys_get_temp_dir().'/monitor-'.bin2hex(random_bytes(6));
+        File::ensureDirectoryExists("{$dir}/bin");
+        $docker = 'case "$*" in *"security-alert queue"*) exit 2 ;; *system:check*) exit 1 ;; *security-alert*) echo "aviso: ${*: -1}" ;; *"ps -q"*) echo abc ;; *inspect*) echo 127.0.0.1 ;; esac';
+        foreach (['docker' => $docker, 'curl' => 'case "$*" in *http_code*) printf 403 ;; esac', 'systemctl' => '[[ $* != *is-failed* ]]', 'journalctl' => '', 'logger' => ''] as $name => $body) {
+            File::put("{$dir}/bin/{$name}", "#!/bin/bash\n{$body}\n");
+            chmod("{$dir}/bin/{$name}", 0700);
+        }
+        try {
+            $run = Process::env(['PATH' => "{$dir}/bin:".getenv('PATH'), 'ODSIGN_SECURITY_STATE' => $dir, 'ODSIGN_HOST_FIREWALL' => 'none'])->run(['bash', base_path('scripts/security-monitor.sh')]);
+
+            $this->assertSame([0, "aviso: backup\n"], [$run->exitCode(), $run->output()], $run->errorOutput());
+            // Só o que chegou espera um dia para ser repetido.
+            $this->assertSame(["{$dir}/alert-backup"], glob("{$dir}/alert-*"));
+        } finally {
+            File::deleteDirectory($dir);
+        }
+    }
+
     public function test_every_foreign_key_has_an_index(): void
     {
         $missing = [];
@@ -175,6 +199,35 @@ class ServerHealthTest extends TestCase
         config(['database.default' => $database]);
     }
 
+    /** O Ghostscript e o LibreOffice guardam pedaços do documento enquanto trabalham: na pasta do pedido, que é apagada também quando eles não terminam. */
+    public function test_document_tools_keep_their_scraps_in_the_folder_that_is_deleted(): void
+    {
+        $tmp = sys_get_temp_dir();
+        $tool = "{$tmp}/ferramenta-".bin2hex(random_bytes(6));
+        File::put($tool, "#!/bin/sh\necho trecho > \"\$TMPDIR/pedaco\"\necho \"\$TMPDIR\" >> {$tool}.log\nexit 1\n");
+        File::put($pdf = "{$tool}.pdf", 'Contrato');
+        chmod($tool, 0700);
+        config(['services.ghostscript.binary' => $tool, 'services.libreoffice.binary' => $tool, 'services.gotenberg.url' => null]);
+        try {
+            $ink = PageInk::open($pdf);
+            $this->assertFalse($ink->knows(1), 'a página que não pôde ser lida não conta como em branco');
+            $ink->close();
+            try {
+                app(DocumentConverter::class)->toPdf(new UploadedFile($pdf, 'contrato.txt', null, null, true));
+                $this->fail('A conversão deveria falhar.');
+            } catch (\RuntimeException $e) {
+                $this->assertSame(DocumentConverter::FAILED, $e->getMessage());
+            }
+
+            $dirs = file("{$tool}.log", FILE_IGNORE_NEW_LINES);
+            $this->assertStringStartsWith("{$tmp}/odr", $dirs[0]);
+            $this->assertStringStartsWith("{$tmp}/odc", $dirs[1]);
+            $this->assertSame([], array_values(array_filter($dirs, 'file_exists')));
+        } finally {
+            File::delete([$tool, "{$tool}.log", $pdf]);
+        }
+    }
+
     public function test_old_leftovers_are_cleaned_every_hour(): void
     {
         config(['cache.default' => 'database']);
@@ -183,8 +236,11 @@ class ServerHealthTest extends TestCase
             DB::table('failed_jobs')->insert(['uuid' => $uuid, 'connection' => 'database', 'queue' => 'default', 'payload' => '{}', 'exception' => 'x', 'failed_at' => now()->subDays($days)]);
         }
         $old = array_map(fn (string $prefix) => tempnam(sys_get_temp_dir(), $prefix), ['odt', 'odp', 'odj']);
-        $new = tempnam(sys_get_temp_dir(), 'odt');
-        file_put_contents($old[] = sys_get_temp_dir().'/__tcpdf_'.bin2hex(random_bytes(8)).'_imgmask', 'x');
+        $new = [tempnam(sys_get_temp_dir(), 'odt'), tempnam(sys_get_temp_dir(), 'ca_dompdf_img_'), tempnam(sys_get_temp_dir(), 'php')];
+        // Os do DomPDF levam a foto do documento pessoal e a selfie sem cifra; o php*, o arquivo de um envio que parou no meio.
+        foreach (['__tcpdf_', 'ca_dompdf_img_', 'bg_dompdf_img_', 'cpdf_img_', 'cpdf_subset_', 'dompdf-font-', 'php', 'php1c9k2f7a'] as $prefix) {
+            $old[] = tempnam(sys_get_temp_dir(), $prefix);
+        }
         foreach ($old as $file) {
             touch($file, now()->subHours(4)->getTimestamp());
         }
@@ -199,9 +255,9 @@ class ServerHealthTest extends TestCase
             $this->assertSame(['vale'], DB::table('cache')->whereIn('key', ['vencida', 'vale'])->pluck('key')->all());
             $this->assertSame(['nova'], DB::table('failed_jobs')->pluck('uuid')->all());
             $this->assertSame([], array_values(array_filter($old, 'file_exists')));
-            $this->assertFileExists($new);
+            $this->assertSame($new, array_values(array_filter($new, 'file_exists')));
         } finally {
-            array_map(fn (string $file) => @unlink($file), [...$old, $new]);
+            array_map(fn (string $file) => @unlink($file), [...$old, ...$new]);
         }
     }
 }

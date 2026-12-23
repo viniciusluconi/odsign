@@ -109,9 +109,14 @@ Preparar e opcional na API (padrão desligado, para não mudar integrações exi
 | `resources/js/Components/Signing/IdDocumentCapture.vue` | Etapas `intro` (tipo do documento, dicas, **Abrir a câmera**, **Continuar no celular** fora do celular), `camera`, `checking`, `turn` ("Frente reconhecida"), `done` (miniaturas, **Fotografar de novo**, **Concluir assinatura**), `error` (textos de ajuda por erro da câmera), a foto recusada pelo servidor (mensagem em vermelho, **Tentar de novo** e, no computador, **Continuar no celular**, desde 02/12/2026) e `handoff` (QR Code + link; `router.reload({ only: ['auth', 'state', 'envelope'] })` a cada 4 s: com a assinatura concluída no celular, o computador já mostra os downloads e o documento; com só a frente tirada no celular, a câmera do computador continua pelo verso). Câmera parada ao esconder a aba e reaberta pelo **Tentar de novo** e pelo verso (`retry()`), inclusive quando a aba ficou escondida durante "Verificando o documento…"; uma abertura de câmera por vez (`start()`); Esc fecha. Ao fechar, `Signing/Show.vue` recarrega `auth`, `state` e `envelope`. |
 | `resources/js/lib/idCapture.ts` | Câmera, análise ao vivo (do recorte que seria enviado, com as contas do servidor: `measureShot` e `blurEffect`), rajada e recorte (abaixo). |
 | `resources/js/Pages/Envelopes/Show.vue` | Forma de autenticação de cada destinatário e **Ver documento pessoal** (janela com frente e verso, tipo, data e SHA-256; imagens pela rota `envelopes.identity`). O botão só aparece quando o servidor manda `identity_documents`: remetente ou administrador, fora do "acessar como". |
-| `resources/js/Components/SignatureAdopt.vue` | Prop `modes` (só `draw` esconde iniciais e abas). |
+| `resources/js/Components/SignatureAdopt.vue` | Prop `modes`: só `draw` (assinatura na tela) esconde iniciais e abas e mostra o nome do destinatário só como texto, porque é ele que sai no documento (23/12/2026). |
 
 ## Captura do documento (navegador)
+
+**Dicas e recusa** (23/12/2026): as dicas pedem a lente limpa e o documento sobre uma superfície escura e, com **Outro documento
+oficial com foto** escolhido, dizem o que é a frente e o verso de um passaporte (a página com a foto; a capa ou outra página),
+o que a tela repete ao pedir o verso. Na terceira recusa seguida do mesmo lado, a tela sugere o fundo escuro e mostra com quem
+falar (`CaptureStuck.vue`, `auth-selfie.md` › Ninguém preso na câmera).
 
 Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
 
@@ -148,7 +153,8 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
 ## Verificação no servidor (`IdDocumentService::capture`)
 
 0. Antes do serviço (`SigningController::identityCapture`): forma `document`, arquivo JPEG/PNG de até 8 MB e até
-   4000 px por lado (pelo cabeçalho, sem decodificar), destinatário na vez de assinar e termo aceito.
+   4000 px por lado (pelo cabeçalho, sem decodificar), destinatário na vez de assinar e termo aceito. Pelo WhatsApp, a foto
+   passa pelo limite geral do `App\Support\Raster` (50 megapixels).
 1. Limite de 30 tentativas por signatário e hora (recusa sem log, contra abuso). Antes dele, o da rota
    (`throttle:signing-proof`, 23/12/2026, também do CPF e dos documentos pedidos): 30 por minuto por link, para quem assina
    ao lado pela mesma internet não contar, e 300 por minuto para a rede toda.
@@ -256,7 +262,8 @@ tecido, granito, mão, rosto, foto preta):
   confirma que quem assinou é o titular. Quem confere as fotos é o remetente, nos detalhes do envelope e nos Anexos da
   trilha.
 - Fotos valem só para a pessoa e a forma em que foram tiradas: correção que reinicia o destinatário, troca a forma ou
-  retira a pessoa do envelope apaga as fotos (`forget`; os arquivos saem depois do commit).
+  retira a pessoa do envelope apaga as fotos (`forget`; os arquivos saem depois do commit). As de **quem não assinou** saem 30 dias
+  depois da recusa, da anulação ou do vencimento (`identity:prune`, 23/12/2026); as de quem assinou, nunca.
 - As fotos só são aceitas depois do aceite do termo (que avisa que elas vão para a trilha) e nunca são vistas no
   "acessar como" do Superadmin: a rota responde 403 e a tela do envelope não as lista, porque cada visualização entra
   na trilha em nome de quem está logado.

@@ -23,6 +23,10 @@ class ContactController extends Controller
         $q = Contact::query();
         if (($s = NameSearch::typed($request)) !== '') {
             $q->search($s);
+            // As sugestões do nome em Preparar: antes, os que começam com o texto.
+            if ($request->boolean('suggest')) {
+                NameSearch::rank($q, $s);
+            }
         }
         $page = $q->orderBy('name')->orderBy('id')->paginate(self::PER_PAGE);
 

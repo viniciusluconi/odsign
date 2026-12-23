@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { DESKTOP, PHONE, expect, login, newAccount, test } from './support';
+import { sideways } from './telas';
 
 /** Configurações, Plano e cobrança, Contatos, Notificações, Usuários e envio em massa, com os dados de conta.php. */
 
@@ -156,6 +157,44 @@ test('Desfazer de Marcar todas como lidas devolve uma caixa com mais de 500 avis
     await expect.poll(() => page.evaluate(async () => (await (await fetch('/notificacoes/resumo', { headers: { Accept: 'application/json' } })).json()).unread)).toBe(1100);
 });
 
+for (const [screen, where] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as const)
+    test(`${where}: excluir uma notificação, e as lidas, pede confirmação`, async ({ visit }) => {
+        const page = await visit(screen);
+        await enter(page, { notifications: 3 }, '/notificacoes');
+        const items = page.locator('main .ods-notice');
+        const dialog = page.getByRole('dialog', { name: /^Excluir/ });
+        const answer = async (button: 'Cancelar' | 'Excluir') => {
+            await dialog.getByRole('button', { name: button, exact: true }).click();
+            await expect(dialog).toHaveCount(0);
+        };
+        await items.first().getByRole('button', { name: 'Excluir' }).click();
+        await expect(dialog.getByText('“Contrato 1” foi concluído')).toBeVisible();
+        expect(await sideways(page)).toBe(0);
+        await answer('Cancelar');
+        await expect(items).toHaveCount(3);
+        await items.first().getByRole('button', { name: 'Excluir' }).click();
+        await answer('Excluir');
+        await expect(items).toHaveCount(2);
+
+        await items.first().getByRole('button', { name: 'Marcar como lida' }).click();
+        await page.getByRole('button', { name: 'Excluir lidas' }).click();
+        await answer('Cancelar');
+        await expect(items).toHaveCount(2);
+        await page.getByRole('button', { name: 'Excluir lidas' }).click();
+        await answer('Excluir');
+        await expect(items).toHaveCount(1);
+
+        // No sino, a confirmação não fecha a folha.
+        await page.goto('/envelopes');
+        await page.getByRole('button', { name: /^Notificações/ }).first().click();
+        const sheet = page.getByRole('dialog', { name: 'Notificações' });
+        await sheet.getByRole('button', { name: 'Excluir' }).click();
+        await answer('Cancelar');
+        await sheet.getByRole('button', { name: 'Excluir' }).click();
+        await answer('Excluir');
+        await expect(sheet.getByText('Nenhuma notificação por aqui')).toBeVisible();
+    });
+
 test('nome com emoji: as iniciais ficam inteiras e a assinatura é salva, e a janela diz o que foi recusado', async ({ visit }) => {
     const page = await visit(DESKTOP);
     await enter(page, { user: { name: 'Ana 🌸' } }, '/configuracoes/assinatura');
@@ -204,6 +243,18 @@ test('envio em massa: a janela pesquisa entre muitos modelos, e as linhas vêm e
     await page.getByRole('button', { name: /^Não enviadas/ }).click();
     await expect(page).toHaveURL(/linhas=nao-enviadas$/);
     await expect(page.locator('tbody tr').first()).toContainText('Pessoa 1');
+});
+
+test('envio em massa: a tela do lote diz quantos convites do WhatsApp ainda vão sair, no celular e no computador', async ({ visit }) => {
+    for (const device of [PHONE, DESKTOP]) {
+        const page = await visit(device);
+        const { lote } = await enter(page, { batch: { name: LONG_NAMES[2], whatsapp: 12 } }, '/envios-em-massa');
+        await textSize(page, 2);
+        await open(page, `/envios-em-massa/${lote}`);
+        const notice = page.getByText('Faltam sair 12 convites pelo WhatsApp. Eles vão aos poucos: até 30 por hora e 200 por dia. O que passar disso sai no dia seguinte. Não precisa enviar de novo.');
+        await expect(notice).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    }
 });
 
 test('Relatórios com o ponto do milhar, e o exemplo do webhook é aceito pelo campo', async ({ visit }) => {
@@ -259,5 +310,21 @@ test.describe('recurso fora do plano', () => {
         await expect(page.getByText(/^Relatórios fazem parte do plano \S+\. Veja em Configurações › Plano e cobrança\.$/)).toBeVisible();
         await page.getByRole('link', { name: 'Ver planos' }).click();
         await expect(page.getByRole('heading', { name: 'Plano e cobrança', level: 1 })).toBeVisible();
+    });
+});
+
+test.describe('o servidor recusa antes de a sessão abrir', () => {
+    test.use({ expectedErrors: /status of 50[03]/ });
+
+    test('a ação avisa na própria tela, sem abrir a resposta numa janela', async ({ visit }) => {
+        const page = await visit();
+        await enter(page, {}, '/configuracoes/perfil');
+        await page.getByLabel(/^Nome/).first().fill('Rita Nova');
+        for (const status of [503, 500]) {
+            await page.route('**/configuracoes/perfil', (route) => route.fulfill({ status, contentType: 'text/html', body: '<p>Não foi possível concluir agora.</p>' }), { times: 1 });
+            await page.getByRole('button', { name: /^Salvar/ }).first().click();
+            await expect(page.getByText('O servidor não respondeu. Tente de novo em instantes.')).toHaveCount(status === 503 ? 1 : 2);
+            await expect(page.locator('#inertia-error-dialog')).toHaveCount(0);
+        }
     });
 });

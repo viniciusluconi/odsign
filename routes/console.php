@@ -10,6 +10,7 @@ use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanChange;
 use App\Services\Billing\TrialService;
 use App\Services\Docs\OpenApiSpec;
+use App\Services\Identity\IdDocumentService;
 use App\Services\Mobile\ReviewAccount;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\NotificationCenter;
@@ -27,6 +28,7 @@ use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 
 // Quem perdeu o celular e os códigos de recuperação: o suporte desativa a verificação em duas etapas depois de conferir a
 // identidade por fora (fica no log de atividades). Com SUPERADMIN_TWO_FACTOR=true, o Superadmin ativa de novo ao entrar.
@@ -141,15 +143,25 @@ Artisan::command('system:prune', function () {
         ? DB::connection($cache['connection'] ?? null)->table($cache['table'] ?? 'cache')->where('expiration', '<=', now()->getTimestamp())->delete() : 0;
     $this->callSilently('queue:prune-failed', ['--hours' => 24 * 30]);
     $this->callSilently('auth:clear-resets');
-    // Cópias de documentos, e as imagens do TCPDF, que um processo interrompido deixou para trás. Nenhum trabalho passa de minutos.
+    // O que um processo interrompido deixou para trás, sem cifra: as cópias de documentos (od*), as fotos e as imagens que o
+    // DomPDF e o TCPDF abrem para montar os PDFs e os envios recebidos pela metade (php*). Nenhum trabalho passa de minutos.
     $files = 0;
-    foreach ([...glob(sys_get_temp_dir().'/od[a-z]??????*') ?: [], ...glob(sys_get_temp_dir().'/__tcpdf_*') ?: []] as $path) {
-        if (@filemtime($path) < now()->subHours(3)->getTimestamp()) {
+    $ours = '/^(?:od[a-z].{6,}|__tcpdf_.+|[a-z]+_dompdf_.+|dompdf-font-.+|cpdf_.+|php[A-Za-z0-9]{6,})$/';
+    foreach (array_filter(scandir(sys_get_temp_dir()) ?: [], fn (string $name) => preg_match($ours, $name)) as $name) {
+        $path = sys_get_temp_dir().'/'.$name;
+        if ((str_starts_with($name, 'od') || ! is_dir($path)) && @filemtime($path) < now()->subHours(3)->getTimestamp()) {
             $files += (int) (is_dir($path) ? File::deleteDirectory($path) : @unlink($path));
         }
     }
     $this->info("Limpeza: {$expired} linha(s) do cache e {$files} temporário(s).");
 })->purpose('Apaga o que só cresce: cache vencido, falhas da fila com mais de 30 dias, links de senha vencidos e temporários');
+
+Artisan::command('identity:prune {--limite=500 : Quantas fotos no máximo nesta vez}', function (IdDocumentService $photos) {
+    ['erased' => $erased, 'left' => $left] = $photos->forgetUnsigned(max(1, (int) $this->option('limite')));
+    $message = "Fotos de quem não assinou: {$erased} apagada(s), {$left} para as próximas noites.";
+    $erased || $left ? Log::info($message) : null;
+    $this->info($message);
+})->purpose('Apaga as fotos do documento pessoal e as selfies de quem não assinou, 30 dias depois da recusa, da anulação ou do vencimento');
 
 Artisan::command('notifications:prune', function (NotificationCenter $center) {
     $this->info('Notificações removidas: '.$center->prune().' (mais de '.NotificationCenter::RETENTION_DAYS.' dias).');

@@ -6,6 +6,7 @@ use App\Jobs\SendWhatsAppMessage;
 use App\Jobs\SendWhatsAppQrMessage;
 use App\Models\Account;
 use App\Models\Envelope;
+use App\Models\EnvelopeBatchRow;
 use App\Models\Integration;
 use App\Models\Recipient;
 use App\Models\Setting;
@@ -411,8 +412,9 @@ class WhatsAppService
      *
      * @param  array<string, string|null>  $values
      * @param  array{account_id?: int|null, user_id?: int|null, recipient_id?: int|null, envelope_id?: string|null}  $context
+     * @param  bool  $bulk  de um envio em massa: no QR Code, a fila dele, que não atrasa os outros avisos (QrSender::bulkWait)
      */
-    public function queue(string $action, string $to, array $values, array $context = [], ?string $notice = null): ?WhatsappMessage
+    public function queue(string $action, string $to, array $values, array $context = [], ?string $notice = null, bool $bulk = false): ?WhatsappMessage
     {
         try {
             $def = WhatsAppActions::get($action);
@@ -431,8 +433,8 @@ class WhatsAppService
             }
             // QR Code: a mensagem comum no próximo horário livre (intervalo aleatório entre avisos, QrSender::nextSlot).
             if ($qr) {
-                $message = WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => 'qr', 'status' => 'queued', 'counts_quota' => (bool) $def['quota']]);
-                SendWhatsAppQrMessage::dispatch($message->id, $this->plainText($action, $values), $notice)->delay(app(QrSender::class)->nextSlot());
+                $message = WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => 'qr', 'bulk' => $bulk, 'status' => 'queued', 'counts_quota' => (bool) $def['quota']]);
+                SendWhatsAppQrMessage::dispatch($message->id, $this->plainText($action, $values), $notice, $bulk ? SendWhatsAppQrMessage::BULK_WAIT_HOURS : SendWhatsAppQrMessage::WAIT_HOURS)->delay(app(QrSender::class)->nextSlot($bulk));
 
                 return $message;
             }
@@ -495,7 +497,17 @@ class WhatsAppService
             'acao' => $r->askedTo(),
             'prazo' => $e->expires_at ? Dates::date($e->expires_at) : 'sem prazo definido',
             'link' => $token,
-        ], ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $e->id, 'user_id' => $e->sender_id], $notice);
+        ], ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $e->id, 'user_id' => $e->sender_id], $notice, $this->fromBulkSend($e, $notice));
+    }
+
+    /**
+     * Aviso que sai em bando por causa de um envio em massa: os convites que ele manda e, depois, os lembretes automáticos e os
+     * avisos de prazo. O convite da vez seguinte, a correção e os botões Reenviar e Lembrar são de um envelope só, e não esperam.
+     */
+    protected function fromBulkSend(Envelope $e, ?string $notice): bool
+    {
+        return $e->batch_id && (in_array($notice, [QueuedNotices::SCHEDULED, QueuedNotices::EXPIRING], true)
+            || ($notice === QueuedNotices::INVITE && EnvelopeBatchRow::where('envelope_id', $e->id)->where('status', '!=', 'sent')->exists()));
     }
 
     /** Ação pronta para enviar: a própria ou a reserva (null: nenhuma). */
@@ -1112,7 +1124,7 @@ class WhatsAppService
             if ($data) {
                 $message->update($data);
                 if ($doubt) {
-                    app(QueuedNotices::class)->left($message);
+                    app(QueuedNotices::class)->left($message, confirmed: true);
                 }
                 // Assinatura pelo WhatsApp: "lida" entra na trilha (Documento visualizado no WhatsApp), sem valer para assinar.
                 if ($message->action === 'signing_whatsapp' && isset($data['read_at'])) {

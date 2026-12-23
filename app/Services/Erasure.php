@@ -10,6 +10,7 @@ use App\Models\ActivityLog;
 use App\Models\ApiToken;
 use App\Models\DeletedEnvelopeSend;
 use App\Models\Envelope;
+use App\Models\ErasedDocument;
 use App\Models\ErasedPayment;
 use App\Models\Folder;
 use App\Models\Payment;
@@ -27,8 +28,8 @@ use RuntimeException;
 /**
  * Exclusão definitiva (02/12/2026): nada vai para a lixeira nem pode ser desfeito. Envelope, usuário e conta saem do
  * banco e do armazenamento, com o que há deles nas outras tabelas (PersonalTraces). Ficam só a contagem dos limites do mês
- * (DeletedEnvelopeSend e o histórico de mensagens), no log de atividades, quem excluiu e quando e, da conta, o que ela pagou
- * (ErasedPayment), por 5 anos. Também a mudança de conta
+ * (DeletedEnvelopeSend e o histórico de mensagens), o SHA-256 e a data do documento concluído, para a verificação pública
+ * (ErasedDocument), no log de atividades, quem excluiu e quando e, da conta, o que ela pagou (ErasedPayment), por 5 anos. Também a mudança de conta
  * de uma pessoa, que deixa os envelopes dela na conta pela mesma regra.
  */
 class Erasure
@@ -54,6 +55,7 @@ class Erasure
             if (! $envelope->is_template && $envelope->sent_at) {
                 DeletedEnvelopeSend::create(['account_id' => $envelope->account_id, 'sent_at' => $envelope->sent_at]);
             }
+            ErasedDocument::remember(Envelope::withoutGlobalScopes()->whereKey($envelope->id));
             $this->traces->envelope($envelope);
             $envelope->delete();
             $this->assertGone($envelope);
@@ -162,6 +164,7 @@ class Erasure
                 ->each(fn (Envelope $e) => app(EnvelopeService::class)->void($e, self::ACCOUNT_CLOSED));
             ErasedPayment::keep($account);
             $this->traces->account($account, $users);
+            ErasedDocument::remember(Envelope::withoutGlobalScopes()->where('account_id', $account->id));
             Envelope::withoutGlobalScopes()->where('account_id', $account->id)->delete();
             $users->each(function (User $u) use ($account) {
                 // O que ela deixou em outra conta fica com quem está lá.

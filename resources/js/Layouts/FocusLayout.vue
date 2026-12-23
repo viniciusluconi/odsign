@@ -21,7 +21,10 @@ const emit = defineEmits<{ close: [] }>();
             <a v-if="backHref" :href="backHref" class="ods-icon-button" aria-label="Voltar"><ArrowLeft :size="24" /></a>
             <h1 v-if="steps.length === 1" class="ods-focus-title">{{ steps[0].label }}</h1>
             <UiStepper v-else :steps="steps" :current="current" />
-            <div class="ml-auto flex items-center gap-2 max-sm:hidden"><slot name="actions" /></div>
+            <div class="ml-auto flex shrink-0 items-center gap-4">
+                <slot name="status" />
+                <div class="flex items-center gap-2 max-sm:hidden"><slot name="actions" /></div>
+            </div>
         </header>
         <!-- Região principal (o leitor de tela pula para ela pelas regiões, como no app). É a única que rola (28/11/2026): o
              `relative` prende nela o que tem posição absoluta (os textos sr-only dos contadores esticavam a página e davam uma

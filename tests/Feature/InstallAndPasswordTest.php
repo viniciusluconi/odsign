@@ -26,6 +26,22 @@ class InstallAndPasswordTest extends TestCase
         $this->assertSame(1, User::where('is_superadmin', true)->count());
     }
 
+    /** O banco fora do ar é uma falha passageira: ninguém vê a tela de instalação, nem o endereço dele. */
+    public function test_a_database_that_does_not_answer_is_not_a_new_installation(): void
+    {
+        config(['app.debug' => false, 'database.connections.fora' => ['driver' => 'sqlite', 'database' => '/pasta-que-nao-existe/banco-interno.sqlite'], 'session.driver' => 'array', 'cache.default' => 'array']);
+        $default = config('database.default');
+        config(['database.default' => 'fora']);
+        try {
+            $login = $this->get('/login');
+            $install = $this->get('/instalar');
+        } finally {
+            config(['database.default' => $default]);
+        }
+        $login->assertStatus(500)->assertDontSee('banco-interno');
+        $install->assertOk()->assertDontSee('banco-interno')->assertInertia(fn ($p) => $p->component('Install')->where('database.ok', false));
+    }
+
     public function test_password_with_five_characters_is_rejected(): void
     {
         $this->post('/instalar', ['company' => 'Empresa', 'name' => 'Ana', 'email' => 'ana@x.test', 'password' => '12345', 'password_confirmation' => '12345'])

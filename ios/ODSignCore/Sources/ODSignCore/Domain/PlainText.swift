@@ -22,4 +22,17 @@ public enum PlainText {
         }
         return fits
     }
+
+    /// As mensagens do servidor são as do site, que falam no plano da conta; o app do iPhone não fala (regra 3.1.3 da App
+    /// Store). Um arquivo ou um assunto com "plano" no nome fica como está.
+    public static func withoutPlan(_ text: String) -> String {
+        [
+            (#" ?Veja em Configurações › Plano e cobrança\."#, ""),
+            (#"\bfazem parte do plano [^.]+\."#, "não estão disponíveis para esta conta."),
+            (#"\bfaz parte do plano [^.]+\."#, "não está disponível para esta conta."),
+            (#"\b(inclu[ií]d|liberad)[oa]s? no (seu )?plano\b"#, "disponível para esta conta"),
+            (#"\bno seu plano\b"#, "para esta conta"),
+            (#" do (seu )?plano (?=(foi atingido|atingido|acabou|não comporta)\b)"#, " "),
+        ].reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: [.regularExpression, .caseInsensitive]) }
+    }
 }

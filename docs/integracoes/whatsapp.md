@@ -35,11 +35,12 @@ A pessoa assina sem sair do WhatsApp. Forma de autenticação **Assinatura pelo 
 
 | Etapa | O que acontece |
 |---|---|
-| Envio | Na vez da pessoa (e no lembrete e no reenvio), o job `SendWhatsAppSigningDocument` grava o SHA-256 do PDF exato, sobe o arquivo à Meta (`MetaClient::uploadMedia`, a mídia vale 30 dias e é reaproveitada até 25) e manda o modelo da ação `signing_whatsapp` com o PDF no cabeçalho, o código curto do PDF (12 primeiros caracteres do SHA-256) no texto e os botões de resposta rápida Assinar e Recusar (payloads `odsign_assinar` e `odsign_recusar`). Trilha: `whatsapp_signing_sent`, com o SHA-256. |
+| Envio | Na vez da pessoa (e no lembrete e no reenvio), o job `SendWhatsAppSigningDocument` grava o SHA-256 do PDF exato, sobe o arquivo à Meta (`MetaClient::uploadMedia`, a mídia vale 30 dias e é reaproveitada até 25) e manda o modelo da ação `signing_whatsapp` com o PDF no cabeçalho e os botões de resposta rápida Assinar e Recusar (payloads `odsign_assinar` e `odsign_recusar`). Trilha: `whatsapp_signing_sent`, com o SHA-256. |
 | Leitura | A situação "lida" da mensagem com o PDF entra na trilha uma vez (`whatsapp_signing_read`), sem valer para assinar. |
 | Assinar | O clique chega no webhook (`messages`, `type: button`) e só segue se o `context.id` for de uma mensagem nossa de assinatura; nunca pelo número (com o nome de usuário do WhatsApp a Meta pode mandar só o identificador por empresa). O job `HandleWhatsAppSigningReply` grava o toque (hora, número ou identificador, nome do perfil; `whatsapp_signing_clicked`) e responde, dentro da janela de 24 h, com o Flow de confirmação (`resources/whatsapp/flows/odsign_confirmar.json`): CPF (obrigatório neste modo) e "Li o documento e concordo em assiná-lo", com um token do pedido (a pessoa e o PDF), derivado da `APP_KEY` e guardado só como hash. Tocar de novo em Assinar manda outra confirmação igual, e qualquer uma delas vale (22/12/2026). Sem o Flow (falha da Meta), a resposta leva um link pessoal novo. |
 | Confirmação | A resposta do Flow (`interactive.nfm_reply`) precisa do token do pedido, do aceite e de um CPF válido; com contato ligado que tem o CPF informado por alguém da conta, o mesmo CPF (o que o contato guardou de uma assinatura anterior não conta, `contacts.tax_id_from_signature`, 22/12/2026). Token que não é deste pedido: a pessoa é avisada para tocar em Assinar de novo. Conclui por `SigningService::finish` (com a origem WhatsApp: sem IP, o "navegador" é o ID da mensagem), com o aceite e o CPF na trilha. |
 | Recusar | O clique oferece três motivos em botões (Dados errados, Não reconheço, Outro motivo); o motivo tocado recusa por `SigningService::decline`. Nenhum texto da pessoa é lido. |
+| Correção (22/12/2026) | Só vale a resposta à mensagem enviada ao celular que o destinatário tem agora; o número antigo recebe "Este pedido de assinatura não vale mais" e nada dele (toque, leitura, recusa) entra na trilha. Trocar a pessoa, o celular, o papel ou o documento encerra a confirmação aberta (`withdraw`), e quem responde a uma antiga é avisado para tocar em Assinar de novo. A confirmação diz o papel ("Para assinar *Contrato* como testemunha"), como na página. |
 | Conclusão | Quem assinou pelo WhatsApp recebe o PDF assinado na conversa. Desde 12/12/2026, com a conversa aberta (até 23 h depois da última mensagem da pessoa, o toque ou a resposta do Flow; `WhatsAppSigning::windowOpenUntil`), como mensagem comum com o PDF e a legenda (`signing_whatsapp_document`, de sessão: a Meta não cobra e não conta na cota); fechada, ou se a Meta recusar a mensagem comum, pelo modelo `signing_whatsapp_signed`; sem ele, o aviso de documento concluído com o link. |
 | Documento pessoal (12/12/2026) | Com as formas Assinatura pelo WhatsApp **e** Documento pessoal (o único par aceito, `Recipient::normalizeAuth`), Assinar abre o outro Flow, `odsign_confirmar_documento_foto` (opção `flow_document_id` da ação): tela DADOS (CPF e o tipo: RG ou CIN, CNH ou outro documento com foto) e tela FOTOS (**1 foto** só pela câmera, do lado com a foto, `PhotoPicker` com `photo-source: camera`, até 10 MB, e o aceite; desde 12/12/2026, no lugar da frente e do verso do `odsign_confirmar_documento`, que segue publicado na Meta sem uso, porque um Flow publicado não muda). Da resposta, só o tipo e o ID da foto na Meta (`WhatsAppSigning::photoIds`: a lista com `id`, como na documentação da Meta, ou `media_id`, um objeto solto ou a lista em texto JSON; a primeira tentativa real, em 12/12/2026, foi recusada só com a lista de `id`. Sem a foto ou o tipo, o log guarda a forma da resposta, sem os valores); o app a baixa (`MetaClient::downloadMedia`) e passa pela mesma conferência mínima da página (`IdDocumentService::captureBytes`: luz, a forma de um documento e a nitidez), guardada cifrada como a frente (pelo WhatsApp a frente basta, `SigningService`; pela página continuam a frente e o verso; a resposta do Flow antigo, com as duas fotos, ainda é aceita), com a origem WhatsApp (sem IP; trilha "fotografada pela câmera do WhatsApp"). Foto recusada: resposta com o motivo e "Toque em Assinar de novo". Sem o Flow publicado, o envio com o par é barrado (`WhatsAppSigning::errors`). Pela página de reserva, a etapa do documento segue a de sempre. |
 | Validade do clique | Só com o envelope em curso, a pessoa na vez e o mesmo PDF (correção gera novo envio); clique repetido ou antigo recebe uma resposta curta. A Meta reenvia webhooks: cada mensagem é tratada uma vez, e só fica como tratada no fim: se algo falhar no meio, a nova tentativa da fila conclui (4 tentativas, 10 s, 1 e 5 min; se nenhuma conseguir, a pessoa recebe um aviso para tocar de novo; 22/12/2026). |
@@ -51,7 +52,7 @@ Do que chega, só ficam o ID e a hora do clique e da resposta do Flow, o número
 
 A câmera do WhatsApp não tem a moldura da página: a foto vem inteira, e vale também o documento no meio dela, com ao menos 3 lados à vista e algo escrito dentro (`IdDocumentService::hasCard`, 23/12/2026; mesa, parede ou mão sozinhas voltam). A foto que o celular grava deitada é posta em pé antes de guardar, para sair certa na trilha.
 
-**Na Meta, tudo pela integração do Superadmin (quando o dono decidir ligar):** Modelos › **Criar recomendados** envia à análise os modelos `odsign_assinar` e `odsign_assinado` (o PDF de exemplo da aprovação sobe pela Resumable Upload API, com o ID do app) e cria e publica na hora os Flows `odsign_confirmar` e `odsign_confirmar_documento_foto` com os JSON de `resources/whatsapp/flows/` (`MetaClient::createFlow`; com um Flow de mesmo nome na conta, reaproveita, publicando o rascunho), gravando o ID nas opções da ação (`WhatsAppService::ensureSigningFlow`; o ID também pode ser colado à mão em Mensagens › Assinatura pelo WhatsApp). Publicado, o Flow não muda: uma versão nova do JSON pede um Flow novo. Depois que a Meta aprovar os modelos, é só ligar a funcionalidade `whatsapp_signing`. A verificação da empresa e o nome do número aprovado vêm antes: um pedido de assinatura vindo de número estrangeiro e sem nome parece golpe.
+**Na Meta, tudo pela integração do Superadmin (quando o dono decidir ligar):** Modelos › **Criar recomendados** envia à análise os modelos `odsign_assinar_v2` e `odsign_assinado` (o PDF de exemplo da aprovação sobe pela Resumable Upload API, com o ID do app) e cria e publica na hora os Flows `odsign_confirmar` e `odsign_confirmar_documento_foto` com os JSON de `resources/whatsapp/flows/` (`MetaClient::createFlow`; com um Flow de mesmo nome na conta, reaproveita, publicando o rascunho), gravando o ID nas opções da ação (`WhatsAppService::ensureSigningFlow`; o ID também pode ser colado à mão em Mensagens › Assinatura pelo WhatsApp). Publicado, o Flow não muda: uma versão nova do JSON pede um Flow novo. Depois que a Meta aprovar os modelos, é só ligar a funcionalidade `whatsapp_signing`. A verificação da empresa e o nome do número aprovado vêm antes: um pedido de assinatura vindo de número estrangeiro e sem nome parece golpe.
 
 ### Modelo de cada ação (revisão de 11/12/2026)
 
@@ -61,9 +62,25 @@ A câmera do WhatsApp não tem a moldura da página: a foto vem inteira, e vale 
 | Recuperação de senha | `odsign_recuperacao` (Autenticação) | código no corpo e no botão |
 | Convite com link pessoal | `odsign_convite` | nome, documento, empresa (associada à mão em 14/11/2026 no lugar de quem enviou), link |
 | Lembrete de assinatura | `odsign_lembrete` | nome, documento, quem enviou, link |
-| Documento concluído | `odsign_concluido` | nome, documento, link |
-| Assinatura pelo WhatsApp | `odsign_assinar` (PDF no cabeçalho, Assinar e Recusar) | nome, quem enviou, documento, código de verificação do documento, prazo; Flow `odsign_confirmar` publicado |
+| Documento concluído | `odsign_concluido` (o novo é o `odsign_concluido_v2`, abaixo) | nome, documento, link |
+| Assinatura pelo WhatsApp | `odsign_assinar` (o novo é o `odsign_assinar_v2`, abaixo; PDF no cabeçalho, Assinar e Recusar) | nome, quem enviou, documento, código de verificação do documento, prazo; Flow `odsign_confirmar` publicado |
 | Documento assinado pelo WhatsApp | `odsign_assinado` (PDF no cabeçalho) | nome, documento, quem enviou (sem "código" no texto: a Meta recusou como Utilidade, `INCORRECT_CATEGORY`) |
+
+**Textos novos de 23/12/2026** (decisão do dono): o aviso de documento concluído fala em **comprovante**, e não em certificado, e diz
+que o link vale 30 dias; o pedido de assinatura perde o "Código de verificação" de 12 letras, que a Meta lia como código de acesso
+e que não se confere em lugar nenhum (também sai da mensagem que abre a confirmação). Cada texto é um modelo novo, `odsign_concluido_v2`
+e `odsign_assinar_v2`, porque um modelo aprovado que é editado volta para a análise e para de sair. O de antes segue enviando, com
+o código do documento no parâmetro dele, até a troca. Passo a passo, com a Cloud API configurada:
+
+1. Superadmin › WhatsApp › **Modelos › Criar recomendados**: os dois vão à análise da Meta. Nada muda no envio.
+2. Quando a situação deles for **Aprovado** (a tela atualiza sozinha), em **Mensagens**, abra **Documento concluído**, escolha o modelo
+   `odsign_concluido_v2`, confira nome, documento e link e salve; em **Assinatura pelo WhatsApp**, o `odsign_assinar_v2`, com nome, quem
+   enviou, documento e prazo.
+3. Mande um teste para o próprio celular na janela de cada uma e, dias depois, exclua os antigos em Modelos (o nome excluído fica bloqueado por 30 dias).
+4. Em Modelos, confira se algum outro texto aprovado ainda diz "certificado": os criados fora do app não estão no código.
+
+Se a Meta recusar um deles, o motivo aparece no sino, e o de antes continua valendo. A janela de confirmação (o Flow) ainda mostra o
+código de 12 letras: um Flow publicado não muda, e tirar o código pede um Flow novo.
 
 Achados e correções da revisão:
 
@@ -107,7 +124,8 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   "assinar" até a próxima revisão deles. O teste usa o texto salvo. O mesmo texto vale na Cloud API com a conversa aberta (abaixo):
   um editor só (`WaTextEditor.vue`), nos dois métodos.
 - **Freio (`Qr\QrSender`):** com a sessão fora (`WORKING` é a única que envia), o 463 ou o 475, nada sai; no 463/475 a
-  pausa vai até o fim informado pelo WAHA (ou 6 h) e o Superadmin recebe o aviso `platform.whatsapp_qr`. **Nunca**
+  pausa vai até o fim informado pelo WAHA (ou 6 h) e o Superadmin recebe o aviso `platform.whatsapp_qr`. **Retomar agora**
+  (Conexão) acaba com a pausa e acorda os avisos que esperavam o fim dela (`QrConnection::resume`). **Nunca**
   reinicia nem pareia de novo sozinho. Limites por hora e por dia (padrão 60 e 400), em que a mensagem "Sem confirmação"
   também conta, porque pode ter saído (23/12/2026), e, entre avisos, um intervalo
   sorteado entre `min_interval` e o dobro (padrão 20 a 40 s; `nextSlot`, reservado com trava), conferido de novo na hora
@@ -115,6 +133,14 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   venceram juntos saem um por vez, na ordem; "digitando" de 1 a 2,5 s
   antes de cada aviso, nunca nos códigos. O número de destino passa por `check-exists` (acerta o 9º dígito; guardado 30
   dias).
+- **Envio em massa (23/12/2026):** o número é um só para todas as contas, então os avisos de um lote (`whatsapp_messages.bulk`:
+  os convites que ele manda e, depois, os lembretes automáticos e os avisos de prazo dos envelopes dele) têm a fila deles, a
+  `slow`, com horário e vez próprios. Usam no máximo **metade** do limite por hora e do limite por dia (com o padrão, 30 e 200) e
+  só saem sem outro aviso na fila (`QrSender::bulkWait`): convite avulso, código e lembrete das outras contas saem como se o
+  lote não existisse. O que passa do limite do dia sai no seguinte, das 8h às 20h de Brasília, e cada um espera até 14 dias
+  (`SendWhatsAppQrMessage::BULK_WAIT_HOURS`), também com o número fora do ar. O convite da vez seguinte, a correção e os botões
+  Reenviar e Lembrar são de um envelope só e vão na fila comum. Os lembretes contam de quando o convite saiu, e não de quando o
+  lote foi criado.
 - **Reserva dos códigos:** o código que não sai pelo número (sessão fora, freio, limite ou erro) vai pela Cloud API, se
   a ação estiver pronta lá; sem ela, ou se a Meta também recusar (token vencido, pagamento, limite; 22/12/2026),
   `QrUnavailable`, e `WhatsAppCodes` manda **o mesmo código** por SMS (`SmsService::sendNow`) nas finalidades com SMS

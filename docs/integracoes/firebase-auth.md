@@ -90,7 +90,7 @@ Reservas, para ninguém ficar sem entrar:
   até a Fase 5 (quando o Firebase for a única fonte da senha, essa conferência sai do `PasswordCheck`).
 
 Limite conhecido: todas as conferências saem do IP do servidor, e o bloqueio automático do Firebase por IP poderia
-atingir todos de uma vez num ataque de força bruta. O limite do ODSign (5 por minuto por e-mail e IP) vem antes, e o
+atingir todos de uma vez num ataque de força bruta. Os limites do ODSign (por pessoa, por rede e por conta, `LoginAttempts`) vêm antes, e o
 volume atual é pequeno; conferir de novo antes de ligar para todos.
 
 A redefinição de senha continua a do ODSign: o link e o código saem pelo `Notifier`, e a senha nova vai à cópia pelo

@@ -8,8 +8,10 @@ use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Services\Pdf\PdfFont;
 use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
+use App\Support\Phone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\ComparesPdfPages;
 use Tests\TestCase;
@@ -227,6 +229,32 @@ class TrailLayoutTest extends TestCase
     // ---------------------------------------------------------------- acentos
 
     /** O que foi gravado com o acento separado da letra (texto vindo do Mac) sai certo: a Arial não desenha o acento sozinho. */
+    /** Emoji e letra que a Arial não tem saíam como um quadradinho (23/12/2026): ficam de fora só no PDF. */
+    public function test_what_the_font_cannot_draw_never_becomes_a_box(): void
+    {
+        $env = $this->envelope([['name' => 'Ana 👩‍💻 Souza ❤️'], ['name' => '東京'], ['name' => '山田', 'email' => null, 'phone' => '5511977776666'], ['name' => 'Łukasz Çelik']], extra: ['subject' => 'Contrato 🚀 da sede']);
+        foreach ([false, true] as $certificate) {
+            [$text] = $this->render($env, $certificate);
+            $this->assertDoesNotMatchRegularExpression('/[^\x{0}-\x{24F}\x{2000}-\x{22FF}]/u', $text);
+            foreach (['Ana Souza · pessoa0@example.com', 'Ana Souza assinou o envelope', 'Łukasz Çelik · pessoa3@example.com'] as $expected) {
+                $this->assertStringContainsString(self::packed($expected), $text);
+            }
+            // Nenhuma letra do nome serve: a pessoa aparece pelo e-mail ou pelo celular.
+            $this->assertStringContainsString(self::packed('pessoa1@example.com assinou o envelope'), $text);
+            $this->assertStringContainsString(self::packed(Phone::mask('5511977776666').' assinou o envelope'), $text);
+        }
+        $this->assertSame('Ana 👩‍💻 Souza ❤️', $env->recipients()->orderBy('id')->first()->name, 'o nome guardado não muda');
+        $this->assertSame(['AS', '—', '—', 'ŁÇ'], $env->recipients()->orderBy('id')->get()->map->initialsText()->all());
+
+        // Preparar avisa pelo mesmo conjunto de letras.
+        preg_match_all('/\\\\u\{([0-9a-f]+)\}(?:-\\\\u\{([0-9a-f]+)\})?/', PdfFont::pattern(), $runs, PREG_SET_ORDER);
+        $drawn = fn (string $char) => collect($runs)->contains(fn (array $run) => mb_ord($char) >= hexdec($run[1]) && mb_ord($char) <= hexdec($run[2] ?? $run[1]));
+        $this->assertSame([true, true, true, false, false], array_map($drawn, ['A', 'ç', 'Ł', '東', '🚀']));
+        $this->actingAs($env->sender);
+        $env->forceFill(['status' => 'created'])->save();
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('pdfLetters', PdfFont::pattern()));
+    }
+
     public function test_accents_stored_apart_are_printed_as_one_letter(): void
     {
         $apart = fn (string $text) => (string) \Normalizer::normalize($text, \Normalizer::FORM_D);

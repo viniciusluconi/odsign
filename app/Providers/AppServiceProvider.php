@@ -10,6 +10,7 @@ use App\Models\Envelope;
 use App\Models\User;
 use App\Services\Ai\AnthropicReader;
 use App\Services\Ai\DocumentReader;
+use App\Services\Auth\LoginAttempts;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\Billing\AsaasClient;
 use App\Services\FeatureManager;
@@ -21,6 +22,7 @@ use App\Services\Sms\SmsCodes;
 use Illuminate\Auth\Access\Response as Access;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -72,8 +74,10 @@ class AppServiceProvider extends ServiceProvider
         // Superadmin › Usuários é dos usuários dos clientes: quem é da equipe só é gerenciado com o módulo Equipe.
         Gate::define('manage-user', fn (User $me, User $user) => ! $user->is_superadmin || feature('superadmin.team', $me) ? Access::allow() : Access::deny('Superadmins são gerenciados só em Equipe.'));
 
-        // Lido como texto (`strict`): com uma lista no lugar dele, a recusa é a do formulário.
-        RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by($r->string('email', '', true)->lower().'|'.$r->ip()));
+        // Pedidos seguidos da mesma pessoa; as senhas erradas têm também um teto por rede e um por conta (LoginAttempts). No passo que
+        // não leva o e-mail (a senha que liga o Google), a pessoa é a sessão. Lido como texto (`strict`): com uma lista no lugar dele,
+        // a recusa é a do formulário.
+        RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(($r->string('email', '', true)->lower()->value() ?: ($r->hasSession() ? $r->session()->getId() : '')).'|'.$r->ip()));
         // Foto do documento, CPF e documentos pedidos na assinatura: conferir custa mais que abrir a página, então o limite é
         // menor, mas de cada link e de cada coisa. Quem assina ao lado pela mesma internet não conta para ele, e o teto por
         // rede protege o servidor.
@@ -104,6 +108,7 @@ class AppServiceProvider extends ServiceProvider
             $method = request()->attributes->get('login_method');
             ActivityLog::record('login', $e->user, [], is_string($method) && $method !== 'password' && isset(LoginHandoffs::METHODS[$method]) ? $e->user->activityLabel().' ('.LoginHandoffs::METHODS[$method].')' : null);
         });
+        Event::listen(PasswordReset::class, fn (PasswordReset $e) => app(LoginAttempts::class)->passwordCreated((string) $e->user->email, request()->ip()));
         Event::listen(Logout::class, fn (Logout $e) => $e->user ? ActivityLog::record('logout', $e->user) : null);
     }
 }

@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -41,6 +43,7 @@ import br.com.odsign.app.ui.components.ListRow
 import br.com.odsign.app.ui.components.OdsButton
 import br.com.odsign.app.ui.components.OdsTextField
 import br.com.odsign.app.ui.components.PageGutter
+import br.com.odsign.app.ui.components.PhoneField
 import br.com.odsign.app.ui.components.ProblemList
 import br.com.odsign.app.ui.components.RadioRow
 import br.com.odsign.app.ui.components.SegmentedControl
@@ -53,11 +56,14 @@ import br.com.odsign.app.ui.shell.FocusBar
 import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.core.domain.AuthMethod
 import br.com.odsign.core.domain.Channel
+import br.com.odsign.core.domain.ContactSuggestions
 import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.models.Capabilities
+import br.com.odsign.core.models.Contact
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.RecentRecipient
+import kotlinx.coroutines.delay
 
 /** Papel do destinatário com os nomes do web (Preparar: "Só recebe uma cópia" e "Só visualiza"). */
 private fun RecipientKind.roleLabel(): String = when (this) {
@@ -69,7 +75,7 @@ private fun RecipientKind.roleLabel(): String = when (this) {
 /**
  * Destinatário (o cartão do destinatário de Preparar, em tela cheia por cima no Android): Nome; Forma de envio em
  * botões segmentados com o e-mail ou o celular; Papel; para quem assina, a Forma de autenticação em lista (as
- * indisponíveis não aparecem) e Pedir CPF/CNPJ; os contatos do aparelho e os recentes para preencher; Remover.
+ * indisponíveis não aparecem) e Pedir CPF/CNPJ; ao digitar o nome, os contatos da conta ([suggest]); os contatos do aparelho e os recentes para preencher; Remover.
  */
 @Composable
 fun RecipientEditor(
@@ -78,6 +84,7 @@ fun RecipientEditor(
     capabilities: Capabilities?,
     recent: List<RecentRecipient>,
     whatsapp: Boolean = false,
+    suggest: suspend (String) -> List<Contact> = { emptyList() },
     onSave: (DraftRecipient) -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit,
@@ -88,6 +95,29 @@ fun RecipientEditor(
     val c = Ods.colors
     val channels = Channel.entries.filter { capabilities?.isAvailable(it) ?: (it == Channel.EMAIL) }
     val problems = if (attempted) (if (whatsapp) value.whatsappProblems() else value.problems(capabilities)) else emptyList()
+
+    // As sugestões do Nome: até a pessoa escolher um contato ou seguir para o e-mail ou o celular. O nome em [settled] (o que já
+    // estava, o do contato escolhido, o de quem seguiu adiante) não pede sugestão.
+    var settled by remember { mutableStateOf<String?>(recipient.name) }
+    var suggestions by remember { mutableStateOf(emptyList<Contact>()) }
+    fun settle(next: DraftRecipient) {
+        value = next
+        settled = next.name
+    }
+    fun rename(name: String) {
+        value = value.copy(name = name)
+        settled = null
+    }
+    LaunchedEffect(value.name, settled) {
+        if (value.name == settled || value.name.isBlank()) {
+            suggestions = emptyList()
+            return@LaunchedEffect
+        }
+        // As que já estão na tela e ainda servem ficam enquanto as novas não chegam.
+        suggestions = ContactSuggestions.best(suggestions, value.name)
+        delay(250)
+        suggestions = suggest(value.name)
+    }
 
     // O código por e-mail só vale com o envio por e-mail.
     LaunchedEffect(value.channel) {
@@ -103,7 +133,7 @@ fun RecipientEditor(
                 var next = value.copy(name = picked.name.ifBlank { value.name })
                 picked.email?.let { next = next.copy(email = it) }
                 picked.phone?.let { PhoneNumber.normalize(it) }?.let { next = next.copy(phone = PhoneNumber.editable(it)) }
-                value = next
+                settle(next)
             }
         }
     }
@@ -134,13 +164,11 @@ fun RecipientEditor(
                     // Aceite via WhatsApp: o nome, o celular e o que a pessoa confirma na conversa.
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OdsTextField(
-                            value.name, { value = value.copy(name = it) }, "Nome", capitalization = KeyboardCapitalization.Words,
+                            value.name, ::rename, "Nome", capitalization = KeyboardCapitalization.Words,
                             imeAction = ImeAction.Next, testTag = "recipient-name",
                         )
-                        OdsTextField(
-                            value.phone, { value = value.copy(phone = PhoneNumber.typing(it), channel = Channel.WHATSAPP) }, "Celular com DDD (WhatsApp)",
-                            keyboardType = KeyboardType.Phone, testTag = "recipient-phone",
-                        )
+                        Suggestions(if (whatsapp) suggestions.filter { it.phone != null } else suggestions) { settle(value.filledWith(it, capabilities)) }
+                        PhoneField(value.phone, { settle(value.copy(phone = it, channel = Channel.WHATSAPP)) }, "Celular com DDD (WhatsApp)", testTag = "recipient-phone")
                     }
                 }
                 if (whatsapp) ContentCard(title = "O que a pessoa confirma") {
@@ -161,9 +189,10 @@ fun RecipientEditor(
                 if (!whatsapp) ContentCard(title = "Destinatário") {
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OdsTextField(
-                            value.name, { value = value.copy(name = it) }, "Nome", capitalization = KeyboardCapitalization.Words,
+                            value.name, ::rename, "Nome", capitalization = KeyboardCapitalization.Words,
                             imeAction = ImeAction.Next, testTag = "recipient-name",
                         )
+                        Suggestions(if (whatsapp) suggestions.filter { it.phone != null } else suggestions) { settle(value.filledWith(it, capabilities)) }
                         Text("Forma de envio", style = MaterialTheme.typography.labelLarge, color = c.onSurface, modifier = Modifier.padding(top = 8.dp))
                         SegmentedControl(
                             channels.map { it.label }, channels.indexOf(value.channel).coerceAtLeast(0), { value = value.copy(channel = channels[it]) },
@@ -174,14 +203,13 @@ fun RecipientEditor(
                             Text("${missing.joinToString(" e ") { it.label }}: indisponível para esta conta.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                         }
                         OdsTextField(
-                            value.email, { value = value.copy(email = it.trim()) }, if (value.channel == Channel.EMAIL) "E-mail" else "E-mail (opcional)",
+                            value.email, { settle(value.copy(email = it.trim())) }, if (value.channel == Channel.EMAIL) "E-mail" else "E-mail (opcional)",
                             keyboardType = KeyboardType.Email, capitalization = KeyboardCapitalization.None, autoCorrect = false,
                             imeAction = ImeAction.Next, testTag = "recipient-email", modifier = Modifier.padding(top = 8.dp),
                         )
-                        OdsTextField(
-                            value.phone, { value = value.copy(phone = PhoneNumber.typing(it)) },
-                            if (value.channel == Channel.EMAIL) "Celular com DDD (opcional)" else "Celular com DDD",
-                            keyboardType = KeyboardType.Phone, testTag = "recipient-phone",
+                        PhoneField(
+                            value.phone, { settle(value.copy(phone = it)) }, if (value.channel == Channel.EMAIL) "Celular com DDD (opcional)" else "Celular com DDD",
+                            testTag = "recipient-phone",
                         )
                         SelectField("Papel", value.kind, RecipientKind.entries, { it.roleLabel() }, { value = value.copy(kind = it) }, testTag = "recipient-kind")
                     }
@@ -218,7 +246,7 @@ fun RecipientEditor(
                             ListDivider(inset = 56.dp)
                             ListRow(item.name, supporting = item.subtitle, icon = "CircleUser", onClick = {
                                 val filled = DraftRecipient.fromRecent(item)
-                                value = value.copy(name = filled.name, email = filled.email, phone = filled.phone, channel = filled.channel, authMethod = filled.authMethod)
+                                settle(value.copy(name = filled.name, email = filled.email, phone = filled.phone, channel = filled.channel, authMethod = filled.authMethod))
                             }, testTag = "recent-${item.id}")
                         }
                     }
@@ -234,6 +262,22 @@ fun RecipientEditor(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Os contatos com o nome digitado: o nome e, embaixo, o e-mail, o celular e a empresa, que distinguem homônimos. */
+@Composable
+private fun Suggestions(contacts: List<Contact>, onPick: (Contact) -> Unit) {
+    if (contacts.isEmpty()) return
+    val shape = MaterialTheme.shapes.medium
+    Column(Modifier.clip(shape).border(1.dp, Ods.colors.outlineVariant, shape)) {
+        contacts.forEachIndexed { index, contact ->
+            if (index > 0) ListDivider(inset = 56.dp)
+            ListRow(
+                contact.name, supporting = listOfNotNull(contact.email, contact.phone?.let { PhoneNumber.format(it) }, contact.company).joinToString(" · ").ifEmpty { null },
+                icon = "CircleUser", onClick = { onPick(contact) }, testTag = "suggestion-${contact.id}",
+            )
         }
     }
 }

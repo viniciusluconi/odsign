@@ -6,6 +6,7 @@ import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import CameraErrorPanel from '@/Components/Signing/CameraErrorPanel.vue';
 import CaptureCard from '@/Components/Signing/CaptureCard.vue';
 import CaptureHandoff from '@/Components/Signing/CaptureHandoff.vue';
+import CaptureStuck from '@/Components/Signing/CaptureStuck.vue';
 import CaptureTips from '@/Components/Signing/CaptureTips.vue';
 import DocTypeChoice from '@/Components/Signing/DocTypeChoice.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
@@ -28,7 +29,7 @@ interface Captured {
 
 const props = defineProps<{
     token: string;
-    sender: string;
+    sender: { name: string; email: string };
     types: Record<string, string>;
     photo: Captured | null;
     handoffUrl: string;
@@ -78,6 +79,8 @@ const rejection = ref<string | null>(null);
 /** Motivo da recusa do servidor: só a moldura do que faltou fica vermelha. */
 const reason = ref<string | null>(null);
 const busy = ref(false);
+/** Recusas seguidas: na terceira, a tela diz o que tentar e com quem falar. */
+const refusals = ref(0);
 let preview: string | null = null;
 let attempts = 0;
 let flipVotes = 0;
@@ -238,12 +241,14 @@ async function shoot() {
         );
         const res = await signingHttp<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
         if (res.accepted) {
+            refusals.value = 0;
             if (taken.value?.preview) URL.revokeObjectURL(taken.value.preview);
             taken.value = { type: docType.value, recognized: res.recognized ?? '', captured_at: res.captured_at ?? null, preview };
             preview = null;
             stop();
             step.value = 'done';
         } else {
+            refusals.value++;
             rejection.value = res.message;
             reason.value = res.reason ?? null;
             step.value = 'camera';
@@ -339,7 +344,7 @@ const oval = computed(() => {
     return { cx: f.x + f.w / 2, cy: f.y + f.h / 2, rx: f.w / 2, ry: f.h / 2 };
 });
 const TIPS = [
-    { icon: Sun, text: 'Fique num lugar claro, com a luz à sua frente (não atrás de você).' },
+    { icon: Sun, text: 'Limpe a lente da câmera e fique num lugar claro, com a luz à sua frente (não atrás de você).' },
     { icon: Glasses, text: 'Tire boné e óculos escuros e olhe para a câmera.' },
     { icon: Smartphone, text: 'Segure o celular na frente do rosto, com o braço um pouco dobrado: não precisa esticar.' },
     { icon: IdCard, text: 'Segure o documento ao lado do rosto, fora do plástico, com a foto dele virada para a câmera e sem cobrir o rosto.' },
@@ -355,7 +360,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                 <template v-if="step === 'intro'">
                     <ScanFace :size="32" class="mb-3 text-accent-600" />
                     <h2 class="pr-10 text-xl font-semibold">Tire uma selfie com seu documento</h2>
-                    <p class="mt-1 text-sm text-on-surface-variant">{{ sender }} pediu uma foto do seu rosto segurando um documento oficial com foto, para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera da frente.</p>
+                    <p class="mt-1 text-sm text-on-surface-variant">{{ sender.name }} pediu uma foto do seu rosto segurando um documento oficial com foto, para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera da frente.</p>
 
                     <!-- Como segurar: rosto na oval, documento ao lado com a foto virada para a câmera -->
                     <svg viewBox="0 0 240 132" class="mx-auto mt-5 h-32 w-auto" role="img" aria-label="Pessoa segurando o documento ao lado do rosto">
@@ -461,6 +466,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                         <UiButton variant="secondary" class="!border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
                         <UiButton v-if="!mobile" variant="secondary" class="!border-white/40 !bg-white/10 !text-white" @click="handoff"><Smartphone :size="20" />Continuar no celular</UiButton>
                     </div>
+                    <CaptureStuck v-if="rejection && refusals >= 3" tip="Fique diante de um fundo escuro e liso." :sender="sender" />
                 </div>
             </div>
 

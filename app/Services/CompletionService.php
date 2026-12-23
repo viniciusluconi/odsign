@@ -140,7 +140,7 @@ class CompletionService
 
             // A marca diz que o documento assinado já traz a trilha de assinaturas no fim (download "Documento assinado"
             // sai como está; nos envelopes anteriores, o documento e o comprovante são juntados).
-            $this->audit->log($envelope, 'completed', 'O envelope foi concluído por todos os destinatários', null, ['trail' => true, 'icp' => (bool) $icp], $sha);
+            $this->audit->log($envelope, 'completed', 'O envelope foi concluído por todos os destinatários', null, ['trail' => true, 'icp' => (bool) $icp, ...(array_filter($this->pdf->noRoom) ? ['no_room' => array_filter($this->pdf->noRoom)] : [])], $sha);
             if ($icp) {
                 $this->audit->log($envelope, 'document_sealed', 'Documento assinado digitalmente com o certificado ICP-Brasil de '.$icp['subject_name'].' (CNPJ '.Cnpj::format($icp['cnpj']).')'.(! empty($icp['development']) ? ' — credencial de desenvolvimento' : ''), null, [], $sha);
             }
@@ -181,13 +181,15 @@ class CompletionService
             }
         };
         $until = Dates::local($envelope->completed_at->copy()->addDays(self::LINK_DAYS))->endOfDay()->utc();
-        // Envelope sem prazo: os links sem validade passam a valer pelos mesmos dias, agora só para baixar o documento. O copiado por
-        // quem enviou também, se venceu entre a assinatura e a conclusão (o do convite, issueToken renova abaixo).
-        Recipient::where('envelope_id', $envelope->id)->whereNotNull('token_hash')->whereNull('token_expires_at')->update(['token_expires_at' => $until]);
-        Recipient::where('envelope_id', $envelope->id)->whereNotNull('share_token_hash')->where(fn ($q) => $q->whereNull('share_token_expires_at')->orWhere('share_token_expires_at', '<', now()))
-            ->update(['share_token_expires_at' => $until]);
+        // Os links sem validade (envelope sem prazo) e os que venceram entre a assinatura e a conclusão, o do convite e o copiado por
+        // quem enviou, passam a valer pelos mesmos dias, agora só para baixar o documento. De todos: quem enviou e também assina e
+        // quem divide o contato com outra pessoa não recebem um link novo abaixo.
+        foreach (['token', 'share_token'] as $link) {
+            Recipient::where('envelope_id', $envelope->id)->whereNotNull("{$link}_hash")->where(fn ($q) => $q->whereNull("{$link}_expires_at")->orWhere("{$link}_expires_at", '<', now()))
+                ->update(["{$link}_expires_at" => $until]);
+        }
         // Um aviso por e-mail ou celular: o remetente que também assina recebe só o dele, e destinatários repetidos, uma vez.
-        $notified = [$envelope->sender?->email];
+        $notified = [$envelope->watcher()?->email];
         foreach ($envelope->recipients as $r) {
             if ($r->type === 'cc') {
                 $r->update(['status' => 'completed', 'sent_at' => now()]);
