@@ -75,7 +75,7 @@ class ApnsClient
         $c = $this->credentials() ?? throw new RuntimeException('Push da Apple não configurado (integração APNs).');
         $host = self::HOSTS[$environment] ?? self::HOSTS['production'];
         $response = Http::withOptions(['version' => 2.0])
-            ->timeout(max(2, (int) config('mobile.apns.timeout', 10)))
+            ->connectTimeout(5)->timeout(max(2, (int) config('mobile.apns.timeout', 10)))
             ->withHeaders([
                 'authorization' => 'bearer '.$this->jwt($c),
                 'apns-topic' => $c['bundle_id'],
