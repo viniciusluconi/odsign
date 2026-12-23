@@ -122,7 +122,8 @@ o seletor do projeto, a busca em pílula e, à direita, as ferramentas: no compu
 **Indique e ganhe** no app (botão tonal, só para o administrador da conta e com a funcionalidade ligada; no celular, no menu do perfil; 12/12/2026), Configurações, notificações e, no fim, o avatar com o
 menu do perfil, só com os itens, sem nome nem e-mail no topo (08/12/2026); a Central de ajuda e o Falar com o atendimento ficam
 no menu do perfil, no computador e no celular (sem o botão Ajuda na barra superior desde 12/12/2026); botões de ícone de
-40 com as dicas abaixo; sem a coluna da direita desde 04/12/2026). As notificações abrem numa folha encaixada à direita,
+40 com as dicas abaixo; sem a coluna da direita desde 04/12/2026). Sem espaço para tudo (23/12/2026), o nome da empresa encolhe
+antes da busca, que nunca fica com menos de 216 px, e o Indique e ganhe fica só com o ícone. As notificações abrem numa folha encaixada à direita,
 abaixo da barra (`NotificationBell`, 08/12/2026): a partir de 1696 px ela empurra o conteúdo (416 a 544 px, conforme a
 janela; a barra de seleção acompanha), que continua com a largura de computador das tabelas; entre 640
 e 1695 px fica por cima, com a elevação 3; no celular, ocupa a tela. Os avisos são cartões contornados no canvas, e o sino
@@ -414,7 +415,7 @@ recolhido, `.left` à esquerda) ou `<UiTooltip>` em botões desabilitados; não 
 
 Abaixo de 1024 px o menu abre como gaveta modal do M3, com o fundo escurecido. A navegação fecha com Escape, no fundo escurecido, ao mudar de página ou ao abrir outro painel. O foco retorna ao botão Menu. A busca abre pelo ícone na barra superior. No desktop, a preferência de menu recolhido é compartilhada pelas duas áreas e a lateral passa a 68 px. Os rótulos completos continuam disponíveis pelo teclado e pelo leitor de tela.
 
-Link, e-mail ou nome sem espaço quebra na linha (`overflow-wrap` no `body`, 23/12/2026).
+Nenhuma página rola de lado de 320 px em diante, em nenhum tamanho de texto do app (23/12/2026). Link, e-mail ou nome sem espaço quebra na linha (`overflow-wrap` no `body`), e os números de Relatórios (`.ods-feature-numbers`) ocupam menos colunas quando o nome não cabe.
 
 Em 390 px as colunas do início se empilham. Abas rolam dentro da própria faixa, com a aba ativa à vista. Tabelas ocultam as colunas secundárias e repetem as informações essenciais sob o nome. A rolagem de tabelas largas fica no contêiner. O rodapé de `UiModal`, `UiDrawer` e `UiCard` empilha os botões no celular, com a ação principal acima de Cancelar. A página de detalhe do envelope mantém as ações de envio e assinatura junto do documento. Em Preparar (`FocusLayout`), abaixo de 640 px, as ações do fluxo (Descartar e **Enviar para assinatura**, **Enviar correções** ou **Salvar modelo**) saem do cabeçalho para uma barra fixa compacta embaixo, na zona do polegar, com a principal por último e na largura que sobra (desde 20/11/2026, revisão "App dos clientes").
 

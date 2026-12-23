@@ -156,7 +156,7 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                     <div v-if="user" class="ods-topbar-actions" role="group" aria-label="Ferramentas">
                         <template v-if="desktop">
                             <Link v-if="superadmin" :href="route('superadmin.activity')" class="ods-icon-button" aria-label="Atividades" v-tooltip.bottom="'Atividades'"><History :size="24" /></Link>
-                            <UiButton v-if="referral" variant="tonal" :href="route('settings.referral')"><Wand :size="18" aria-hidden="true" />Indique e ganhe</UiButton>
+                            <UiButton v-if="referral" variant="tonal" :href="route('settings.referral')" v-tooltip.bottom.truncated="'Indique e ganhe'"><Wand :size="18" aria-hidden="true" />Indique e ganhe</UiButton>
                             <Link :href="settingsUrl" class="ods-icon-button" aria-label="Configurações" v-tooltip.bottom="'Configurações'"><Settings :size="24" /></Link>
                         </template>
                         <button v-else ref="searchToggle" type="button" class="ods-icon-button" :aria-label="searchOpen ? 'Fechar a pesquisa' : 'Pesquisar'" aria-controls="busca-workspace" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">

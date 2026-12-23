@@ -76,7 +76,7 @@ const chartLabel = computed(() => `Envelopes enviados e concluídos nos últimos
                 <UiFilterMenu label="Período" :default-value="30" :model-value="days" :options="periods" @update:model-value="setDays" />
             </UiFilterBar>
 
-            <div class="mt-4 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
+            <div class="ods-feature-numbers mt-4">
                 <component :is="c.href ? Link : 'div'" v-for="c in cards" :key="c.label" :href="c.href" class="ods-feature-card">
                     <span class="ods-feature-card-icon" aria-hidden="true"><component :is="c.icon" :size="20" /></span>
                     <div class="ods-feature-card-body">

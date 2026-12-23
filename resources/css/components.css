@@ -1427,6 +1427,21 @@
         font: var(--type-headline-small);
         font-variant-numeric: tabular-nums;
     }
+    /* Números (Relatórios): dois por linha e, a partir de 48rem, quatro; com o texto maior, menos, para o nome caber inteiro. */
+    .ods-feature-numbers {
+        --columns: 2;
+        --least: 8.5rem;
+        --gap: .75rem;
+        display: grid;
+        gap: var(--gap);
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, max(var(--least), (100% - (var(--columns) - 1) * var(--gap)) / var(--columns))), 1fr));
+    }
+    @media (min-width: 40rem) {
+        .ods-feature-numbers { --gap: 1rem; }
+    }
+    @media (min-width: 48rem) {
+        .ods-feature-numbers { --columns: 4; --least: 10rem; }
+    }
     /* Grade dos cartões de destaque: um por linha no celular, dois a partir de 40rem e três a partir de 64rem. */
     .ods-feature-grid {
         display: grid;
@@ -2876,7 +2891,7 @@
         font: var(--type-body-small);
     }
     @media (min-width: 64rem) {
-        .ods-metric-panel-body { grid-template-columns: auto minmax(0, 1fr); align-items: end; }
+        .ods-metric-panel-body { grid-template-columns: auto minmax(16rem, 1fr); align-items: end; }
     }
 
     /* ---------------------------------------------------------------- Estado vazio, cabeçalho, voltar, passos */

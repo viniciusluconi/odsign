@@ -159,9 +159,10 @@
         min-height: var(--topbar-h);
         padding: .25rem var(--page-gutter) .25rem calc(var(--page-gutter) - .75rem);
         background: var(--canvas);
+        container: topo / inline-size;
     }
     /* Seletor da conta, com o texto na margem da página e, com o mouse, só a cor do texto (08/12/2026): 14/20 500 e o `arrow_drop_down` de 24. */
-    .ods-context { flex: none; min-width: 0; max-width: 18rem; }
+    .ods-context { flex: 0 1 auto; min-width: 6rem; max-width: 18rem; }
     .ods-context-trigger {
         display: inline-flex;
         max-width: 100%;
@@ -175,8 +176,8 @@
     }
     .ods-context-trigger > svg { flex: none; }
     .ods-context-trigger:is(:hover, [aria-expanded='true']) { color: var(--on-surface-variant); }
-    /* Busca do topo: a pílula de 40 px em surface-container-high. */
-    .ods-topbar-search { flex: 1 1 auto; min-width: 0; max-width: 45rem; }
+    /* Busca do topo: a pílula de 40 px em surface-container-high. Numa janela estreita, o nome da conta encolhe antes dela. */
+    .ods-topbar-search { flex: 1 1 13.5rem; min-width: 13.5rem; max-width: 45rem; }
     .ods-topbar-search .ods-search-icon { right: 1rem; }
     .ods-topbar-search .ods-search-input { min-height: 2.5rem; padding: 0 3rem 0 1.25rem; border-radius: var(--shape-full); background: var(--surface-container-high); }
     .ods-topbar-search .ods-search-input:focus { background: var(--surface); }
@@ -187,8 +188,11 @@
     .ods-topbar-logo { display: inline-flex; flex: 0 1 auto; min-width: 1.5rem; align-items: center; min-height: 2.5rem; }
     .ods-topbar-logo :is(span, img) { min-width: 0; max-width: 100%; }
     .ods-topbar-actions { display: flex; flex: none; align-items: center; gap: .25rem; margin-left: auto; }
-    /* Indique e ganhe (tonal, 12/12/2026) com 8 px a mais antes dos botões de ícone. */
+    /* Indique e ganhe (tonal, 12/12/2026) com 8 px a mais antes dos botões de ícone; sem espaço na barra, só o ícone. */
     .ods-topbar-actions > .ods-button { margin-right: .5rem; }
+    @container topo (max-width: 44rem) {
+        .ods-topbar-actions > .ods-button { justify-content: flex-start; width: var(--icon-button); padding-inline: calc((var(--icon-button) - 18px) / 2); gap: 1rem; overflow: hidden; }
+    }
 
     /* Perfil: avatar de 32 no botão redondo de 40. */
     .ods-profile-trigger { display: inline-grid; flex: none; place-items: center; width: var(--icon-button); height: var(--icon-button); border-radius: var(--shape-full); }
@@ -343,9 +347,11 @@
     .ods-home-links { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
     .ods-home-links-title { display: flex; align-items: center; gap: .5rem; color: var(--on-surface); font: var(--type-title-large); }
     .ods-home-links-title > svg { flex: none; }
-    .ods-home-links-list { display: grid; gap: .5rem; }
+    .ods-home-links-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
     .ods-home-link { align-items: center; font: var(--type-title-small); font-weight: 600; }
-    .ods-home-link-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ods-home-link-text { flex: 1; min-width: 0; }
+    /* Primeiros passos: com o texto maior no celular, o do botão quebra. */
+    .ods-home-side .ods-button { white-space: normal; }
     .ods-home-link-value { flex: none; padding-right: .25rem; font-variant-numeric: tabular-nums; }
 
     /* Página de apresentação de uma forma de envio (Aceite via WhatsApp, 12/12/2026): no cartão, o texto à esquerda (título
@@ -544,8 +550,8 @@
         .ods-shell { display: block; }
         .ods-main { min-height: 100dvh; }
         .ods-topbar { gap: .25rem; padding: .25rem; }
-        .ods-context { flex: 0 1 auto; max-width: min(12rem, 40vw); }
-        .ods-topbar-search { display: none; }
+        .ods-context { min-width: 0; max-width: min(12rem, 40vw); }
+        .ods-topbar-search { display: none; min-width: 0; }
         .ods-topbar-search[data-open='true'] { position: absolute; top: 100%; right: 0; left: 0; display: block; max-width: none; padding: .5rem 1rem; background: var(--canvas); box-shadow: var(--elevation-1); }
         /* Gaveta modal do M3: até 360 px, cantos de 16 do lado de dentro, fundo escurecido atrás. */
         .ods-nav {
