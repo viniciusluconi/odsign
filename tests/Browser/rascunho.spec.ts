@@ -41,6 +41,7 @@ for (const [screen, name] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as co
         await page.goBack();
         await expect(page.getByRole('heading', { name: 'Envelopes', exact: true })).toBeVisible();
         await page.goForward();
+        await page.waitForLoadState('networkidle');
         await typed(page);
 
         await names(page).nth(1).press('End');

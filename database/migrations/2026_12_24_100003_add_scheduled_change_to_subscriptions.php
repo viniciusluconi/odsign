@@ -13,7 +13,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('subscriptions', function (Blueprint $table) {
-            $table->foreignId('next_plan_id')->nullable()->constrained('plans')->nullOnDelete();
+            $table->foreignId('next_plan_id')->nullable()->index()->constrained('plans')->nullOnDelete();
             $table->date('next_plan_on')->nullable();
             $table->decimal('next_value', 10, 2)->nullable();
             $table->decimal('next_discount', 10, 2)->nullable();
@@ -24,8 +24,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('subscriptions', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('next_plan_id');
-            $table->dropColumn(['next_plan_on', 'next_value', 'next_discount', 'next_billing_type']);
+            $table->dropForeign(['next_plan_id']);
+            $table->dropIndex(['next_plan_id']);
+            $table->dropColumn(['next_plan_id', 'next_plan_on', 'next_value', 'next_discount', 'next_billing_type']);
         });
     }
 };

@@ -79,7 +79,8 @@ switch ($argv[1] ?? '') {
     case 'install':
         Artisan::call('migrate:fresh', ['--seed' => true, '--force' => true]);
         DB::statement('PRAGMA journal_mode = WAL');
-        $account = Account::create(['name' => 'Empresa de Teste', 'plan_id' => Plan::where('name', 'Business')->value('id'), 'status' => 'active']);
+        // Os testes da página de assinatura saem todos desta conta: mais envelopes do que o plano dá num mês.
+        $account = Account::create(['name' => 'Empresa de Teste', 'custom_limits' => ['max_envelopes_month' => 5000], 'plan_id' => Plan::where('name', 'Business')->value('id'), 'status' => 'active']);
         (new User)->forceFill([
             'account_id' => $account->id, 'name' => 'Rita Remetente', 'email' => 'rita@example.com', 'password' => 'senha-de-teste',
             'role' => 'admin', 'status' => 'active', 'timezone' => 'America/Sao_Paulo', 'email_verified_at' => now(),
