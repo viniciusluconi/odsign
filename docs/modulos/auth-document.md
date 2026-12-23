@@ -165,7 +165,9 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
    `Crypt::encryptString` (`APP_KEY`) em `envelopes/{conta}/{envelope}/identity/{destinatário}-{lado}-{aleatório}.jpg.enc`,
    substitui a foto anterior do mesmo lado numa transação (apaga o arquivo antigo depois) e registra
    `identity_document_captured` ("Frente do documento pessoal de … fotografada pela câmera do navegador (CNH)", com o
-   tipo escolhido) com o SHA-256.
+   tipo escolhido) com o SHA-256. Tudo com o envelope travado e só se ainda for a vez da pessoa (`SigningService::whileSigning`,
+   23/12/2026): conferir a foto leva alguns segundos e, nesse meio-tempo, ela pode ter assinado em outro aparelho, ou o
+   remetente anulado ou corrigido. Aí a foto nova não entra (422 em `envelope`), e a que foi assinada fica como estava.
 5. Foto recusada (que não abre ou que não passa na conferência): nada é guardado e a **trilha do envelope não muda**;
    o log do app registra (nível `warning`) "Documento pessoal recusado na assinatura." com `recipient`, `side`,
    `reason` e as medidas (`brightness`, `sides`, `coverage`, `density`, `blur`, `blur_max` e as demais), sem imagem:

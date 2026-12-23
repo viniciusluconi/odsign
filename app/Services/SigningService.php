@@ -291,14 +291,24 @@ class SigningService
             $this->storage->put("{$base}-initials.png", $this->decodePng($initialsPng));
             $initialsPath = "{$base}-initials.png";
         }
-        $r->update([
-            'name' => $r->name ?: $fullName,
-            'signature_type' => in_array($type, ['style', 'draw', 'upload'], true) ? $type : 'draw',
-            'signature_path' => "{$base}-signature.png",
-            'initials_path' => $initialsPath,
-            'signature_hash' => strtoupper(substr(hash('sha256', $r->id.'|'.$sig.'|'.now()->timestamp), 0, 12)),
-        ]);
-        $r->fields()->whereIn('type', ['signature', 'initials'])->update(['value' => 'signed', 'filled_at' => now()]);
+        try {
+            $this->whileSigning($r, function () use ($r, $fullName, $type, $base, $initialsPath, $sig) {
+                $r->update([
+                    'name' => $r->name ?: $fullName,
+                    'signature_type' => in_array($type, ['style', 'draw', 'upload'], true) ? $type : 'draw',
+                    'signature_path' => "{$base}-signature.png",
+                    'initials_path' => $initialsPath,
+                    'signature_hash' => strtoupper(substr(hash('sha256', $r->id.'|'.$sig.'|'.now()->timestamp), 0, 12)),
+                ]);
+                $r->fields()->whereIn('type', ['signature', 'initials'])->update(['value' => 'signed', 'filled_at' => now()]);
+            });
+        } catch (\Throwable $ex) {
+            foreach (array_filter(["{$base}-signature.png", $initialsPath]) as $path) {
+                $this->storage->delete($path);
+            }
+
+            throw $ex;
+        }
     }
 
     protected function decodePng(string $data): string
@@ -647,6 +657,32 @@ class SigningService
             throw ValidationException::withMessages(['envelope' => 'Este documento não está disponível para assinatura.']);
         }
         $this->assertUnlocked($r);
+    }
+
+    /**
+     * Grava uma prova de quem está assinando (foto, arquivo, desenho) só se ainda for a vez dela. Conferir uma foto ou
+     * receber um arquivo leva alguns segundos, e nesse meio-tempo a pessoa pode ter assinado em outro aparelho, ou o
+     * remetente anulado ou corrigido: depois disso, nenhuma prova muda. O envelope fica travado enquanto grava, como em
+     * finish(), e duas gravações ao mesmo tempo entram uma depois da outra.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $save  só o banco: os arquivos vão antes, e quem chama os apaga se nada foi gravado
+     * @return T
+     *
+     * @throws ValidationException
+     */
+    public function whileSigning(Recipient $r, \Closure $save): mixed
+    {
+        return DB::transaction(function () use ($r, $save) {
+            $r->envelope->lockStatus();
+            $r->refresh();
+            if ($this->state($r) !== 'sign') {
+                throw ValidationException::withMessages(['envelope' => 'Este documento não está disponível para assinatura.']);
+            }
+
+            return $save();
+        });
     }
 
     /** Documento liberado: código de acesso e código pelo celular (WhatsApp ou SMS) já informados nesta sessão. */

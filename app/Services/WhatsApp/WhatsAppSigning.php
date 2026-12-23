@@ -517,7 +517,11 @@ class WhatsAppSigning
 
                 return 'Não conseguimos receber as fotos agora. Toque em Assinar de novo e tire as fotos outra vez.';
             }
-            $result = $service->captureBytes($r, $side, (string) $v['tipo'], $media['bytes'], ['source' => 'whatsapp', 'device' => 'whatsapp'], $origin);
+            try {
+                $result = $service->captureBytes($r, $side, (string) $v['tipo'], $media['bytes'], ['source' => 'whatsapp', 'device' => 'whatsapp'], $origin);
+            } catch (ValidationException $ex) {
+                return (string) collect($ex->errors())->flatten()->first(); // assinado por outro caminho, anulado ou em correção enquanto a foto era conferida
+            }
             if (! $result['accepted']) {
                 // As mensagens da página falam da moldura, que o WhatsApp não tem.
                 $what = $single ? 'A foto do documento' : ($side === 'front' ? 'A foto da frente' : 'A foto do verso');

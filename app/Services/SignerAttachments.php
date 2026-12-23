@@ -139,15 +139,15 @@ class SignerAttachments
         $ext = $mime === 'application/pdf' ? 'pdf' : ($mime === 'image/png' ? 'png' : 'jpg');
         $path = "envelopes/{$e->account_id}/{$e->id}/attachments/{$r->id}-".Str::random(16).".{$ext}.enc";
         $name = self::fileName($file->getClientOriginalName(), $ext);
-        // Contagem e gravação sob a trava da linha do destinatário: dois envios ao mesmo tempo não passam do limite.
-        $attachment = DB::transaction(function () use ($r, $requestId, $path, $name, $mime, $bytes) {
-            Recipient::whereKey($r->id)->lockForUpdate()->first();
-            $this->assertRoom($r, $requestId);
-            $this->storage->put($path, Crypt::encryptString($bytes));
-            try {
-                return $r->attachments()->create([
+        $this->storage->put($path, Crypt::encryptString($bytes));
+        try {
+            // Contagem e gravação com o envelope travado: dois envios ao mesmo tempo não passam do limite, e nada entra depois
+            // da assinatura.
+            return app(SigningService::class)->whileSigning($r, function () use ($r, $request, $path, $name, $mime, $bytes) {
+                $this->assertRoom($r, $request['id']);
+                $attachment = $r->attachments()->create([
                     'envelope_id' => $r->envelope_id,
-                    'request_id' => $requestId,
+                    'request_id' => $request['id'],
                     'path' => $path,
                     'name' => $name,
                     'mime' => $mime,
@@ -155,15 +155,15 @@ class SignerAttachments
                     'sha256' => hash('sha256', $bytes),
                     'ip' => request()?->ip(),
                 ]);
-            } catch (\Throwable $ex) {
-                $this->storage->delete($path); // sem registro, o arquivo cifrado não fica sem dono
+                $this->audit->log($r->envelope, 'attachment_uploaded', "{$r->name} enviou o documento pedido “{$request['name']}” ({$name}, SHA-256 ".substr($attachment->sha256, 0, 16).'…)', $r, ['request_id' => $request['id'], 'attachment_id' => $attachment->id]);
 
-                throw $ex;
-            }
-        });
-        $this->audit->log($e, 'attachment_uploaded', "{$r->name} enviou o documento pedido “{$request['name']}” ({$name}, SHA-256 ".substr($attachment->sha256, 0, 16).'…)', $r, ['request_id' => $requestId, 'attachment_id' => $attachment->id]);
+                return $attachment;
+            });
+        } catch (\Throwable $ex) {
+            $this->storage->delete($path); // sem registro, o arquivo cifrado não fica sem dono
 
-        return $attachment;
+            throw $ex;
+        }
     }
 
     /** @throws ValidationException quando o pedido já tem o máximo de arquivos */
@@ -179,9 +179,11 @@ class SignerAttachments
     {
         abort_unless($attachment->recipient_id === $r->id, 404);
         $request = collect(self::requests($r))->firstWhere('id', $attachment->request_id);
-        $attachment->delete();
+        app(SigningService::class)->whileSigning($r, function () use ($r, $attachment, $request) {
+            $attachment->delete();
+            $this->audit->log($r->envelope, 'attachment_removed', "{$r->name} retirou o arquivo {$attachment->name} do documento pedido “".($request['name'] ?? 'documento').'”', $r);
+        });
         $this->storage->delete($attachment->path);
-        $this->audit->log($r->envelope, 'attachment_removed', "{$r->name} retirou o arquivo {$attachment->name} do documento pedido “".($request['name'] ?? 'documento').'”', $r);
     }
 
     public function read(RecipientAttachment $attachment): string

@@ -20,7 +20,7 @@ participantes", sem o conteúdo.
 | `GET /assinar/{token}` → `SigningController::show` | `attachments`: pedidos com os arquivos já enviados (nome, tamanho, tipo, SHA-256, nunca o conteúdo), só com `state = sign` e o documento liberado. |
 | `POST /assinar/{token}/documentos-pedidos` → `SigningController::attachmentStore` | `throttle:30,1`; arquivo até 10 MB (`RecipientAttachment::MAX_KB`), tipo pelo conteúdo (`MIMES`); `assertCanAct` e o aceite do termo antes de guardar; `SignerAttachments::store`. |
 | `DELETE /assinar/{token}/documentos-pedidos/{attachment}` → `attachmentDestroy` | Só os arquivos do próprio destinatário (404 para os de outro), só antes de assinar (`assertCanAct`). |
-| `SignerAttachments` (`app/Services`) | `normalize`, `requests`, `state`, `missing`, `store` (limite de 5 por pedido sob trava da linha do destinatário; EXIF retirado de JPEG/PNG por `ImageMetadata::strip`; PDF precisa começar com `%PDF-`; cifrado com `Crypt`; `attachment_uploaded` no histórico), `delete` (`attachment_removed`), `read`, `forget`, `fileName` (sem caminho, sem caracteres de controle nem os invisíveis de formatação `\p{Cf}`, como a inversão da direção do texto, e com a extensão real). |
+| `SignerAttachments` (`app/Services`) | `normalize`, `requests`, `state`, `missing`, `store` (limite de 5 por pedido sob trava do envelope; EXIF retirado de JPEG/PNG por `ImageMetadata::strip`; PDF precisa começar com `%PDF-`; cifrado com `Crypt`; `attachment_uploaded` no histórico), `delete` (`attachment_removed`), `read`, `forget`, `fileName` (sem caminho, sem caracteres de controle nem os invisíveis de formatação `\p{Cf}`, como a inversão da direção do texto, e com a extensão real). |
 | `SigningService::finish` | Recusa assinar com obrigatório sem arquivo (`attachments`: "Envie o documento pedido: …"), antes da rubrica e da forma de autenticação. |
 | `Signing/Show.vue` + `Components/Signing/SignerRequests.vue` | Aviso no topo (**Enviar agora** / **Ver ou trocar**), frase da barra, termo de uso com os documentos; ao assinar, a janela abre com os obrigatórios faltando e **Continuar** segue para a assinatura; erro `attachments` do servidor recarrega a lista e reabre a janela. |
 | `GET /envelopes/{envelope}/documentos-enviados/{attachment}` → `EnvelopeController::attachment` | `authorizeManage` (remetente ou administrador), 403 no "acessar como", 404 para arquivo de outro envelope (e o envelope de outra conta nem resolve, pelo tenant); lê antes de registrar `attachment_viewed`; `?baixar=1` baixa; nome em UTF-8 no `filename*` com reserva em ASCII (`HeaderUtils::makeDisposition`), `no-store`, `nosniff`. |
@@ -38,6 +38,9 @@ participantes", sem o conteúdo.
 - Obrigatório sem arquivo impede a assinatura no servidor, não só na tela.
 - Arquivos só valem para a mesma pessoa e o mesmo pedido: destinatário reiniciado, retirado ou pedido tirado/renomeado
   na correção apagam os arquivos (registro e disco).
+- Nenhum arquivo entra nem sai depois de assinar (23/12/2026): a gravação e a retirada conferem, com o envelope travado, se
+  ainda é a vez da pessoa (`SigningService::whileSigning`). O que estava subindo quando ela assinou em outro aparelho não
+  fica guardado.
 - Abrir ou baixar: só remetente e administradores, nunca no "acessar como"; cada abertura no histórico. Os arquivos não
   vão para as outras partes; a trilha só lista nome e SHA-256.
 - Funcionalidade desligada: os pedidos já existentes continuam valendo para quem assina (a exigência não cai sozinha);
