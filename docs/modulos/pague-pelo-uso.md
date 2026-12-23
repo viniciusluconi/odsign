@@ -98,7 +98,8 @@ dispensa fica em Atividades (`usage_forgiven`).
 - **O app manda os preços** em `plans.usage` de `/api/public/site` (`PlanCatalog::usage`): só com o plano à venda e as duas funcionalidades
   ligadas para todos. No piloto, com poucas contas, vai null e o site não anuncia nada.
 - **No ar desde 23/12/2026** (código do site, na Hostinger): a faixa do Pague pelo uso (`usage-band`) fica acima dos cartões na página de
-  planos (`pricing-usage`) e logo abaixo da capa na inicial, compacta, com os preços por faixa; a calculadora, as regras de cobrança e o
+  planos (`pricing-usage`) e logo abaixo da capa na inicial, compacta, com os preços por faixa. Na inicial ela é um cartão branco com borda, e o destaque fica no
+  bloco dos preços; na de planos, a faixa toda é azul. A calculadora, as regras de cobrança e o
   exemplo da fatura ficam só na página de planos. Publicada pela chave `pague-pelo-uso` de `published_pages`. Sem `plans.usage`, a faixa
   some e o site volta sozinho à página anterior. Nenhum preço está escrito nela; os textos falam em "primeiro ano", que é o prazo atual
   dos grátis.

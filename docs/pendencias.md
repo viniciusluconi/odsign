@@ -139,6 +139,11 @@ no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro
     central já estão certas); dizer que as duas etapas também são pelo WhatsApp; publicar o `security.txt`. Decidir se o app volta a
     apontar para a central (`DOCS_DOMAIN`, `site-e-ajuda.md`).
 
+### Repositório
+
+- **CI parado:** em 23/12/2026 o GitHub Actions está desativado no repositório. Até voltar, os testes, o Pint, o vue-tsc, o ESLint e o
+  `docker/waf/teste.py --todos` só rodam à mão, antes de cada push.
+
 ### Produto e técnica
 
 21. **API v1:** chave de idempotência, ambiente de testes, escopos de contatos e webhooks, assinatura incorporada e tela de
