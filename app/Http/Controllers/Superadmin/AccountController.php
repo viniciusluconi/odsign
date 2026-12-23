@@ -26,6 +26,7 @@ use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -234,6 +235,12 @@ class AccountController extends Controller
         return back()->with('success', 'Dias grátis estendidos até '.Dates::date($until).($reactivate ? '; a conta voltou a funcionar.' : '.'));
     }
 
+    /** @return array<string, string> os limites próprios com o nome da tela, nas mensagens de erro */
+    protected static function limitNames(): array
+    {
+        return Arr::prependKeysWith(Plan::LIMITS, 'custom_limits.');
+    }
+
     protected function rules(): array
     {
         return [
@@ -242,10 +249,7 @@ class AccountController extends Controller
             'email' => ['nullable', 'email', 'max:190'],
             'plan_id' => ['nullable', 'exists:plans,id'],
             'custom_limits' => ['nullable', 'array'],
-            'custom_limits.max_users' => ['nullable', 'integer', 'min:0'],
-            'custom_limits.max_envelopes_month' => ['nullable', 'integer', 'min:0'],
-            'custom_limits.max_whatsapp_month' => ['nullable', 'integer', 'min:0'],
-            'custom_limits.max_sms_month' => ['nullable', 'integer', 'min:0'],
+            ...Arr::prependKeysWith(array_fill_keys(array_keys(Plan::LIMITS), ['nullable', 'integer', 'min:0', 'max:'.Plan::MAX_LIMIT]), 'custom_limits.'),
             'features' => ['nullable', 'array'],
         ];
     }
@@ -258,7 +262,7 @@ class AccountController extends Controller
             'admin_password' => ['nullable', 'required_with:admin_email', Password::defaults()],
             // Celular do administrador: exigido quando a confirmação pelo WhatsApp é obrigatória para usar o app.
             'admin_phone' => ['nullable', app(PhoneVerification::class)->required() ? 'required_with:admin_email' : 'nullable', 'string', 'max:30', Phone::rule()],
-        ], [], ['admin_phone' => 'celular do administrador']);
+        ], [], self::limitNames() + ['admin_phone' => 'celular do administrador']);
         DB::transaction(function () use ($data) {
             $account = Account::create(collect($data)->only(['name', 'document', 'email', 'plan_id', 'custom_limits'])->all() + ['status' => 'active']);
             if (! empty($data['admin_email'])) {
@@ -275,7 +279,7 @@ class AccountController extends Controller
      */
     public function update(Request $request, Account $account, FeatureManager $features)
     {
-        $data = $request->validate(['name' => ['sometimes', 'required', 'string', 'max:150']] + collect($this->rules())->except('plan_id')->all());
+        $data = $request->validate(['name' => ['sometimes', 'required', 'string', 'max:150']] + collect($this->rules())->except('plan_id')->all(), [], self::limitNames());
         $changes = collect($data)->only(['name', 'document', 'email'])->all();
         if ($request->has('custom_limits')) {
             $changes['custom_limits'] = collect($data['custom_limits'] ?? [])->filter(fn ($v) => $v !== null && $v !== '')->all() ?: null;

@@ -16,6 +16,7 @@ use App\Services\Notifications\PlatformAlerts;
 use App\Services\Verification\EmailCodes;
 use App\Support\SignupOrigin;
 use App\Support\SiteLinks;
+use Database\Seeders\PlanCatalogSeeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -44,13 +45,14 @@ class SignupService
         return Setting::get('signup.enabled', '0') === '1';
     }
 
-    /** Plano das contas criadas pelo cadastro: o escolhido ou, sem escolha, o plano gratuito à venda. */
+    /** Plano das contas criadas pelo cadastro: o escolhido ou, sem escolha, o plano gratuito à venda. Nunca o Interno, da operação. */
     public function plan(): ?Plan
     {
         $id = Setting::get('signup.plan_id');
-        $plan = $id ? Plan::where('active', true)->find((int) $id) : null;
+        $selling = fn () => Plan::where('active', true)->where('name', '<>', PlanCatalogSeeder::PROTECTED);
+        $plan = $id ? $selling()->find((int) $id) : null;
 
-        return $plan ?? Plan::where('active', true)->where('price', 0)->orderBy('id')->first();
+        return $plan ?? $selling()->where('price', 0)->orderBy('id')->first();
     }
 
     /** Link configurado em Configurações gerais ou, sem ele, a página do site (odsign.com.br/termos-de-uso). */
@@ -72,7 +74,7 @@ class SignupService
             $issues[] = 'O cadastro público está desligado (Superadmin › Configurações gerais › Cadastro público).';
         }
         if (! $this->plan()) {
-            $issues[] = 'Nenhum plano à venda para as novas contas: escolha o plano do cadastro em Configurações gerais.';
+            $issues[] = 'Nenhum plano à venda para as novas contas: escolha o plano do cadastro em Superadmin › Planos.';
         }
 
         return $issues;

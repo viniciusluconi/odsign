@@ -35,6 +35,8 @@ interface P {
     trial_days: number;
     // Plano gratuito de entrada: por quantos dias vale para a conta (null nos pagos e no Interno).
     free_days: number | null;
+    // O Interno, da operação: só consulta.
+    protected: boolean;
     cycle: string;
     max_users: number | null;
     max_envelopes_month: number | null;
@@ -159,12 +161,13 @@ function remove(p: P) {
         run: (close) => router.delete(route('superadmin.plans.destroy', p.id), { preserveScroll: true, onFinish: close }),
     });
 }
+/** O Interno, da operação, é só para consulta (PlanController::update). */
 const menu = (p: P) => [
-    { label: 'Editar', action: () => open(p) },
+    { label: 'Editar', hidden: p.protected, action: () => open(p) },
     { label: 'Ver contas neste plano', hidden: !has('superadmin.accounts'), action: () => router.visit(route('superadmin.accounts.index', { plan: p.id })) },
-    { label: p.active ? 'Tirar de venda' : 'Colocar à venda', action: () => toggleActive(p) },
-    { divider: true, label: '' },
-    { label: 'Excluir', danger: true, action: () => remove(p) },
+    { label: p.active ? 'Tirar de venda' : 'Colocar à venda', hidden: p.protected, action: () => toggleActive(p) },
+    { divider: true, label: '', hidden: p.protected },
+    { label: 'Excluir', danger: true, hidden: p.protected, action: () => remove(p) },
 ];
 /** Preço com o desconto, como no servidor (Plan::effectivePrice): desconto arredondado em centavos. */
 const discounted = computed(() => {
@@ -233,10 +236,10 @@ const FEATURE_OPTS = [
                 <div class="flex items-start gap-3">
                     <UiIconAvatar :icon="Package" :color-index="p.id" size="md" />
                     <div class="min-w-0 flex-1">
-                        <button type="button" class="block max-w-full truncate text-left font-medium after:absolute after:inset-0 after:rounded-[inherit] enabled:hover:underline" @click="open(p)">{{ p.name }}</button>
+                        <button type="button" class="block max-w-full truncate text-left font-medium after:absolute after:inset-0 after:rounded-[inherit] enabled:hover:underline" :disabled="p.protected" @click="open(p)">{{ p.name }}</button>
                         <p class="text-xs text-on-surface-variant">{{ p.cycle === 'yearly' ? 'Anual' : 'Mensal' }}</p>
                     </div>
-                    <div class="relative z-10 -mt-1 -mr-1"><UiRowMenu :items="menu(p)" :label="`Ações para ${p.name}`" /></div>
+                    <div v-if="menu(p).some((i) => !i.hidden)" class="relative z-10 -mt-1 -mr-1"><UiRowMenu :items="menu(p)" :label="`Ações para ${p.name}`" /></div>
                 </div>
                 <div>
                     <template v-if="p.free_days">

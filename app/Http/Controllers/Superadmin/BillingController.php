@@ -183,11 +183,11 @@ class BillingController extends Controller
         $data = $request->validate([
             'account_id' => ['required', 'exists:accounts,id'],
             'plan_id' => ['required', 'exists:plans,id'],
-            'discount' => ['nullable', 'numeric', 'min:0'],
+            'discount' => ['nullable', 'numeric', 'min:0', 'max:'.Plan::MAX_PRICE],
             'courtesy' => ['boolean'],
             'billing_type' => ['required', 'in:UNDEFINED,PIX,BOLETO,CREDIT_CARD'],
             'next_due_date' => ['required', 'date', 'after_or_equal:'.Dates::today()],
-        ]);
+        ], [], ['discount' => 'desconto', 'next_due_date' => 'próximo vencimento']);
         try {
             $billing->subscribe(Account::findOrFail($data['account_id']), Plan::findOrFail($data['plan_id']), $data);
         } catch (\RuntimeException $e) {
@@ -201,11 +201,11 @@ class BillingController extends Controller
     {
         $data = $request->validate([
             'account_id' => ['required', 'exists:accounts,id'],
-            'value' => ['required', 'numeric', 'min:1'],
+            'value' => ['required', 'numeric', 'min:1', 'max:'.Plan::MAX_PRICE],
             'due_date' => ['required', 'date', 'after_or_equal:'.Dates::today()],
             'description' => ['required', 'string', 'max:200'],
             'billing_type' => ['required', 'in:UNDEFINED,PIX,BOLETO,CREDIT_CARD'],
-        ]);
+        ], [], ['value' => 'valor', 'due_date' => 'vencimento']);
         try {
             $billing->oneOff(Account::findOrFail($data['account_id']), (float) $data['value'], $data['due_date'], $data['description'], $data['billing_type']);
         } catch (\RuntimeException $e) {
