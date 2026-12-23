@@ -32,8 +32,8 @@ está na própria linha.
 | Corporate | R$ 141,67 | R$ 119,00 | 120 |
 | Enterprise | R$ 226,19 | R$ 190,00 | 300 |
 
-WhatsApp e SMS sem limite nos cinco. Quem manda é o Superadmin › Planos. Falta levar para lá o que o dono decidiu em 23/12/2026
-(item 22).
+WhatsApp e SMS sem limite nos cinco. Ações em lote em todos. Quem manda é o Superadmin › Planos, já com o que o dono
+decidiu em 23/12/2026.
 
 ### Funcionalidades e integrações
 
@@ -139,13 +139,10 @@ no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro
 
 21. **API v1:** chave de idempotência, ambiente de testes, escopos de contatos e webhooks, assinatura incorporada e tela de
     cadastro de aplicativos no Superadmin (`integracoes/oauth.md`, `estrategia-concorrencia.md`).
-22. **Planos na produção**, em Superadmin › Planos (decisão de 23/12/2026; a instalação nova já nasce assim): no Team, ligar as
-    **Ações em lote**. O Starter fica como está, sem limite de WhatsApp e SMS, e os destaques "Suporte com Agente IA" e "Volume sob
-    medida" já saíram.
-23. **Conta e segurança:** a conta criada pelo Orvya ainda não traz a versão dos Termos (o Orvya mostrar os Termos e mandar
+22. **Conta e segurança:** a conta criada pelo Orvya ainda não traz a versão dos Termos (o Orvya mostrar os Termos e mandar
     `terms_version`, `integracoes/oauth.md`); aviso de novo acesso e lista de
     sessões; CSP nas telas do app; rotação do segredo dos webhooks.
-24. **Dívida técnica:** dividir `Prepare.vue`, `Signing/Show.vue`, `EnvelopeService.php` e `WhatsAppService.php`; copiar para
+23. **Dívida técnica:** dividir `Prepare.vue`, `Signing/Show.vue`, `EnvelopeService.php` e `WhatsAppService.php`; copiar para
     dentro das migrations os valores que elas leem de classes do app; testes de navegador do cadastro.
-25. **Não existe ainda:** pacote de envelopes extras, delegar a assinatura, assinatura presencial guiada, comentários e outros
+24. **Não existe ainda:** pacote de envelopes extras, delegar a assinatura, assinatura presencial guiada, comentários e outros
     idiomas.
