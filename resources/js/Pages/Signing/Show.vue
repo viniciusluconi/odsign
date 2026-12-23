@@ -1038,7 +1038,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <div class="mt-4 max-h-56 overflow-y-auto rounded-md border border-outline-variant bg-surface px-4 pt-4 text-sm text-on-surface-variant" tabindex="0" role="region" aria-label="Termo de uso de assinatura eletrônica">
                 <p class="mb-2 font-semibold text-on-surface">Termo de uso de assinatura eletrônica</p>
                 <p>Ao continuar, você concorda em receber e assinar este documento em formato eletrônico e admite como válida a assinatura eletrônica feita nesta plataforma, como meio de comprovar a autoria e a integridade do documento (art. 10, § 2º, da MP nº 2.200-2/2001).</p>
-                <p class="mt-2">Registraremos seu e-mail, endereço IP, navegador, data e hora de cada ação e o resumo criptográfico (SHA-256) do documento, que constarão no certificado de conclusão.</p>
+                <p class="mt-2">Registraremos seu e-mail, endereço IP, navegador, data e hora de cada ação e o resumo criptográfico (SHA-256) do documento, que constarão no comprovante de conclusão.</p>
                 <p v-if="has('link')" class="mt-2">Este link é pessoal: o acesso por ele e a sua confirmação na tela registram a assinatura, que será incluída na trilha de assinaturas anexada ao fim do documento.</p>
                 <p v-if="has('signature')" class="mt-2">Você vai desenhar sua assinatura na tela; ela será incluída na trilha de assinaturas anexada ao fim do documento.</p>
                 <p v-if="usesToken" class="mt-2">Para confirmar a assinatura, enviaremos um código de 6 dígitos {{ tokenVia }} para {{ auth?.token?.masked }}.</p>
@@ -1132,7 +1132,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Documentos pedidos pelo remetente: enviados antes de assinar; aberta pelo botão de assinar, segue para a assinatura -->
         <UiModal v-if="requests.length" v-model:open="requestsOpen" :title="requests.length === 1 ? 'Envie o documento pedido' : 'Envie os documentos pedidos'" size="md" @update:open="(v) => !v && (continueAfterRequests = false)">
-            <p class="mb-4 text-sm text-on-surface-variant">{{ envelope.sender.name }} pediu {{ requests.length === 1 ? 'este documento' : 'estes documentos' }}. Envie em PDF, JPG ou PNG, até 10 MB por arquivo; só o remetente abre os arquivos.</p>
+            <p class="mb-4 text-sm text-on-surface-variant">{{ envelope.sender.name }} pediu {{ requests.length === 1 ? 'este documento' : 'estes documentos' }}. Envie em PDF, JPG ou PNG, até 10 MB por arquivo; só o remetente e os administradores da conta dele abrem os arquivos.</p>
             <SignerRequests v-model="requests" v-model:busy="requestsBusy" :token="token" />
             <template #footer>
                 <UiButton variant="ghost" @click="requestsOpen = false">{{ continueAfterRequests ? 'Cancelar' : 'Fechar' }}</UiButton>

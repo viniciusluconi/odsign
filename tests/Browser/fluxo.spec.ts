@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { CPF, DESKTOP, PHONE, draw, expect, signButton, test } from './support';
+import { CPF, DESKTOP, PHONE, draw, expect, sendEnvelope, signButton, test } from './support';
 
 const CONTRACT = fileURLToPath(new URL('../Fixtures/contrato-teste.pdf', import.meta.url));
 
@@ -46,3 +46,11 @@ for (const [size, device] of [['390 px', PHONE], ['1280 px', DESKTOP]] as const)
         await expect(verifier.getByText('Ana Souza')).toBeVisible();
     });
 }
+
+test('documentos pedidos: a janela diz quem abre os arquivos', async ({ visit }) => {
+    const [link] = await sendEnvelope({ people: [{ attachment_requests: [{ name: 'Comprovante de residência' }] }] });
+    const page = await visit(PHONE);
+    await page.goto(link);
+    await signButton(page).click();
+    await expect(page.getByRole('dialog')).toContainText('só o remetente e os administradores da conta dele abrem os arquivos');
+});
