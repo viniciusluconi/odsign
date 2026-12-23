@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApiToken;
 use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
 use App\Models\Partner;
@@ -115,7 +116,7 @@ class SpreadsheetExportTest extends TestCase
         $user = User::factory()->create();
         $at = fn (string $time) => Carbon::parse($time, 'America/Sao_Paulo')->utc();
         $this->travelTo($at('2026-12-10 22:30'));
-        foreach (['2026-12-10 22:10', '2026-12-09 21:30', '2026-12-03 00:10', '2026-12-02 23:50'] as $time) {
+        foreach (['2026-12-10 22:10', '2026-12-09 21:30', '2026-12-04 00:10', '2026-12-03 23:50'] as $time) {
             $this->envelope($user, ['status' => 'sent', 'sent_at' => $at($time), 'created_at' => $at($time)]);
         }
 
@@ -124,6 +125,27 @@ class SpreadsheetExportTest extends TestCase
         $this->assertSame(3, $report['totals']['sent'], 'o período começa à meia-noite daqui');
         $this->assertSame(['date' => '2026-12-10', 'sent' => 1, 'completed' => 0], $report['series'][6]);
         $this->assertSame(['date' => '2026-12-09', 'sent' => 1, 'completed' => 0], $report['series'][5]);
-        $this->assertSame('2026-12-04', $report['series'][0]['date']);
+        $this->assertSame(['date' => '2026-12-04', 'sent' => 1, 'completed' => 0], $report['series'][0]);
+    }
+
+    /** Os totais, o gráfico e o CSV contam os mesmos dias, hoje e os anteriores, em todo período, no site e nos apps. */
+    public function test_the_totals_the_chart_and_the_sheet_cover_the_same_days(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-10 12:00', 'America/Sao_Paulo')->utc());
+        $user = User::factory()->create();
+        for ($i = 0; $i <= 40; $i++) {
+            $this->envelope($user, ['status' => $i % 2 ? 'sent' : 'completed', 'sent_at' => now()->subDays($i), 'completed_at' => $i % 2 ? null : now()->subDays($i), 'created_at' => now()->subDays($i)]);
+        }
+        [, $token] = ApiToken::issue($user, 'App do celular (Android)', 'device');
+
+        foreach ([7 => [7, 4], 30 => [30, 15]] as $days => $expected) {
+            $site = $this->actingAs($user)->get(route('reports.index', ['days' => $days]))->assertOk()->viewData('page')['props'];
+            $this->assertSame($expected, [$site['totals']['sent'], $site['totals']['completed']], "{$days} dias");
+            $this->assertSame($expected, [array_sum(array_column($site['series'], 'sent')), array_sum(array_column($site['series'], 'completed'))]);
+            $this->assertCount($days, $site['series']);
+            $this->assertCount($days, array_slice($this->rows($this->get(route('reports.export', ['days' => $days]))->streamedContent()), 1));
+            $app = $this->withHeaders(['Authorization' => "Bearer {$token}"])->getJson("/api/app/reports?days={$days}")->assertOk()->json('data');
+            $this->assertSame([$site['totals']['sent'], $site['series']], [$app['totals']['sent'], $app['series']]);
+        }
     }
 }

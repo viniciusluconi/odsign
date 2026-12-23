@@ -45,7 +45,8 @@ Todas com o token do aparelho (`auth.token:device`); erros em português no `mes
 
 A ativação da verificação em duas etapas guarda a chave numa sessão do aparelho (cache, 15 minutos,
 `TwoFactorController::withSession`), como o site guarda na sessão do navegador; as regras são as do `TwoFactor`. Os
-números de Relatórios saem de `App\Services\Reports\EnvelopeReport`, o mesmo do site; os contatos, de
+números de Relatórios saem de `App\Services\Reports\EnvelopeReport`, o mesmo do site: o período conta com hoje (em 7
+dias, hoje e os 6 anteriores, no horário de Brasília), igual nos totais, no gráfico e no CSV (23/12/2026). Os contatos, de
 `ContactController::fields`. Testes: `tests/Feature/MobileAppSettingsTest.php`; fixtures no `MobileAppFixturesTest`
 (`profile`, `two-factor-setup`, `folders`, `templates`, `template`, `contacts`, `reports`).
 

@@ -22,10 +22,10 @@ class EnvelopeReport
         return in_array((int) $days, self::PERIODS, true) ? (int) $days : 30;
     }
 
-    /** @return Builder<Envelope> os envelopes do período */
+    /** @return Builder<Envelope> os envelopes do período, que conta com hoje: em 7 dias, hoje e os 6 anteriores, os do gráfico */
     public static function query(User $user, int $days): Builder
     {
-        $q = Envelope::envelopes()->where('created_at', '>=', now(Dates::tz())->subDays($days)->startOfDay()->utc());
+        $q = Envelope::envelopes()->where('created_at', '>=', now(Dates::tz())->subDays($days - 1)->startOfDay()->utc());
         if (! $user->isAdmin()) {
             $q->where('sender_id', $user->id);
         }
