@@ -14,7 +14,9 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.PersistableBundle
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -27,16 +29,23 @@ import java.io.File
 /** Página da web numa guia do navegador dentro do app (assinatura da própria pessoa, central de ajuda, termos). */
 object WebPages {
     fun open(context: Context, url: String) {
-        val intent = CustomTabsIntent.Builder()
+        val tab = CustomTabsIntent.Builder()
             .setDefaultColorSchemeParams(CustomTabColorSchemeParams.Builder().setToolbarColor(0xFFFFFFFF.toInt()).build())
             .setShowTitle(true)
             .setUrlBarHidingEnabled(false)
             .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
             .build()
+        // Os endereços do ODSign também são do app (App Links): sem dizer que é no navegador, o sistema os devolveria para cá.
+        val browser = CustomTabsClient.getPackageName(context, emptyList())
+        if (browser != null) {
+            tab.intent.setPackage(browser)
+        } else {
+            tab.intent.selector = Intent(Intent.ACTION_VIEW, "https:".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+        }
         try {
-            intent.launchUrl(context, url.toUri())
+            tab.launchUrl(context, url.toUri())
         } catch (_: ActivityNotFoundException) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Toast.makeText(context, "Instale um navegador para abrir esta página.", Toast.LENGTH_LONG).show()
         }
     }
 }
