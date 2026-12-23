@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Envelope;
 use App\Models\Setting;
 use App\Services\EnvelopeService;
@@ -63,6 +64,15 @@ abstract class TestCase extends BaseTestCase
             Setting::put('installed_at', now()->toIso8601String());
         }
         $this->withoutVite();
+    }
+
+    /**
+     * Versão das telas que o navegador manda (X-Inertia-Version) ao abrir uma página: com as telas compiladas em public/build, o
+     * pedido sem ela volta com 409, para recarregar, em vez da resposta da rota.
+     */
+    protected function screenVersion(): string
+    {
+        return (string) app(HandleInertiaRequests::class)->version(request());
     }
 
     /** 9h de Brasília do dia seguinte: os lembretes e os avisos de prazo só saem das 8h às 20h, a qualquer hora que a suíte rode. */

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\FeatureOverride;
@@ -63,7 +62,7 @@ class EnvelopeUxTest extends TestCase
         // Aberta direto (Voltar do navegador, favorito): antes, erro 500 pelo tipo de retorno.
         $this->get(route('envelopes.prepare', $env))->assertRedirect(route('envelopes.show', $env));
         // Pela navegação do app (Inertia).
-        $this->get(route('envelopes.prepare', $env), ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
+        $this->get(route('envelopes.prepare', $env), ['X-Inertia' => 'true', 'X-Inertia-Version' => $this->screenVersion()])
             ->assertStatus(409)->assertHeader('X-Inertia-Location', route('envelopes.show', $env));
     }
 

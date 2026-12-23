@@ -418,7 +418,7 @@ class SuperadminTest extends TestCase
         $this->get(route('superadmin.team.candidates', ['q' => substr($u->email, 0, 5)]))->assertJsonFragment(['id' => $u->id]);
         $this->post(route('superadmin.team.store'), ['user_id' => $u->id, 'modules' => ['superadmin.accounts', 'superadmin.users']])->assertSessionHas('success');
         $this->assertTrue($u->fresh()->is_superadmin);
-        $this->get(route('superadmin.team.index'))->assertInertia(fn ($p) => $p->component('Superadmin/Team/Index')->has('members', 2)->has('modules', 7));
+        $this->get(route('superadmin.team.index'))->assertInertia(fn ($p) => $p->component('Superadmin/Team/Index')->has('members', 2)->has('modules', 8));
 
         // Permissões limitadas por módulo
         $this->actingAs($u->fresh());

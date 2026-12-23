@@ -63,6 +63,6 @@ class VerifyDomainTest extends TestCase
 
         $this->get('https://verificar.odsign.com.br/login')->assertRedirect("{$app}/login");
         $this->get('https://verificar.odsign.com.br/marca/favicon?v=1')->assertRedirect("{$app}/marca/favicon?v=1");
-        $this->get('https://verificar.odsign.com.br/login', ['X-Inertia' => 'true'])->assertStatus(409)->assertHeader('X-Inertia-Location', "{$app}/login");
+        $this->get('https://verificar.odsign.com.br/login', ['X-Inertia' => 'true', 'X-Inertia-Version' => $this->screenVersion()])->assertStatus(409)->assertHeader('X-Inertia-Location', "{$app}/login");
     }
 }

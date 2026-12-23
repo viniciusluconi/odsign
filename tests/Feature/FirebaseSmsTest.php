@@ -79,7 +79,7 @@ class FirebaseSmsTest extends TestCase
     /** Desafio entregue à próxima página (flash do Inertia). @return array<string, mixed>|null */
     protected function challenge(string $url): ?array
     {
-        return $this->get($url, ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest'])->json('flash.firebaseSms');
+        return $this->get($url, ['X-Inertia' => 'true', 'X-Inertia-Version' => $this->screenVersion(), 'X-Requested-With' => 'XMLHttpRequest'])->json('flash.firebaseSms');
     }
 
     public function test_the_code_goes_by_firebase_and_the_token_confirms_the_phone(): void
@@ -158,7 +158,7 @@ class FirebaseSmsTest extends TestCase
         $this->assertSame([], $this->smsTexts(), 'nada sai pela SMS Mais');
         Http::assertSent(fn ($r) => str_contains($r->url(), 'accounts:sendVerificationCode') && $r['phoneNumber'] === '+'.self::PHONE
             && $r['recaptchaToken'] === $this->captcha()['recaptcha'] && $r->hasHeader('X-Firebase-Locale', 'pt-BR'));
-        $page = $this->get(route('password.code'), ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest']);
+        $page = $this->get(route('password.code'), ['X-Inertia' => 'true', 'X-Inertia-Version' => $this->screenVersion(), 'X-Requested-With' => 'XMLHttpRequest']);
         $this->assertNull($page->json('flash.firebaseSms'));
         foreach ([self::PHONE, 'sessao-secreta'] as $secret) {
             $this->assertStringNotContainsString($secret, (string) $page->getContent());
