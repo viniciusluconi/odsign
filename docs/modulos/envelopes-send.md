@@ -49,6 +49,9 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   termo, desenho, rubrica, o que digitou nos campos, CPF, fotos e anexos são de quem estava antes. O valor, a data e a cidade
   que vieram nas variáveis da API são do contrato e continuam (23/12/2026). Acerto de acento ou maiúscula no nome não apaga
   nada, e só o nome trocado mantém o link. A correção que o servidor recusa ao enviar não grava nada.
+  Cada correção enviada avisa de novo quem está na vez, então são até 5 por hora em cada envelope
+  (`EnvelopeService::CORRECTIONS_PER_HOUR`, 23/12/2026); depois disso, o que foi mudado fica guardado e a tela diz a partir de que
+  hora enviar.
 - **Acentos** (22/12/2026): nome de arquivo do Mac e texto colado dele podem trazer o acento separado da letra. Todo texto que chega
   (tela, API, apps, planilha do envio em massa e nome de arquivo) é gravado com os dois juntos (`ComposeAccents`, `Text::nfc`),
   menos a senha: separado, ele vira um quadradinho na trilha, e a busca não acha o nome.

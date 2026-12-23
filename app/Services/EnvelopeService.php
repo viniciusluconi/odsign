@@ -31,6 +31,7 @@ use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -657,6 +658,9 @@ class EnvelopeService
         ];
     }
 
+    /** Correções enviadas por hora em cada envelope. */
+    public const CORRECTIONS_PER_HOUR = 5;
+
     public function send(Envelope $envelope): void
     {
         if (! in_array($envelope->status, ['created', 'correct'], true)) {
@@ -666,6 +670,12 @@ class EnvelopeService
             throw ValidationException::withMessages(['envelope' => $errors]);
         }
         $corrected = $envelope->status === 'correct';
+        // Cada correção avisa de novo quem está na vez, sem o intervalo do Reenviar: a pessoa precisa saber que pode assinar.
+        $corrections = "envelope-corrections:{$envelope->id}";
+        if ($corrected && RateLimiter::tooManyAttempts($corrections, self::CORRECTIONS_PER_HOUR)) {
+            throw ValidationException::withMessages(['envelope' => 'Este envelope já teve '.self::CORRECTIONS_PER_HOUR.' correções enviadas na última hora, e cada uma avisa todos de novo. O que você mudou está guardado: envie a partir das '
+                .Dates::local(now()->addSeconds(RateLimiter::availableIn($corrections))->addMinute()->startOfMinute())->format('H:i').'.']);
+        }
         // A correção não é um envelope novo: não conta de novo no limite do mês (com o limite cheio, travaria o reenvio).
         if (! $corrected) {
             $this->assertMonthlyLimit($envelope);
@@ -700,6 +710,7 @@ class EnvelopeService
             ])->save();
         });
 
+        $corrected && RateLimiter::hit($corrections, 3600);
         $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, ['expires_at' => $envelope->expires_at?->toIso8601String()], $envelope->original_sha256);
         $this->webhooks->envelope($envelope, 'envelope.sent');
         $this->activateRoutingOrder($envelope, corrected: $corrected);
