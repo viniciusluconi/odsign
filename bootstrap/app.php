@@ -19,6 +19,7 @@ use App\Http\Middleware\RecordAccess;
 use App\Http\Middleware\ScanUploads;
 use App\Http\Middleware\SetTenant;
 use App\Http\Middleware\SuperadminViteDevServer;
+use App\Http\Middleware\ThrottleEachRoute;
 use App\Http\Middleware\ValidText;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
@@ -115,6 +116,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth.token' => AuthenticateToken::class,
             'scope' => EnsureTokenScope::class,
             'phone.verified' => EnsurePhoneVerified::class,
+            'throttle' => ThrottleEachRoute::class,
         ]);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: AuthenticateToken::class);
         // A versão mínima dos apps (Fase 4) vem antes do token: a versão antiga sempre recebe a mensagem para atualizar.
