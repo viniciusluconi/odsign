@@ -18,18 +18,28 @@ final class EnvelopeListModel {
     var items: [EnvelopeRow] { list.items }
     var loadingMore: Bool { list.loadingMore }
 
-    func reload(_ app: AppModel, scope: EnvelopeScope) async {
+    /// Ao voltar de um envelope, as páginas que já estavam na lista vêm de novo, e a pessoa continua onde estava; puxar para
+    /// atualizar recomeça do topo.
+    func reload(_ app: AppModel, scope: EnvelopeScope, fromTheTop: Bool = false) async {
         let query = Query(scope: scope, search: search)
         list.want(query)
         loading = !list.answered
         // A busca de antes termina depois desta começar: só a que a tela quer desliga o carregando.
         defer { if list.wanted == query { loading = false } }
         do {
-            let page = try await app.api.envelopes(scope: scope, search: query.search, page: 1)
+            let fetch = { (cursor: String?) in
+                try await app.api.envelopes(scope: scope, search: query.search, page: cursor.flatMap(Int.init) ?? 1).slice
+            }
+            let fresh = fromTheTop ? nil : try await list.reloaded(query, fetch: fetch)
+            let first = fromTheTop ? try await fetch(nil) : nil
             if Task.isCancelled {
                 return
             }
-            list.first(query, page.slice)
+            if let fresh {
+                list.replace(with: fresh)
+            } else if let first {
+                list.first(query, first)
+            }
             error = nil
         } catch is CancellationError {
             // Nova busca começou antes desta terminar.
@@ -117,7 +127,7 @@ struct EnvelopesView: View {
             .padding(.bottom, 32)
         }
         .scrollDismissesKeyboard(.interactively)
-        .refreshable { await model.reload(app, scope: app.envelopesScope) }
+        .refreshable { await model.reload(app, scope: app.envelopesScope, fromTheTop: true) }
         .task(id: EnvelopeListModel.Query(scope: app.envelopesScope, search: model.search)) {
             if !model.search.isEmpty {
                 try? await Task.sleep(nanoseconds: 350_000_000)

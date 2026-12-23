@@ -143,6 +143,8 @@ final class AppModel {
     var linkToConfirm: DeepLink?
     /// O envelope em montagem quando a sessão caiu, com o usuário dele: volta se a mesma pessoa entrar de novo.
     @ObservationIgnored private var keptEnvelope: (person: Int, request: NewEnvelopeRequest)?
+    /// Os arquivos que esperavam quando a sessão caiu, com o dono: o que chega depois, na entrada, é de quem entrar.
+    @ObservationIgnored private var keptFiles: (person: Int, files: [UploadFile])?
     @ObservationIgnored private var loadingAccount = false
     /// O que a escolha na gaveta faz depois que ela termina de fechar (a página nunca troca no meio da animação).
     @ObservationIgnored private var afterDrawerCloses: (() -> Void)?
@@ -250,6 +252,10 @@ final class AppModel {
         state = .signedIn
         let kept = keptEnvelope
         keptEnvelope = nil
+        if let files = keptFiles, files.person == session.data.user.id {
+            waitingFiles = files.files + waitingFiles
+        }
+        keptFiles = nil
         if kept != nil || !waitingFiles.isEmpty {
             // A tela de entrada termina de fechar antes de Preparar abrir por cima.
             try? await Task.sleep(nanoseconds: 600_000_000)
@@ -291,6 +297,7 @@ final class AppModel {
         waitingLink = nil
         waitingFiles = []
         keptEnvelope = nil
+        keptFiles = nil
         forgetSession()
         await finishLogouts()
     }
@@ -311,6 +318,10 @@ final class AppModel {
         guard state != .signedOut else { return }
         if let person = me?.user.id, let open = newEnvelope, [.editing, .sending].contains(open.model.stage) {
             keptEnvelope = (person, open)
+        }
+        if let person = me?.user.id, !waitingFiles.isEmpty {
+            keptFiles = (person, waitingFiles)
+            waitingFiles = []
         }
         forgetSession()
         loginError = APIError.unauthorized.message
@@ -623,6 +634,9 @@ final class AppModel {
             waitingLink = nil
             open(link)
         }
+        // Com um envelope em montagem na tela (o envio dele falhou, ou ele voltou com a sessão), o arquivo que chegou depois é
+        // de outro envio: espera este sair ou fechar.
+        guard ![.editing, .sending].contains(draftStage) else { return }
         let files = waitingFiles
         waitingFiles = []
         for file in files {
@@ -630,7 +644,15 @@ final class AppModel {
         }
     }
 
-    /// Um envio terminou: abre o que chegou no meio dele, e a confirmação do envio vira um aviso.
+    /// Preparar fechou, com o envelope enviado ou descartado: abre o que esperava por isso.
+    func envelopeClosed() {
+        if state == .signedIn {
+            openWaiting()
+        }
+    }
+
+    /// Um envio terminou: abre o que chegou no meio dele, e a confirmação do envio vira um aviso. Se ele falhou, os arquivos
+    /// esperam.
     func sendingFinished(_ model: NewEnvelopeModel) {
         guard waitingLink != nil || !waitingFiles.isEmpty else { return }
         if model.created != nil {

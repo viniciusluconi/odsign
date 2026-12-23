@@ -12,15 +12,25 @@ final class NotificationsModel {
     var items: [AppNotification] { list.items }
     var loadingMore: Bool { list.loadingMore }
 
-    func load(_ app: AppModel) async {
+    /// Ao voltar do envelope de um aviso, a pessoa continua onde estava; puxar para atualizar recomeça do topo.
+    func load(_ app: AppModel, fromTheTop: Bool = false) async {
         let filter = filter
         list.want(filter)
         loading = !list.answered
         defer { loading = false }
         do {
-            let page = try await app.api.notifications(filter: filter)
-            list.first(filter, page.slice)
-            app.summary = page.summary
+            var summary = app.summary
+            let fetch = { (cursor: String?) in
+                let page = try await app.api.notifications(filter: filter, cursor: cursor)
+                summary = page.summary
+                return page.slice
+            }
+            if fromTheTop {
+                list.first(filter, try await fetch(nil))
+            } else {
+                list.replace(with: try await list.reloaded(filter, fetch: fetch))
+            }
+            app.summary = summary
             error = nil
         } catch {
             list.fail(filter)
@@ -153,7 +163,7 @@ struct NotificationsView: View {
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 1)
         .animation(.default, value: model.items)
-        .refreshable { await model.load(app) }
+        .refreshable { await model.load(app, fromTheTop: true) }
         .task {
             await model.load(app)
             await model.markSeen(app)

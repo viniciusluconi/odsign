@@ -57,6 +57,21 @@ final class ListsTests: XCTestCase {
         XCTAssertEqual(model.items.map(\.subject), (1...40).map { "completed \($0)" }, "continua da página certa")
     }
 
+    /// Voltar de um envelope mantém o lugar na lista; puxar para atualizar recomeça do topo.
+    func testComingBackFromAnEnvelopeKeepsThePlace() async {
+        let server = TestServer(total: 45)
+        let app = await signedIn(server)
+        let model = EnvelopeListModel()
+        await model.reload(app, scope: .situation(.all))
+        await model.loadMore(app)
+        await model.loadMore(app)
+        await model.reload(app, scope: .situation(.all))
+        XCTAssertEqual(model.items.count, 45)
+        XCTAssertEqual(server.pages, ["all 1", "all 2", "all 3", "all 1", "all 2", "all 3"])
+        await model.reload(app, scope: .situation(.all), fromTheTop: true)
+        XCTAssertEqual(model.items.count, 20)
+    }
+
     func testAnotherListThatFailsDoesNotShowTheOldRows() async {
         let server = TestServer(total: 45)
         let app = await signedIn(server)

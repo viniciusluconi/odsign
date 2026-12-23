@@ -153,7 +153,7 @@ final class ArrivalsAppTests: XCTestCase {
         let task = Task { await sending.send(app) }
         await wait("o envio saiu") { server.calls.contains("POST envelopes") }
         app.received(file("Outro.pdf"))
-        XCTAssertEqual(app.toast?.message, "O documento abre quando o envio em curso terminar.")
+        XCTAssertEqual(app.toast?.message, "O documento abre depois deste envio.")
         app.open(.envelope(id))
         XCTAssertNil(app.linkToConfirm)
         XCTAssertTrue(app.newEnvelope?.model === sending)
@@ -163,6 +163,63 @@ final class ArrivalsAppTests: XCTestCase {
         XCTAssertEqual(app.toast?.message, "Envelope enviado.")
         XCTAssertEqual(names(app), ["Outro.pdf"])
         XCTAssertEqual(app.path, [.envelope(id)])
+    }
+
+    /// O envio falhou: o que chegou no meio dele é de outro envelope, e espera este sair ou fechar.
+    func testWhatArrivesWhileSendingNeverEntersTheEnvelopeThatFailed() async {
+        for discards in [false, true] {
+            let server = TestServer()
+            server.answer("POST envelopes", 422, #"{"message":"O limite do mês foi atingido.","errors":{}}"#)
+            server.close("POST envelopes")
+            let app = AppModel(mock: false, transport: server)
+            await app.start()
+            app.startNewEnvelope(files: [file("Contrato da Ana.pdf")])
+            let ana = app.newEnvelope!.model
+            ana.upsert(DraftRecipient(name: "Ana", email: "ana@x.test"))
+            let task = Task { await ana.send(app) }
+            await wait("o envio saiu") { server.calls.contains("POST envelopes") }
+            app.received(file("Contrato do Bruno.pdf"))
+            server.open("POST envelopes")
+            await task.value
+            XCTAssertEqual(ana.error, "O limite do mês foi atingido.")
+            XCTAssertEqual(names(app), ["Contrato da Ana.pdf"])
+
+            if discards {
+                app.newEnvelope = nil
+                app.envelopeClosed()
+            } else {
+                server.clearAnswers()
+                await ana.send(app)
+                XCTAssertEqual(ana.draft.files.map(\.filename), ["Contrato da Ana.pdf"])
+            }
+            XCTAssertEqual(names(app), ["Contrato do Bruno.pdf"], "depois dele, o do Bruno abre num envelope próprio")
+            XCTAssertEqual(app.newEnvelope?.model.draft.recipients.count, 0)
+        }
+    }
+
+    /// O arquivo que esperava a conta de uma pessoa não abre para outra que entra depois.
+    func testFileThatWaitedForOnePersonIsNotOpenedForAnother() async throws {
+        for person in [SampleData.me.user.id, SampleData.me.user.id + 1] {
+            KeychainStore().save("ods_teste")
+            let server = TestServer()
+            server.answer("POST envelopes", 401, "{}")
+            server.close("POST envelopes")
+            let app = AppModel(mock: false, transport: server)
+            await app.start()
+            app.startNewEnvelope(files: [file("Contrato.pdf")])
+            let sending = app.newEnvelope!.model
+            sending.upsert(DraftRecipient(name: "Ana", email: "ana@x.test"))
+            let task = Task { await sending.send(app) }
+            await wait("o envio saiu") { server.calls.contains("POST envelopes") }
+            app.received(file("Da mesma pessoa.pdf"))
+            server.open("POST envelopes")
+            await task.value
+            XCTAssertEqual(app.state, .signedOut)
+            await app.finishSignIn(try session(person: person))
+            app.newEnvelope = nil
+            app.envelopeClosed()
+            XCTAssertEqual(names(app), person == SampleData.me.user.id ? ["Da mesma pessoa.pdf"] : nil)
+        }
     }
 
     /// A sessão que cai no envio diz o motivo na entrada e devolve o envelope à mesma pessoa.

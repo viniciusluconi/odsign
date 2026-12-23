@@ -66,7 +66,7 @@ struct TemplatesView: View {
             .padding(.bottom, 32)
         }
         .scrollDismissesKeyboard(.interactively)
-        .refreshable { await load() }
+        .refreshable { await load(fromTheTop: true) }
         .task(id: search) {
             if !search.isEmpty {
                 try? await Task.sleep(nanoseconds: 350_000_000)
@@ -79,16 +79,23 @@ struct TemplatesView: View {
 
     private var items: [TemplateRow] { list.items }
 
-    private func load() async {
+    /// Ao voltar de um modelo, a pessoa continua onde estava; puxar para atualizar recomeça do topo.
+    private func load(fromTheTop: Bool = false) async {
         let search = search
         list.want(search)
         loading = true
         // A busca de antes termina depois desta começar: só a que a tela quer desliga o carregando.
         defer { if list.wanted == search { loading = false } }
         do {
-            let page = try await app.api.templates(search: search)
+            let fetch = { (cursor: String?) in try await app.api.templates(search: search, page: cursor.flatMap(Int.init) ?? 1).slice }
+            let first = fromTheTop ? try await fetch(nil) : nil
+            let fresh = fromTheTop ? nil : try await list.reloaded(search, fetch: fetch)
             if Task.isCancelled { return }
-            list.first(search, page.slice)
+            if let first {
+                list.first(search, first)
+            } else if let fresh {
+                list.replace(with: fresh)
+            }
             error = nil
         } catch is CancellationError {
             // Outra busca começou antes desta terminar.

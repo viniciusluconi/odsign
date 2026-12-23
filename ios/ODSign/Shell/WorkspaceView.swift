@@ -26,7 +26,7 @@ struct WorkspaceView: View {
             }
             .background(Theme.canvas.ignoresSafeArea())
         }
-        .fullScreenCover(item: $app.newEnvelope) { request in
+        .fullScreenCover(item: $app.newEnvelope, onDismiss: { app.envelopeClosed() }) { request in
             PrepareView(model: request.model)
                 .environment(app)
         }
