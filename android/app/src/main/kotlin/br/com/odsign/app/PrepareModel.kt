@@ -7,11 +7,13 @@ import br.com.odsign.core.api.ApiError
 import br.com.odsign.core.api.SendKey
 import br.com.odsign.core.domain.DraftStage
 import br.com.odsign.core.domain.PlainText
+import br.com.odsign.core.models.Contact
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.EnvelopeDetail
 import br.com.odsign.core.models.EnvelopeDraft
 import br.com.odsign.core.models.RecentRecipient
 import br.com.odsign.core.models.UploadFile
+import kotlinx.coroutines.CancellationException
 
 /** O envelope em montagem em Preparar; [whatsapp] é o Aceite via WhatsApp, e o modo do rascunho é o único que vale. */
 class PrepareModel(whatsapp: Boolean = false) {
@@ -70,6 +72,18 @@ class PrepareModel(whatsapp: Boolean = false) {
 
     suspend fun loadRecent(app: AppModel) {
         recent = runCatching { app.api.recentRecipients() }.getOrDefault(emptyList())
+    }
+
+    /** Os contatos da conta com o nome digitado; sem resposta, a pessoa segue digitando. */
+    suspend fun suggestContacts(app: AppModel, text: String): List<Contact> {
+        if (app.me?.features?.contacts?.available != true) return emptyList()
+        return try {
+            app.api.suggestedContacts(text)
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     /** Envia pelo processo do app ([AppModel.launch]): se Preparar fechar no meio, a pessoa fica sabendo como terminou. */

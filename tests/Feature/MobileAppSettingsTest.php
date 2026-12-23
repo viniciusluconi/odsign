@@ -196,8 +196,13 @@ class MobileAppSettingsTest extends TestCase
         $id = $this->as($token)->postJson('/api/app/contacts', ['name' => 'Bruno Lima', 'email' => 'Bruno@Cliente.test', 'phone' => '(11) 98765-4321'])->assertCreated()->json('data.id');
         $this->as($token)->postJson('/api/app/contacts', ['name' => ''])->assertStatus(422)->assertJsonValidationErrors(['name']);
         $this->as($token)->getJson('/api/app/contacts?q=bruno')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.email', 'bruno@cliente.test');
+        // As sugestões do nome em Preparar: antes, quem começa com o texto; sem o suggest (os apps publicados), por nome.
+        $other = $this->as($token)->postJson('/api/app/contacts', ['name' => 'Adriana Bruno'])->assertCreated()->json('data.id');
+        $this->assertSame(['Bruno Lima', 'Adriana Bruno'], $this->as($token)->getJson('/api/app/contacts?q=bru&suggest=1')->assertOk()->json('data.*.name'));
+        $this->assertSame(['Adriana Bruno', 'Bruno Lima'], $this->as($token)->getJson('/api/app/contacts?q=bru')->assertOk()->json('data.*.name'));
         $this->as($token)->putJson("/api/app/contacts/{$id}", ['name' => 'Bruno Lima Souza', 'email' => 'bruno@cliente.test'])->assertOk()->assertJsonPath('data.name', 'Bruno Lima Souza');
         $this->as($token)->deleteJson("/api/app/contacts/{$id}")->assertOk();
+        $this->as($token)->deleteJson("/api/app/contacts/{$other}")->assertOk();
         $this->assertSame(0, Contact::count());
 
         // Relatórios: os números do período.

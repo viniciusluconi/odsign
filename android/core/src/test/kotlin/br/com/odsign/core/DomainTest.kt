@@ -2,6 +2,7 @@ package br.com.odsign.core
 
 import br.com.odsign.core.domain.AuthMethod
 import br.com.odsign.core.domain.Channel
+import br.com.odsign.core.domain.ContactSuggestions
 import br.com.odsign.core.domain.EmailAddress
 import br.com.odsign.core.domain.FileNames
 import br.com.odsign.core.domain.EnvelopeStatus
@@ -285,5 +286,44 @@ class DomainTest {
         assertEquals("5511987654321", recipient.normalizedPhone)
         assertEquals(Channel.WHATSAPP, recipient.channel)
         assertEquals(AuthMethod.SELFIE, recipient.authMethod)
+    }
+
+    private fun contact(id: Int, name: String, email: String? = null, phone: String? = null, company: String? = null) = Contact(id, name, email, phone, null, company)
+
+    /** As sugestões do nome em Preparar: sem acentos, em qualquer ordem, e antes quem começa com o texto. */
+    @Test
+    fun contactSuggestions() {
+        val book = listOf(contact(1, "Adriana Sá"), contact(2, "Ana  Júlia"), contact(3, "Bruno Ana"), contact(4, "Carlos", "ana@x.test", company = "Ana Ltda"), contact(5, "José da Silva"))
+        fun names(text: String) = ContactSuggestions.best(book, text).map { it.name }
+        assertEquals("o e-mail e a empresa de outra pessoa não a trazem", listOf("Ana  Júlia", "Bruno Ana", "Adriana Sá"), names("ana"))
+        assertEquals(listOf("José da Silva"), names("silva JOSE"))
+        assertEquals(listOf("Ana  Júlia"), names("ana julia"))
+        assertEquals("a partir de 2 letras", emptyList<String>(), names("a"))
+        assertEquals("com @, vale o que o servidor achou", listOf("Carlos"), ContactSuggestions.best(listOf(book[3]), "ana@x").map { it.name })
+        assertEquals(5, ContactSuggestions.best((1..9).map { contact(it, "Ana $it") }, "ana").size)
+    }
+
+    /** O contato escolhido troca a pessoa toda, e a forma de envio segue o que ele tem, como no site. */
+    @Test
+    fun aChosenContactFillsTheRecipient() {
+        fun options(vararg channels: Channel) =
+            Capabilities(emptyList(), Channel.entries.map { CapabilityOption(it.raw, it.label, it in channels, null) }, emptyList(), 10, 25)
+        fun fill(email: String?, phone: String?, from: Channel, capabilities: Capabilities, auth: AuthMethod = AuthMethod.LINK): DraftRecipient {
+            val filled = DraftRecipient(name = "Ma", email = "outra@x.test", kind = RecipientKind.VIEWER, channel = from, authMethod = auth)
+                .filledWith(contact(1, "Marcos", email, phone), capabilities)
+            assertEquals("Marcos", filled.name)
+            assertEquals(email.orEmpty(), filled.email)
+            assertEquals(RecipientKind.VIEWER, filled.kind)
+            return filled
+        }
+        val phone = "5561998765432"
+        assertEquals(Channel.WHATSAPP, fill("m@x.test", phone, Channel.EMAIL, options(Channel.EMAIL, Channel.WHATSAPP)).channel)
+        assertEquals("sem o WhatsApp, o padrão é o e-mail", Channel.EMAIL, fill("m@x.test", phone, Channel.EMAIL, options(Channel.EMAIL, Channel.SMS)).channel)
+        assertEquals("só com celular", Channel.SMS, fill(null, phone, Channel.EMAIL, options(Channel.EMAIL, Channel.SMS)).channel)
+        assertEquals(phone, fill(null, phone, Channel.EMAIL, options(Channel.EMAIL, Channel.SMS)).normalizedPhone)
+        assertEquals("sem celular", Channel.EMAIL, fill("m@x.test", null, Channel.WHATSAPP, options(Channel.EMAIL, Channel.WHATSAPP)).channel)
+        assertEquals("o código por e-mail pede o e-mail", Channel.EMAIL, fill("m@x.test", phone, Channel.EMAIL, options(Channel.EMAIL, Channel.WHATSAPP), AuthMethod.EMAIL).channel)
+        assertEquals(AuthMethod.LINK, fill(null, phone, Channel.EMAIL, options(Channel.EMAIL, Channel.WHATSAPP), AuthMethod.EMAIL).authMethod)
+        assertEquals("só com o nome, nada muda", Channel.WHATSAPP, fill(null, null, Channel.WHATSAPP, options(Channel.EMAIL, Channel.WHATSAPP)).channel)
     }
 }

@@ -382,6 +382,12 @@ public final class APIClient: Sendable {
         try await send("GET", "contacts", query: Self.listQuery(search: search, page: page), as: Page<Contact>.self)
     }
 
+    /// As sugestões do nome em Preparar: antes, os contatos que começam com o texto.
+    public func suggestedContacts(for text: String) async throws -> [Contact] {
+        let query = Self.listQuery(search: text, page: 1) + [URLQueryItem(name: "suggest", value: "1")]
+        return ContactSuggestions.best(try await send("GET", "contacts", query: query, as: Page<Contact>.self).data, for: text)
+    }
+
     public func createContact(_ input: ContactInput) async throws -> ContactResult {
         try await send("POST", "contacts", json: input.body)
     }
