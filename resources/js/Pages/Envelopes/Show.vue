@@ -21,6 +21,7 @@ import VoidDialog from '@/Components/VoidDialog.vue';
 import CorrectDialog from '@/Components/CorrectDialog.vue';
 import MoveDialog from '@/Components/MoveDialog.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import { http } from '@/lib/http';
 import { copyText } from '@/lib/clipboard';
 import { useFeature } from '@/composables/useFeature';
@@ -365,7 +366,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 <UiDetail stacked class="md:col-span-2" label="Hash SHA-256 (original / assinado)"><span class="text-xs leading-5 font-medium break-all">{{ e.original_sha256 ?? '—' }}<br />{{ e.final_sha256 ?? '—' }}</span></UiDetail>
             </dl>
             <h3 class="ods-section-title mt-6 mb-2">Atividades</h3>
-            <div class="ods-list--bleed relative overflow-x-auto">
+            <UiTableScroll class="ods-list--bleed" label="Atividades">
                 <!-- Celular: hora e atividade, com quem agiu embaixo da hora (as demais colunas ficam escondidas; na impressão, todas). -->
                 <table class="ods-table">
                     <thead>
@@ -383,7 +384,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </UiTableScroll>
         </UiModal>
 
         <UiModal v-model:open="docsOpen" :title="docsSelfie ? `Selfie com documento de ${docsOf?.name ?? ''}` : `Documento pessoal de ${docsOf?.name ?? ''}`" size="lg">

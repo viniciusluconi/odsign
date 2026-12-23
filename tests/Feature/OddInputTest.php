@@ -87,6 +87,12 @@ class OddInputTest extends TestCase
         $this->assertSame('contrato de prestação.pdf', $envelope->documents()->sole()->name);
     }
 
+    public function test_a_list_in_place_of_a_phone_number_is_an_error_in_the_field(): void
+    {
+        $this->post(route('contacts.store'), ['name' => 'Ana', 'phone' => ['11987654321']])->assertSessionHasErrors('phone');
+        $this->put(route('superadmin.users.update', User::factory()->create()), ['name' => 'Ana', 'phone' => ['11987654321']])->assertSessionHasErrors('phone');
+    }
+
     public function test_the_empty_ones_stay_at_the_end_of_the_list_in_any_order(): void
     {
         $user = auth()->user();
