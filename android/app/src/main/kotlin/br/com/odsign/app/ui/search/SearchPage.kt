@@ -43,21 +43,27 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
+/** O que foi digitado e o que apareceu, enquanto a busca está aberta: ao voltar de um envelope, a pessoa continua onde estava. */
+class SearchModel {
+    var query by mutableStateOf("")
+    val pages = PagedModel<EnvelopeRow, String>({ it.id }, AppModel::isStale) { app, text, cursor ->
+        app.api.envelopes(EnvelopeFilter.ALL, text, cursor?.toInt() ?: 1).slice
+    }
+}
+
 /**
  * Pesquisar (a busca da barra superior do web, que no celular abre pelo ícone): a pílula com o foco já nela e os
  * envelopes encontrados em qualquer situação e data, pelo assunto ou pelo nome ou e-mail de um destinatário.
  */
 @Composable
-fun SearchPage(app: AppModel) {
-    var query by remember { mutableStateOf("") }
-    val pages = remember {
-        PagedModel<EnvelopeRow, String>({ it.id }) { app, text, cursor -> app.api.envelopes(EnvelopeFilter.ALL, text, cursor?.toInt() ?: 1).slice }
-    }
+fun SearchPage(app: AppModel, model: SearchModel) {
+    val query = model.query
+    val pages = model.pages
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (model.query.isEmpty()) runCatching { focus.requestFocus() } }
     LaunchedEffect(Unit) {
-        snapshotFlow { query.trim() }.distinctUntilChanged().collectLatest { text ->
+        snapshotFlow { model.query.trim() }.distinctUntilChanged().collectLatest { text ->
             if (text.length < 2) {
                 pages.clear()
                 return@collectLatest
@@ -70,9 +76,9 @@ fun SearchPage(app: AppModel) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.contentWidth().fillMaxSize().imePadding()) {
             SearchPill(
-                query, { query = it }, "Pesquisar envelopes",
+                query, { model.query = it }, "Pesquisar envelopes",
                 Modifier.padding(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 16.dp).focusRequester(focus),
-                testTag = "search-field", onClear = { query = "" },
+                testTag = "search-field", onClear = { model.query = "" },
             )
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f).testTagged("search-results"), state = pages.scroll,

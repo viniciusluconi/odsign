@@ -256,6 +256,55 @@ class ArrivalsAppTest {
         }
     }
 
+    /** Compartilhado com o app aberto sem rede: a sessão tinha terminado, e o arquivo é de quem usou o app por último. */
+    @Test
+    fun fileSharedOfflineIsNotOpenedForAnother() = runTest(UnconfinedTestDispatcher()) {
+        for (samePerson in listOf(true, false)) {
+            val prefs = MemoryPreferences()
+            val tokens = MemoryTokens("ods_teste")
+            model(backgroundScope, mock = false, transport = Server(), tokens = tokens, prefs = prefs).start()
+
+            val server = Server().apply { offline = true }
+            val app = model(backgroundScope, mock = false, transport = server, tokens = tokens, prefs = prefs)
+            app.start()
+            app.receivedFile(file("Contrato da Ana.pdf"))
+            server.offline = false
+            server.answers["GET me"] = HttpResponse(401, "{}".toByteArray())
+            app.onForeground()
+            assertEquals(SessionState.SignedOut, app.state)
+            if (!samePerson) server.answers["POST auth/login"] = signedInAs(SampleData.me.user.id + 1)
+            app.enter()
+            assertEquals(if (samePerson) listOf("Contrato da Ana.pdf") else null, app.files())
+        }
+    }
+
+    /** O que espera aparece em Preparar; compartilhado de novo, não entra no envelope aberto, que é de outra pessoa. */
+    @Test
+    fun whatWaitsIsShownAndNeverGoesToTheOpenEnvelope() = runTest(UnconfinedTestDispatcher()) {
+        val server = Server().apply {
+            gates["POST envelopes"] = CompletableDeferred()
+            answers["POST envelopes"] = HttpResponse(422, """{"message":"O limite do mês foi atingido.","errors":{}}""".toByteArray())
+        }
+        val app = model(backgroundScope, mock = false, transport = server, tokens = MemoryTokens("ods_teste"))
+        app.start()
+        app.startNewEnvelope(file("Contrato da Ana.pdf"))
+        val ana = app.newEnvelope!!.model
+        ana.upsert(DraftRecipient(name = "Ana", email = "ana@x.test"))
+        assertNull(app.waitingNotice)
+        app.launch { ana.send(app) }
+        app.receivedFile(file("Contrato do Bruno.pdf"))
+        server.gates["POST envelopes"]!!.complete(Unit)
+        assertEquals("“Contrato do Bruno.pdf” abre depois deste envelope.", app.waitingNotice)
+        app.receivedFile(file("Contrato do Bruno.pdf"))
+        assertEquals(app.waitingNotice, app.toast?.message)
+        assertEquals(listOf("Contrato da Ana.pdf"), app.files())
+        app.receivedFile(file("Anexo da Ana.pdf"))
+        assertEquals("outro arquivo entra, como sempre", listOf("Contrato da Ana.pdf", "Anexo da Ana.pdf"), app.files())
+        app.closeEnvelope()
+        assertEquals(listOf("Contrato do Bruno.pdf"), app.files())
+        assertNull(app.waitingNotice)
+    }
+
     /** A sessão que cai no envio diz o motivo na entrada e devolve o envelope à mesma pessoa. */
     @Test
     fun sessionThatEndsKeepsTheEnvelopeForTheSamePerson() = runTest(UnconfinedTestDispatcher()) {

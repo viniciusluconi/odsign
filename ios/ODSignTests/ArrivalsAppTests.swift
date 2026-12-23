@@ -197,6 +197,52 @@ final class ArrivalsAppTests: XCTestCase {
         }
     }
 
+    /// Compartilhado com o app aberto sem rede: a sessão tinha terminado, e o arquivo é de quem usou o app por último.
+    func testFileSharedOfflineIsNotOpenedForAnother() async throws {
+        for person in [SampleData.me.user.id, SampleData.me.user.id + 1] {
+            KeychainStore().save("ods_teste")
+            await AppModel(mock: false, transport: TestServer()).start()
+            let server = TestServer()
+            server.offline = true
+            let app = AppModel(mock: false, transport: server)
+            await app.start()
+            app.received(file("Contrato da Ana.pdf"))
+            server.offline = false
+            server.answer("GET me", 401, "{}")
+            await app.ensureAccount()
+            XCTAssertEqual(app.state, .signedOut)
+            await app.finishSignIn(try session(person: person))
+            await wait("a entrada terminou") { person != SampleData.me.user.id || app.newEnvelope != nil }
+            XCTAssertEqual(names(app), person == SampleData.me.user.id ? ["Contrato da Ana.pdf"] : nil)
+        }
+    }
+
+    /// O que espera aparece em Preparar; compartilhado de novo, não entra no envelope aberto, que é de outra pessoa.
+    func testWhatWaitsIsShownAndNeverGoesToTheOpenEnvelope() async {
+        let server = TestServer()
+        server.answer("POST envelopes", 422, #"{"message":"O limite do mês foi atingido.","errors":{}}"#)
+        server.close("POST envelopes")
+        let app = AppModel(mock: false, transport: server)
+        await app.start()
+        app.startNewEnvelope(files: [file("Contrato da Ana.pdf")])
+        let ana = app.newEnvelope!.model
+        ana.upsert(DraftRecipient(name: "Ana", email: "ana@x.test"))
+        XCTAssertNil(app.waitingNotice)
+        let task = Task { await ana.send(app) }
+        await wait("o envio saiu") { server.calls.contains("POST envelopes") }
+        app.received(file("Contrato do Bruno.pdf"))
+        server.open("POST envelopes")
+        await task.value
+        XCTAssertEqual(app.waitingNotice, "“Contrato do Bruno.pdf” abre depois deste envelope.")
+        app.received(file("Contrato do Bruno.pdf"))
+        XCTAssertEqual(app.toast?.message, app.waitingNotice)
+        XCTAssertEqual(ana.draft.files.map(\.filename), ["Contrato da Ana.pdf"])
+        app.newEnvelope = nil
+        app.envelopeClosed()
+        XCTAssertEqual(names(app), ["Contrato do Bruno.pdf"])
+        XCTAssertNil(app.waitingNotice)
+    }
+
     /// O arquivo que esperava a conta de uma pessoa não abre para outra que entra depois.
     func testFileThatWaitedForOnePersonIsNotOpenedForAnother() async throws {
         for person in [SampleData.me.user.id, SampleData.me.user.id + 1] {
