@@ -102,6 +102,16 @@ class PagedListTest {
         }
     }
 
+    /** O que a pessoa mudou e já não é desta lista sai do resto, em vez de ficar com a situação antiga. */
+    @Test
+    fun whatNoLongerBelongsLeavesTheRest() {
+        val old = PagedList<Int, String>().wanting("em curso").first("em curso", slice(1..160, "9"))
+        val fresh = PagedList<Int, String>().wanting("em curso").first("em curso", slice(1..100, "6"))
+        val list = old.startingWith(fresh, stale = { it == 150 }) { it }
+        assertEquals((1..160) - 150, list.items)
+        assertEquals("a página anterior vem de novo", "8", list.nextToAsk)
+    }
+
     /** Puxar para atualizar com a página seguinte a caminho: ela só entra se ainda continua a lista. */
     @Test
     fun refreshWhileTheNextPageLoads() {

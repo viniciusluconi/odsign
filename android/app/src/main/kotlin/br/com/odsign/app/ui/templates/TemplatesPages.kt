@@ -75,14 +75,20 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
+/** A lista e a busca ficam guardadas ao trocar de página ou voltar de um modelo. */
+class TemplateListModel {
+    var search by mutableStateOf("")
+    val pages = PagedModel<TemplateRow, String>({ it.id }) { app, text, cursor -> app.api.templates(text, cursor?.toInt() ?: 1).slice }
+}
+
 /** Modelos (Templates/Index.vue): a lista da conta com a busca; o toque abre o modelo. Criar e editar seguem no site. */
 @Composable
-fun TemplatesPage(app: AppModel) {
-    var search by remember { mutableStateOf("") }
-    val pages = remember { PagedModel<TemplateRow, String>({ it.id }) { app, text, cursor -> app.api.templates(text, cursor?.toInt() ?: 1).slice } }
+fun TemplatesPage(app: AppModel, model: TemplateListModel) {
+    val search = model.search
+    val pages = model.pages
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        snapshotFlow { search }.distinctUntilChanged().collectLatest { text ->
+        snapshotFlow { model.search }.distinctUntilChanged().collectLatest { text ->
             if (text.isNotEmpty()) delay(300)
             pages.reload(app, text)
         }
@@ -96,7 +102,7 @@ fun TemplatesPage(app: AppModel) {
                 contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 24.dp),
             ) {
                 item { PageHeader("Modelos", description = "Use um modelo para enviar o mesmo documento com os papéis já definidos.") }
-                item { SearchPill(search, { search = it }, "Pesquisar modelos", Modifier.padding(vertical = 16.dp), onClear = { search = "" }) }
+                item { SearchPill(search, { model.search = it }, "Pesquisar modelos", Modifier.padding(vertical = 16.dp), onClear = { model.search = "" }) }
                 pages.error?.let { error ->
                     item { Callout(error, Modifier.padding(bottom = 16.dp), actionTitle = "Tentar de novo", action = { scope.launch { pages.refresh(app) } }) }
                 }

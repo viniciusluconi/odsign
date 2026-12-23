@@ -75,6 +75,16 @@ public enum Arrivals {
         }
     }
 
+    /// O que está guardado, em Preparar: sem isso, quem não acha o documento compartilha de novo.
+    public static func waitingNotice(_ filenames: [String]) -> String? {
+        guard let first = filenames.first else { return nil }
+        switch filenames.count {
+        case 1: return "“\(first)” abre depois deste envelope."
+        case 2: return "“\(first)” e mais 1 documento abrem depois deste envelope."
+        default: return "“\(first)” e mais \(filenames.count - 1) documentos abrem depois deste envelope."
+        }
+    }
+
     public static func link(session: SessionStage, draft: DraftStage) -> Link {
         switch session {
         case .starting, .signedOut, .suspended: return .wait

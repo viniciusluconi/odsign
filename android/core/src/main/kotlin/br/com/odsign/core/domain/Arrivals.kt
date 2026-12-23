@@ -68,6 +68,14 @@ object Arrivals {
         }
     }
 
+    /** O que está guardado, em Preparar: sem isso, quem não acha o documento compartilha de novo. */
+    fun waitingNotice(filenames: List<String>): String? = when (filenames.size) {
+        0 -> null
+        1 -> "“${filenames[0]}” abre depois deste envelope."
+        2 -> "“${filenames[0]}” e mais 1 documento abrem depois deste envelope."
+        else -> "“${filenames[0]}” e mais ${filenames.size - 1} documentos abrem depois deste envelope."
+    }
+
     fun link(session: SessionStage, draft: DraftStage): Link = when (session) {
         SessionStage.STARTING, SessionStage.SIGNED_OUT, SessionStage.SUSPENDED -> Link.WAIT
         SessionStage.WITHOUT_ACCOUNT, SessionStage.READY -> when (draft) {

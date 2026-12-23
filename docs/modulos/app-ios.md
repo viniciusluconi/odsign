@@ -96,7 +96,12 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
 
 - **Celular:** o número guardado (dígitos com o código do país) entra no campo por `PhoneNumber.editable`: o brasileiro com a
   máscara e o de outro país com o "+", como o `phoneFieldValue` do site. Vale nos recentes, nos contatos, nos papéis do modelo
-  e na agenda do aparelho; sem o "+", o servidor leria o número como brasileiro.
+  e na agenda do aparelho; sem o "+", o servidor leria o número como brasileiro. Ao digitar, a máscara nunca tira o cursor do
+  lugar: no Android, ele fica atrás dos mesmos algarismos (`PhoneField`); no iPhone, em que trocar o texto leva o cursor para o
+  fim, a correção no meio fica como foi digitada (`PhoneNumber.typing(_:previous:)`). Com o celular completo, o algarismo a mais
+  é ignorado.
+- **Caixas do código** (`OneTimeCode`): o cursor não aparece nelas, então cada algarismo entra no fim, também depois de um toque
+  no meio, e colar um código inteiro troca o que havia.
 - **Texto** (`PlainText`): o nome do arquivo e o que vai no envio saem com o acento junto da letra (NFC), porque o arquivo do iPhone ou
   do Mac pode vir com ele separado, e a busca não o acharia; os limites (assunto, motivos) contam como o servidor, em que um emoji
   usa vários caracteres, e o corte não parte uma letra.
@@ -112,7 +117,9 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
 - **O que chega de fora do app** (`Arrivals`: o arquivo do Compartilhar, o link e o aviso tocado) espera a conta carregar, a
   pessoa entrar, a conta ser reativada ou o envio em curso terminar. Com Preparar aberto, o arquivo entra no envelope em
   montagem, e o link ou o aviso pergunta antes de descartar (Descartar e abrir). O arquivo que chegou no meio de um envio é de
-  outro envelope: se o envio falha, ele espera este sair ou fechar, e nunca abre para outra pessoa que entre depois.
+  outro envelope: se o envio falha, ele espera este sair ou fechar, e nunca abre para outra pessoa que entre depois (o dono é
+  quem usou o app por último, também com o app aberto sem rede). Enquanto espera, Preparar diz o nome dele e que abre depois;
+  compartilhado de novo, ele não entra no envelope aberto.
 - **Aberto sem rede:** o app entra sem a conta, e o `ensureAccount` a carrega quando a rede volta: ao carregar o Início (também
   ao puxar para atualizar), ao abrir a gaveta e ao voltar para o app. As opções de entrar que não vieram são lidas de novo ao
   abrir o painel da entrada.
@@ -120,7 +127,8 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
   perto do fim, uma vez só; a resposta de outra lista (outra situação, aba ou busca) é descartada; sem resposta boa aparece só
   o erro, com o Tentar de novo, nunca o "Nenhum … ainda". Ao voltar de um envelope ou de um modelo, a lista vem de novo (até 5
   páginas) e a pessoa continua onde estava, com o resto emendado depois do último item que veio de novo (o que mudou e subiu
-  para o topo não leva os outros junto); puxar para atualizar recomeça do topo. Sair da tela ou trocar de lista antes da
+  para o topo não leva os outros junto); o envelope aberto que já não é da situação sai dela; puxar para atualizar recomeça do topo. A busca começa vazia ao
+  ser aberta de novo. Sair da tela ou trocar de lista antes da
   resposta não é erro, e a lista que a tela quer segue carregando até a resposta dela.
 - **Usar modelo:** cada pessoa vai com o `id` do papel que ocupa. No modelo só com o documento, sem papéis, a tela pergunta quem
   recebe (de 1 a 50 pessoas, com o Adicionar destinatário), e essas vão sem `id`.

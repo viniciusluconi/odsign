@@ -68,6 +68,7 @@ final class NotificationsModel {
     }
 
     func apply(_ action: NotificationAction, ids: [Int]?, _ app: AppModel) async {
+        let shown = filter, before = items
         list.items = action.applied(to: items, ids: ids, filter: filter)
         do {
             let update = try await app.api.updateNotifications(action, ids: ids)
@@ -75,6 +76,11 @@ final class NotificationsModel {
             await app.updateBadge()
         } catch {
             app.show(error)
+            // O que não mudou no servidor volta ao lugar, também muito abaixo, onde a lista não vem de novo.
+            if filter == shown {
+                let known = Set(before.map(\.id))
+                list.items = before + items.filter { !known.contains($0.id) }
+            }
             await load(app)
         }
     }

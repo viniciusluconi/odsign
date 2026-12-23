@@ -174,10 +174,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
         if (created != null) {
             Column(Modifier.fillMaxSize()) {
                 FocusBar("Enviado", onClose)
-                SentView(created, onOpen = {
-                    onClose()
-                    app.open(DeepLink.Envelope(created.id))
-                }, onNew = { app.startNewEnvelope(whatsapp = whatsapp) })
+                SentView(created, onOpen = { app.discardAndOpen(DeepLink.Envelope(created.id)) }, onNew = { app.startNewEnvelope(whatsapp = whatsapp) })
             }
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -195,6 +192,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                                 tone = Tone.ACCENT, title = "Aceite via WhatsApp",
                             )
                         }
+                        app.waitingNotice?.let { Callout(it, tone = Tone.ACCENT) }
                         // As conferências antes de enviar ficam no topo, onde a tela volta ao tocar em Enviar.
                         if (problems.isNotEmpty()) ProblemList(problems, title = "Antes de enviar")
                         model.error?.let { Callout(it) }

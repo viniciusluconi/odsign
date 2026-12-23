@@ -79,11 +79,15 @@ class NotificationsModel {
     }
 
     suspend fun apply(action: NotificationAction, ids: List<Int>?, app: AppModel) {
+        val shown = filter
+        val before = items
         pages.edit { action.applied(it, ids, filter) }
         try {
             app.summary = app.api.updateNotifications(action, ids).data
         } catch (failure: Exception) {
             app.show(failure)
+            // O que não mudou no servidor volta ao lugar, também muito abaixo, onde a lista não vem de novo.
+            if (filter == shown) pages.edit { now -> (before + now).distinctBy { it.id } }
             load(app)
         }
     }
