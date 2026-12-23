@@ -356,6 +356,19 @@ class DocumentInvariantTest extends TestCase
         }
     }
 
+    /** O bit "invisível" só vale para um tipo de anotação que o leitor não conhece: o campo e o carimbo com ele aparecem na tela e ficam. */
+    public function test_a_field_with_the_invisible_bit_stays_as_on_the_screen(): void
+    {
+        $pdf = new SamplePdf;
+        $drawing = $pdf->drawing('0 0 20 20 re f', 20, 20);
+        $kinds = ['/Subtype /Widget /FT /Tx /T (a) /V (x) /F 5', '/Subtype /Stamp /F 1', '/Subtype /Widget /FT /Tx /T (b) /V (x) /F 3', '/Subtype /Desconhecido /F 1'];
+        $annots = array_map(fn (string $entry, int $i) => $pdf->add("<< /Type /Annot {$entry} /AP << /N {$drawing} 0 R >> /Rect [".(40 + 50 * $i).' 300 '.(60 + 50 * $i).' 320] >>'), $kinds, range(0, 3));
+        $pdf->catalog['AcroForm'] = "<< /Fields [{$annots[0]} 0 R {$annots[2]} 0 R] >>";
+        foreach ($this->everywhere($pdf->page(SamplePdf::text(71, 700, 'Contrato'), annots: $annots)->bytes()) as $where => $bytes) {
+            $this->assertSame([true, true, false, false], $this->marked($bytes, 4), $where);
+        }
+    }
+
     /** Caixas que deixam o desenho para o leitor: as vazias ficam no documento, com o contorno que a tela mostra, e não só a marcada. */
     public function test_empty_boxes_without_a_drawing_stay_in_the_document(): void
     {
@@ -432,6 +445,29 @@ class DocumentInvariantTest extends TestCase
             $this->assertStringNotContainsString('custos.txt', $bytes, $where);
             $this->assertStringNotContainsString('EmbeddedFile', $bytes, $where);
             $this->assertStringContainsString('CONTRATO', $this->words($bytes), $where);
+        }
+    }
+
+    /** O mesmo para o arquivo citado fora da lista de anexos: numa página, na estrutura, num campo ou num desenho; e para o campo oculto. */
+    public function test_files_mentioned_elsewhere_and_hidden_fields_never_reach_who_signs(): void
+    {
+        $pdf = new SamplePdf;
+        $file = $pdf->stream('CUSTO INTERNO: R$ 1.200,00', '/Type /EmbeddedFile');
+        $spec = $pdf->add("<< /Type /Filespec /F (custos.txt) /UF (custos.txt) /EF << /F {$file} 0 R >> >>");
+        $pdf->catalog['StructTreeRoot'] = "<< /Type /StructTreeRoot /K << /S /P /AF [{$spec} 0 R] >> >>";
+        $drawing = $pdf->stream('60 60 20 20 re f', "/Type /XObject /Subtype /Form /BBox [0 0 595 842] /AF [{$spec} 0 R]");
+        $field = $pdf->add("<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /F 4 /AF {$spec} 0 R /Rect [71 40 271 56] >>");
+        $hidden = $pdf->add('<< /Type /Annot /Subtype /Widget /FT /Tx /T (b) /V (MARGEM INTERNA) /F 2 /Rect [300 40 400 56] >>');
+        $pdf->catalog['AcroForm'] = "<< /Fields [{$field} 0 R {$hidden} 0 R] >>";
+        $original = $pdf->page(SamplePdf::contract(more: "/X1 Do\n"), annots: [$field, $hidden], extra: "/AF [{$spec} 0 R]", resources: "/XObject << /X1 {$drawing} 0 R >>")->bytes();
+        $this->assertStringContainsString('MARGEM INTERNA', $original);
+        [$screen, $final] = $this->finish(['com-anexo' => $original]);
+        foreach (['tela' => $screen[0], 'final' => $final, 'guardado como veio' => app(PdfService::class)->delivered($original)] as $where => $bytes) {
+            foreach (['custos.txt', 'EmbeddedFile', 'MARGEM INTERNA'] as $text) {
+                $this->assertStringNotContainsString($text, $bytes, $where);
+            }
+            $this->assertStringContainsString('CONTRATO', $this->words($bytes), $where);
+            $this->assertGreaterThan(300, $this->inked($this->draw($bytes)[0], 60, 842 - 80, 20, 20), "{$where}: o desenho fica");
         }
     }
 

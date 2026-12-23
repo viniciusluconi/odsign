@@ -37,11 +37,19 @@ class PageAnnotations
     /** Tudo o que um PDF pode trazer por cima da página, fora os links e os campos. */
     public const TYPES = [...self::MARKUP, 'Text', 'Popup', 'Stamp', 'Caret', 'FileAttachment', 'Redact', 'Sound', 'Movie', 'Screen', 'RichMedia', 'Watermark', '3D'];
 
-    /** Sem desenho a juntar à página, ficam no arquivo: links e campos em branco. O resto sai (comentários, anexos, sons). */
+    /** Sem desenho a juntar à página, ficam no arquivo: links e campos em branco. O resto sai (comentários, anexos, sons), e o oculto também. */
     protected const KEPT = ['Link', 'Widget'];
 
-    /** Bits de /F que tiram a anotação da tela: invisível, oculta e só para impressão. */
-    protected const HIDDEN = 1 | 2 | 32;
+    /** Bits de /F que tiram a anotação da tela: oculta e só para impressão. */
+    protected const HIDDEN = 2 | 32;
+
+    /** O bit "invisível" só esconde um tipo que o leitor não conhece; nestes, a tela o ignora. */
+    protected const INVISIBLE = 1;
+
+    protected const KNOWN = [...self::MARKUP, ...self::KEPT, 'Text', 'Stamp', 'Caret', 'FileAttachment', 'Sound', 'Screen', 'RichMedia'];
+
+    /** Arquivo embutido, no PDF que o qpdf escreveu: a ligação para o conteúdo dele (/EF) e as listas de quem o cita (/AF). */
+    public const EMBEDDED = '~/EF (?:<<[^<>]*>>|\d+ \d+ R)|/AF (?:\[ ?(?:\d+ \d+ R ?)+\]|\d+ \d+ R)~';
 
     protected const MULTILINE = 1 << 12;
 
@@ -142,7 +150,7 @@ class PageAnnotations
     {
         $pdf = (string) file_get_contents($this->path);
         if (! $this->objects || ! preg_match_all('/startxref\s+(\d+)/', $pdf, $m)) {
-            return $pdf;
+            return $this->withoutFiles($pdf);
         }
         ksort($this->objects);
         $pdf = rtrim($pdf)."\n";
@@ -156,7 +164,7 @@ class PageAnnotations
         $trailer->value['Prev'] = PdfNumeric::create((int) end($m[1]));
         $start = strlen($pdf);
 
-        return $pdf."xref\n{$table}trailer\n".$this->write($trailer)."\nstartxref\n{$start}\n%%EOF\n";
+        return $this->withoutFiles($pdf."xref\n{$table}trailer\n".$this->write($trailer)."\nstartxref\n{$start}\n%%EOF\n");
     }
 
     // ---------------------------------------------------------------- leitura das páginas
@@ -177,15 +185,19 @@ class PageAnnotations
                 continue;
             }
             $type = $this->name($this->get($annot, 'Subtype'));
+            $flags = (int) $this->number($this->get($annot, 'F'));
             // Oculta, numa camada desligada ou a janela de um comentário: não é conteúdo da página.
-            $off = $this->inHiddenLayer($annot);
-            $shown = $type !== 'Popup' && ! $off && ! ((int) $this->number($this->get($annot, 'F')) & self::HIDDEN);
+            $shown = $type !== 'Popup' && ! $this->inHiddenLayer($annot) && ! ($flags & (in_array($type, self::KNOWN, true) ? self::HIDDEN : self::HIDDEN | self::INVISIBLE));
             $new = match (true) {
                 ! $shown => null,
                 $type === 'Widget' => $this->field($annot),
                 in_array($type, self::MARKUP, true) && ! $this->appearance($annot) => $this->markup($annot, (string) $type),
                 default => null,
             };
+            if ($shown && $flags & self::INVISIBLE && ($new || $this->appearance($annot))) {
+                $new = clone ($new ?? $annot); // o qpdf não leva para a página a anotação com esse bit
+                $new->value['F'] = PdfNumeric::create($flags & ~self::INVISIBLE);
+            }
             if ($new) {
                 if ($entry instanceof PdfIndirectObjectReference) {
                     $this->objects[$entry->value] = $this->write($new);
@@ -196,7 +208,7 @@ class PageAnnotations
             }
             $drawn = $shown && ($new || $this->appearance($annot) !== null);
             $this->visible = $this->visible || $drawn;
-            if (! $drawn && ($off || ! in_array($type, self::KEPT, true))) {
+            if (! $drawn && (! $shown || ! in_array($type, self::KEPT, true))) {
                 unset($list->value[$i]);
                 if ($entry instanceof PdfIndirectObjectReference) {
                     $this->objects[$entry->value] = 'null'; // outras partes do arquivo também apontam para ela
@@ -532,9 +544,13 @@ class PageAnnotations
 
     // ---------------------------------------------------------------- anexos do arquivo
 
-    /** Arquivos embutidos no PDF (uma planilha, por exemplo): a tela não os mostra, e quem assina os receberia sem saber. */
+    /**
+     * Arquivos embutidos no PDF (uma planilha, por exemplo): a tela não os mostra, e quem assina os receberia sem saber. Os citados fora
+     * da lista de anexos (numa página, num campo, na estrutura) perdem a ligação em contents(), e o qpdf não os leva.
+     */
     protected function attachments(PdfDictionary $trailer): void
     {
+        $this->notes = (bool) preg_match(self::EMBEDDED, (string) file_get_contents($this->path));
         $names = $this->get($this->catalog, 'Names');
         $embedded = $this->get($names, 'EmbeddedFiles') !== null;
         if (! $embedded && ! isset($this->catalog->value['AF'])) {
@@ -548,6 +564,12 @@ class PageAnnotations
         }
         $this->objects[(int) $trailer->value['Root']->value] = $this->write($this->catalog);
         $this->notes = true;
+    }
+
+    /** Tira a ligação para cada arquivo embutido, no mesmo número de bytes: o índice do PDF continua valendo. */
+    protected function withoutFiles(string $pdf): string
+    {
+        return preg_replace_callback(self::EMBEDDED, fn (array $m) => str_pad(substr($m[0], 0, 3).' null', strlen($m[0])), $pdf) ?? $pdf;
     }
 
     // ---------------------------------------------------------------- camadas
