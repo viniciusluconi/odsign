@@ -49,8 +49,9 @@ App                          app.odsign.com.br                                  
 - Conta ou usuário parado com token do aparelho: **403 `{code: inactive}`** (o app mostra "Acesso suspenso" e continua
   conectado); o pessoal segue com 401, como antes.
 - `user_devices`: um por token (nome, modelo, iOS, versão do app, token do APNs e ambiente sandbox/production). Sair
-  (`DELETE /api/app/sessions/current`) apaga o token e o aparelho; token de aparelho parado há 180 dias
-  (`ApiToken::DEVICE_IDLE_DAYS`) sai na limpeza diária (`model:prune`, 04:10).
+  (`DELETE /api/app/sessions/current`) apaga o token e o aparelho, como a troca da senha faz com os outros aparelhos
+  (`App\Services\Auth\UserSessions`, 22/12/2026); token de aparelho parado há 180 dias (`ApiToken::DEVICE_IDLE_DAYS`) sai na
+  limpeza diária (`model:prune`, 04:10).
 
 Rotas em `routes/api.php` (nomes `mobile.*`, **fora do contrato público da API v1**, que só cobre `api.*`):
 

@@ -18,12 +18,14 @@ class HomeController extends Controller
     public function __invoke(Request $request): Response
     {
         $u = $request->user();
-        $mine = Envelope::envelopes()->where(fn ($w) => $w->where('sender_id', $u->id)
+        // Só os da conta da pessoa: sem conta (ex.: Superadmin da plataforma), o Início abre vazio.
+        $envelopes = Envelope::envelopes()->where('account_id', $u->account_id);
+        $mine = (clone $envelopes)->where(fn ($w) => $w->where('sender_id', $u->id)
             ->orWhereHas('recipients', fn ($r) => $r->where('email', $u->email)->where('status', '!=', 'created')));
 
         // A vez da pessoa na própria consulta (como a pasta "Aguardando você" e o contador do menu): filtrada depois do
         // limite, uma assinatura pendente sumia do Início atrás de 5 envelopes mais novos em que ela ainda não tinha a vez.
-        $tasks = Envelope::envelopes()->whereIn('status', ['sent', 'delivered'])->with(['recipients', 'sender'])
+        $tasks = (clone $envelopes)->whereIn('status', ['sent', 'delivered'])->with(['recipients', 'sender'])
             ->whereHas('recipients', fn ($r) => $r->where('email', $u->email)->whereIn('status', ['sent', 'delivered'])
                 ->whereColumn('recipients.routing_order', 'envelopes.current_routing_order'))
             ->latest('updated_at')->limit(5)->get();
@@ -34,7 +36,7 @@ class HomeController extends Controller
             'overview' => [
                 'waiting' => (clone $mine)->where('sender_id', $u->id)->whereIn('status', ['sent', 'delivered'])->count(),
                 'expiring' => (clone $mine)->where('sender_id', $u->id)->whereIn('status', ['sent', 'delivered'])->whereNotNull('expires_at')->where('expires_at', '<=', now()->addDays(7))->count(),
-                'drafts' => Envelope::envelopes()->where('sender_id', $u->id)->where('status', 'created')->count(),
+                'drafts' => (clone $envelopes)->where('sender_id', $u->id)->where('status', 'created')->count(),
                 'completed' => (clone $mine)->where('status', 'completed')->where('completed_at', '>=', now()->subMonths(6))->count(),
             ],
             'onboarding' => $this->onboarding($u),

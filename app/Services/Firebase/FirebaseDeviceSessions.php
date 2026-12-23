@@ -64,6 +64,26 @@ class FirebaseDeviceSessions
     }
 
     /**
+     * Sessão nova para o aparelho que continua depois de um corte (UserSessions): vai na resposta e o app a guarda no lugar
+     * da anterior. Sem resposta do Firebase, o token volta a valer sozinho e o app liga a sessão de novo depois.
+     *
+     * @return array{id_token: string, refresh_token: string, expires_in: int}|null
+     */
+    public function renew(ApiToken $token, User $user): ?array
+    {
+        if (! $token->firebase_uid) {
+            return null;
+        }
+        TwoFactor::carry(request(), FirebaseAuth::claimsOf((string) request()->header(self::TOKEN)));
+        $session = $this->bind($token, $user);
+        if (! $session) {
+            $token->forceFill(['firebase_uid' => null])->saveQuietly();
+        }
+
+        return $session;
+    }
+
+    /**
      * Confere o pedido de um token ligado ao Firebase. Com a funcionalidade desligada, desfaz o vínculo e deixa passar.
      *
      * @return bool o pedido vale

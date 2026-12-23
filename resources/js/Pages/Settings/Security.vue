@@ -216,7 +216,7 @@ function sendPasswordLink() {
                         <p class="font-medium">E-mail e senha</p>
                         <p class="ods-list-detail break-all">{{ props.email }}</p>
                     </div>
-                    <UiButton size="sm" @click="openPassword">Alterar senha</UiButton>
+                    <UiButton v-if="!impersonating" size="sm" @click="openPassword">Alterar senha</UiButton>
                 </li>
                 <li v-if="logins.google" class="ods-list-item ods-list-item--actions">
                     <GoogleIcon :size="20" />
@@ -357,7 +357,7 @@ function sendPasswordLink() {
             <form id="password-form" class="space-y-6" @submit.prevent="savePassword">
                 <div>
                     <UiInput id="pw-current" v-model="pw.current_password" label="Senha atual" type="password" required autocomplete="current-password" :error="pw.errors.current_password" />
-                    <p v-if="!impersonating" class="mt-1.5 text-xs text-on-surface-variant">
+                    <p class="mt-1.5 text-xs text-on-surface-variant">
                         Não sabe a senha atual?
                         <UiButton variant="link" class="justify-start text-left" :loading="linkSending" @click="sendPasswordLink">Receba um link por e-mail para criar uma nova</UiButton>
                     </p>

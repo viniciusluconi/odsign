@@ -561,6 +561,19 @@ class TwoFactor
         return is_string($verified) && $verified !== '' ? ['ods_2fa' => $verified] : [];
     }
 
+    /**
+     * A sessão que substitui a atual (troca da senha) leva a segunda etapa já conferida nela.
+     *
+     * @param  array<string, mixed>  $claims  declarações do cookie ou do ID token da sessão atual
+     */
+    public static function carry(Request $request, array $claims): void
+    {
+        $verified = $claims['ods_2fa'] ?? $claims['firebase']['sign_in_second_factor'] ?? null;
+        if (is_string($verified)) {
+            $request->attributes->set(self::VERIFIED_ATTRIBUTE, $verified);
+        }
+    }
+
     // ── Apoio ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /** @return array{credential: string, enrollment: string}|null a segunda etapa pedida pelo Firebase neste pedido */

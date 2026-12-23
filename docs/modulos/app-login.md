@@ -141,8 +141,8 @@ Respostas (sempre 200, com `status`):
 - `POST /api/app/auth/password/code` com `{email}` responde sempre `200`
   `{message, ttl: 10, resend_in: 60}`, sem revelar se o e-mail existe. Se existir, um código de 6 dígitos vai para o
   e-mail.
-- `POST /api/app/auth/password/reset` com `{email, code, password, device}` → `signed_in` (a senha nova já vale e a
-  pessoa entra). Erros: `422` com `errors.code` (código errado ou expirado) ou `errors.password`.
+- `POST /api/app/auth/password/reset` com `{email, code, password, device}` → `signed_in` (a senha nova já vale, os
+  outros aparelhos e navegadores saem e a pessoa entra). Erros: `422` com `errors.code` (código errado ou expirado) ou `errors.password`.
 
 ### Cadastro (as mesmas três etapas do site)
 
@@ -180,6 +180,9 @@ Vale para os apps que mandam `X-ODSign-Session: firebase` (iOS 1.4.0 e Android 1
   - `{status: "legacy"}`: a funcionalidade foi desligada, o vínculo é desfeito e o app esquece a sessão e segue com o token.
   - `401`: a sessão acabou, e o app volta ao login.
   - Os apps renovam um minuto antes de vencer e quando recebem o `firebase_session`, uma vez, repetindo o pedido.
+- **Troca da senha** (`PUT /api/app/profile/password`, 22/12/2026): os outros aparelhos e os navegadores saem, e a resposta
+  traz `firebase` com a sessão nova deste aparelho, que o app guarda como em qualquer resposta. Sem resposta do Firebase, o
+  objeto não vem, o token volta a valer sozinho e a renovação seguinte responde `legacy`.
 - **Aparelho já conectado:** o `GET /me` traz `firebase_session`, que pode ser:
   - `active`;
   - `available`: o app chama `POST /api/app/auth/firebase/session`, sem a senha, e recebe `{status: "active", firebase}`;

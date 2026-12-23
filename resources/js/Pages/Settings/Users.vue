@@ -4,7 +4,7 @@ import UiDateCell from '@/Components/ui/UiDateCell.vue';
 import { computed, ref } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
-import { formatPhone, normalizePhone } from '@/lib/phone';
+import { formatPhone, normalizePhone, phoneFieldValue } from '@/lib/phone';
 import { Users as UsersIcon } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -24,8 +24,9 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 /**
  * Usuários da conta. Convidar pede só nome, e-mail e papel: a pessoa recebe por e-mail o convite com o link para criar a
  * própria senha (vale por `linkDays` dias e uma vez só). Ninguém define a senha de outra pessoa: na edição, o
- * administrador envia o link para criar uma nova (ou reenvia o convite, para quem ainda não entrou). Excluir é definitivo
- * (com confirmação): os envelopes, modelos e pastas da pessoa passam para quem exclui.
+ * administrador envia o link para criar uma nova (ou reenvia o convite, para quem ainda não entrou). O e-mail de login e o
+ * celular da própria pessoa trocam em Meu perfil, e o e-mail de outra só muda quando ela confirma pelo link. Excluir é
+ * definitivo (com confirmação): os envelopes, modelos e pastas da pessoa passam para quem exclui.
  */
 interface U {
     id: number;
@@ -50,9 +51,27 @@ const editing = ref<U | null>(null);
 const form = useForm({ name: '', email: '', phone: '', role: 'sender', status: 'active' });
 // O próprio administrador não tira o próprio acesso nem se exclui (o servidor também recusa).
 const editingSelf = computed(() => !!editing.value && editing.value.id === meId.value);
+// O e-mail de login e o celular são da própria pessoa: os seus trocam em Meu perfil, e nenhum troca no "acessar como".
+const contactLock = computed(() => {
+    if (!editing.value) return null;
+    if (page.props.auth.impersonating) return 'É da própria pessoa: não dá para alterar no “acessar como”.';
+    return editingSelf.value ? 'Para trocar, use Meu perfil.' : null;
+});
+const emailHelp = computed(() => {
+    const u = editing.value;
+    if (!u) return 'É o login da pessoa. O convite vai para este e-mail.';
+    if (contactLock.value) return contactLock.value;
+    if (form.email.trim().toLowerCase() !== u.email && !neverIn(u)) return 'A pessoa recebe um link neste e-mail. O login só muda quando ela confirmar.';
+    return 'É o login da pessoa.';
+});
+const phoneHelp = computed(() => {
+    const u = editing.value;
+    if (contactLock.value) return contactLock.value;
+    return u?.phone && normalizePhone(form.phone) !== u.phone ? 'Trocar o número pede uma nova confirmação pelo WhatsApp.' : 'A pessoa confirma o número com um código pelo WhatsApp.';
+});
 function open(u?: U) {
     editing.value = u ?? null;
-    form.defaults({ name: u?.name ?? '', email: u?.email ?? '', phone: u?.phone ?? '', role: u?.role ?? 'sender', status: u?.status ?? 'active' });
+    form.defaults({ name: u?.name ?? '', email: u?.email ?? '', phone: phoneFieldValue(u?.phone), role: u?.role ?? 'sender', status: u?.status ?? 'active' });
     form.reset();
     form.clearErrors();
     drawer.value = true;
@@ -181,15 +200,8 @@ function actions(u: U) {
         <UiDrawer v-model:open="drawer" :title="editing ? 'Editar usuário' : 'Convidar usuário'">
             <form id="user-form" class="space-y-6" @submit.prevent="submit">
                 <UiInput id="user-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
-                <UiInput id="user-email" v-model="form.email" label="E-mail" type="email" required :help="editing ? 'É o login da pessoa.' : 'É o login da pessoa. O convite vai para este e-mail.'" :error="form.errors.email" />
-                <UiPhoneInput
-                    v-if="editing"
-                    id="user-phone"
-                    v-model="form.phone"
-                    label="Celular (WhatsApp)"
-                    :error="form.errors.phone"
-                    :help="editing.phone && normalizePhone(form.phone) !== editing.phone ? 'Trocar o número pede uma nova confirmação pelo WhatsApp.' : 'A pessoa confirma o número com um código pelo WhatsApp.'"
-                />
+                <UiInput id="user-email" v-model="form.email" label="E-mail" type="email" required :readonly="!!contactLock" :help="emailHelp" :error="form.errors.email" />
+                <UiPhoneInput v-if="editing" id="user-phone" v-model="form.phone" label="Celular (WhatsApp)" :readonly="!!contactLock" :error="form.errors.phone" :help="phoneHelp" />
                 <UiSelect
                     id="user-role"
                     v-model="form.role"

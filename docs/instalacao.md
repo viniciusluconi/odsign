@@ -137,7 +137,11 @@ quem fazia o "acessar como") em `storage/logs/access/access-AAAA-MM-DD.log`, um 
 `App\Http\Middleware\RecordAccess` e o canal `access` de `config/logging.php`. Guarda `LOG_ACCESS_DAYS` dias (200,
 acima dos 6 meses do art. 15 da Lei 12.965/2014) e apaga os mais antigos sozinho. Nunca grava o endereço (os links
 pessoais da assinatura levam token), a consulta, o corpo, os cabeçalhos nem o navegador. O nginx do host segue com
-`access_log off` (os tokens ficariam no log dele).
+`access_log off` (os tokens ficariam no log dele), e o servidor embutido do contêiner `app` roda o nosso roteador
+(`docker/php/server.php`, 22/12/2026): o do Laravel, sem escrever o endereço de cada pedido na saída. O log do contêiner
+`app` fica em até 3 arquivos de 10 MB (`logging` no `docker-compose.yml`). O roteador vem do volume `docker/`, sem
+reconstruir a imagem; o comando novo vale ao recriar o contêiner (`docker compose up -d app`), que também descarta o log
+do anterior.
 
 - **Porta de origem** (Decreto 8.771/2016, alterado pelo Decreto 12.975/2026): vem do cabeçalho `X-ODSign-Client-Port`
   posto pela borda (`$remote_port` no nginx do host, `{remote_port}` no Caddy) e repassado pelo WAF
@@ -155,7 +159,7 @@ pessoais da assinatura levam token), a consulta, o corpo, os cabeçalhos nem o n
 
 A produção roda a Opção A, com o `docker-compose.override.yml` da produção: Caddy (80/443, HTTPS automático) na frente
 do serviço `app`, que é o **servidor embutido do PHP** (`php -S` com 4 workers, `PHP_CLI_SERVER_WORKERS`, o mesmo do
-`artisan serve`, que lê o `.env` a cada requisição), mais PostgreSQL 19, Gotenberg, as duas filas e o agendador. E-mail e
+`artisan serve`, que lê o `.env` a cada requisição, com o roteador `docker/php/server.php`), mais PostgreSQL 19, Gotenberg, as duas filas e o agendador. E-mail e
 documentos saem pelas integrações do Superadmin (e-mail pela Hostinger e S3 na AWS); o Mailpit e o S3 de teste não
 sobem mais na produção (na próxima troca de versão, o `up -d --remove-orphans` do agente os remove). Assets de
 `public/build`; o Vite só para o superadmin, pelo profile `hmr` (acima).

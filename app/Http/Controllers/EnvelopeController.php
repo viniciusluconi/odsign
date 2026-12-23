@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\NeedsAccount;
 use App\Models\Contact;
 use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
@@ -34,6 +35,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -44,8 +46,10 @@ use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-class EnvelopeController extends Controller
+class EnvelopeController extends Controller implements HasMiddleware
 {
+    use NeedsAccount;
+
     public function __construct(protected EnvelopeService $service) {}
 
     protected function authorizeManage(Envelope $e): void
@@ -695,8 +699,6 @@ class EnvelopeController extends Controller
     public function bulk(Request $request)
     {
         $u = $request->user();
-        // Sem conta (Superadmin da plataforma) não há tenant: a consulta alcançaria os envelopes de todas as contas.
-        abort_unless($u->account_id, 403, 'Os envelopes pertencem a uma conta.');
         $data = $request->validate([
             'action' => ['required', Rule::in(['delete', 'move'])],
             'ids' => ['required', 'array', 'max:500'],

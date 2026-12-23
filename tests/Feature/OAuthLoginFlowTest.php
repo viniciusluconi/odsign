@@ -14,7 +14,10 @@ use App\Services\Sms\SmsService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Concerns\FakesFirebase;
 use Tests\Concerns\LoginHelpers;
+use Tests\Concerns\OpensBrowsers;
 use Tests\Concerns\UsesOAuth;
 use Tests\TestCase;
 
@@ -25,7 +28,7 @@ use Tests\TestCase;
  */
 class OAuthLoginFlowTest extends TestCase
 {
-    use LoginHelpers, UsesOAuth;
+    use FakesFirebase, LoginHelpers, OpensBrowsers, UsesOAuth;
 
     protected function setUp(): void
     {
@@ -157,5 +160,34 @@ class OAuthLoginFlowTest extends TestCase
         $this->backToConsent($this->entered($response));
         $this->assertAuthenticatedAs($second);
         $this->assertSame($second->account_id, $this->allowAndExchange($verifier)['connection']['account']['id']);
+    }
+
+    /** Também com a sessão do site pelo Firebase: o cookie da conta que saiu não segura a troca nem perde o pedido. */
+    #[TestWith([false], 'sem o Firebase')]
+    #[TestWith([true], 'com o Firebase')]
+    public function test_entering_with_another_account_returns_to_the_same_request(bool $firebase): void
+    {
+        $this->databaseSessions();
+        $this->fakeFirebase();
+        [$first, $second] = array_map(function (string $email) use ($firebase) {
+            $user = User::factory()->create(['password' => '123456', 'email' => $email, 'phone_verified_at' => now()]);
+
+            return $firebase ? $this->onFirebase($user) : $user;
+        }, ['primeira@empresa.test', 'segunda@empresa.test']);
+        $this->signIn('navegador', $first, '123456')->assertRedirect();
+        $url = $this->appUrl('/oauth/authorize', $this->authorizeQuery(Str::random(64)));
+        $this->browser('navegador', 'GET', $url)->assertOk();
+
+        $this->browser('navegador', 'POST', $this->appUrl('/oauth/authorize/outra-conta'), ['authorization' => OauthAuthorization::sole()->id])->assertRedirect(route('login'));
+        $this->browser('navegador', 'GET', route('login'))->assertOk();
+        $back = $this->signIn('navegador', $second, '123456')->assertRedirect()->headers->get('Location');
+        $this->assertSame('/oauth/authorize', parse_url($back, PHP_URL_PATH));
+        $this->browser('navegador', 'GET', $back)->assertOk()->assertInertia(fn ($p) => $p->component('OAuth/Authorize')->where('user.email', 'segunda@empresa.test'));
+
+        // prompt=login: o aplicativo pede a entrada de novo, e o pedido também espera por ela.
+        $this->browser('navegador', 'GET', $url.'&prompt=login')->assertRedirect(route('login'));
+        $this->browser('navegador', 'GET', route('login'))->assertOk();
+        $back = $this->signIn('navegador', $first, '123456')->assertRedirect()->headers->get('Location');
+        $this->browser('navegador', 'GET', $back)->assertOk()->assertInertia(fn ($p) => $p->component('OAuth/Authorize')->where('user.email', 'primeira@empresa.test'));
     }
 }

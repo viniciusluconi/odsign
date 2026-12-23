@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\NeedsAccount;
 use App\Models\Envelope;
 use App\Services\Reports\EnvelopeReport;
 use App\Support\EnvelopeCsv;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-class ReportController extends Controller
+class ReportController extends Controller implements HasMiddleware
 {
+    use NeedsAccount;
+
     public function __invoke(Request $request): Response
     {
         return Inertia::render('Reports/Index', EnvelopeReport::build($request->user(), EnvelopeReport::days($request->input('days'))));

@@ -65,7 +65,8 @@ class AppServiceProvider extends ServiceProvider
         Route::bind('template', fn ($v) => Envelope::templates()->findOrFail($v));
 
         Gate::define('superadmin', fn (User $u) => $u->is_superadmin);
-        Gate::define('account-admin', fn (User $u) => $u->isAdmin());
+        // Configurações da conta (dados, usuários, plano e API): o administrador dela. O Superadmin sem conta não tem nenhuma.
+        Gate::define('account-admin', fn (User $u) => $u->isAdmin() && $u->account_id !== null);
         Gate::define('send', fn (User $u) => $u->canSend() && feature('envelopes.send', $u));
         // Superadmin › Usuários é dos usuários dos clientes: quem é da equipe só é gerenciado com o módulo Equipe.
         Gate::define('manage-user', fn (User $me, User $user) => ! $user->is_superadmin || feature('superadmin.team', $me) ? Access::allow() : Access::deny('Superadmins são gerenciados só em Equipe.'));

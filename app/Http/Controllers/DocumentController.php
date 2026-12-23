@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\NeedsAccount;
 use App\Models\Document;
 use App\Models\Envelope;
 use App\Services\EnvelopeService;
@@ -10,10 +11,13 @@ use App\Services\Storage\DocumentStorageException;
 use App\Support\DocumentUploads;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Validation\ValidationException;
 
-class DocumentController extends Controller
+class DocumentController extends Controller implements HasMiddleware
 {
+    use NeedsAccount;
+
     public function __construct(protected EnvelopeService $service) {}
 
     public function store(Request $request, Envelope $envelope)
