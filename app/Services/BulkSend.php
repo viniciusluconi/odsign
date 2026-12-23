@@ -16,6 +16,7 @@ use App\Support\Csv;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\Tenant;
+use App\Support\Text;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -122,7 +123,7 @@ class BulkSend
             // CSV salvo pelo Excel em português (Windows-1252).
             $content = (string) mb_convert_encoding($content, 'UTF-8', 'Windows-1252');
         }
-        $lines = self::csv($content);
+        $lines = self::csv((string) Text::nfc($content));
         $header = array_shift($lines);
         if (! $header || count(array_filter($header, fn ($c) => trim((string) $c) !== '')) === 0) {
             throw ValidationException::withMessages(['file' => 'A planilha está vazia. Baixe a planilha de exemplo e preencha uma linha por envelope.']);

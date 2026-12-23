@@ -20,6 +20,8 @@ class RevokeFirebaseSessions implements ShouldQueue
 
     public int $tries = 5;
 
+    public int $timeout = 60;
+
     /** @var list<int> */
     public array $backoff = [30, 300, 1800];
 

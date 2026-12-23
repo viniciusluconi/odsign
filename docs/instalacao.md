@@ -31,14 +31,16 @@ docker build -t postgres:19.0 'https://github.com/docker-library/postgres.git#86
 Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única vez; depois a rota retorna 404).
 Serviços: app :8000 · Gotenberg :3000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
 :8025 e S3 de teste (s3mock) :9090. Sem porta:
-`queue` (filas `default` e `slow`: e-mails, envios, webhooks, provas) e `scheduler` (agendador).
+`queue` (filas `default` e `slow`: conclusão, e-mails, envios, webhooks, provas), `queue-fast` (só a `default`, 22/12/2026) e
+`scheduler` (agendador). Com os dois processos, a conclusão de um envelope grande, um selo ou o sistema de um cliente que não
+responde não seguram códigos, convites e avisos.
 
-O worker (`queue`, com `queue:work`) carrega o código, o `.env` e as integrações ao
-iniciar. Depois de mudar o código que roda na fila (jobs, notificações) ou credenciais de integração, reinicie-o
+Os workers (`queue` e `queue-fast`, com `queue:work`) carregam o código, o `.env` e as integrações ao
+iniciar. Depois de mudar o código que roda na fila (jobs, notificações) ou credenciais de integração, reinicie-os
 com `docker compose exec -T app php artisan queue:restart` (ou Superadmin › Painel › Sistema › Reiniciar workers):
-ele termina o job em andamento e o Docker o sobe de novo. Recriar ou reiniciar os containers (`docker compose up -d`,
-`docker compose restart queue`) também espera o job em andamento: o `stop_grace_period` (190 s) fica acima do job
-mais longo. Depois de mudar o `.env`, reinicie
+eles terminam o job em andamento e o Docker os sobe de novo. Recriar ou reiniciar os containers (`docker compose up -d`,
+`docker compose restart queue queue-fast`) também espera o job em andamento: o `stop_grace_period` (310 s) fica acima do job
+mais longo (`CompleteEnvelope`, 300 s), e o `retry_after` de `config/queue.php` (330 s), também. Depois de mudar o `.env`, reinicie
 também o agendador: `docker compose restart scheduler`.
 
 ### Ajuste de design ao vivo (HMR) só para o superadmin (28/11/2026)
@@ -189,9 +191,9 @@ reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer,
 2. `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://seu-dominio`, `DB_CONNECTION=pgsql` (+ credenciais), `QUEUE_CONNECTION=database` (ou redis), `DOCUMENTS_DISK=s3` (+ `AWS_*`), SMTP real.
 3. `php artisan key:generate && php artisan migrate --force --seed && php artisan optimize`
 4. Nginx apontando para `public/`; HTTPS (certbot).
-5. Worker de fila (systemd/supervisor): `php artisan queue:work --queue=default,slow --tries=3` (inclui as respostas
-   automáticas às mensagens recebidas no WhatsApp; sem ele, nenhuma é respondida). No supervisor, `stopwaitsecs` acima do job mais
-   longo (180 s).
+5. Workers de fila (systemd/supervisor), dois processos: `php artisan queue:work --queue=default,slow --tries=3` e
+   `php artisan queue:work --queue=default --tries=3`. Sem eles, nenhum envelope conclui e nenhum aviso sai. No supervisor,
+   `stopwaitsecs` acima do job mais longo (300 s).
    Depois de atualizar o código: `php artisan queue:restart`.
 6. Cron: `* * * * * cd /caminho && php artisan schedule:run >> /dev/null 2>&1` (lembretes/expiração de hora em hora; suspensão por inadimplência diária).
 7. Abra `/instalar`.

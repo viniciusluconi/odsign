@@ -193,7 +193,7 @@ class SignatureRolesAndAttachmentsTest extends TestCase
         $this->post(route('signing.consent', $t));
         $plain = base_path('tests/Fixtures/contrato-teste.pdf');
         $locked = function (string $password) use ($plain): string {
-            $out = tempnam(sys_get_temp_dir(), 'pdf');
+            $out = tempnam(sys_get_temp_dir(), 'odp').'.pdf'; // o qpdf de alguns sistemas só abre arquivo com esse final
             (new Process(['qpdf', '--encrypt', $password, 'dono', '256', '--print=none', '--', $plain, $out]))->mustRun();
 
             return tap((string) file_get_contents($out), fn () => unlink($out));

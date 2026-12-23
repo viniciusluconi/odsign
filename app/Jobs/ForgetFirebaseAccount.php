@@ -20,6 +20,8 @@ class ForgetFirebaseAccount implements ShouldQueue
 
     public int $tries = 5;
 
+    public int $timeout = 60;
+
     /** @var list<int> */
     public array $backoff = [60, 600, 3600];
 

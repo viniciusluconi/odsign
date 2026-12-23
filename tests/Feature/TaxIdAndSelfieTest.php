@@ -230,7 +230,7 @@ class TaxIdAndSelfieTest extends TestCase
         $this->assertSame('completed', $env->status);
         $html = view('pdf.certificate', ['envelope' => $env, 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
         $this->assertStringContainsString('<span class="k">CPF:</span> 123.456.789-09', $html, 'o número completo em Assinaturas');
-        $this->assertStringContainsString('<b>Maria Teste</b> informou o CPF •••.456.789-•• para assinar.', $html, 'no histórico, parcialmente oculto');
+        $this->assertStringContainsString('<b>Maria Teste </b>informou o CPF •••.456.789-•• para assinar.', $html, 'no histórico, parcialmente oculto');
         $this->assertMatchesRegularExpression('#informou o CPF •••\.456\.789-•• para assinar\.</td><td class="ip">[0-9a-f.:]+</td>#', $html, 'com o IP na coluna própria');
         $this->assertStringContainsString('CPF informado antes de assinar', $r->fresh()->methodLabel());
         // A verificação pública mostra o método ("CPF informado"), nunca o número.

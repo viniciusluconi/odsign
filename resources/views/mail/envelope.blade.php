@@ -18,6 +18,9 @@
         ->filter();
     // Tons das linhas de detalhes: situação na cor dela; "mono" = dados técnicos (ID, hash) em 500 tabular.
     $tones = ['success' => 'color:#098356;', 'danger' => 'color:#EC004C;', 'mono' => 'font-weight:500;font-variant-numeric:tabular-nums;word-break:break-all;'];
+    // Assunto que é nome de arquivo ("CONTRATO_DE_LOCACAO_2026") e nome ou e-mail longo não têm onde quebrar: sem isto, o cartão
+    // passa da largura do celular. Vale para tudo dentro da célula.
+    $wrap = 'word-break:break-word;overflow-wrap:anywhere;';
     $hasBody = $fromName || $lines || $messages || $details;
 @endphp
 <!doctype html>
@@ -64,7 +67,7 @@
     {{-- 2 · Cartão: título, frase de apoio, botão (ou código) e, abaixo da divisória, remetente, texto, mensagens e detalhes --}}
     <tr><td class="od-px" style="padding:0;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="background:#FFFFFF;border:1px solid #E4E3E4;border-radius:8px;border-collapse:separate;">
-        <tr><td class="od-card" style="padding:40px;font-family:{{ $font }};">
+        <tr><td class="od-card" style="padding:40px;font-family:{{ $font }};{{ $wrap }}">
             <h1 class="od-h1" style="margin:0;font-family:{{ $font }};font-size:22px;line-height:30px;font-weight:600;letter-spacing:-0.2px;color:#0E132F;">{{ $heading }}</h1>
             @if ($lead)
             <p style="margin:8px 0 0;font-family:{{ $font }};font-size:15px;line-height:24px;color:#575D6F;">{!! \App\Mail\EnvelopeNotification::htmlLine($lead) !!}</p>
@@ -132,7 +135,7 @@
     {{-- 4 · Rodapé fixo, só texto --}}
     <tr><td class="od-px" style="padding:24px 0 48px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #E4E3E4;">
-        <tr><td style="padding:24px 0 0;font-family:{{ $font }};font-size:12px;line-height:18px;color:#575D6F;">
+        <tr><td style="padding:24px 0 0;font-family:{{ $font }};font-size:12px;line-height:18px;color:#575D6F;{{ $wrap }}">
             <p style="margin:0;">
                 @if ($fromName && $fromLabel === \App\Mail\EnvelopeNotification::FROM_SENDER)
                 Esta mensagem foi enviada por {{ $fromName }} por meio do <a href="{{ $siteUrl }}" target="_blank" style="color:#575D6F;text-decoration:underline;">{{ $appName }}</a>, plataforma de assinatura eletrônica. Se você não reconhece este envio, fale diretamente com o remetente.

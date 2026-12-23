@@ -15,13 +15,25 @@ use Illuminate\Support\Str;
 /**
  * Contato da agenda da conta: todos os usuários da conta veem, usam e editam (user_id é só quem cadastrou). Só o nome é
  * obrigatório; e-mail, celular (dígitos com o DDI), CPF ou CNPJ (sem pontuação) e empresa são opcionais. O CPF ou CNPJ
- * também chega sozinho, quando a pessoa o digita ao assinar um envelope enviado a ela (App\Services\ContactBook).
+ * também chega sozinho, quando a pessoa o digita ao assinar um envelope enviado a ela (App\Services\ContactBook;
+ * tax_id_from_signature, até alguém da conta trocar o número).
  */
 class Contact extends Model
 {
     use BelongsToAccount, HasNumericKey, LogsActivity;
 
     protected $fillable = ['account_id', 'user_id', 'name', 'email', 'phone', 'tax_id', 'company'];
+
+    protected $casts = ['tax_id_from_signature' => 'boolean'];
+
+    protected static function booted(): void
+    {
+        static::updating(function (Contact $c) {
+            if ($c->isDirty('tax_id') && $c->tax_id_from_signature) {
+                $c->tax_id_from_signature = false;
+            }
+        });
+    }
 
     /** Linha da lista de Contatos (e o que o formulário edita), com o celular e o CPF ou CNPJ só como dígitos e formatado. */
     public function present(): array
@@ -80,6 +92,7 @@ class Contact extends Model
     /** O log de atividades guarda o CPF ou CNPJ parcialmente oculto (o número completo fica só no contato). */
     public function activityChanges(array $changes): array
     {
+        unset($changes['tax_id_from_signature']);
         if (array_key_exists('tax_id', $changes)) {
             $changes['tax_id'] = $changes['tax_id'] ? TaxId::mask($changes['tax_id']) : null;
         }

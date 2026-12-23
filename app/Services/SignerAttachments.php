@@ -7,12 +7,12 @@ use App\Models\RecipientAttachment;
 use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\ImageMetadata;
+use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\Process\Process;
 
 /**
  * Documentos pedidos a quem assina (Preparar › "Pedir documentos"): a lista fica em recipients.attachment_requests e os
@@ -114,18 +114,6 @@ class SignerAttachments
         return collect(self::requests($r))->filter(fn ($req) => $req['required'] && ! in_array($req['id'], $sent, true))->pluck('name')->values()->all();
     }
 
-    /** O PDF pede senha para abrir: quem pediu o documento não o leria. Sem o qpdf não há como saber, e o arquivo passa. */
-    protected function asksPassword(string $path): bool
-    {
-        $qpdf = PdfService::qpdf();
-        try {
-            // qpdf: 0 = pede senha, 2 = sem proteção, 3 = protegido, mas abre sem senha
-            return $qpdf && (new Process([$qpdf, '--requires-password', $path], timeout: 30))->run() === 0;
-        } catch (\Throwable) {
-            return false;
-        }
-    }
-
     /**
      * Guarda um arquivo enviado por quem assina. Fotos perdem os metadados (EXIF, localização do celular) antes do
      * SHA-256; PDFs ficam como vieram, com o cabeçalho no começo do arquivo (os primeiros 1.024 bytes, como nos leitores).
@@ -148,7 +136,7 @@ class SignerAttachments
             $bytes = ImageMetadata::strip($bytes, $mime);
         } elseif (! str_contains(substr($bytes, 0, 1024), '%PDF-')) {
             throw ValidationException::withMessages(['file' => 'O arquivo não é um PDF válido. Envie outro PDF ou uma foto do documento.']);
-        } elseif ($this->asksPassword($file->getRealPath())) {
+        } elseif (PdfService::qpdf() && app(PdfService::class)->protection($file->getRealPath()) === 'password') { // quem pediu não o leria; sem o qpdf não há como saber
             throw ValidationException::withMessages(['file' => 'Este PDF pede senha para abrir. Envie uma cópia sem senha ou uma foto do documento.']);
         }
         $e = $r->envelope;
@@ -231,7 +219,7 @@ class SignerAttachments
      */
     public static function fileName(?string $original, string $ext): string
     {
-        $base = pathinfo((string) $original, PATHINFO_FILENAME);
+        $base = pathinfo((string) Text::nfc($original), PATHINFO_FILENAME);
         $base = trim((string) preg_replace('/[\p{Cc}\p{Cf}"\\\\\/:*?<>|]+/u', ' ', $base));
         $base = Str::limit($base !== '' ? $base : 'documento', 120, '');
 

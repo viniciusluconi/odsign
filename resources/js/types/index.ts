@@ -54,6 +54,8 @@ export interface DocumentInfo {
     pages: number;
     page_sizes: { w: number; h: number }[] | null;
     size: number;
+    /** O PDF enviado não deixava editar, copiar ou imprimir: a restrição não passa para o documento assinado. */
+    restricted: boolean;
     url: string;
 }
 

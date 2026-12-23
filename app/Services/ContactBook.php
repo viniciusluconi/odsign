@@ -139,7 +139,7 @@ class ContactBook
             if (! $contact || TaxId::valid($contact->tax_id) || ! $this->samePerson($contact, $r->name, $r->email, $r->phone)) {
                 return;
             }
-            $contact->forceFill(['tax_id' => TaxId::normalize($r->tax_id)])->saveQuietly();
+            $contact->forceFill(['tax_id' => TaxId::normalize($r->tax_id), 'tax_id_from_signature' => true])->saveQuietly();
             // Ação do sistema (quem assina não entra no app): no log de atividades da conta, com o número oculto.
             ActivityLog::record('updated', $contact, ['tax_id' => TaxId::mask($contact->tax_id)], system: true);
         } catch (Throwable $e) {

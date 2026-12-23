@@ -62,6 +62,7 @@ class DownloadNamesTest extends TestCase
         $this->get(route('signing.download', [$t, 'signed']))->assertOk()->assertHeader('content-disposition', $disposition);
         $this->actingAs($sender)->get(route('envelopes.download', [$env, 'signed']))->assertOk()->assertHeader('content-disposition', $disposition);
         $this->get(route('envelopes.download', [$env, 'original']))->assertOk()->assertHeader('content-disposition', 'attachment; filename="locacao-do-apartamento-12-original.pdf"');
+        $this->get(route('envelopes.download', [$env, 'certificate']))->assertOk()->assertHeader('content-disposition', 'attachment; filename="locacao-do-apartamento-12-comprovante.pdf"');
 
         $zip = $this->get(route('envelopes.download', [$env, 'package']))->assertOk()->assertHeader('content-disposition', 'attachment; filename="locacao-do-apartamento-12-trilha-completa.zip"')->getContent();
         $path = tempnam(sys_get_temp_dir(), 'zip');
@@ -69,6 +70,7 @@ class DownloadNamesTest extends TestCase
         $archive = new \ZipArchive;
         $this->assertTrue($archive->open($path));
         $this->assertNotFalse($archive->locateName('Contrato de Locação Ana-ODSign.pdf'));
+        $this->assertNotFalse($archive->locateName('locacao-do-apartamento-12-comprovante.pdf'), 'o mesmo nome do download sozinho');
         $this->assertStringContainsString("sha256sum './Contrato de Locação Ana-ODSign.pdf'", $archive->getFromName('LEIA-ME.txt'));
         $archive->close();
         @unlink($path);

@@ -275,7 +275,7 @@ class EnvelopeController extends Controller
     public function show(Envelope $envelope): Response
     {
         $this->authorizeView($envelope);
-        $envelope->load(['auditEvents', 'documents', 'recipients.identityDocuments', 'recipients.attachments', 'sender']);
+        $envelope->load(['auditEvents.recipient', 'documents', 'recipients.identityDocuments', 'recipients.attachments', 'sender']);
         $u = auth()->user();
         // Assinar: só com o envelope em curso (anulado, expirado, recusado ou em correção, o destinatário segue "Enviado").
         $myRecipient = in_array($envelope->status, ['sent', 'delivered'], true)
@@ -578,9 +578,19 @@ class EnvelopeController extends Controller
     public function resend(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        $this->service->resend($envelope);
+        try {
+            $this->service->resend($envelope);
+        } catch (ValidationException $e) {
+            return $this->refused($e);
+        }
 
         return back()->with('success', "\"{$envelope->subject}\" foi reenviado aos destinatários.");
+    }
+
+    /** Recusa de uma ação sem campo na tela: o motivo sai no aviso do canto. */
+    protected function refused(ValidationException $e)
+    {
+        return back()->withErrors($e->errors())->with('error', collect($e->errors())->flatten()->first());
     }
 
     public function void(Request $request, Envelope $envelope)
@@ -606,7 +616,11 @@ class EnvelopeController extends Controller
         $this->authorizeManage($envelope);
         abort_if($this->impersonating(), 403, 'O acesso como cliente é só para consulta.');
         abort_unless($recipient->envelope_id === $envelope->id, 404);
-        $this->service->remind($envelope, $recipient);
+        try {
+            $this->service->remind($envelope, $recipient);
+        } catch (ValidationException $e) {
+            return $this->refused($e);
+        }
 
         return back()->with('success', "Lembrete enviado a {$recipient->name}.");
     }
@@ -771,7 +785,7 @@ class EnvelopeController extends Controller
             abort_unless($file, 404);
         } else {
             $file = $package->file($envelope, $kind);
-            abort_unless($file, 404, $kind === 'timestamp' ? 'O carimbo do tempo ainda não foi emitido.' : 'O certificado ainda não está disponível.');
+            abort_unless($file, 404, $kind === 'timestamp' ? 'O carimbo do tempo ainda não foi emitido.' : 'O comprovante ainda não está disponível.');
         }
         app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
 

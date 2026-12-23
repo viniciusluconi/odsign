@@ -2,21 +2,27 @@
 
 namespace App\Services;
 
+use App\Jobs\AnnounceCompletion;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\EnvelopeAlerts;
+use App\Services\Notifications\PlatformAlerts;
 use App\Services\Pdf\PdfService;
+use App\Services\Proofs\CompletionCertificate;
+use App\Services\Proofs\ProofException;
 use App\Services\Proofs\ProofManager;
+use App\Services\Proofs\ProofPackage;
 use App\Services\Proofs\SealService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Cnpj;
 use App\Support\Dates;
+use App\Support\Trail;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-/** Finaliza o envelope: aplica campos no PDF, calcula SHA-256, gera certificado e notifica todos. */
+/** Finaliza o envelope: aplica campos no PDF, calcula SHA-256, gera o comprovante e notifica todos. */
 class CompletionService
 {
     /** Dias em que o link do documento concluído funciona (o e-mail diz a data). */
@@ -31,7 +37,12 @@ class CompletionService
         protected ProofManager $proofs,
     ) {}
 
-    public function complete(Envelope $envelope): void
+    /**
+     * Quem chama é a fila (App\Jobs\CompleteEnvelope). Falha lança, e ela tenta de novo.
+     *
+     * @param  bool  $waitForSeal  com a autoridade certificadora fora do ar, lança em vez de concluir sem o selo
+     */
+    public function complete(Envelope $envelope, bool $waitForSeal = false): void
     {
         $envelope->refresh()->load(['documents', 'recipients', 'fields.recipient']);
         // Já concluído (outra assinatura ou o comando de hora em hora chegou antes): não regrava o PDF final
@@ -46,17 +57,22 @@ class CompletionService
         // conclusões simultâneas (ou uma retentativa) nunca sobrescrevem o arquivo da outra, e o envelope aponta só
         // para a versão que venceu o bloqueio — a mesma que o carimbo e o selo usam.
         $completedAt = now();
-        [$final, $icp] = $this->render($envelope, $completedAt);
-        $sha = hash('sha256', $final);
-        $finalPath = "{$base}/final-".substr($sha, 0, 16).'.pdf';
-        $this->storage->put($finalPath, $final);
-
-        try {
-            $claimed = $this->claim($envelope, $base, $finalPath, $sha, $completedAt, $icp);
-        } catch (\Throwable $e) {
-            $this->storage->delete($finalPath);
-            throw $e;
-        }
+        // Envelope enviado antes de 22/12/2026: o SHA-256 original guardado era o de uma montagem descartada. A trilha imprime o
+        // do arquivo que se baixa em Documento original (gravado em claim, com o resto).
+        $envelope->original_sha256 = app(ProofPackage::class)->keepOriginal($envelope);
+        [$claimed, $finalPath] = Trail::reusingPhotos(function () use ($envelope, $base, $completedAt, $waitForSeal) {
+            [$final, $icp] = $this->render($envelope, $completedAt, $waitForSeal);
+            $sha = hash('sha256', $final);
+            $finalPath = "{$base}/final-".substr($sha, 0, 16).'.pdf';
+            $this->storage->put($finalPath, $final);
+            unset($final);
+            try {
+                return [$this->claim($envelope, $finalPath, $sha, $completedAt, $icp), $finalPath];
+            } catch (\Throwable $e) {
+                $this->storage->delete($finalPath);
+                throw $e;
+            }
+        });
         if (! $claimed) {
             $winner = Envelope::withoutGlobalScopes()->whereKey($envelope->id)->value('final_document_path');
             if ($winner !== $finalPath) {
@@ -65,12 +81,8 @@ class CompletionService
 
             return;
         }
+        // Perdido aqui, proofs:sweep pede de novo. Os avisos já estão na fila (claim).
         $this->proofs->dispatch($envelope);
-        $this->notifyCompleted($envelope);
-        // Funil: o 1º envelope concluído da conta (os seguintes não mudam a linha).
-        if (! $envelope->is_template && $envelope->account) {
-            ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($envelope->account, 'conclusao_1', 'primeiro', null, $completedAt));
-        }
     }
 
     /**
@@ -80,7 +92,7 @@ class CompletionService
      *
      * @return array{0: string, 1: array<string, mixed>|null}
      */
-    protected function render(Envelope $envelope, CarbonInterface $completedAt): array
+    protected function render(Envelope $envelope, CarbonInterface $completedAt, bool $waitForSeal = false): array
     {
         $seals = app(SealService::class);
         $icp = $seals->documentSeal();
@@ -91,16 +103,20 @@ class CompletionService
         try {
             return [$seals->sealDocument($final, $envelope), $icp];
         } catch (\Throwable $e) {
+            if ($waitForSeal && $e instanceof ProofException && $e->transient) {
+                throw $e;
+            }
             Log::warning('Documento assinado concluído sem a assinatura ICP-Brasil da operadora.', ['envelope' => $envelope->id, 'error' => $e->getMessage()]);
+            app(PlatformAlerts::class)->documentNotSealed($envelope, $e->getMessage());
 
             return [$this->pdf->renderFinal($envelope, $completedAt), null];
         }
     }
 
     /** @param  array<string, mixed>|null  $icp  certificado ICP-Brasil que assinou o documento */
-    protected function claim(Envelope $envelope, string $base, string $finalPath, string $sha, CarbonInterface $completedAt, ?array $icp = null): bool
+    protected function claim(Envelope $envelope, string $finalPath, string $sha, CarbonInterface $completedAt, ?array $icp = null): bool
     {
-        return DB::transaction(function () use ($envelope, $base, $finalPath, $sha, $completedAt, $icp) {
+        return DB::transaction(function () use ($envelope, $finalPath, $sha, $completedAt, $icp) {
             // Conclusão uma vez só, mesmo com duas execuções simultâneas: a segunda espera o bloqueio e desiste. O mesmo vale
             // para quem recusou, anulou ou corrigiu enquanto o PDF final era gerado.
             if (! in_array($envelope->lockStatus(), Envelope::SIGNABLE, true)) {
@@ -130,25 +146,38 @@ class CompletionService
             // Provas das integrações ativas agora (carimbo do tempo e selo ICP-Brasil), pendentes até a fila emitir.
             $this->proofs->register($envelope);
 
-            // Certificado depois do evento "completed" para incluí-lo na trilha. Falha ao gravá-lo desfaz a conclusão
-            // (nada de envelope concluído sem certificado).
-            $this->storage->put("{$base}/certificate.pdf", $this->pdf->certificate($envelope->fresh()));
-            $envelope->forceFill(['certificate_path' => "{$base}/certificate.pdf"])->save();
+            // Comprovante depois do evento "completed" para incluí-lo na trilha. Falha ao gravá-lo desfaz a conclusão
+            // (nada de envelope concluído sem comprovante).
+            $envelope->forceFill(['certificate_path' => app(CompletionCertificate::class)->write($envelope->fresh())])->save();
+
+            $this->queueAnnouncement($envelope);
 
             return true;
         });
     }
 
-    protected function notifyCompleted(Envelope $envelope): void
+    /**
+     * Os avisos entram na fila junto com a conclusão: a fila é uma tabela do mesmo banco, então um processo que morre logo depois
+     * não deixa um envelope concluído de que ninguém fica sabendo. Noutra fila (testes, Redis), saem depois do commit.
+     */
+    protected function queueAnnouncement(Envelope $envelope): void
     {
-        // Notificações: remetente, destinatários e cópias recebem link de download, um aviso por e-mail
-        // (o remetente que também assina recebe só o dele; destinatários repetidos recebem uma vez).
-        $this->notifier->completed($envelope, null, Notifier::url('envelopes.show', $envelope));
-        $until = Dates::local(now()->addDays(self::LINK_DAYS))->endOfDay()->utc();
+        $job = new AnnounceCompletion($envelope->id);
+        $sameDatabase = config('queue.connections.'.config('queue.default').'.driver') === 'database';
+        dispatch($sameDatabase ? $job->beforeCommit() : $job->afterCommit());
+    }
+
+    /** Avisa a conclusão. Repetida depois de uma falha no meio, pula quem já foi avisado. */
+    public function announce(Envelope $envelope): void
+    {
+        $envelope->loadMissing(['recipients', 'sender', 'account']);
+        $told = $envelope->auditEvents()->where('action', 'copy_sent')->pluck('recipient_id')->filter()->all();
+        $until = Dates::local($envelope->completed_at->copy()->addDays(self::LINK_DAYS))->endOfDay()->utc();
         // Envelope sem prazo: os links sem validade passam a valer pelos mesmos dias, agora só para baixar o documento.
         foreach (['token', 'share_token'] as $link) {
             Recipient::where('envelope_id', $envelope->id)->whereNotNull("{$link}_hash")->whereNull("{$link}_expires_at")->update(["{$link}_expires_at" => $until]);
         }
+        // Um aviso por e-mail ou celular: o remetente que também assina recebe só o dele, e destinatários repetidos, uma vez.
         $notified = [$envelope->sender?->email];
         foreach ($envelope->recipients as $r) {
             if ($r->type === 'cc') {
@@ -160,15 +189,22 @@ class CompletionService
                 continue;
             }
             $notified[] = $key;
+            if (in_array($r->id, $told, true)) {
+                continue;
+            }
             // O link atual continua valendo: quem acabou de assinar segue na mesma página até ver o documento concluído.
             $token = $r->issueToken($until, keepCurrent: true);
             $url = $r->signingUrl($token);
             $r->type === 'cc' ? $this->notifier->carbonCopy($envelope, $r, $url, $token) : $this->notifier->completed($envelope, $r, $url, $token);
-            $this->audit->log($envelope, 'copy_sent', "{$r->name} recebeu o documento concluído por ".$r->channelLabel(), $r);
         }
 
+        $this->notifier->completed($envelope, null, Notifier::url('envelopes.show', $envelope));
         $this->webhooks->envelope($envelope, 'envelope.completed');
         // Sino: "concluído" para o remetente; os avisos "para você assinar" deste envelope saem das não lidas.
         app(EnvelopeAlerts::class)->completed($envelope);
+        // Funil: o 1º envelope concluído da conta (os seguintes não mudam a linha).
+        if (! $envelope->is_template && $envelope->account) {
+            ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($envelope->account, 'conclusao_1', 'primeiro', null, $envelope->completed_at));
+        }
     }
 }

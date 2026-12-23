@@ -64,8 +64,9 @@ class SigningController extends Controller
             'needsCode' => $needsCode,
             'needsWhatsApp' => $needsWhatsApp,
             'whatsapp' => $needsWhatsApp ? [
+                'via' => ($sent = (bool) $codes->pending('signing', $r)) ? $codes->sentVia('signing', $r) : 'whatsapp',
                 'masked' => Phone::mask($r->phone),
-                'sent' => (bool) $codes->pending('signing', $r),
+                'sent' => $sent,
                 'resend_in' => $codes->cooldown('signing', $r),
                 'ttl' => WhatsAppCodes::TTL_MINUTES,
             ] : null,
@@ -178,7 +179,8 @@ class SigningController extends Controller
         } catch (RuntimeException $e) {
             return back()->withErrors(['whatsapp' => $e->getMessage()]);
         }
-        $audit->log($r->envelope, 'whatsapp_code_sent', "Código de verificação enviado por WhatsApp a {$r->name} [".Phone::mask($r->phone).']', $r);
+        $via = $codes->sentVia('signing', $r);
+        $audit->log($r->envelope, "{$via}_code_sent", 'Código de verificação enviado por '.Recipient::CHANNELS[$via]." a {$r->name} [".Phone::mask($r->phone).']', $r);
 
         return back();
     }
@@ -188,15 +190,17 @@ class SigningController extends Controller
         $r = $this->signing->resolve($token);
         abort_unless($r->whatsapp_auth && $r->phone, 404);
         $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
+        $via = $codes->sentVia('signing', $r);
         try {
             $codes->verify('signing', $r, (string) $request->input('code'));
         } catch (RuntimeException $e) {
-            $audit->log($r->envelope, 'whatsapp_code_failed', "Código do WhatsApp incorreto ou expirado informado por {$r->name}", $r);
+            $audit->log($r->envelope, "{$via}_code_failed", 'Código do '.Recipient::CHANNELS[$via]." incorreto ou expirado informado por {$r->name}", $r);
 
             return back()->withErrors(['code' => $e->getMessage()]);
         }
         session(["signing.whatsapp.{$r->id}" => true]);
-        $audit->log($r->envelope, 'whatsapp_verified', "Identidade de {$r->name} confirmada por código enviado ao WhatsApp [".Phone::mask($r->phone).']', $r);
+        $r->rememberCodeVia('open', $via === 'whatsapp' ? null : $via);
+        $audit->log($r->envelope, "{$via}_verified", "Identidade de {$r->name} confirmada por código enviado ".($via === 'sms' ? 'por SMS' : 'ao WhatsApp').' ['.Phone::mask($r->phone).']', $r);
 
         return redirect()->route('signing.show', $token);
     }
@@ -332,7 +336,7 @@ class SigningController extends Controller
         // Token por SMS pelo Firebase: o navegador pede o SMS (SmsCodes::challenge).
         $firebase = $codes instanceof SmsCodes ? $codes->challenge() : null;
 
-        return response()->json(['sent' => true, 'masked' => $r->tokenDestinationMasked(), 'resend_in' => $codes->cooldown('signing', $r), 'ttl' => SmsCodes::TTL_MINUTES] + ($firebase ? ['firebase' => $firebase] : []));
+        return response()->json(['sent' => true, 'via' => $codes->sentVia('signing', $r), 'masked' => $r->tokenDestinationMasked(), 'resend_in' => $codes->cooldown('signing', $r), 'ttl' => SmsCodes::TTL_MINUTES] + ($firebase ? ['firebase' => $firebase] : []));
     }
 
     /** CPF ou CNPJ digitado antes de assinar (com a pontuação ou sem): confere os dígitos e guarda. */

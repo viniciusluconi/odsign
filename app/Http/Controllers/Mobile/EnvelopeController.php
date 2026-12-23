@@ -7,6 +7,7 @@ use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\EnvelopeService;
 use App\Services\Mobile\MobileEnvelopes;
 use App\Services\Proofs\ProofPackage;
@@ -197,7 +198,7 @@ class EnvelopeController extends Controller
     {
         $this->manage($request->user(), $envelope);
 
-        return response()->json(['data' => $envelope->auditEvents->map(fn ($a) => Presenter::audit($a))->values()]);
+        return response()->json(['data' => $envelope->loadMissing('auditEvents.recipient')->auditEvents->map(fn ($a) => Presenter::audit($a))->values()]);
     }
 
     /** O documento enviado (PDF), para ver no app. */
@@ -227,6 +228,7 @@ class EnvelopeController extends Controller
             default => $package->original($envelope),
         };
         abort_unless($file, 404, 'Arquivo indisponível.');
+        app(AuditLogger::class)->log($envelope, 'downloaded', $request->user()->name.' transferiu o documento ('.$kind.')');
 
         return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => Downloads::disposition($file['name']), 'Cache-Control' => 'private, no-store']);
     }

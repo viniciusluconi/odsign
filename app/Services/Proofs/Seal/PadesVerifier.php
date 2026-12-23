@@ -15,6 +15,9 @@ class PadesVerifier
     /** Certificados do CMS considerados para montar a cadeia (folha à parte). */
     public const MAX_POOL = 16;
 
+    /** Bytes gravados por vez ao conferir a integridade. */
+    protected const CHUNK = 4 * 1024 * 1024;
+
     public function __construct(protected OpenSsl $openssl, protected CertificateInspector $inspector, protected ChainValidator $chains) {}
 
     /**
@@ -42,7 +45,7 @@ class PadesVerifier
         if (! $r['covers_whole_file']) {
             $r['errors'][] = $b2 + $b3 < $len ? 'O arquivo recebeu alterações depois do selo.' : 'Intervalo assinado maior que o arquivo: o arquivo foi alterado.';
         }
-        $dictStart = strrpos(substr($pdf, 0, $b1), '<<');
+        $dictStart = strrpos($pdf, '<<', $b1 - 2 - $len);
         $dict = $dictStart !== false ? substr($pdf, $dictStart, $b1 - $dictStart) : '';
         $r['sub_filter'] = preg_match('/\/SubFilter\s*\/([A-Za-z0-9.]+)/', $dict, $sf) ? $sf[1] : null;
         $r['signed_at'] = preg_match('/\/M\s*\(D:(\d{14})([+\-Z])?(\d{2})?\'?(\d{2})?\'?\)/', substr($pdf, $dictStart ?: 0, $b2 - ($dictStart ?: 0) + 400), $mm)
@@ -58,12 +61,17 @@ class PadesVerifier
 
             return $r;
         }
-        $signed = substr($pdf, 0, $b1).substr($pdf, $b2, $b3);
-
         // 1) Integridade: assinatura e resumo, sem confiar em cadeia nenhuma.
-        $integrity = $this->openssl->withTempDir(function (string $dir) use ($cms, $signed) {
+        $integrity = $this->openssl->withTempDir(function (string $dir) use ($cms, $pdf, $b1, $b2, $b3) {
             file_put_contents("{$dir}/sig.der", $cms);
-            file_put_contents("{$dir}/data.bin", $signed);
+            // O conteúdo assinado vai em partes: um documento de dezenas de MB não é copiado inteiro na memória.
+            $data = fopen("{$dir}/data.bin", 'wb');
+            foreach ([[0, $b1], [$b2, $b3]] as [$from, $length]) {
+                for ($i = 0; $i < $length; $i += self::CHUNK) {
+                    fwrite($data, substr($pdf, $from + $i, min(self::CHUNK, $length - $i)));
+                }
+            }
+            fclose($data);
             $res = $this->openssl->run(['cms', '-verify', '-binary', '-inform', 'DER', '-in', "{$dir}/sig.der", '-content', "{$dir}/data.bin", '-noverify', '-signer', "{$dir}/signer.pem", '-out', "{$dir}/out.bin"]);
 
             return $res + ['signer' => is_file("{$dir}/signer.pem") ? (string) file_get_contents("{$dir}/signer.pem") : null];

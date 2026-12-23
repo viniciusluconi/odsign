@@ -427,6 +427,7 @@ class WhatsAppIntegrationTest extends TestCase
         $this->assertSame(['limit' => 1, 'used' => 1, 'remaining' => 0], app(WhatsAppService::class)->quota($sender->account->fresh()));
 
         // Cota esgotada: o reenvio vai só por e-mail e o WhatsApp fica registrado como "Não enviada".
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env));
         $this->assertSame('skipped', WhatsappMessage::latest('id')->first()->status);
         $this->assertSame(1, WhatsappMessage::countingQuota($sender->account_id)->count());
@@ -634,6 +635,7 @@ class WhatsAppIntegrationTest extends TestCase
         // link) e documento concluído. Anulação e recusa não vão pelo WhatsApp, nem ao remetente.
         $env = $this->sentEnvelope($sender, ['email' => null, 'phone' => '(11) 98765-4321']);
         $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHasNoErrors();
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('description', 'like', 'Convite reenviado enviado por WhatsApp%')->exists());
         $env->update(['expires_at' => now()->addDays(2)]);

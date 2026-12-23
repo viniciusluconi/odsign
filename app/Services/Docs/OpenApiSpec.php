@@ -292,7 +292,9 @@ class OpenApiSpec
                     'summary' => 'Reenviar o convite',
                     'description' => self::md(<<<'MD'
                         Reenvia o convite aos destinatários da vez que ainda não concluíram, pela mesma forma de envio.
-                        O link do convite anterior continua funcionando. Só
+                        O link do convite anterior continua funcionando. Quem recebeu um convite ou lembrete há menos de 5
+                        minutos não recebe outro; se ninguém puder receber agora, a resposta é `422`, com o horário a
+                        partir do qual dá para reenviar em `errors.envelope`. Só
                         vale para envelopes em curso (`sent` ou `delivered`); em correção, envie as correções pelo app.
                         MD),
                     'parameters' => [$id],
@@ -350,7 +352,7 @@ class OpenApiSpec
                         | `kind` | Arquivo |
                         |---|---|
                         | `signed` | **Documento assinado** (PDF): os documentos com a trilha de assinaturas no fim. É o arquivo do `final_sha256` |
-                        | `original` | **Documento original** (PDF): os documentos como foram enviados, antes das assinaturas |
+                        | `original` | **Documento original** (PDF): os documentos antes das assinaturas, num arquivo só. É o arquivo do `original_sha256` |
                         | `package` | **Trilha completa** (ZIP): documento assinado, original, comprovante de conclusão, carimbo do tempo `.tsr` (quando emitido) e `LEIA-ME.txt` |
                         | `combined` | Trilha completa em ZIP quando há carimbo ou selo emitido. Nos demais casos, o mesmo PDF de `signed` |
                         | `final` | o contrato final exatamente como gravado na conclusão (bytes do `final_sha256`) |
@@ -358,7 +360,7 @@ class OpenApiSpec
                         | `timestamp` | carimbo do tempo RFC 3161 (FreeTSA ou DigiCert) sobre o contrato final (`.tsr`) |
 
                         Confira a integridade calculando o SHA-256 do arquivo `signed` (ou `final`) e comparando com
-                        `final_sha256`.
+                        `final_sha256`; o do arquivo `original`, com `original_sha256`.
                         MD),
                     'parameters' => [$id, ['name' => 'kind', 'in' => 'path', 'required' => true, 'description' => 'Tipo do arquivo.', 'schema' => ['type' => 'string', 'enum' => EnvelopeApiController::DOCUMENT_KINDS], 'example' => 'signed']],
                     'responses' => [
@@ -625,7 +627,7 @@ class OpenApiSpec
                     'sender' => ['type' => 'object', 'properties' => ['name' => ['type' => ['string', 'null']], 'email' => ['type' => ['string', 'null']]]],
                     'folder' => ['type' => ['string', 'null'], 'description' => 'Nome da pasta no app.'],
                     'void_reason' => ['type' => ['string', 'null']],
-                    'original_sha256' => ['type' => ['string', 'null'], 'description' => 'SHA-256 dos documentos como foram enviados (definido no envio).'],
+                    'original_sha256' => ['type' => ['string', 'null'], 'description' => 'SHA-256 do arquivo `original` (os documentos antes das assinaturas), definido no envio. Nos envelopes concluídos até dezembro de 2026, o número pode não corresponder ao arquivo.'],
                     'final_sha256' => ['type' => ['string', 'null'], 'description' => 'SHA-256 do documento assinado (definido na conclusão).'],
                     'has_final' => ['type' => 'boolean', 'description' => 'O documento assinado está pronto para baixar.'],
                     'has_certificate' => ['type' => 'boolean'],
@@ -718,6 +720,7 @@ class OpenApiSpec
                     'pages' => ['type' => 'integer'],
                     'page_sizes' => ['type' => 'array', 'description' => 'Tamanho de cada página em pontos PDF (A4 = 595 × 842).', 'items' => ['type' => 'object', 'properties' => ['w' => ['type' => 'number'], 'h' => ['type' => 'number']]]],
                     'size' => ['type' => 'integer', 'description' => 'Tamanho do PDF em bytes.'],
+                    'restricted' => ['type' => 'boolean', 'description' => 'O PDF enviado abria sem senha, mas não deixava editar, copiar ou imprimir. A restrição não passa para o documento assinado. O PDF que pede senha para abrir é recusado (`422`).'],
                     'url' => ['type' => 'string', 'description' => 'Endereço no app (exige login). Para baixar pela API, use os downloads.'],
                 ],
             ],
@@ -1069,6 +1072,7 @@ class OpenApiSpec
                 'id' => 812, 'name' => 'contrato.pdf', 'order' => 1, 'pages' => 3,
                 'page_sizes' => [['w' => 595.28, 'h' => 841.89], ['w' => 595.28, 'h' => 841.89], ['w' => 595.28, 'h' => 841.89]],
                 'size' => 184233,
+                'restricted' => false,
                 'url' => self::appUrl().'/envelopes/'.self::SAMPLE_ID.'/documentos/812',
             ]],
             'recipients' => [[

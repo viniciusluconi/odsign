@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\CompleteEnvelope;
 use App\Models\Account;
 use App\Models\Contact;
 use App\Models\Document;
@@ -13,17 +14,19 @@ use App\Services\Identity\IdDocumentService;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\EnvelopeAlerts;
+use App\Services\Notifications\QueuedNotices;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
+use App\Services\Proofs\ProofPackage;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
-use App\Services\Storage\DocumentStorageException;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Services\WhatsApp\WhatsAppSigning;
 use App\Support\Dates;
 use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\PlanLocks;
+use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -32,6 +35,9 @@ use Illuminate\Validation\ValidationException;
 
 class EnvelopeService
 {
+    /** Tamanho de todos os documentos de um envelope, somados. */
+    public const MAX_TOTAL_MB = 100;
+
     public function __construct(
         protected DocumentStorage $storage,
         protected DocumentConverter $converter,
@@ -73,8 +79,12 @@ class EnvelopeService
     public function addDocument(Envelope $envelope, UploadedFile $file): Document
     {
         $this->assertDocumentsEditable($envelope);
-        // Conversão que falha ou PDF que não se lê (corrompido, protegido sem o qpdf): erro do arquivo, nunca 500, nos três
-        // canais (tela, API e app).
+        $protection = $this->pdf->protection($file->getRealPath());
+        if ($protection === 'password') {
+            throw ValidationException::withMessages(['files' => DocumentConverter::PROTECTED]);
+        }
+        // Conversão que falha ou arquivo que não se lê (corrompido): erro do arquivo, nunca 500, nos três canais (tela, API
+        // e app).
         try {
             $pdfPath = $this->converter->toPdf($file);
         } catch (\RuntimeException $e) {
@@ -95,7 +105,7 @@ class EnvelopeService
                 @unlink($pdfPath);
             }
         }
-        $name = $file->getClientOriginalName();
+        $name = (string) Text::nfc($file->getClientOriginalName());
         $written = [];
         try {
             $written[] = $this->storage->put("{$base}-original.{$originalExt}", file_get_contents($file->getRealPath()));
@@ -104,6 +114,10 @@ class EnvelopeService
                 // Outra requisição pode ter enviado o envelope enquanto o arquivo era convertido.
                 $envelope->lockStatus();
                 $this->assertDocumentsEditable($envelope);
+                // O documento assinado junta todos: acima disto, ele não cabe na memória do servidor e nunca sairia.
+                if ($envelope->documents()->sum('size') + strlen($pdfBytes) > self::MAX_TOTAL_MB * 1024 * 1024) {
+                    throw ValidationException::withMessages(['files' => $name.': os documentos deste envelope passariam de '.self::MAX_TOTAL_MB.' MB. Divida em mais de um envelope.']);
+                }
                 $doc = $envelope->documents()->create([
                     'order' => ($envelope->documents()->max('order') ?? 0) + 1,
                     'name' => Str::limit(preg_replace('/\.[^.]+$/', '', $name), 200, '').'.pdf',
@@ -126,6 +140,11 @@ class EnvelopeService
             }
 
             throw $e;
+        }
+
+        if ($protection === 'restricted') {
+            // Só um aviso para quem envia, em Preparar: nunca impede o envio.
+            rescue(fn () => $doc->forceFill(['restricted' => true])->save());
         }
 
         // Nome sugerido do envelope: o do primeiro documento, sem a extensão (nos modelos, não).
@@ -620,14 +639,13 @@ class EnvelopeService
             $this->assertMonthlyLimit($envelope);
         }
 
-        // Sem assinaturas a correção pode ter trocado os documentos: o original passa a ser o novo conjunto. Com alguma
-        // assinatura, os documentos não mudam (assertDocumentsEditable) e o resumo do original fica o mesmo.
-        $signedAny = $envelope->recipients->contains(fn (Recipient $r) => in_array($r->status, ['signed', 'completed'], true));
-        $original = $this->pdf->merge($envelope->documents->map(fn ($d) => $this->storage->get($d->pdf_path))->all());
+        // O SHA-256 original é o do arquivo que se baixa em Documento original. A correção que trocou documentos o muda; com os
+        // mesmos documentos, fica o de antes.
+        $original = app(ProofPackage::class)->keepOriginal($envelope);
         // Envio uma vez só: a troca da situação é atômica, então dois pedidos ao mesmo tempo (clique duplo, nova tentativa
         // da API) não registram o envio duas vezes na trilha nem disparam o webhook envelope.sent em dobro. Na mesma
         // transação da gravação: se ela falhar, o envelope continua como estava (nunca "enviado" sem convites).
-        DB::transaction(function () use ($envelope, $signedAny, $corrected, $original) {
+        DB::transaction(function () use ($envelope, $corrected, $original) {
             if ($envelope->newQueryWithoutScopes()->whereKey($envelope->getKey())->where('status', $envelope->status)->update(['status' => 'sent']) !== 1) {
                 throw ValidationException::withMessages(['envelope' => 'Este envelope já foi enviado.']);
             }
@@ -644,13 +662,13 @@ class EnvelopeService
                 'expires_at' => $envelope->expire_enabled ? Dates::local(now()->addDays($envelope->expire_after_days))->endOfDay()->utc() : null,
                 // Novo prazo (envio ou reenvio corrigido): o aviso "expira em breve" vale para ele.
                 'expire_warned' => false,
-                'original_sha256' => $envelope->original_sha256 && ($signedAny || ! $corrected) ? $envelope->original_sha256 : hash('sha256', $original),
+                'original_sha256' => $original,
                 // Sugestões da IA (Envio com IA) só valem até o envio: nada do que ela leu fica guardado depois dele.
                 'ai_extraction' => null,
             ])->save();
         });
 
-        $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, [], $envelope->original_sha256);
+        $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, ['expires_at' => $envelope->expires_at?->toIso8601String()], $envelope->original_sha256);
         $this->webhooks->envelope($envelope, 'envelope.sent');
         $this->activateRoutingOrder($envelope, corrected: $corrected);
         // Funil: o 1º envelope enviado a outra pessoa (a correção e o envio só para si não contam).
@@ -662,12 +680,11 @@ class EnvelopeService
     }
 
     /**
-     * Ativa (envia) os destinatários da menor ordem pendente; conclui se não houver mais. Com $deferCompletion (última
-     * assinatura, pela página), a conclusão (PDF final, selo e comprovante, alguns segundos) roda logo depois da
-     * resposta: a pessoa vê "Finalizando o documento…", que se atualiza sozinho. Se falhar, a rotina
-     * envelopes:process-schedules conclui depois, como quando o armazenamento está fora do ar.
+     * Ativa (envia) os destinatários da menor ordem pendente. Sem mais ninguém, pede a conclusão à fila (CompleteEnvelope): quem
+     * assinou por último vê "Finalizando o documento…", que se atualiza sozinho. O pedido que se perder a rotina
+     * envelopes:process-schedules refaz.
      */
-    public function activateRoutingOrder(Envelope $envelope, bool $corrected = false, bool $deferCompletion = false): void
+    public function activateRoutingOrder(Envelope $envelope, bool $corrected = false): void
     {
         // Recusado, anulado, expirado ou em correção nesse meio-tempo: ninguém mais é chamado e nada é concluído.
         if (! in_array($envelope->newQueryWithoutScopes()->whereKey($envelope->getKey())->value('status'), Envelope::SIGNABLE, true)) {
@@ -677,20 +694,12 @@ class EnvelopeService
         $pending = $envelope->recipients->filter(fn (Recipient $r) => $r->needsAction() && ! $r->isDone());
 
         if ($pending->isEmpty()) {
-            if ($deferCompletion && ! app()->runningInConsole()) {
-                defer(function () use ($envelope) {
-                    try {
-                        app(CompletionService::class)->complete($envelope);
-                    } catch (DocumentStorageException) {
-                        // Armazenamento fora do ar: a assinatura já está registrada e a rotina conclui depois.
-                    } catch (\Throwable $e) {
-                        report($e);
-                    }
-                });
-
-                return;
+            try {
+                CompleteEnvelope::dispatch($envelope->id);
+            } catch (\Throwable $e) {
+                // A assinatura já está registrada e vale: a falha em pedir a conclusão não chega a quem assinou.
+                report($e);
             }
-            app(CompletionService::class)->complete($envelope);
 
             return;
         }
@@ -718,12 +727,42 @@ class EnvelopeService
                 $token = $corrected && $alreadyInvited ? $r->repeatToken() : $r->issueToken();
                 $r->update(['status' => $r->status === 'created' ? 'sent' : $r->status, 'sent_at' => now()]);
                 $this->notifier->invitation($envelope, $r, $token, corrected: $corrected && $alreadyInvited);
-                $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->contactLabel()}]", $r);
                 $this->webhooks->envelope($envelope, 'recipient.sent', $r);
                 // Destinatário que é usuário da conta: "documento para você assinar" no sino dele.
                 app(EnvelopeAlerts::class)->actionRequired($envelope, $r, $corrected);
             }
         }
+    }
+
+    /**
+     * Minutos entre dois avisos à mesma pessoa pelo Reenviar e pelo Lembrar: repetida, a mensagem incomoda quem recebe, gasta a
+     * cota e é o que mais faz o WhatsApp bloquear o número.
+     */
+    public const RESEND_MINUTES = 5;
+
+    /**
+     * Por que esta pessoa não recebe outro aviso agora (null: recebe). Conta o último que saiu: convite, reenvio ou lembrete,
+     * também o automático. O que não chegou não conta: quem corrigiu o problema reenvia na hora.
+     */
+    protected function noticeBlocked(Envelope $envelope, Recipient $r): ?string
+    {
+        $notices = app(QueuedNotices::class);
+        if ($notices->isWaiting($r)) {
+            return "O aviso de {$r->name} ainda está na fila por ".$r->channelLabel().' e sai sozinho, sem precisar reenviar.';
+        }
+        $last = collect([$r->sent_at, $envelope->last_reminder_at])->filter()->max();
+        $from = $last?->copy()->addMinutes(self::RESEND_MINUTES)->startOfMinute();
+
+        return $from?->isFuture() && ! $notices->lastFailed($r) ? "{$r->name} recebeu um aviso agora há pouco. Tente de novo a partir das ".Dates::local($from)->format('H:i').'.' : null;
+    }
+
+    /** Reserva o aviso desta pessoa: dois pedidos ao mesmo tempo (duas abas, clique duplo na API) mandam um só. */
+    protected function claimNotice(Recipient $r): bool
+    {
+        $claimed = Recipient::whereKey($r->id)->when($r->sent_at, fn ($q, $at) => $q->where('sent_at', $at), fn ($q) => $q->whereNull('sent_at'))->update(['sent_at' => now()]) === 1;
+        $r->refresh();
+
+        return $claimed;
     }
 
     public function resend(Envelope $envelope): void
@@ -740,14 +779,22 @@ class EnvelopeService
             return;
         }
         $envelope->load('recipients');
+        [$sent, $blocked] = [0, null];
         foreach ($envelope->recipients as $r) {
-            if ($r->needsAction() && ! $r->isDone() && $r->routing_order === $envelope->current_routing_order) {
-                $token = $r->repeatToken();
-                // Novo convite: o próximo lembrete conta a partir dele (senão poderia sair logo depois).
-                $r->update(['sent_at' => now()]);
-                $this->notifier->invitation($envelope, $r, $token, resent: true);
-                $this->audit->log($envelope, 'resent', "Convite reenviado a {$r->name} [{$r->contactLabel()}]", $r);
+            if (! $r->needsAction() || $r->isDone() || $r->routing_order !== $envelope->current_routing_order) {
+                continue;
             }
+            // Novo convite: o próximo lembrete conta a partir dele (sent_at), senão poderia sair logo depois.
+            if (($why = $this->noticeBlocked($envelope, $r)) || (! $this->claimNotice($r) && $why = $this->noticeBlocked($envelope, $r))) {
+                $blocked ??= $why;
+
+                continue;
+            }
+            $this->notifier->invitation($envelope, $r, $r->repeatToken(), resent: true);
+            $sent++;
+        }
+        if (! $sent && $blocked) {
+            throw ValidationException::withMessages(['envelope' => $blocked]);
         }
     }
 
@@ -780,10 +827,10 @@ class EnvelopeService
         if ($recipient->envelope_id !== $envelope->id || ! $recipient->needsAction() || $recipient->isDone() || $recipient->routing_order !== $envelope->current_routing_order) {
             throw ValidationException::withMessages(['envelope' => 'Esta pessoa não está aguardando para assinar agora.']);
         }
-        $token = $recipient->repeatToken();
-        $recipient->update(['sent_at' => now()]);
-        $this->notifier->invitation($envelope, $recipient, $token, reminder: true);
-        $this->audit->log($envelope, 'reminder_sent', "Lembrete enviado a {$recipient->name} [{$recipient->contactLabel()}]", $recipient);
+        if (($why = $this->noticeBlocked($envelope, $recipient)) || (! $this->claimNotice($recipient) && $why = $this->noticeBlocked($envelope, $recipient))) {
+            throw ValidationException::withMessages(['envelope' => $why]);
+        }
+        $this->notifier->invitation($envelope, $recipient, $recipient->repeatToken(), reminder: true);
     }
 
     /**
@@ -1055,6 +1102,7 @@ class EnvelopeService
                 $docMap[$d->id] = $copy->documents()->create([
                     'order' => $d->order, 'name' => $d->name, 'original_path' => "{$base}-original.{$ext}", 'pdf_path' => "{$base}.pdf",
                     'mime' => $d->mime, 'size' => $d->size, 'pages' => $d->pages, 'page_sizes' => $d->page_sizes, 'sha256' => $d->sha256,
+                    ...($d->restricted ? ['restricted' => true] : []),
                 ])->id;
             }
 

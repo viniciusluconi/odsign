@@ -314,7 +314,7 @@ class S3StorageTest extends TestCase
     {
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender);
-        $real = $this->failingDisk('local', ['/certificate\.pdf$/']);
+        $real = $this->failingDisk('local', ['/comprovante-[0-9a-f]{16}\.pdf$/']);
 
         $this->sign($env);
         $env->refresh();

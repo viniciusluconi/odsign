@@ -5,6 +5,7 @@ use App\Http\Controllers\Mobile\SiteAssociationController;
 use App\Http\Middleware\AppHeaders;
 use App\Http\Middleware\AuthenticateToken;
 use App\Http\Middleware\CompleteForm;
+use App\Http\Middleware\ComposeAccents;
 use App\Http\Middleware\EnsureAppVersion;
 use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureInstalled;
@@ -80,6 +81,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
         // Registros de acesso do Marco Civil (IP, porta, rota e usuário), em todas as rotas, depois da resposta.
         $middleware->append(RecordAccess::class);
+        // Acento separado da letra (texto colado do Mac) vira uma letra só, em todo texto que chega.
+        $middleware->append(ComposeAccents::class);
         // AppHeaders na frente do grupo: o Authenticate sobe na ordem de prioridade e, depois dele, o redirecionamento de
         // quem não entrou saía sem os cabeçalhos (nem o X-Robots-Tag).
         $middleware->web(prepend: [AppHeaders::class], append: [
