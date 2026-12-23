@@ -242,7 +242,7 @@ class WhatsAppIntegrationTest extends TestCase
         $this->actingAs($sa)->post(route('superadmin.whatsapp.templates.recommended'))->assertSessionHas('success');
         $this->assertSame(6, WhatsappTemplate::count(), 'código, convite, lembrete, concluído e os dois da assinatura pelo WhatsApp');
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'upload:EXEMPLO') && $r->header('Authorization')[0] === 'OAuth '.self::TOKEN && str_starts_with($r->body(), '%PDF-'));
-        $sign = WhatsappTemplate::where('name', 'odsign_assinar_v2')->first();
+        $sign = WhatsappTemplate::where('name', 'odsign_assinar_v3')->first();
         $this->assertSame(['type' => 'HEADER', 'format' => 'DOCUMENT', 'example' => ['header_handle' => ['4::aGFuZGxl']]], $sign->components[0]);
         $this->assertSame([['type' => 'QUICK_REPLY', 'text' => 'Assinar'], ['type' => 'QUICK_REPLY', 'text' => 'Recusar']], $sign->component('BUTTONS')['buttons']);
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_contains($r->url(), '/111/flows') && $r['name'] === 'odsign_confirmar' && $r['publish'] === true

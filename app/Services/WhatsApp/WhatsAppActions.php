@@ -164,7 +164,7 @@ final class WhatsAppActions
             'quota' => true,
             'document' => true,
             'replies' => ['sign', 'decline'],
-            'recommended' => 'odsign_assinar_v2',
+            'recommended' => 'odsign_assinar_v3',
             'keywords' => ['assinar'],
         ],
         'signing_whatsapp_signed' => [
@@ -261,15 +261,16 @@ final class WhatsAppActions
                 'footer' => $footer,
                 'button_text' => 'Baixar documento',
             ],
-            // Assinatura pelo WhatsApp: texto seco e específico do envelope (a Meta reclassifica como marketing o que parece
-            // promoção). O clique é a assinatura, por isso o texto diz isso e cita a MP 2.200-2/2001.
-            // Sem o código do documento (23/12/2026): a Meta o lia como código de acesso, e ele não se confere em lugar nenhum.
-            'odsign_assinar_v2' => [
+            // Assinatura pelo WhatsApp: texto seco e específico do envelope, com as palavras do convite, que a Meta aprovou como
+            // Utilidade. Sem código, CPF, "confirmar com" nem lei: a Meta recusou o _v2, que os tinha (INCORRECT_CATEGORY,
+            // 23/12/2026), por parecer verificação de identidade. O CPF, o aceite e a MP 2.200-2/2001 estão na janela que o
+            // botão Assinar abre (Flow), que é onde a pessoa assina.
+            'odsign_assinar_v3' => [
                 'label' => 'Assinatura pelo WhatsApp',
                 'category' => 'UTILITY',
                 'header_type' => 'document',
-                'body' => 'Olá, {{nome}}. {{remetente}} enviou o documento *{{documento}}* para você assinar. Ao tocar em Assinar e confirmar com o seu CPF, você assina este documento eletronicamente, nos termos da MP 2.200-2/2001. Prazo: {{prazo}}. A confirmação abre no celular.',
-                'footer' => "{$app} · verificar.odsign.com.br",
+                'body' => "Olá, {{nome}}. Você recebeu o documento *{{documento}}*, enviado por {{remetente}}, para assinatura eletrônica no *{$app}*. O arquivo está em anexo. Prazo: {{prazo}}. No celular, toque em Assinar para revisar e assinar, ou em Recusar para não assinar.",
+                'footer' => $app,
                 'quick_replies' => ['Assinar', 'Recusar'],
             ],
             // Sem "código" no texto: a Meta recusou este modelo como Utilidade (INCORRECT_CATEGORY, 11/12/2026) por ler o

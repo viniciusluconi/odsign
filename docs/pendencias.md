@@ -112,7 +112,7 @@ no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro
     webhook de entrega da SMS Mais (`integracoes/sms.md`).
 12. **WhatsApp:** rever os modelos recusados pela Meta e apagar o `confirmacao_cadastro`, sem uso desde 07/12/2026. Na mesma
     revisão, que pede nova aprovação: `odsign_convite` e `odsign_lembrete` com um texto que sirva a quem não assina; e criar e, depois
-    de aprovados, escolher em Mensagens o `odsign_concluido_v2` e o `odsign_assinar_v2` (passo a passo em
+    de aprovados, escolher em Mensagens o `odsign_concluido_v2` e o `odsign_assinar_v3` (passo a passo em
     `integracoes/whatsapp.md`, Modelo de cada ação).
 13. **IA:** rodar `php artisan ai:test-recipients` com documentos reais, se ainda não foi feito (`integracoes/anthropic.md`).
 14. **Integração sem código:** apagar a linha `codex_personal_10`, sobra das Revisões de IA encerradas em 01/12/2026.
