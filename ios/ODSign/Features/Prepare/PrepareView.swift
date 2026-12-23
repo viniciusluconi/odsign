@@ -215,7 +215,7 @@ struct PrepareView: View {
         }
         .quickLookPreview($previewURL)
         .sheet(item: $editing) { item in
-            RecipientEditorView(recipient: item.recipient, isNew: item.isNew, capabilities: app.me?.capabilities, recent: model.recent, whatsappOnly: isWhatsApp) { saved in
+            RecipientEditorView(recipient: item.recipient, isNew: item.isNew, capabilities: app.me?.capabilities, recent: model.recent, whatsappOnly: isWhatsApp, suggest: suggestContacts) { saved in
                 model.upsert(saved)
             } onDelete: {
                 model.remove(item.recipient.id)
@@ -231,6 +231,12 @@ struct PrepareView: View {
     /// Outra tela por cima de Preparar: a pergunta do link espera ela fechar (no destinatário, aparece sobre ele).
     private var isCovered: Bool {
         editing != nil || showImporter || showScanner || showPhotos || previewURL != nil
+    }
+
+    /// Os contatos da conta com o nome digitado; sem resposta, a pessoa segue digitando.
+    private func suggestContacts(_ text: String) async -> [Contact] {
+        guard app.me?.features?.contacts.available ?? false else { return [] }
+        return (try? await app.api.suggestedContacts(for: text)) ?? []
     }
 
     private var problems: [String] {

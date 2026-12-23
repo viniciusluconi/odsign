@@ -243,6 +243,44 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(recipient.authMethod, .selfie)
     }
 
+    /// As sugestões do nome em Preparar: sem acentos, em qualquer ordem, e antes quem começa com o texto.
+    func testContactSuggestions() {
+        func contact(_ id: Int, _ name: String, email: String? = nil, phone: String? = nil, company: String? = nil) -> Contact {
+            Contact(id: id, name: name, email: email, phone: phone, taxId: nil, company: company)
+        }
+        let book = [contact(1, "Adriana Sá"), contact(2, "Ana  Júlia"), contact(3, "Bruno Ana"), contact(4, "Carlos", email: "ana@x.test", company: "Ana Ltda"), contact(5, "José da Silva")]
+        func names(_ text: String) -> [String] { ContactSuggestions.best(book, for: text).map(\.name) }
+        XCTAssertEqual(names("ana"), ["Ana  Júlia", "Bruno Ana", "Adriana Sá"], "o e-mail e a empresa de outra pessoa não a trazem")
+        XCTAssertEqual(names("silva JOSE"), ["José da Silva"])
+        XCTAssertEqual(names("ana julia"), ["Ana  Júlia"])
+        XCTAssertEqual(names("a"), [], "a partir de 2 letras")
+        XCTAssertEqual(ContactSuggestions.best([book[3]], for: "ana@x").map(\.name), ["Carlos"], "com @, vale o que o servidor achou")
+        XCTAssertEqual(ContactSuggestions.best((1...9).map { contact($0, "Ana \($0)") }, for: "ana").count, 5)
+    }
+
+    /// O contato escolhido troca a pessoa toda, e a forma de envio segue o que ele tem, como no site.
+    func testAChosenContactFillsTheRecipient() {
+        func options(_ channels: Channel...) -> Capabilities {
+            Capabilities(authMethods: [], channels: Channel.allCases.map { CapabilityOption(key: $0.rawValue, label: $0.label, available: channels.contains($0), reason: nil) }, fileTypes: [], maxFiles: 10, maxFileMb: 25)
+        }
+        func fill(_ email: String?, _ phone: String?, from channel: Channel, auth: AuthMethod = .link, _ capabilities: Capabilities) -> DraftRecipient {
+            var recipient = DraftRecipient(name: "Ma", email: "outra@x.test", phone: "", kind: .viewer, channel: channel, authMethod: auth)
+            recipient.fill(with: Contact(id: 1, name: "Marcos", email: email, phone: phone, taxId: nil, company: nil), capabilities: capabilities)
+            XCTAssertEqual(recipient.name, "Marcos")
+            XCTAssertEqual(recipient.email, email ?? "")
+            XCTAssertEqual(recipient.kind, .viewer)
+            return recipient
+        }
+        XCTAssertEqual(fill("m@x.test", "5561998765432", from: .email, options(.email, .whatsapp)).channel, .whatsapp)
+        XCTAssertEqual(fill("m@x.test", "5561998765432", from: .email, options(.email, .sms)).channel, .email, "sem o WhatsApp, o padrão é o e-mail")
+        XCTAssertEqual(fill(nil, "5561998765432", from: .email, options(.email, .sms)).channel, .sms, "só com celular")
+        XCTAssertEqual(fill(nil, "5561998765432", from: .email, options(.email, .sms)).normalizedPhone, "5561998765432")
+        XCTAssertEqual(fill("m@x.test", nil, from: .whatsapp, options(.email, .whatsapp)).channel, .email, "sem celular")
+        XCTAssertEqual(fill("m@x.test", "5561998765432", from: .email, auth: .email, options(.email, .whatsapp)).channel, .email, "o código por e-mail pede o e-mail")
+        XCTAssertEqual(fill(nil, "5561998765432", from: .email, auth: .email, options(.email, .whatsapp)).authMethod, .link)
+        XCTAssertEqual(fill(nil, nil, from: .whatsapp, options(.email, .whatsapp)).channel, .whatsapp, "só com o nome, nada muda")
+    }
+
     /// Corrigir no meio do número: o texto que a pessoa digitou não é trocado, e o cursor do iPhone fica no lugar.
     func testFixingTheMiddleOfThePhone() {
         XCTAssertEqual("11987654321".reduce("") { PhoneNumber.typing($0 + String($1), previous: $0) }, "(11) 98765-4321")

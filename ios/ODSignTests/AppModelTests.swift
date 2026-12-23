@@ -112,8 +112,16 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(model.homeError)
         await model.loadFolders()
         XCTAssertEqual(model.folders.map(\.name), ["Clientes", "Obras"], "as pastas da gaveta")
-        XCTAssertNotNil(model.me?.links.plan, "Plano e cobrança para o administrador")
         XCTAssertTrue(model.me?.showsWhatsAppSigning ?? false)
+    }
+
+    /// O que a conta não tem leva o cadeado e o motivo, sem falar em plano (regra 3.1.3 da App Store).
+    func testWhatTheAccountDoesNotHaveIsExplainedWithoutThePlan() async {
+        let model = AppModel(mock: true)
+        await model.start()
+        model.explainLocked("Modelos")
+        XCTAssertEqual(model.toast?.message, "Modelos: não disponível para esta conta.")
+        XCTAssertNil(model.dialog)
     }
 
     func testDeletedNotificationsLeaveTheListAtOnce() async {

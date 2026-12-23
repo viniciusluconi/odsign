@@ -385,7 +385,7 @@ class NotificationCenterTest extends TestCase
         $this->assertCount(2, $failures, 'convite e lembrete; o código na hora da assinatura não');
         $quota = NotificationCatalog::present($failures[0]);
         $this->assertSame('O convite de “Proposta” não chegou a João Pereira', $quota['title']);
-        $this->assertSame('Por WhatsApp: a cota mensal do plano acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.', $quota['body']);
+        $this->assertSame('Por WhatsApp: a cota do mês acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.', $quota['body']);
         $this->assertSame('Por SMS: este número não recebe mensagens. Confira o celular e corrija o destinatário no envelope.', NotificationCatalog::present($failures[1])['body']);
         $this->assertStringStartsWith('O lembrete de', NotificationCatalog::present($failures[1])['title']);
         $this->assertSame(1, UserNotification::where('user_id', $admin->id)->where('type', 'plan.channel_quota')->count());

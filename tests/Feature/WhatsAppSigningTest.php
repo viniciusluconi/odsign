@@ -1071,7 +1071,7 @@ class WhatsAppSigningTest extends TestCase
         $remind()->assertSessionHas('error', 'O lembrete não saiu para Maria Teste. Por WhatsApp: não conseguimos enviar agora. Reenvie mais tarde, corrija a forma de envio ou copie o link de assinatura no envelope.');
         WhatsappTemplate::query()->update(['status' => 'APPROVED']);
         $sender->account->plan->update(['max_whatsapp_month' => 3]);
-        $remind()->assertSessionHas('error', 'O lembrete não saiu para Maria Teste. Por WhatsApp: a cota mensal do plano acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.');
+        $remind()->assertSessionHas('error', 'O lembrete não saiu para Maria Teste. Por WhatsApp: a cota do mês acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.');
         $this->assertCount(3, $this->sent);
     }
 

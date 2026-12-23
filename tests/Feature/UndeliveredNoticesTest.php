@@ -441,7 +441,7 @@ class UndeliveredNoticesTest extends TestCase
         $env = $this->sent($this->sender, [$this->person('Bruno', null, '(11) 98765-4321'), $this->person('Bia', null, '(11) 91234-5678', ['channel' => 'sms'])], ['subject' => 'Proposta']);
         $this->work();
         $service = 'não conseguimos enviar agora. Reenvie mais tarde, corrija a forma de envio ou copie o link de assinatura no envelope.';
-        $quota = 'a cota mensal do plano acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.';
+        $quota = 'a cota do mês acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.';
         $off = function (bool $active): void {
             foreach ([WhatsappAction::class, SmsAction::class] as $model) {
                 $model::query()->update(['active' => $active]);

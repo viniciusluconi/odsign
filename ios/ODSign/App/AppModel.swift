@@ -18,8 +18,8 @@ enum SessionState: Equatable {
 }
 
 /// Páginas da gaveta lateral (o menu lateral do web, 16/12/2026): Início, Envelopes (com a situação ou a pasta),
-/// Aceite via WhatsApp, Modelos, Contatos, Relatórios e Configurações. Enviar documento abre Preparar por cima; Plano e
-/// cobrança abre a página do site no navegador do app (só o administrador); nada do Superadmin.
+/// Aceite via WhatsApp, Modelos, Contatos, Relatórios e Configurações. Enviar documento abre Preparar por cima; nada do
+/// Superadmin, e nada de plano, preço ou compra (regra 3.1.3 da App Store).
 enum AppDestination: Hashable {
     case home
     case envelopes
@@ -573,20 +573,14 @@ final class AppModel {
         navigate(to: .envelopes)
     }
 
-    /// Plano e cobrança: a página do site no navegador do app (só o administrador recebe o endereço).
-    func openPlan() {
-        openWeb(me?.links.plan)
+    /// O que a conta não tem, sem falar em plano; quem não administra a conta sabe com quem falar.
+    func askingTheAdmin(_ message: String) -> String {
+        me?.user.isAdmin ?? false ? message : message + " Fale com o administrador da conta."
     }
 
-    /// Item fora do plano (o cadeado da gaveta): explica e, para o administrador, oferece Ver planos.
-    func explainLocked(_ message: String) {
-        if me?.links.plan != nil {
-            dialog = DialogRequest(title: "Disponível em outro plano", message: message, confirmTitle: "Ver planos") { [weak self] in
-                self?.openPlan()
-            }
-        } else {
-            toast = Toast(message: message + " Fale com o administrador da conta.", symbol: "lock")
-        }
+    /// Item que a conta não tem (o cadeado da gaveta).
+    func explainLocked(_ name: String) {
+        toast = Toast(message: askingTheAdmin("\(name): não disponível para esta conta."), symbol: "lock")
     }
 
     /// Abre um endereço da web no Safari do app.

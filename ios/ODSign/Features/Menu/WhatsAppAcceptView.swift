@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Aceite via WhatsApp (o item da gaveta, como a página do site): a apresentação, a área de envio de um documento e
 /// "Como funciona". O documento abre Preparar no modo WhatsApp (cada pessoa pelo celular, com "Só o CPF" ou "CPF e foto
-/// do documento"). Fora do plano ou indisponível, a área fica desativada e o aviso diz o motivo.
+/// do documento"). Indisponível para a conta, a área fica desativada e o aviso diz o motivo.
 struct WhatsAppAcceptView: View {
     @Environment(AppModel.self) private var app
     @State private var showImporter = false
@@ -11,7 +11,6 @@ struct WhatsAppAcceptView: View {
     private var state: FeatureState? { app.me?.features?.whatsappSigning }
     private var ready: Bool { (state?.available ?? false) && (app.me?.user.canSend ?? false) }
     private var maxMb: Int { app.me?.capabilities.maxFileMb ?? 25 }
-    private var isAdmin: Bool { app.me?.links.plan != nil }
 
     static let benefits = [
         "Quem aceita não precisa abrir link, criar conta nem instalar nada.",
@@ -82,25 +81,26 @@ struct WhatsAppAcceptView: View {
         .workspacePage()
     }
 
-    /// O motivo do servidor, como no site: o do plano e o do limite são uma frase inteira; os outros dizem o que falta depois de "O aceite via WhatsApp".
-    static func why(_ reason: String?, planIssue: Bool) -> String {
-        let reason = reason ?? "não está disponível agora."
-        return planIssue ? reason.prefix(1).uppercased() + reason.dropFirst() : "O aceite via WhatsApp \(reason)"
+    /// O motivo do servidor, sem falar em plano: o da conta e o do limite são uma frase inteira; os outros dizem o que falta
+    /// depois de "O aceite via WhatsApp".
+    static func why(_ state: FeatureState) -> String {
+        if state.isLocked {
+            return "O aceite via WhatsApp não está disponível para esta conta."
+        }
+        let reason = PlainText.withoutPlan(state.reason ?? "não está disponível agora.")
+        return ofTheAccount(state) ? reason.prefix(1).uppercased() + reason.dropFirst() : "O aceite via WhatsApp \(reason)"
     }
 
-    /// Fora do plano: o plano que tem; indisponível: o motivo do servidor (e Ver planos para o administrador quando é
-    /// de plano ou da cota do mês).
+    /// Depende da conta (o que ela tem e o limite do mês), e não do ODSign.
+    static func ofTheAccount(_ state: FeatureState) -> Bool {
+        state.isLocked || state.code == "plan" || state.code == "quota"
+    }
+
+    /// Por que não dá para enviar.
     @ViewBuilder
     private var notice: some View {
-        if let state, let plan = state.locked, !state.available {
-            Callout("O aceite via WhatsApp faz parte do plano \(plan).\(isAdmin ? "" : " Fale com o administrador da conta.")", title: "Disponível em outro plano", tone: .accent, actionTitle: isAdmin ? "Ver planos" : nil) {
-                app.openPlan()
-            }
-        } else if let state, !state.available {
-            let planIssue = state.code == "plan" || state.code == "quota"
-            Callout("\(Self.why(state.reason, planIssue: planIssue))\(planIssue && !isAdmin ? " Fale com o administrador da conta." : "")", title: "O aceite via WhatsApp está indisponível", tone: state.code == "quota" ? .warning : .info, actionTitle: planIssue && isAdmin ? "Ver planos" : nil) {
-                app.openPlan()
-            }
+        if let state, !state.available {
+            Callout(Self.ofTheAccount(state) ? app.askingTheAdmin(Self.why(state)) : Self.why(state), title: "O aceite via WhatsApp está indisponível", tone: state.code == "quota" ? .warning : .info)
         }
     }
 }

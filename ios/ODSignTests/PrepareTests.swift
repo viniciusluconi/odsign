@@ -178,7 +178,41 @@ final class PrepareTests: XCTestCase {
     }
 
     func testTheReasonOfTheWhatsAppAcceptIsAWholeSentence() {
-        XCTAssertEqual(WhatsAppAcceptView.why("o limite mensal pelo WhatsApp do seu plano foi atingido.", planIssue: true), "O limite mensal pelo WhatsApp do seu plano foi atingido.")
-        XCTAssertEqual(WhatsAppAcceptView.why(nil, planIssue: false), "O aceite via WhatsApp não está disponível agora.")
+        func why(_ code: String?, _ reason: String?, locked: String? = nil) -> String {
+            WhatsAppAcceptView.why(FeatureState(available: false, locked: locked, code: code, reason: reason))
+        }
+        XCTAssertEqual(why("quota", "o limite mensal pelo WhatsApp do seu plano foi atingido."), "O limite mensal pelo WhatsApp foi atingido.")
+        XCTAssertEqual(why("plan", "o envio pelo WhatsApp não está incluído no seu plano."), "O envio pelo WhatsApp não está disponível para esta conta.")
+        XCTAssertEqual(why("plan", nil, locked: "Business"), "O aceite via WhatsApp não está disponível para esta conta.")
+        XCTAssertEqual(why("paused", nil), "O aceite via WhatsApp não está disponível agora.")
+    }
+
+    /// As sugestões do Nome: o que já estava não pede, a resposta velha não entra, e quem seguiu para o e-mail não as vê voltar.
+    func testNameSuggestions() async {
+        let server = TestServer()
+        let (app, _) = await preparing(server)
+        let suggest = { (text: String) in (try? await app.api.suggestedContacts(for: text)) ?? [] }
+        let names = NameSuggestions(name: "Ana")
+        await names.typed("Ana", suggest: suggest)
+        XCTAssertTrue(names.items.isEmpty, "abriu um destinatário que já tem nome")
+        XCTAssertFalse(server.calls.contains("GET contacts"))
+        await names.typed("ana s", suggest: suggest)
+        XCTAssertEqual(names.items.map(\.name), ["Ana Souza"])
+        names.settle("Ana Souza")
+        XCTAssertTrue(names.items.isEmpty)
+        await names.typed("Ana Souza", suggest: suggest)
+        XCTAssertTrue(names.items.isEmpty, "escolheu o contato")
+
+        // Digitou o nome e foi para o e-mail antes da resposta.
+        let before = server.calls.count
+        server.close("GET contacts")
+        let typing = Task { await names.typed("Bruno", suggest: suggest) }
+        for _ in 0..<600 where server.calls.count == before {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        names.settle("Bruno")
+        server.open("GET contacts")
+        await typing.value
+        XCTAssertTrue(names.items.isEmpty)
     }
 }

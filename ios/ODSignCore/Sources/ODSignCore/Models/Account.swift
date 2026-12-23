@@ -22,7 +22,7 @@ public struct Me: Codable, Hashable, Sendable {
         self.features = features
     }
 
-    /// A pessoa pode enviar e a conta tem o Aceite via WhatsApp no menu (disponível, fora do plano com o cadeado ou
+    /// A pessoa pode enviar e a conta tem o Aceite via WhatsApp no menu (disponível, com o cadeado ou
     /// indisponível com um motivo para a página; desligado ou não ativado na plataforma, o item some), como no site.
     public var showsWhatsAppSigning: Bool {
         guard user.canSend, let item = features?.whatsappSigning else { return false }
@@ -30,8 +30,8 @@ public struct Me: Codable, Hashable, Sendable {
     }
 }
 
-/// Itens do menu lateral do site que dependem da conta (`me.features`): disponível ou, fora do plano, o nome do plano
-/// que libera (o cadeado).
+/// Itens do menu lateral do site que dependem da conta (`me.features`): disponível ou, quando a conta não tem,
+/// com o cadeado.
 public struct AppFeatures: Codable, Hashable, Sendable {
     public let templates: FeatureState
     public let contacts: FeatureState
@@ -48,8 +48,8 @@ public struct AppFeatures: Codable, Hashable, Sendable {
     }
 }
 
-/// Situação de um item do menu: `available`; `locked` com o plano mais barato que tem; no Aceite via WhatsApp, o `code`
-/// (off, not_ready, plan, quota…) e o motivo (`reason`, que completa "O aceite via WhatsApp …").
+/// Situação de um item do menu: `available`; `locked`, preenchido quando a conta não tem (o servidor manda o nome do plano que
+/// tem, que o iPhone não mostra, pela regra 3.1.3 da App Store); no Aceite via WhatsApp, o `code` (off, not_ready, plan, quota…) e o motivo (`reason`, que completa "O aceite via WhatsApp …").
 public struct FeatureState: Codable, Hashable, Sendable {
     public let available: Bool
     public let locked: String?
@@ -65,6 +65,7 @@ public struct FeatureState: Codable, Hashable, Sendable {
 
     /// O item aparece no menu: disponível ou com o cadeado.
     public var isListed: Bool { available || locked != nil }
+    public var isLocked: Bool { !available && locked != nil }
 }
 
 public struct MeUser: Codable, Hashable, Sendable {
@@ -168,15 +169,12 @@ public struct AppLinks: Codable, Hashable, Sendable {
     public let help: String
     public let terms: String
     public let privacy: String
-    /// Plano e cobrança no site (só para o administrador da conta; a página abre no navegador do app).
-    public let plan: String?
 
-    public init(web: String, help: String, terms: String, privacy: String, plan: String? = nil) {
+    public init(web: String, help: String, terms: String, privacy: String) {
         self.web = web
         self.help = help
         self.terms = terms
         self.privacy = privacy
-        self.plan = plan
     }
 }
 

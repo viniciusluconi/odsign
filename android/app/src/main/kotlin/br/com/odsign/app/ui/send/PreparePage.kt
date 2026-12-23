@@ -309,6 +309,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                 capabilities = capabilities,
                 whatsapp = whatsapp,
                 recent = model.recent,
+                suggest = { model.suggestContacts(app, it) },
                 onSave = { model.upsert(it) },
                 onDelete = { model.remove(item.recipient.id) },
                 onClose = { editing = null },

@@ -62,6 +62,20 @@ data class DraftRecipient(
 ) {
     val normalizedPhone: String? get() = PhoneNumber.normalize(phone)
 
+    /**
+     * O contato escolhido nas sugestões troca a pessoa toda. Com celular, o convite vai pelo WhatsApp ou SMS já escolhido ou
+     * pelo disponível; sem celular, ou com o código por e-mail, pelo e-mail. O contato só com o nome não muda a forma de envio.
+     */
+    fun filledWith(contact: Contact, capabilities: Capabilities?): DraftRecipient {
+        val filled = copy(name = contact.name, email = contact.email.orEmpty(), phone = PhoneNumber.editable(contact.phone))
+        if (filled.email.isEmpty() && filled.phone.isEmpty()) return filled
+        val default = capabilities?.defaultChannel ?: Channel.EMAIL
+        val keepsEmail = filled.email.isNotEmpty() && (authMethod == AuthMethod.EMAIL || (channel == Channel.EMAIL && default == Channel.EMAIL))
+        val byPhone = if (channel != Channel.EMAIL) channel else listOf(Channel.WHATSAPP, Channel.SMS).firstOrNull { capabilities?.isAvailable(it) == true }
+        val to = if (filled.phone.isEmpty() || keepsEmail) Channel.EMAIL else byPhone ?: Channel.EMAIL
+        return filled.copy(channel = to, authMethod = if (to != Channel.EMAIL && authMethod == AuthMethod.EMAIL) AuthMethod.LINK else authMethod)
+    }
+
     /** Problemas deste destinatário, com as mesmas regras do servidor (o servidor confere de novo). */
     fun problems(capabilities: Capabilities?): List<String> {
         val problems = mutableListOf<String>()

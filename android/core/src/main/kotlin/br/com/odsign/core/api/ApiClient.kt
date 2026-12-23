@@ -1,6 +1,7 @@
 package br.com.odsign.core.api
 
 import br.com.odsign.core.auth.AppLogin
+import br.com.odsign.core.domain.ContactSuggestions
 import br.com.odsign.core.domain.EnvelopeFile
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.models.AuditEvent
@@ -327,6 +328,12 @@ class ApiClient(
         val query = mutableListOf("page" to page.toString())
         if (!search.isNullOrBlank()) query += "q" to search
         return send("GET", "contacts", query = query, serializer = Page.serializer(Contact.serializer()))
+    }
+
+    /** As sugestões do nome em Preparar: antes, os contatos que começam com o texto. */
+    suspend fun suggestedContacts(text: String): List<Contact> {
+        val query = listOf("page" to "1", "q" to text.trim(), "suggest" to "1")
+        return ContactSuggestions.best(send("GET", "contacts", query = query, serializer = Page.serializer(Contact.serializer())).data, text)
     }
 
     suspend fun createContact(input: ContactInput): Contact =

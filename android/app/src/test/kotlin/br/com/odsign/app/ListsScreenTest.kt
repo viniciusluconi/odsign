@@ -27,6 +27,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 /** As listas e as páginas com o servidor que pagina, demora e cai: cancelar não é erro, e a lista vazia só depois da resposta. */
 class ListsScreenTest : ScreenTest() {
@@ -187,6 +189,23 @@ class ListsScreenTest : ScreenTest() {
         compose.onNodeWithText("Tentar de novo").performClick()
         waitUntil { !has("Sem conexão com a internet") }
         assertTrue(has("Destinatários"))
+    }
+
+    /** O rascunho continua no site, em Preparar; os demais envelopes não têm o aviso. */
+    @Test
+    fun draftContinuesOnTheSite() {
+        val draft = "8d9e0f1a-2b3c-4d4e-5f6a-7b8c9d0e1f09"
+        val server = TestServer()
+        val app = launch(server)
+        waitFor("Visão geral")
+        compose.runOnIdle { app.push(Route.Envelope(draft)) }
+        waitFor("Continue este rascunho no site.")
+        compose.onNodeWithText("Abrir no site").performClick()
+        compose.waitForIdle()
+        val opened = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertEquals("https://app.odsign.com.br/envelopes/$draft/preparar", opened.dataString)
+        compose.runOnIdle { app.push(Route.Envelope(SAMPLE)) }
+        waitUntil { has("Aditivo contratual") && !has("Continue este rascunho") }
     }
 
     /** Puxar o Início e sair antes da resposta: ao voltar, nada fica girando, e puxar de novo pede de novo. */

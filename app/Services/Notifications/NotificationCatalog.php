@@ -589,7 +589,7 @@ class NotificationCatalog
 
     /** Por que um aviso não chegou (EnvelopeAlerts::problem) e o que o remetente faz. */
     protected const PROBLEMS = [
-        'quota' => ['a cota mensal do plano acabou.', 'Corrija a forma de envio para e-mail ou fale com o administrador da conta.'],
+        'quota' => ['a cota do mês acabou.', 'Corrija a forma de envio para e-mail ou fale com o administrador da conta.'],
         'address' => ['o endereço foi recusado.', 'Confira o e-mail e corrija o destinatário no envelope.'],
         'number' => ['este número não recebe mensagens.', 'Confira o celular e corrija o destinatário no envelope.'],
         'opt_out' => ['a pessoa pediu para não receber mensagens.', 'Corrija a forma de envio ou copie o link de assinatura no envelope e mande a ela.'],

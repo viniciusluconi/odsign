@@ -111,6 +111,10 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Dicas da câmera: limpar a lente, documento sobre uma superfície escura e o que fotografar na frente e no verso de um passaporte | `docs/modulos/auth-document.md` |
 | 23/12/2026 | Assinatura na tela: o nome aparece só como texto, igual ao que sai no documento, com a orientação de pedir a correção a quem enviou; excluir um documento do rascunho pede confirmação | `docs/modulos/auth-document.md`, `docs/modulos/envelopes-send.md` |
 | 23/12/2026 | Excluir uma notificação e Excluir lidas pedem confirmação; na página de assinatura, a mensagem longa de quem enviou aparece recolhida, com Ver mensagem inteira | `docs/modulos/central-de-notificacoes.md`, `docs/modulos/envelopes-send.md` |
+| 23/12/2026 | iPhone sem Plano e cobrança e sem nenhuma menção a plano, preço ou compra, também nas mensagens que vêm do servidor (regra 3.1.3 da App Store, no lugar do risco assumido em 16/12/2026); o que a conta não tem fica com o cadeado e o aviso de que não está disponível para ela; no Android nada muda | `docs/modulos/app-ios.md`, `docs/modulos/app-menu-e-configuracoes.md` |
+| 23/12/2026 | Páginas dos apps nas lojas sem anunciar a assinatura feita toda pelo WhatsApp (Aceite via WhatsApp), que só existe com a Cloud API em uso | `ios/metadata`, `android/metadata` |
+| 23/12/2026 | Rascunho aberto nos apps diz "Continue este rascunho no site.", com o botão Abrir no site, para quem pode enviar | `docs/modulos/app-ios.md` |
+| 23/12/2026 | Contatos da conta também nos apps: ao digitar o nome do destinatário em Preparar, as sugestões do site aparecem embaixo do campo, e escolher uma preenche a pessoa toda | `docs/modulos/contacts.md` |
 
 ## Decisões substituídas
 
