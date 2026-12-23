@@ -30,7 +30,7 @@ use App\Support\EnvelopeCsv;
 use App\Support\ListPage;
 use App\Support\NameSearch;
 use App\Support\Phone;
-use App\Support\PlanLocks;
+use App\Support\PlanLocked;
 use App\Support\Presenter;
 use App\Support\ShortLink;
 use Illuminate\Database\Eloquent\Builder;
@@ -703,7 +703,7 @@ class EnvelopeController extends Controller implements HasMiddleware
         $data = $request->validate(['folder_id' => ['nullable', 'integer']]);
         $folderId = $data['folder_id'] ?? null;
         if ($folderId) {
-            abort_unless(feature('folders'), 403, 'Funcionalidade não disponível no seu plano.');
+            throw_unless(feature('folders'), new PlanLocked($u, 'folders'));
             if (! Folder::whereKey($folderId)->where('user_id', $u->id)->exists()) {
                 return back()->with('error', 'A pasta escolhida não existe mais. Atualize a página e tente de novo.');
             }
@@ -728,7 +728,7 @@ class EnvelopeController extends Controller implements HasMiddleware
     {
         $this->authorizeView($envelope);
         // Um modelo também não vira envelope por aqui sem Modelos no plano.
-        abort_if($envelope->is_template && ! feature('templates'), 403, PlanLocks::sentence(auth()->user(), 'templates') ?? 'Funcionalidade não disponível no seu plano.');
+        throw_if($envelope->is_template && ! feature('templates'), new PlanLocked(auth()->user(), 'templates'));
         $copy = $this->service->duplicate($envelope, auth()->user());
 
         return redirect()->route('envelopes.prepare', $copy)->with('success', 'Cópia criada como rascunho.');
@@ -773,7 +773,7 @@ class EnvelopeController extends Controller implements HasMiddleware
         $folderId = $data['action'] === 'move' && ! empty($data['folder_id']) ? (int) $data['folder_id'] : null;
         if ($folderId) {
             // Pôr numa pasta é das Pastas (a tela só mostra "Mover para pasta" com elas); tirar da pasta segue permitido.
-            abort_unless(feature('folders'), 403, 'Funcionalidade não disponível no seu plano.');
+            throw_unless(feature('folders'), new PlanLocked($u, 'folders'));
             // Pasta excluída, de outra pessoa ou inexistente: nada muda (antes, os envelopes saíam da pasta em que estavam).
             if (! Folder::whereKey($folderId)->where('user_id', $u->id)->exists()) {
                 return back()->with('error', 'A pasta escolhida não existe mais. Atualize a página e tente de novo.');

@@ -390,6 +390,18 @@ class NotificationCenterTest extends TestCase
         $this->assertSame(1, UserNotification::where('user_id', $admin->id)->where('type', 'plan.channel_quota')->count());
     }
 
+    /** A cota vira à meia-noite de Brasília: na última noite do mês, o aviso ainda é do mês que termina. */
+    public function test_the_quota_notice_counts_the_month_of_the_quota(): void
+    {
+        $account = User::factory()->create()->account;
+        foreach (['2026-12-01 01:30:00' => '2026-11', '2026-12-01 03:30:00' => '2026-12', '2026-12-20 12:00:00' => '2026-12'] as $at => $month) {
+            $this->travelTo(Carbon::parse($at, 'UTC'));
+            app(AccountAlerts::class)->channelQuota($account, 'whatsapp');
+            $this->assertSame($month, UserNotification::where('type', 'plan.channel_quota')->latest('id')->first()->data['month'], $at);
+        }
+        $this->assertSame(2, UserNotification::where('type', 'plan.channel_quota')->count(), 'um aviso por mês');
+    }
+
     public function test_trial_notices_go_to_the_account_admins_in_the_bell_and_by_email(): void
     {
         Carbon::setTestNow('2026-11-13 15:00:00');

@@ -130,6 +130,15 @@ class ActivityLogContentTest extends TestCase
         $this->assertLessThanOrEqual(255, mb_strlen($log->description));
     }
 
+    /** As configurações da conta guardam também a origem do cadastro: no registro vai só o que mudou. */
+    public function test_a_change_in_the_settings_records_only_what_changed(): void
+    {
+        $account = $this->client->account;
+        $account->update(['settings' => ['signup' => ['origin' => ['click' => ['gclid' => 'CLIQUE']]], 'reminders' => ['days' => 3], 'timezone' => 'x']]);
+        $log = $this->logged(fn () => $account->update(['settings' => ['signup' => ['origin' => ['click' => ['gclid' => 'CLIQUE']]], 'reminders' => ['days' => 5]]]))->sole();
+        $this->assertSame(['settings' => ['reminders' => ['days' => 5], 'timezone' => null]], $log->changes);
+    }
+
     public function test_the_migration_hides_the_secrets_of_old_records(): void
     {
         $row = fn (string $type, array $changes) => DB::table('activity_log')->insertGetId(['action' => 'updated', 'target_type' => $type, 'target_id' => '1', 'changes' => json_encode($changes), 'created_at' => now()]);
