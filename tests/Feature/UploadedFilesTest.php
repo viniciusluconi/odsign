@@ -256,6 +256,22 @@ class UploadedFilesTest extends TestCase
         $this->assertSame(0, Document::count());
     }
 
+    /** O qpdf de alguns sistemas só abre arquivo com o final .pdf, e o arquivo enviado chega sem nenhum. */
+    public function test_the_uploaded_file_is_read_also_where_qpdf_only_opens_pdf_names(): void
+    {
+        $locked = $this->protect($this->twoPages(), 'segredo');
+        $strict = tempnam(sys_get_temp_dir(), 'odt');
+        file_put_contents($strict, "#!/bin/sh\nfor a in \"\$@\"; do case \"\$a\" in /*.pdf|-*|256) ;; /*) exit 2 ;; esac; done\nexec ".PdfService::qpdf()." \"\$@\"\n");
+        chmod($strict, 0755);
+        config(['services.qpdf.binary' => $strict]);
+        try {
+            $this->upload($locked, 'contrato.pdf')->assertStatus(422)->assertJsonPath('errors.files.0', DocumentConverter::PROTECTED);
+            $this->upload($this->twoPages(), 'anexo.pdf')->assertOk()->assertJsonPath('documents.0.pages', 2);
+        } finally {
+            @unlink($strict);
+        }
+    }
+
     public function test_a_pdf_with_only_restrictions_goes_in_and_the_sender_is_told(): void
     {
         $restricted = $this->protect($this->twoPages(), '', options: ['--print=none', '--modify=none', '--extract=n']);

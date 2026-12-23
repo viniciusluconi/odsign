@@ -147,12 +147,28 @@ class PdfService
         }
         $out = $this->tempFile('odn');
         // qpdf: 0 = ok, 3 = ok com avisos
-        if ($this->run([$qpdf, ...$options, $path, $out], [0, 3]) && is_file($out) && filesize($out) > 0) {
+        if ($this->named($path, fn (string $pdf) => $this->run([$qpdf, ...$options, $pdf, $out], [0, 3])) && is_file($out) && filesize($out) > 0) {
             return $out;
         }
         @unlink($out);
 
         return null;
+    }
+
+    /** O qpdf de alguns sistemas (o do Ubuntu, pelo AppArmor) só abre arquivo com o final .pdf, que o enviado não tem. */
+    protected function named(string $path, \Closure $use): mixed
+    {
+        if (str_ends_with($path, '.pdf')) {
+            return $use($path);
+        }
+        $copy = $this->tempFile('odp');
+        try {
+            copy($path, $copy);
+
+            return $use($copy);
+        } finally {
+            @unlink($copy);
+        }
     }
 
     /**
@@ -222,7 +238,7 @@ class PdfService
         }
         try {
             // qpdf: 0 = pede senha, 2 = sem proteção (ou com defeito), 3 = protegido, mas abre sem senha
-            return [0 => 'password', 3 => 'restricted'][(new Process([$qpdf, '--requires-password', $path], null, null, null, 120))->run()] ?? null;
+            return [0 => 'password', 3 => 'restricted'][$this->named($path, fn (string $pdf) => (new Process([$qpdf, '--requires-password', $pdf], null, null, null, 120))->run())] ?? null;
         } catch (\Throwable) {
             return null;
         }
