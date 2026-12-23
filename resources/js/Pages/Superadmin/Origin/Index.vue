@@ -178,7 +178,7 @@ function saveSpend() {
                     :model-value="conversions.click_ids"
                     :disabled="togglingIds"
                     label="Guardar os identificadores de clique"
-                    description="gclid, gbraid e wbraid (Google), fbclid (Meta) e msclkid (Microsoft) na origem dos cadastros. Desligado, eles seguem no endereço, mas não são guardados."
+                    description="Na origem dos cadastros, o gclid do Google Ads e, nos outros anúncios, só o nome da plataforma. Desligado, nada do clique é guardado."
                     @update:model-value="toggleClickIds"
                 />
                 <ul class="mt-5 space-y-3 text-sm">

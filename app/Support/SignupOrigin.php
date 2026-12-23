@@ -9,9 +9,12 @@ use Illuminate\Http\Request;
 
 /**
  * De onde veio o cadastro (e a contratação): a campanha (utm_source, utm_medium, utm_campaign, utm_term, utm_content e
- * utm_id), o clique do anúncio (gclid, gbraid e wbraid do Google Ads, fbclid da Meta, msclkid da Microsoft Ads), a página
- * de entrada (lp, domínio e caminho, sem a consulta), o domínio de onde a pessoa veio (src), o momento da chegada (ts),
- * quem a trouxe (parceiro, indicacao, cupom) e o endereço de onde chegou à entrada do cadastro (ref, domínio e caminho).
+ * utm_id), o clique do anúncio, a página de entrada (lp, domínio e caminho, sem a consulta), o domínio de onde a pessoa veio
+ * (src), o momento da chegada (ts), quem a trouxe (parceiro, indicacao, cupom) e o endereço de onde chegou à entrada do
+ * cadastro (ref, domínio e caminho).
+ *
+ * Do clique fica guardado só o que tem uso: o gclid, que identifica a conversão no Google Ads, ou, nos outros anúncios, o nome
+ * da plataforma, que o relatório Origem conta. O código de clique da Meta e o da Microsoft nunca são guardados.
  *
  * Tudo viaja pela URL, sem cookie nem armazenamento no navegador: o site repassa os parâmetros da página de entrada nos
  * próprios links (resources/js/site/campaign.ts, que acrescenta lp, src e ts uma vez, na primeira página), o /cadastro do
@@ -25,7 +28,7 @@ final class SignupOrigin
     /** Parâmetros de campanha aceitos, sem o prefixo utm_. */
     public const UTM = ['source', 'medium', 'campaign', 'term', 'content', 'id'];
 
-    /** Identificadores de clique dos anúncios (o valor é opaco, só letras, números, _ e -). */
+    /** Identificadores de clique que seguem na URL (o valor é opaco, só letras, números, _ e -). */
     public const CLICK = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid'];
 
     /** De qual plataforma é cada identificador de clique. */
@@ -38,9 +41,9 @@ final class SignupOrigin
     public const SESSION = 'signup.origin';
 
     /**
-     * Ajuste do Superadmin que liga a gravação dos identificadores de clique (gclid, gbraid, wbraid, fbclid, msclkid).
-     * Desligado por padrão: o identificador é dado novo da origem e só passa a ser guardado depois de publicada a
-     * Política de privacidade que o descreve (2.11). Desligado, ele segue na URL, mas não é guardado.
+     * Ajuste do Superadmin que liga a gravação do clique de anúncio (click()). Desligado por padrão: o identificador é dado
+     * novo da origem e só passa a ser guardado depois de publicada a Política de privacidade que o descreve (2.11).
+     * Desligado, ele segue na URL, mas nada dele é guardado.
      */
     public const CLICK_IDS_SETTING = 'marketing.click_ids';
 
@@ -119,7 +122,7 @@ final class SignupOrigin
                 $utm[$key] = $query['utm_'.$key];
             }
         }
-        $click = self::clickIdsEnabled() ? array_intersect_key($query, array_flip(self::CLICK)) : [];
+        $click = self::click($query);
         $codes = [];
         foreach (self::CODES as $param => $key) {
             if (isset($query[$param])) {
@@ -177,13 +180,7 @@ final class SignupOrigin
                 $utm[$key] = $value;
             }
         }
-        $click = [];
-        $given = is_array($origin['click'] ?? null) && self::clickIdsEnabled() ? $origin['click'] : [];
-        foreach (self::CLICK as $key) {
-            if (($value = self::clickId($given[$key] ?? null)) !== null) {
-                $click[$key] = $value;
-            }
-        }
+        $click = self::click(is_array($origin['click'] ?? null) ? $origin['click'] : []);
         $codes = [];
         foreach (self::CODES as $key) {
             if (($value = self::code($origin[$key] ?? null)) !== null) {
@@ -214,14 +211,32 @@ final class SignupOrigin
         return (bool) array_intersect_key($origin ?? [], array_flip(['utm', 'click', 'partner', 'referral', 'coupon']));
     }
 
+    /**
+     * O clique de anúncio como fica guardado: {gclid} ou, sem ele, {platform}. Aceita também a origem guardada antes, com o
+     * identificador de cada plataforma, que passa a valer só pelo nome dela.
+     *
+     * @param  array<string, mixed>  $given
+     * @return array{gclid?: string, platform?: string}
+     */
+    protected static function click(array $given): array
+    {
+        if (! self::clickIdsEnabled()) {
+            return [];
+        }
+        foreach (self::CLICK_PLATFORM as $key => $platform) {
+            if (($id = self::clickId($given[$key] ?? null)) !== null) {
+                return $key === 'gclid' ? ['gclid' => $id] : ['platform' => $platform];
+            }
+        }
+        $platform = $given['platform'] ?? null;
+
+        return in_array($platform, self::CLICK_PLATFORM, true) ? ['platform' => $platform] : [];
+    }
+
     /** Plataforma do clique de anúncio da origem (google, meta ou microsoft), ou null. */
     public static function clickPlatform(?array $origin): ?string
     {
-        foreach (array_keys($origin['click'] ?? []) as $key) {
-            return self::CLICK_PLATFORM[$key] ?? null;
-        }
-
-        return null;
+        return isset($origin['click']['gclid']) ? 'google' : ($origin['click']['platform'] ?? null);
     }
 
     /** Texto curto e simples (letras, números, espaço e . _ - +), até 100 caracteres; qualquer outra coisa: null. */
