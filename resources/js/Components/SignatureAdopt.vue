@@ -91,6 +91,7 @@ function pt(e: PointerEvent) {
 }
 function down(e: PointerEvent) {
     drawing = true;
+    error.value = null;
     lastPt = pt(e);
     canvas.value!.setPointerCapture(e.pointerId);
 }

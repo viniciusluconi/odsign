@@ -1095,7 +1095,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                 </button>
                                                 <blockquote v-if="r.ai.open && r.ai.excerpt" class="ml-6 border-l-2 border-outline-variant pl-3 text-xs italic">“{{ r.ai.excerpt }}”<template v-if="r.ai.page"> (pág. {{ r.ai.page }})</template></blockquote>
                                                 <p v-if="r.ai.taxId" class="ml-6 text-xs">CPF/CNPJ no documento: <span class="font-mono">{{ r.ai.taxId }}</span></p>
-                                                <p v-else-if="r.ai.check.includes('tax_id')" class="ml-6 text-xs text-warning-700">O CPF/CNPJ do documento não confere: quem assina informa o número antes de assinar.</p>
+                                                <p v-else-if="r.ai.check.includes('tax_id')" class="ml-6 text-xs text-warning-600">O CPF/CNPJ do documento não confere: quem assina informa o número antes de assinar.</p>
                                                 <UiBadge v-if="aiMissingContact(r)" tone="rascunho" class="ml-6">Falta o contato</UiBadge>
                                             </div>
                                             <!--

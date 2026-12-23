@@ -579,7 +579,7 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame([null, 'off'], array_column($modes['modes'], 'code'));
         $this->assertArrayNotHasKey('last', $modes);
         $count = Envelope::count();
-        $this->post(route('envelopes.store'), ['mode' => 'whatsapp'])->assertSessionHas('error');
+        $this->post(route('envelopes.store'), ['mode' => 'whatsapp'])->assertSessionHas('error', 'A assinatura pelo WhatsApp está indisponível: não está liberada para a sua conta.');
         $this->assertSame($count, Envelope::count());
 
         // Ligada: o item Aceite via WhatsApp cria o envelope no modo WhatsApp; o Enviar documento, no envio padrão.

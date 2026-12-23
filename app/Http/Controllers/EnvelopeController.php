@@ -217,7 +217,7 @@ class EnvelopeController extends Controller implements HasMiddleware
             $modes = app(SendModes::class);
             $state = $modes->availability($request->user(), $mode);
             if (! $state['available']) {
-                return back()->with('error', 'A assinatura pelo WhatsApp '.$state['reason']);
+                return back()->with('error', 'A assinatura pelo WhatsApp está indisponível: '.$state['reason']);
             }
             if ($mode === 'whatsapp' && count($files) > 1) {
                 return back()->with('error', 'A assinatura pelo WhatsApp aceita um documento só. Escolha um arquivo.');
@@ -795,19 +795,21 @@ class EnvelopeController extends Controller implements HasMiddleware
                 $skipped++;
             }
         }
-        // Nada alterado (só envelopes de colegas, ou já alterados em outra aba): erro, e não o sucesso "0 envelope(s)".
+        // Nada alterado (só envelopes de colegas, ou já alterados em outra aba): erro, e não o sucesso com zero.
         if (! $done && ! $skipped) {
             return back()->with('error', 'Nenhum envelope foi alterado: só quem enviou o envelope ou um administrador da conta pode alterá-lo. Atualize a página e confira.');
         }
-        $done = count($done);
-        $msg = match ($data['action']) {
-            'delete' => "{$done} envelope(s) excluído(s).", 'move' => "{$done} envelope(s) movido(s)."
+        $verb = $data['action'] === 'delete' ? 'excluído' : 'movido';
+        $msg = match (count($done)) {
+            0 => "Nenhum envelope {$verb}.",
+            1 => "1 envelope {$verb}.",
+            default => count($done)." envelopes {$verb}s.",
         };
         if ($skipped) {
             $msg .= $skipped === 1 ? ' 1 em curso não foi alterado (anule antes).' : " {$skipped} em curso não foram alterados (anule antes).";
         }
 
-        return back()->with('success', $msg);
+        return back()->with($done ? 'success' : 'error', $msg);
     }
 
     /**

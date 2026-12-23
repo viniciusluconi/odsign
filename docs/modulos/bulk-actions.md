@@ -27,7 +27,8 @@ baixar antes (`docs/modulos/envelopes-send.md`).
   administrador). Os selecionados que a pessoa não pode alterar são ignorados e não entram na contagem do aviso.
 - **Nada alterado**: quando nenhum selecionado foi alterado nem ficou de fora por estar em curso (só envelopes de
   colegas, ou já alterados em outra aba), o aviso é de erro: "Nenhum envelope foi alterado: só quem enviou o envelope ou
-  um administrador da conta pode alterá-lo. Atualize a página e confira." (nunca o sucesso "0 envelope(s)").
+  um administrador da conta pode alterá-lo. Atualize a página e confira." (nunca o sucesso com zero). Só com envelopes
+  em curso, também é erro: "Nenhum envelope excluído. 2 em curso não foram alterados (anule antes)." (23/12/2026).
 - **Isolamento**: a consulta usa o escopo da conta (`BelongsToAccount`); usuário sem conta (Superadmin da plataforma,
   sem tenant) recebe 403, senão alcançaria os envelopes de todas as contas. Modelos (`is_template`) ficam de fora.
 - **Excluir** não tem volta (02/12/2026): sem Lixeira nem Desfazer; o que sai só volta pelo backup (`docs/backup.md`).
@@ -38,7 +39,7 @@ baixar antes (`docs/modulos/envelopes-send.md`).
 - **Pasta excluída** (de vez, 02/12/2026): os envelopes dela continuam em **Todos os envelopes**, sem pasta.
 - As pastas são pessoais, mas cada envelope tem uma só pasta (`envelopes.folder_id`): um administrador que move o
   envelope de um colega para a própria pasta o tira da pasta do colega (limitação conhecida, em `docs/pendencias.md`).
-- Avisos: "N envelope(s) excluído(s).", "N envelope(s) movido(s).", mais "1 em curso
+- Avisos: "1 envelope excluído.", "N envelopes excluídos.", "N envelopes movidos.", mais "1 em curso
   não foi alterado (anule antes)." ou "N em curso não foram alterados (anule antes)." quando algum em curso ficou de
   fora.
 

@@ -50,6 +50,19 @@ test('campos no celular: a folga em volta vale como toque, e a rubrica pequena f
     await expect(read).toBeChecked();
 });
 
+test('quadro da assinatura: o pedido para desenhar some quando a pessoa desenha', async ({ visit }) => {
+    const [link] = await sendEnvelope({ people: [{ auth_method: 'signature' }, {}] });
+    const page = await visit(PHONE);
+    await page.goto(link);
+    await signButton(page).click();
+    await expect(board(page)).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Assinar', exact: true }).click();
+    const ask = page.getByText('Desenhe sua assinatura no quadro.', { exact: true });
+    await expect(ask).toBeVisible();
+    await draw(page);
+    await expect(ask).toHaveCount(0);
+});
+
 test('caixas de seleção no toque: cada uma com 44 px, da folga de cima à de baixo', async ({ visit }) => {
     const owner = await newOwner();
     const page = await visit(PHONE);

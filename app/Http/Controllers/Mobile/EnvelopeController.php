@@ -114,7 +114,7 @@ class EnvelopeController extends Controller
         if ($whatsapp) {
             $state = app(SendModes::class)->availability($user, 'whatsapp');
             if (! $state['available']) {
-                throw ValidationException::withMessages(['mode' => MobileApp::neutral('A assinatura pelo WhatsApp '.$state['reason'])]);
+                throw ValidationException::withMessages(['mode' => MobileApp::neutral('A assinatura pelo WhatsApp está indisponível: '.$state['reason'])]);
             }
             if (count($request->file('files', [])) > 1) {
                 throw ValidationException::withMessages(['files' => 'A assinatura pelo WhatsApp aceita um documento só. Escolha um arquivo.']);

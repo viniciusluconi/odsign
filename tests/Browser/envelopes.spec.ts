@@ -79,3 +79,23 @@ test('anular um envelope que já não está em curso: a janela fecha e o aviso d
     await expect(other.getByText('Só é possível anular envelopes em curso.')).toBeVisible();
     await expect(other.getByRole('dialog')).toHaveCount(0);
 });
+
+test('pequenos textos: iniciais com emoji, tentativas do código e o aceite que ainda não abre', async ({ visit }) => {
+    const owner = await newOwner();
+    const page = await visit(DESKTOP);
+    await enter(page, owner, await newEnvelope(owner, { people: [{ name: 'Ana 🌸' }, { name: 'José da Silva' }], send: true }));
+    await expect(page.locator('main ol .ods-avatar')).toHaveText(['A🌸', 'JS']);
+    await page.goto('/aceite-via-whatsapp');
+    await expect(page.getByText('A assinatura pelo WhatsApp ainda não foi ativada na plataforma.')).toBeVisible();
+
+    const [link] = await sendEnvelope({ people: [{ auth_method: 'email' }] });
+    await page.goto(link);
+    await signButton(page).click();
+    const code = page.getByRole('dialog').getByRole('textbox');
+    await expect(page.getByText('Enviamos um código de 6 dígitos')).toBeVisible();
+    for (const left of ['4 tentativas', '3 tentativas', '2 tentativas', '1 tentativa']) {
+        await code.fill('000000');
+        await page.keyboard.press('Enter');
+        await expect(page.getByText(`Código incorreto. Você ainda tem ${left}.`)).toBeVisible();
+    }
+});

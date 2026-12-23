@@ -35,7 +35,7 @@ class EnvelopeBulkActionsTest extends TestCase
 
         $ids = [$draft->id, $completed->id, $sent->id, $theirs->id, $template->id];
         $this->actingAs($sender)->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => $ids])
-            ->assertSessionHas('success', '2 envelope(s) excluído(s). 1 em curso não foi alterado (anule antes).')
+            ->assertSessionHas('success', '2 envelopes excluídos. 1 em curso não foi alterado (anule antes).')
             ->assertSessionMissing('undo');
         $this->assertModelMissing($draft);
         $this->assertModelMissing($completed);
@@ -57,7 +57,7 @@ class EnvelopeBulkActionsTest extends TestCase
         $foreign = $this->envelope($outsider, 'De outra conta');
 
         $this->actingAs($admin)->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$ours->id, $foreign->id]])
-            ->assertSessionHas('success', '1 envelope(s) excluído(s).');
+            ->assertSessionHas('success', '1 envelope excluído.');
         $this->assertModelMissing($ours);
         $this->assertModelExists($foreign);
     }
@@ -79,15 +79,15 @@ class EnvelopeBulkActionsTest extends TestCase
         $this->assertNull($theirs->fresh()->folder_id);
 
         // O segundo pedido de um clique duplo (já excluídos): erro, e não o sucesso "0".
-        $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$mine->id]])->assertSessionHas('success', '1 envelope(s) excluído(s).');
+        $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$mine->id]])->assertSessionHas('success', '1 envelope excluído.');
         $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$mine->id]])->assertSessionHas('error', self::NOTHING_CHANGED);
         $this->assertModelMissing($mine);
 
-        // Só envelopes em curso: o aviso conta os que ficaram de fora, no plural.
+        // Só envelopes em curso: também é erro, e o aviso conta os que ficaram de fora, no plural.
         $a = $this->envelope($sender, 'A', 'sent');
         $b = $this->envelope($sender, 'B', 'correct');
         $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$a->id, $b->id]])
-            ->assertSessionHas('success', '0 envelope(s) excluído(s). 2 em curso não foram alterados (anule antes).')->assertSessionMissing('undo');
+            ->assertSessionHas('error', 'Nenhum envelope excluído. 2 em curso não foram alterados (anule antes).')->assertSessionMissing('success');
         $this->assertModelExists($a);
         $this->assertModelExists($b);
     }
@@ -103,7 +103,7 @@ class EnvelopeBulkActionsTest extends TestCase
         $b = $this->envelope($user, 'B', 'sent');
 
         $this->actingAs($user)->post(route('envelopes.bulk'), ['action' => 'move', 'ids' => [$a->id, $b->id], 'folder_id' => $mine->id])
-            ->assertSessionHas('success', '2 envelope(s) movido(s).')->assertSessionMissing('undo');
+            ->assertSessionHas('success', '2 envelopes movidos.')->assertSessionMissing('undo');
         $this->assertSame([$mine->id, $mine->id], [$a->fresh()->folder_id, $b->fresh()->folder_id]);
 
         // Pasta de outra pessoa, eliminada ou inexistente: nada muda (antes, os envelopes saíam da pasta).
@@ -115,7 +115,7 @@ class EnvelopeBulkActionsTest extends TestCase
         }
 
         // Remover da pasta.
-        $this->post(route('envelopes.bulk'), ['action' => 'move', 'ids' => [$a->id], 'folder_id' => null])->assertSessionHas('success', '1 envelope(s) movido(s).');
+        $this->post(route('envelopes.bulk'), ['action' => 'move', 'ids' => [$a->id], 'folder_id' => null])->assertSessionHas('success', '1 envelope movido.');
         $this->assertNull($a->fresh()->folder_id);
         $this->assertSame($mine->id, $b->fresh()->folder_id);
     }
@@ -132,7 +132,7 @@ class EnvelopeBulkActionsTest extends TestCase
 
         $this->actingAs($user)->post(route('envelopes.bulk'), ['action' => 'move', 'ids' => [$other->id], 'folder_id' => $folder->id])->assertForbidden();
         $this->assertNull($other->fresh()->folder_id);
-        $this->post(route('envelopes.bulk'), ['action' => 'move', 'ids' => [$envelope->id], 'folder_id' => null])->assertSessionHas('success', '1 envelope(s) movido(s).');
+        $this->post(route('envelopes.bulk'), ['action' => 'move', 'ids' => [$envelope->id], 'folder_id' => null])->assertSessionHas('success', '1 envelope movido.');
         $this->assertNull($envelope->fresh()->folder_id);
     }
 

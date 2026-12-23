@@ -166,7 +166,11 @@ abstract class VerificationCodes
         if (! hash_equals($row->code_hash, $this->hash($purpose, $subject, $digits))) {
             $left = static::MAX_ATTEMPTS - $row->attempts;
 
-            throw new RuntimeException($left > 0 ? "Código incorreto. Você ainda tem {$left} tentativa(s)." : 'Tentativas esgotadas. Peça um novo código.');
+            throw new RuntimeException(match (true) {
+                $left <= 0 => 'Tentativas esgotadas. Peça um novo código.',
+                $left === 1 => 'Código incorreto. Você ainda tem 1 tentativa.',
+                default => "Código incorreto. Você ainda tem {$left} tentativas.",
+            });
         }
         // Uso único: só um pedido consome o código (outro, simultâneo, recebe o pedido de um novo).
         if (! $model::whereKey($row->id)->whereNull('consumed_at')->update(['consumed_at' => now()])) {

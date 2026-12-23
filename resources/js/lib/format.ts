@@ -68,10 +68,12 @@ export function bytes(n: number): string {
     return `${(n / 1048576).toFixed(1)} MB`;
 }
 
+/** As mesmas de User::initials(). O primeiro caractere inteiro: um emoji ocupa duas posições, e meio emoji não se grava. */
 export function initials(name: string | null | undefined): string {
     const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
     if (!parts.length) return '?';
-    return ((parts[0][0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+    const first = (word: string) => Array.from(word)[0];
+    return (first(parts[0]) + (parts.length > 1 ? first(parts[parts.length - 1]) : '')).toUpperCase();
 }
 
 /** "9+" no contador (sino e botão da Ajuda). */
