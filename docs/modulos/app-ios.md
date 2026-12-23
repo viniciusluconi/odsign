@@ -64,7 +64,7 @@ Rotas em `routes/api.php` (nomes `mobile.*`, **fora do contrato público da API 
 | `GET /api/app/recipients` | Destinatários dos últimos envelopes (um por e-mail ou celular) |
 | `POST /api/app/account-deletion` | Pedido de exclusão (um por dia vale como o mesmo; 5/min) |
 | `GET /api/app/envelopes?filter=all\|action\|waiting\|completed\|drafts\|ended&q=&page=` | Lista (`MobileEnvelopes`) |
-| `POST /api/app/envelopes` | Novo envelope multipart, sem campos; se o envio falhar, nada fica salvo |
+| `POST /api/app/envelopes` | Novo envelope multipart, sem campos; se o envio falhar, nada fica salvo. Com o cabeçalho `Idempotency-Key`, a nova tentativa do mesmo envio devolve o envelope que já saiu (200), por 24 h (`SendOnce`; o mesmo em Usar modelo) |
 | `GET /api/app/envelopes/{id}` | Detalhes (`Presenter::envelope`) + `permissions` (manage, send, resend, void, sign, audit) + `files` |
 | `POST …/{id}/send`, `…/resend`, `…/void` | Ações de quem gerencia (remetente ou administrador) |
 | `POST …/{id}/sign` | Link da página de assinatura da própria pessoa (`issueToken(1, keepCurrent: true)`: o link do convite continua valendo) |
@@ -118,7 +118,7 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
   perto do fim, uma vez só; a resposta de outra lista (outra situação, aba ou busca) é descartada; sem resposta boa aparece só
   o erro, com o Tentar de novo, nunca o "Nenhum … ainda". Sair da tela ou trocar de lista antes da resposta não é erro.
 - **Usar modelo:** cada pessoa vai com o `id` do papel que ocupa. No modelo só com o documento, sem papéis, a tela pergunta quem
-  recebe (de 1 a 50 pessoas, com o Adicionar destinatário), e essas vão sem `id`, que o servidor leria como o de um papel.
+  recebe (de 1 a 50 pessoas, com o Adicionar destinatário), e essas vão sem `id`.
 - **Bloqueio pela biometria:** fica acima de tudo, também do que o app apresenta por cima (Preparar, folhas, confirmações,
   menus e a prévia do documento); o que a pessoa digitou volta ao desbloquear. No iPhone é uma janela própria (`LockWindow`);
   no Android, as janelas saem de cena enquanto ele dura (`LocalAppLocked`, `FullScreenDialog`), e o que está atrás some também
@@ -139,7 +139,8 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
   que caiu depois do envio) são erros diferentes. No envio de um envelope, o segundo diz que ele pode ter saído e manda
   conferir em Envelopes (`sendingMessage`). Os envios esperam 180 s em qualquer tamanho, porque o servidor converte o Word
   antes de responder; o resto, 30 s. Cada envio leva o cabeçalho `Idempotency-Key` (`SendKey`): a mesma chave nas novas
-  tentativas do mesmo envelope, outra quando algo muda nele. O servidor que ainda não usa o cabeçalho só o ignora.
+  tentativas do mesmo envelope, outra quando algo muda nele. Com ela, o servidor devolve o envelope que já saiu, em vez de criar
+  outro (`SendOnce`).
 
 ## 3. Push (APNs)
 
