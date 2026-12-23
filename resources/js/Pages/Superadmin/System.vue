@@ -19,7 +19,7 @@ interface Resources {
 }
 
 /**
- * Dashboard (módulo Sistema; item próprio do menu, antes a aba Configurações › Sistema): uso da VPS (atualizado a cada
+ * Painel (módulo Sistema; item próprio do menu, antes a aba Configurações › Sistema): uso da VPS (atualizado a cada
  * 5 s), saúde dos serviços, integrações, ações, erros e versões e a saúde da plataforma: jobs com falha e provas dos envelopes.
  */
 const props = defineProps<{ resources: Resources; system: SystemData; failedJobs: FailedJobsData; proofs: ProofQueueData }>();

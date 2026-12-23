@@ -157,7 +157,7 @@ class EnvelopeController extends Controller implements HasMiddleware
     public function index(Request $request): Response|RedirectResponse
     {
         self::onlyTextFilters($request);
-        // Pasta que não existe mais (eliminada) ou não é sua: volta para Todos os envelopes.
+        // Pasta que não existe mais (excluída) ou não é sua: volta para Todos os envelopes.
         $folder = (string) $request->input('folder', 'all');
         if (str_starts_with($folder, 'f') && ctype_digit(substr($folder, 1)) && ! Folder::whereKey((int) substr($folder, 1))->where('user_id', $request->user()->id)->exists()) {
             return redirect()->route('envelopes.index');

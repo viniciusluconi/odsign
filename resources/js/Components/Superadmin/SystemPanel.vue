@@ -22,7 +22,7 @@ import LogOutput from './LogOutput.vue';
 import { useConfirm, type ConfirmRequest } from '@/composables/useConfirm';
 
 /**
- * Blocos do Dashboard (antes a aba Configurações › Sistema): card "Sistema" (versão, status dos serviços em linha,
+ * Blocos do Painel (antes a aba Configurações › Sistema): card "Sistema" (versão, status dos serviços em linha,
  * ações no cabeçalho, configurações em gaveta) com "Integrações" ao lado (nome, marca e VPS ficam em Superadmin > Configurações), e cards "Últimos erros"
  * e "Histórico de versões".
  */

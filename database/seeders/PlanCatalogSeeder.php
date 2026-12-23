@@ -8,12 +8,16 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Catálogo à venda (o mesmo da produção em 30/11/2026; pesquisa e estratégia em docs/estrategia-comercial.md): Starter
- * grátis por um ano (Plan::freeDays), com 5 envelopes por mês (11/12/2026; eram 10), só envio por e-mail (WhatsApp e SMS fora) e autenticação
- * só por link pessoal, assinatura na tela e código por e-mail; e Team, Business, Corporate e Enterprise, só mensais,
- * com 16% de desconto sobre o preço de tabela. Nos pagos, usuários e WhatsApp ilimitados; armazenamento ilimitado em
- * todos; o que muda é o volume de envelopes e os recursos. As migrations 2026_11_23_120000_expand_plan_catalog e
- * 2026_11_30_120000_free_plan_one_year levam o catálogo de 18/11 a este. O plano "Interno" nunca é tocado.
+ * Catálogo de uma instalação nova, o de 23/11/2026 (pesquisa e estratégia em docs/estrategia-comercial.md). Não é o que está
+ * à venda: na produção, preços, volumes e recursos mudaram em Superadmin › Planos, e trazê-los para cá depende do dono
+ * (docs/pendencias.md).
+ *
+ * Starter grátis por um ano (Plan::freeDays), com 5 envelopes por mês (11/12/2026; eram 10), só envio por e-mail
+ * (WhatsApp e SMS fora) e autenticação só por link pessoal, assinatura na tela e código por e-mail; e Team, Business,
+ * Corporate e Enterprise, só mensais, com 16% de desconto sobre o preço de tabela. Nos pagos, usuários e WhatsApp
+ * ilimitados; armazenamento ilimitado em todos; o que muda é o volume de envelopes e os recursos. As migrations
+ * 2026_11_23_120000_expand_plan_catalog e 2026_11_30_120000_free_plan_one_year levam o catálogo de 18/11 a este. O plano
+ * "Interno" nunca é tocado.
  *
  * Preços, limites e recursos valem a partir do Superadmin › Planos: este seeder só cria o que falta numa instalação
  * nova (run) e nunca desfaz um ajuste. Para trocar o catálogo de uma instalação, mude em Superadmin › Planos.

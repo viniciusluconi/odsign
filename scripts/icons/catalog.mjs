@@ -21,7 +21,7 @@ export function symbol(name, opsz = 24) {
     return match[1];
 }
 
-/** Corpo do SVG do Bootstrap Icons (16 × 16): só as marcas e os ícones dos e-mails. */
+/** Corpo do SVG do Bootstrap Icons (16 × 16): só as marcas e os ícones dos PDFs. */
 export function body(slug) {
     const svg = readFileSync(new URL(`icons/${slug}.svg`, bootstrapPkg), 'utf8');
     const match = svg.match(/^<svg\b[^>]*viewBox="0 0 16 16"[^>]*>([\s\S]+)<\/svg>\s*$/);

@@ -3,7 +3,7 @@
 # papel do agente de redeploy da VPS (scripts/deploy-agent.sh, que lá roda como root pelo systemd). O agendador o chama
 # a cada minuto (bootstrap/app.php); sem pedidos, sai em milissegundos.
 #
-# Troca de versão: o painel Superadmin › Sistema grava storage/app/deploy/requests/<id>.version (+ <id>.changelog.md);
+# Troca de versão: Superadmin › Painel › Versões grava storage/app/deploy/requests/<id>.version (+ <id>.changelog.md);
 # aqui a versão é trocada (VERSION e APP_VERSION), as dependências e o build do frontend são refeitos sobre o código
 # que já está na pasta (o mesmo da VPS: o commit e o push são feitos no servidor antes), as migrações rodam e o cache
 # é refeito; status/log voltam em storage/app/deploy/status/<id>.{status,log}. Em falha, volta à versão anterior.

@@ -216,7 +216,7 @@ class EnvelopeService
     public function syncRecipients(Envelope $envelope, array $items, bool $signingOrder): void
     {
         $this->assertEditable($envelope);
-        // Contatos escolhidos que são mesmo da conta do envelope (e não foram eliminados).
+        // Contatos escolhidos que são mesmo da conta do envelope (e não foram excluídos).
         $contactIds = collect($items)->pluck('contact_id')->map(fn ($id) => filter_var($id, FILTER_VALIDATE_INT) ?: null)->filter()->unique()->values();
         $contacts = $contactIds->isEmpty() ? [] : Contact::query()->where('account_id', $envelope->account_id)->whereIn('id', $contactIds)->pluck('id')->all();
         // Correção com assinaturas: ninguém pendente passa à frente de quem já assinou (a ordem mínima é a do último que

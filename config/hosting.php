@@ -13,8 +13,8 @@ return [
     'mode' => env('HOSTING', 'docker'),
 
     // HMR só para o superadmin na VPS (docs/instalacao.md): `docker compose --profile hmr up -d vite`. A chave vai no
-    // cookie ods_hmr de quem é superadmin e o Caddy só leva ao Vite os pedidos com ela. Sem a chave (ou com menos de
-    // 32 caracteres), o Vite nem sobe e todos ficam no public/build.
+    // cookie ods_hmr de quem é superadmin e o nginx do host só leva ao Vite os pedidos com ela. Sem a chave (ou com menos
+    // de 32 caracteres), o Vite nem sobe e todos ficam no public/build.
     'hmr' => [
         'key' => env('HMR_KEY'),
         'server' => env('HMR_SERVER', 'vite:5173'),

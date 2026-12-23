@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Monta o pacote da hospedagem compartilhada (docs/hostinger.md) a partir do commit atual: o código e o .git (o painel
-# Superadmin › Sistema › Código-fonte e as revisões de IA trabalham sobre um repositório git, como na VPS), o vendor/
-# (composer install com as dependências de desenvolvimento, como na VPS: a revisão de módulo roda os testes e o pint no
-# servidor) e o public/build (npm ci + vite build). Sem node_modules nem .env. Roda aqui ou no GitHub Actions.
+# Monta o pacote da hospedagem compartilhada (docs/hostinger.md) a partir do commit atual: o código e o .git (a troca de
+# versão, em Superadmin › Painel › Versões, mostra o commit em uso e o que falta enviar), o vendor/ (composer install com as
+# dependências de desenvolvimento, como na VPS, onde os portões rodam antes do commit) e o public/build (npm ci + vite
+# build). Sem node_modules nem .env. Roda aqui ou no GitHub Actions.
 #
 #   bash scripts/hostinger/build-release.sh [saída.tar.gz]   (padrão: dist/odsign-hostinger.tar.gz)
 set -euo pipefail

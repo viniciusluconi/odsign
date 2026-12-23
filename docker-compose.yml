@@ -1,4 +1,4 @@
-# Versão (arquivo VERSION + APP_VERSION no .env) definida pelo painel Superadmin > Sistema;
+# Versão (arquivo VERSION + APP_VERSION no .env) definida em Superadmin › Painel › Versões;
 # o agente scripts/deploy-agent.sh recria todos os containers com a tag/rótulo da versão.
 # E-mail e documentos saem pelas integrações do Superadmin (e-mail e S3). Mailpit e o S3 de teste ficam só no
 # docker-compose.dev.yml, para desenvolvimento.

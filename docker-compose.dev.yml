@@ -1,8 +1,9 @@
 # Só para desenvolvimento: e-mails de teste (Mailpit, :8025) e S3 de teste (s3mock, :9090). Na produção, o e-mail sai
 # pela integração de e-mail e os documentos pela integração S3 (Superadmin › Integrações), sem estes serviços.
 #
-#   docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dev.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 #
+# Sem o docker-compose.override.yml, que é o da produção (docs/instalacao.md, Opção A).
 # No .env: MAIL_HOST=mailpit e MAIL_PORT=1025; para o S3 de teste, DOCUMENTS_DISK=s3, AWS_ENDPOINT=http://s3:9090,
 # AWS_BUCKET=odsign e qualquer AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY.
 services:

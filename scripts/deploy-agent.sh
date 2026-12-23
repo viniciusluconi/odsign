@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Agente de redeploy do ODSign (roda no HOST, como root, disparado pelo systemd: odsign-deploy.path).
-# O painel Superadmin > Sistema grava storage/app/deploy/requests/<id>.version (+ <id>.changelog.md);
+# Superadmin › Painel › Versões grava storage/app/deploy/requests/<id>.version (+ <id>.changelog.md);
 # este script troca a versão, recria TODOS os containers do compose e devolve status/log em
 # storage/app/deploy/status/<id>.{status,log}. Em falha, volta à versão anterior.
 #
@@ -79,7 +79,7 @@ deploy() { # deploy <versão>
     put_file "$ROOT/VERSION" "$version"
     set_env APP_VERSION "$version"
 
-    step "Atualizando imagens externas (postgres, gotenberg, caddy...)"
+    step "Atualizando imagens externas (postgres, gotenberg, waf...)"
     run compose pull --ignore-buildable --ignore-pull-failures || true
 
     step "Construindo odsign-php:$version"

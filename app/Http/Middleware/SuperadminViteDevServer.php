@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * O Vite do profile `hmr` grava o endereço em storage/framework/vite.hot (nunca public/hot, que valeria para todos).
  * Com ele de pé, o superadmin (ou quem acessa como outro usuário a partir dele) recebe as telas pelo Vite e o cookie
- * ods_hmr com a chave HMR_KEY; o Caddy só encaminha ao Vite os pedidos que trazem esse cookie.
+ * ods_hmr com a chave HMR_KEY; o nginx do host só encaminha ao Vite os pedidos que trazem esse cookie.
  */
 class SuperadminViteDevServer
 {

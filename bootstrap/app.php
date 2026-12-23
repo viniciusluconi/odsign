@@ -106,8 +106,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // O escopo por conta precisa existir antes do route model binding (isolamento entre contas).
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetTenant::class);
         $middleware->validateCsrfTokens(except: ['webhooks/*', 'email/descadastrar/*']);
-        // A chave do HMR vai pura no cookie: o Caddy compara o valor (SuperadminViteDevServer). O passe da manutenção é
-        // conferido antes da descriptografia (PreventRequestsDuringMaintenance) e já sai assinado com o segredo dela.
+        // A chave do HMR vai pura no cookie: o nginx do host compara o valor (SuperadminViteDevServer). O passe da manutenção
+        // é conferido antes da descriptografia (PreventRequestsDuringMaintenance) e já sai assinado com o segredo dela.
         $middleware->encryptCookies(except: [SuperadminViteDevServer::COOKIE, 'laravel_maintenance']);
         $middleware->alias([
             'superadmin' => EnsureSuperadmin::class,
