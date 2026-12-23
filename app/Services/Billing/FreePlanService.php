@@ -46,6 +46,9 @@ class FreePlanService
     /** Suspende a conta até contratar, conferindo de novo com ela travada: um plano pode ter sido pago enquanto a rotina roda. */
     protected function end(int $accountId): bool
     {
+        if (! app(BillingService::class)->confirmOrder($accountId)) {
+            return false;
+        }
         [$account, $first] = DB::transaction(function () use ($accountId) {
             Account::lockForBilling($accountId);
             $account = Account::with('plan')->find($accountId);

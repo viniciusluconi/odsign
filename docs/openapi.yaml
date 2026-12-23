@@ -735,9 +735,11 @@ paths:
       description: |-
         Reenvia o convite aos destinatários da vez que ainda não concluíram, pela mesma forma de envio.
         O link do convite anterior continua funcionando. Quem recebeu um convite ou lembrete há menos de 5
-        minutos não recebe outro; se ninguém puder receber agora, a resposta é `422`, com o horário a
-        partir do qual dá para reenviar em `errors.envelope`. Só
-        vale para envelopes em curso (`sent` ou `delivered`); em correção, envie as correções pelo app.
+        minutos não recebe outro. Com o envio por WhatsApp ou SMS fora do ar, `message` diz quem não recebeu
+        agora e se o convite sai sozinho quando ele voltar. Se ninguém puder receber, a resposta é `422`, com
+        o motivo em `errors.envelope` (no intervalo de 5 minutos, o horário a partir do qual dá para
+        reenviar). Só vale para envelopes em curso (`sent` ou `delivered`); em correção, envie as correções
+        pelo app.
       parameters:
         - name: "id"
           in: "path"

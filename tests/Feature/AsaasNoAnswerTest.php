@@ -194,7 +194,7 @@ class AsaasNoAnswerTest extends TestCase
 
         $this->order($admin, 'Team')->assertOk();
         $this->asaas->fail['DELETE /subscriptions/{id}'] = [FakeAsaas::DOWN];
-        $cancel()->assertSessionHas('success', 'Pedido cancelado. Seu plano atual continua o mesmo. O sistema de pagamentos não respondeu agora, e a cobrança sai de lá em alguns minutos: se ela ainda chegar, não precisa pagar.');
+        $cancel()->assertSessionHas('success', 'Pedido cancelado. Seu plano atual continua o mesmo. O sistema de pagamentos não respondeu agora, e a cobrança sai de lá assim que ele voltar: se ela ainda chegar, não precisa pagar.');
         $this->deliver();
         $this->nextDay(41);
 
@@ -253,7 +253,8 @@ class AsaasNoAnswerTest extends TestCase
         $this->nextDay();
         $this->contract($admin, 'Business');
         // Uma mensalidade do plano trocado que tenha sobrado vencida aqui não é dívida.
-        Payment::where('subscription_id', $team->id)->where('description', 'Plano Team')->where('status', 'canceled')->update(['status' => 'overdue', 'due_date' => '2026-12-01']);
+        $left = $admin->account->payments()->create(['subscription_id' => $team->id, 'asaas_payment_id' => 'pay_sobra', 'description' => 'Plano Team', 'value' => 23.8, 'billing_type' => 'PIX', 'status' => 'overdue', 'due_date' => '2026-12-01']);
+        $this->assertFalse($left->isOwed());
         $this->nextDay();
         $this->assertSame('active', $admin->account->fresh()->status);
 
@@ -305,6 +306,22 @@ class AsaasNoAnswerTest extends TestCase
         // Outra igual, pedida depois de a primeira ter dado certo, é outra cobrança.
         $create()->assertSessionHas('success');
         $this->assertCount(2, $this->asaas->payments);
+
+        // Sem resposta de novo, mas o aviso do Asaas ou a rotina a confirma antes de a equipe repetir: é a mesma.
+        foreach (['aviso', 'rotina'] as $i => $how) {
+            $form['value'] = 700 + $i;
+            $this->asaas->fail = ['POST /payments' => [FakeAsaas::LOST], 'GET /payments' => [FakeAsaas::DOWN]];
+            $create()->assertSessionHas('error');
+            if ($how === 'rotina') {
+                $this->asaas->events = [];
+                $this->artisan('billing:pending-orders')->assertSuccessful();
+            } else {
+                $this->deliver();
+            }
+            $create()->assertSessionHas('success', 'Cobrança criada.');
+            $this->assertCount(3 + $i, $this->asaas->payments, $how);
+            $this->assertSame(3 + $i, Payment::count(), $how);
+        }
     }
 
     public function test_one_off_charge_that_never_reached_the_asaas_is_sent_again_with_the_same_reference(): void

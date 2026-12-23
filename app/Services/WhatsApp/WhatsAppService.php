@@ -402,11 +402,12 @@ class WhatsAppService
             }
             $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
             $qr = $this->qrMode();
-            if (! $this->ready($action) && ! ($qr && $this->waitsForNumber($action))) {
+            $refusal = $this->refusal($action, $account);
+            if ($refusal === 'service') {
                 return WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => $qr ? 'qr' : 'cloud', 'status' => 'failed', 'failed_at' => now(),
                     'error' => 'O envio pelo WhatsApp está indisponível: '.($this->status($action)['issues'][0] ?? 'ação não configurada.')]);
             }
-            if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
+            if ($refusal === 'quota') {
                 return WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => $qr ? 'qr' : 'cloud', 'status' => 'skipped', 'error' => 'Limite mensal de mensagens por WhatsApp do plano atingido.']);
             }
             // QR Code: a mensagem comum no próximo horário livre (intervalo aleatório entre avisos, QrSender::nextSlot).
@@ -425,6 +426,24 @@ class WhatsAppService
 
             return null;
         }
+    }
+
+    /** Por que um aviso não sai pelo WhatsApp: "service" (a ação não está pronta), "quota" (a cota do plano acabou) ou null (sai). */
+    protected function refusal(string $action, ?Account $account): ?string
+    {
+        $def = WhatsAppActions::get($action);
+
+        return match (true) {
+            ! $this->ready($action) && ! ($this->qrMode() && $this->waitsForNumber($action)) => 'service',
+            $def['quota'] && empty($def['force']) && ! $this->hasQuota($account) => 'quota',
+            default => null,
+        };
+    }
+
+    /** O que segura um aviso posto na fila agora: o mesmo de refusal() ou "waiting" (o número do QR Code está parado: sai quando ele voltar). */
+    public function obstacle(string $action, ?Account $account): ?string
+    {
+        return $this->refusal($action, $account) ?? ($this->qrMode() && app(QrSender::class)->blocked() !== null ? 'waiting' : null);
     }
 
     /** No QR Code, a ação ligada só espera o número ser conectado de novo: o aviso fica na fila, como na queda da sessão. */
@@ -1130,7 +1149,9 @@ class WhatsAppService
 
     /**
      * Reclassificação de categoria: o aviso prévio (24 h) traz correct_category e new_category = categoria atual;
-     * a mudança feita traz previous_category e new_category.
+     * a mudança feita traz previous_category e new_category. O modelo com texto de Autenticação pode ser recusado, em vez de
+     * só trocar de categoria. A equipe é avisada no sino enquanto dá para mudar o texto; a mudança feita, pelo próprio modelo
+     * (WhatsappTemplate).
      */
     protected function categoryChange(array $value): void
     {
@@ -1139,8 +1160,11 @@ class WhatsAppService
             return;
         }
         if (! empty($value['correct_category'])) {
-            $when = isset($value['category_update_timestamp']) ? ' em '.Dates::dateTime(Carbon::createFromTimestamp((int) $value['category_update_timestamp'])) : '';
-            $t->update(['status_detail' => 'A Meta vai reclassificar este modelo para '.(WhatsappTemplate::CATEGORY_LABELS[strtoupper((string) $value['correct_category'])] ?? $value['correct_category']).$when.'.']);
+            $category = strtoupper((string) $value['correct_category']);
+            $at = isset($value['category_update_timestamp']) ? Carbon::createFromTimestamp((int) $value['category_update_timestamp']) : null;
+            $t->update(['status_detail' => 'A Meta vai '.($category === 'AUTHENTICATION' ? 'recusar este modelo ou reclassificá-lo' : 'reclassificar este modelo')
+                .' para '.(WhatsappTemplate::CATEGORY_LABELS[$category] ?? $category).($at ? ' em '.Dates::dateTime($at) : '').'.']);
+            app(PlatformAlerts::class)->whatsappTemplateWarned($t, $category, $at);
 
             return;
         }

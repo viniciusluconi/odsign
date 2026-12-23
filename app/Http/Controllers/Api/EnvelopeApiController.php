@@ -226,9 +226,8 @@ class EnvelopeApiController extends Controller
     public function resend(Envelope $envelope)
     {
         $this->own($envelope);
-        $this->service->resend($envelope);
 
-        return response()->json(['message' => 'Reenviado.']);
+        return response()->json(['message' => $this->service->resend($envelope)['held'] ?? 'Reenviado.']);
     }
 
     public function void(Request $request, Envelope $envelope)

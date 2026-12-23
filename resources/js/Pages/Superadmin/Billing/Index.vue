@@ -306,7 +306,7 @@ function clearFilters() {
                     <UiDetail label="Valor em atraso">{{ money(stats.overdue_value) }}</UiDetail>
                     <UiDetail label="Asaas" :value="asaasActive ? 'ativo' : 'desligado'" />
                 </dl>
-                <p class="ods-help mt-4">A verificação roda todo dia pelo agendador (<code>billing:suspend-overdue</code>).</p>
+                <p class="ods-help mt-4">A verificação roda todo dia pelo agendador (<code>billing:suspend-overdue</code>). Antes de suspender, cada cobrança é conferida no Asaas: sem resposta dele, a conta fica para o dia seguinte.</p>
             </UiCard>
         </div>
 

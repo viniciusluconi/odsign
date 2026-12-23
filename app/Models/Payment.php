@@ -75,6 +75,12 @@ class Payment extends Model
         return in_array($this->status, ['pending', 'overdue'], true) && ! $this->asaas_payment_id && $this->asaas_reference !== null;
     }
 
+    /** Está no Asaas, ou foi mandada e ainda não se sabe. A que só existe aqui não tem o id nem a referência. */
+    public function inAsaas(): bool
+    {
+        return $this->asaas_payment_id !== null || $this->asaas_reference !== null;
+    }
+
     public function activityLabel(): string
     {
         return 'Cobrança #'.$this->id.' R$ '.number_format((float) $this->value, 2, ',', '.');

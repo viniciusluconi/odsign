@@ -193,8 +193,12 @@ class TrialService
      */
     public function end(int $subscriptionId): bool
     {
-        $result = DB::transaction(function () use ($subscriptionId) {
-            Account::lockForBilling((int) Subscription::whereKey($subscriptionId)->value('account_id'));
+        $accountId = (int) Subscription::whereKey($subscriptionId)->value('account_id');
+        if (! app(BillingService::class)->confirmOrder($accountId)) {
+            return false;
+        }
+        $result = DB::transaction(function () use ($subscriptionId, $accountId) {
+            Account::lockForBilling($accountId);
             $sub = Subscription::find($subscriptionId);
             if (! $sub || $sub->status !== 'trial') {
                 return null;

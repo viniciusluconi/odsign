@@ -162,8 +162,8 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
      tolerante do navegador), nem conteúdo forte em 8 das 12 partes da moldura com 4% de bordas fortes (documento maior
      que a moldura) (`no_document`): "Não encontramos um documento na foto. Encaixe o documento inteiro na moldura e tente
      de novo.". Depois de 2 recusas por isso do mesmo lado na mesma hora, valem também o cartão no meio da moldura, com ao
-     menos 3 lados e algo escrito dentro (`hasCard`: o documento longe), e duas bordas fracas (`faintSides`: o gasto ou da
-     cor da mesa). Parede, mesa lisa, tecido liso, mancha de luz e foto preta continuam voltando;
+     menos 3 lados e algo escrito dentro (`hasCard`: o documento longe), duas bordas fracas (`faintSides`: o gasto ou da
+     cor da mesa) e, num recorte em pé, os dois lados compridos (`standing`: o RG ou o passaporte aberto na mesa clara). Parede, mesa lisa, tecido liso, mancha de luz e foto preta continuam voltando;
    - **borrada**: desfoque acima de 0,48, ou de 0,56 depois de 2 recusas por desfoque do mesmo lado na mesma hora
      (`blur`): "A foto ficou tremida ou fora de foco. Segure firme, espere a imagem ficar nítida e tente de novo.".
 

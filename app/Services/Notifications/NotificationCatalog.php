@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Models\WhatsappTemplate;
 use App\Services\SignupService;
 use App\Support\Dates;
 use Carbon\Carbon;
@@ -111,6 +112,8 @@ class NotificationCatalog
             'label' => 'Cancelamento desfeito por uma conta', 'description' => 'Quando uma conta desfaz o cancelamento do plano em Plano e cobrança.'],
         'platform.account_suspended' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'danger',
             'label' => 'Conta suspensa por inadimplência', 'description' => 'A suspensão automática por cobrança vencida.'],
+        'platform.asaas' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'danger',
+            'label' => 'Cobrança pelo Asaas com problema', 'description' => 'Avisos de pagamento do Asaas recusados, contas em atraso que ele não confirma ou cancelamentos que esperam a integração ser ligada.'],
         'platform.contact' => ['category' => 'platform', 'audience' => 'team', 'icon' => 'Mail', 'tone' => 'accent',
             'label' => 'Mensagem pelo Fale conosco', 'description' => 'Cada mensagem enviada pelo formulário do site.'],
         'platform.account_deletion' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Trash2', 'tone' => 'danger',
@@ -118,7 +121,7 @@ class NotificationCatalog
         'platform.sms_paused' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageSquareText', 'tone' => 'warning',
             'label' => 'Provedor de SMS pausado', 'description' => 'Um provedor de SMS foi pausado por erro ou falta de saldo (no máximo um aviso por hora).'],
         'platform.whatsapp_template' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageCircle', 'tone' => 'danger',
-            'label' => 'Modelo de WhatsApp reprovado ou pausado', 'description' => 'A Meta rejeitou, pausou ou desativou um modelo de mensagem.'],
+            'label' => 'Modelo de WhatsApp reprovado ou pausado', 'description' => 'A Meta rejeitou, pausou ou desativou um modelo de mensagem, mudou a categoria dele ou avisou que vai mudar.'],
         'platform.whatsapp_quality' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'warning',
             'label' => 'Qualidade do número de WhatsApp em queda', 'description' => 'A Meta baixou a classificação de qualidade de um número da plataforma (de alta para média ou baixa). Com a qualidade baixa, a Meta pode limitar os envios.'],
         'platform.whatsapp_qr' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'warning',
@@ -454,6 +457,7 @@ class NotificationCatalog
                 'body' => 'A conta volta sozinha quando as cobranças vencidas forem pagas.',
                 'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
             ],
+            'platform.asaas' => self::asaas($v),
             'platform.account_deletion' => [
                 'actor' => $v['actor'] ?? null,
                 'title' => ($v['actor'] ?? 'Um usuário').' pediu pelo app a exclusão da conta',
@@ -471,7 +475,7 @@ class NotificationCatalog
                 'body' => self::clip((string) ($v['reason'] ?? ''), 160) ?: 'Os envios seguem pelo próximo provedor da ordem.',
                 'url' => self::path('superadmin.sms.index'),
             ],
-            'platform.whatsapp_template' => [
+            'platform.whatsapp_template' => ! empty($v['category']) ? self::templateCategory($v) : [
                 'title' => 'Modelo de WhatsApp “'.($v['name'] ?? '').'” '.mb_strtolower((string) ($v['status_label'] ?? 'alterado')),
                 'body' => self::join([! empty($v['reason']) ? 'Motivo: '.self::sentence(self::clip((string) $v['reason'], 140)) : null, 'As ações que usam este modelo deixam de enviar até ele ser aprovado de novo.']),
                 'url' => self::path('superadmin.whatsapp.index', ['tab' => 'templates']),
@@ -533,6 +537,31 @@ class NotificationCatalog
         };
     }
 
+    /**
+     * Modelo do WhatsApp que a Meta mudou de categoria ou, com "before", avisou que vai mudar ou recusar.
+     *
+     * @param  array<string, mixed>  $v
+     * @return array{title: string, body: string, url: string|null, tone: string}
+     */
+    protected static function templateCategory(array $v): array
+    {
+        $category = WhatsappTemplate::CATEGORY_LABELS[$v['category']] ?? $v['category'];
+        $model = 'o modelo de WhatsApp “'.($v['name'] ?? '').'”';
+        $url = self::path('superadmin.whatsapp.index', ['tab' => 'templates']);
+
+        return ! empty($v['before']) ? [
+            'title' => 'A Meta vai '.($v['category'] === 'AUTHENTICATION' ? 'recusar ou ' : '')."reclassificar {$model}",
+            'body' => "Para ela, o texto é da categoria {$category}. Mude o texto antes".(! empty($v['at']) ? ' de '.Dates::dateTime((string) $v['at']) : '').', para as ações que usam o modelo não pararem.',
+            'url' => $url,
+            'tone' => 'warning',
+        ] : [
+            'title' => "A Meta reclassificou {$model}",
+            'body' => "Agora ele é da categoria {$category}. Confira as ações que usam o modelo.",
+            'url' => $url,
+            'tone' => 'warning',
+        ];
+    }
+
     /** Caminho relativo da rota (o front navega pelo Inertia); rota que não existe mais vira aviso sem link. */
     protected static function path(string $name, mixed $parameters = []): ?string
     {
@@ -567,7 +596,7 @@ class NotificationCatalog
         // Avisos gravados antes de 22/12/2026 só diziam se era a cota.
         $problem = $v['problem'] ?? (empty($v['quota']) ? 'service' : 'quota');
         if ($problem === 'waiting') {
-            $stopped = 'O envio por '.self::channel($v['channel'] ?? '').' está parado. A mensagem sai sozinha quando ele voltar.';
+            $stopped = self::stopped($v['channel'] ?? '');
 
             return ! empty($v['batch'])
                 ? ['title' => 'Os convites do envio em massa “'.self::clip((string) $v['batch'], 90).'” ainda não saíram', 'body' => $stopped, 'url' => $subjectId ? self::path('batches.show', $subjectId) : null]
@@ -583,6 +612,65 @@ class NotificationCatalog
             'body' => 'Por '.self::channel($v['channel'] ?? '').": {$why} ".($done ? 'Baixe o documento no envelope e mande a essa pessoa.' : $do),
             'url' => $envelopeUrl,
         ];
+    }
+
+    /**
+     * Cobrança pelo Asaas com problema (PlatformAlerts::asaas): o que parou e o que a equipe faz.
+     *
+     * @param  array<string, mixed>  $v
+     * @return array{actor: string|null, title: string, body: string, url: string|null}
+     */
+    protected static function asaas(array $v): array
+    {
+        $many = (int) ($v['total'] ?? 1) > 1;
+        $account = $many ? null : ($v['account'] ?? null);
+        $status = $v['status'] ?? null;
+        [$title, $body] = match ($v['problem'] ?? null) {
+            'webhook' => ['O Asaas não consegue avisar os pagamentos', 'Um aviso de pagamento foi recusado: '.(! empty($v['off'])
+                ? 'a integração está desligada ou sem o token do webhook, e nenhum pagamento entra. Depois de ligar, reative a fila de webhooks no painel do Asaas se ela tiver parado.'
+                : 'o token do webhook daqui é diferente do que está no Asaas. Deixe os dois iguais e, no painel do Asaas, reative a fila de webhooks se ela tiver parado.')],
+            'unconfirmed' => [
+                $many ? (int) $v['total'].' contas em atraso sem confirmação do Asaas' : ($account ?? 'Uma conta').' está em atraso, e o Asaas não confirma',
+                'Desde '.(Dates::date((string) ($v['since'] ?? '')) ?? '—').' não dá para saber se '.($many ? 'elas pagaram, e nada muda nelas' : 'a conta pagou, e nada muda nela').' até ele responder. '.match (true) {
+                    $status === null => 'A integração está desligada: ligue em Integrações › Asaas.',
+                    in_array($status, [401, 403], true) => 'A chave da API foi recusada: confira em Integrações › Asaas.',
+                    $status === 404 => 'A cobrança não existe lá: se ela não é devida, cancele em Cobranças.',
+                    default => 'Ele não está respondendo: use Testar conexão em Integrações › Asaas.',
+                },
+            ],
+            'cancel' => [($account ?? 'Uma conta').' tentou cancelar o plano, e o Asaas não respondeu', 'A tela pediu para tentar de novo, mas a renovação pode ter parado lá. Confira a assinatura no painel do Asaas: inativa, ela não cobra mais, e o plano segue valendo aqui.'],
+            'removals' => ['Cancelamentos esperando o Asaas', 'A integração está desligada, e o que foi cancelado aqui continua cobrando lá. Ligue em Integrações › Asaas: os cancelamentos saem sozinhos em até uma hora.'],
+            default => ['Cobrança pelo Asaas com problema', 'Confira em Integrações › Asaas.'],
+        };
+
+        return ['actor' => $account, 'title' => $title, 'body' => $body, 'url' => self::path('superadmin.integrations.index', ['tab' => 'asaas'])];
+    }
+
+    /** O canal parado, com o aviso esperando na fila. */
+    protected static function stopped(string $channel): string
+    {
+        return 'O envio por '.self::channel($channel).' está parado. A mensagem sai sozinha quando ele voltar.';
+    }
+
+    /**
+     * Resposta de Lembrar e de Reenviar quando o canal não envia agora: a quem o aviso não chegou, por quê e o que fazer, como no
+     * sino.
+     *
+     * @param  array<string, array<string, list<string>>>  $held  canal => motivo (QueuedNotices::obstacle) => nomes
+     * @param  string|null  $resent  o assunto, quando o convite saiu para mais alguém
+     */
+    public static function held(array $held, bool $reminder = false, ?string $resent = null): string
+    {
+        $out = [];
+        foreach ($held as $channel => $problems) {
+            foreach ($problems as $problem => $names) {
+                $start = $resent !== null && ! $out ? "\"{$resent}\" foi reenviado, mas" : ($reminder ? 'O lembrete' : 'O convite');
+                $out[] = $start.($problem === 'waiting' ? ' ainda' : '').' não saiu para '.self::people($names, 2).'. '
+                    .($problem === 'waiting' ? self::stopped($channel) : 'Por '.self::channel($channel).': '.implode(' ', self::PROBLEMS[$problem]));
+            }
+        }
+
+        return implode(' ', $out);
     }
 
     /** "Ana", "Ana e João", "Ana, João e mais 2 pessoas". */

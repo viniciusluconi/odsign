@@ -118,8 +118,9 @@ class SuperadminTest extends TestCase
         $this->postJson(route('webhooks.asaas'), ['event' => 'PAYMENT_OVERDUE', 'payment' => ['id' => 'pay_abc', 'value' => 40, 'dueDate' => now()->subDays(10)->toDateString()]], ['asaas-access-token' => 'tok-123'])->assertOk();
         $this->assertSame('overdue', $p2->fresh()->status);
 
-        // Suspensão automática após N dias (0 desliga)
-        config(['services.asaas.overdue_days' => 0]);
+        // Suspensão automática após N dias (0 desliga), com a cobrança conferida no Asaas
+        Http::fake(['*/payments/pay_abc' => Http::response(['id' => 'pay_abc', 'status' => 'OVERDUE', 'value' => 40])]);
+        config(['services.asaas.key' => 'k', 'services.asaas.environment' => 'sandbox', 'services.asaas.overdue_days' => 0]);
         $this->artisan('billing:suspend-overdue');
         $this->assertSame('active', $acc->fresh()->status);
         config(['services.asaas.overdue_days' => 5]);

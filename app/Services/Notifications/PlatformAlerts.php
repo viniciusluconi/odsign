@@ -15,13 +15,16 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Models\WhatsappTemplate;
 use App\Services\Sms\SmsProviders;
+use App\Support\Dates;
 use App\Support\SignupOrigin;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Avisos da plataforma no sino da equipe do Superadmin (cada tipo só para quem tem o módulo do painel): novas contas,
- * planos contratados, suspensões, Fale conosco, saúde das integrações (SMS, modelos do
+ * planos contratados, suspensões, Fale conosco, saúde das integrações (Asaas, SMS, modelos do
  * WhatsApp, certificado do selo) e o fim das trocas de versão pedidas pela própria pessoa.
  */
 class PlatformAlerts
@@ -111,6 +114,44 @@ class PlatformAlerts
             'account', $account->id, 'suspended:'.$account->id.':'.($account->suspended_at?->getTimestamp() ?? now()->getTimestamp()), once: true));
     }
 
+    /**
+     * Cobrança pelo Asaas com problema (o texto de cada um fica no NotificationCatalog): `webhook`, os avisos de pagamento dele
+     * estão sendo recusados; `unconfirmed`, há contas em atraso que ele não confirma; `removals`, o que foi cancelado aqui espera
+     * a integração ser ligada; `cancel`, o cancelamento de um plano ficou sem resposta. Um aviso por problema e $period.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function asaas(string $problem, string $period, array $data = []): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.asaas', ['problem' => $problem] + $data,
+            'integration', 'asaas', "asaas-{$problem}:{$period}", once: true));
+    }
+
+    /** Chave em settings: desde que dia o Asaas não confirma alguma conta em atraso (aaaa-mm-dd). */
+    public const UNCONFIRMED_SINCE = 'platform.overdue_unconfirmed_since';
+
+    /**
+     * As contas em atraso que o Asaas não confirmou na rotina de hoje (BillingService::suspendOverdue). Uma noite sem resposta
+     * passa sozinha: o aviso sai a partir do dia seguinte, uma vez por semana enquanto durar.
+     *
+     * @param  list<string>  $accounts  nomes das contas
+     * @param  int|null  $status  código HTTP da falha (0 = sem resposta); null com a integração desligada
+     */
+    public function overdueUnconfirmed(array $accounts, ?int $status): void
+    {
+        NotificationCenter::safely(function () use ($accounts, $status) {
+            $since = Setting::get(self::UNCONFIRMED_SINCE);
+            $days = $since ? (int) Carbon::parse($since)->diffInDays(Dates::today()) : 0;
+            if (! $accounts && $since) {
+                Setting::put(self::UNCONFIRMED_SINCE, null);
+            } elseif ($accounts && ! $since) {
+                Setting::put(self::UNCONFIRMED_SINCE, Dates::today());
+            } elseif ($days > 0) {
+                $this->asaas('unconfirmed', $since.':'.intdiv($days - 1, 7), ['since' => $since, 'total' => count($accounts), 'account' => $accounts[0], 'status' => $status]);
+            }
+        });
+    }
+
     /** @param  array{name: string, email: string, message: string}  $data */
     public function contact(array $data, string $subject): void
     {
@@ -147,6 +188,28 @@ class PlatformAlerts
                 'name' => $template->name, 'status' => $template->status, 'status_label' => WhatsappTemplate::STATUS_LABELS[$template->status] ?? $template->status, 'reason' => $reason,
             ], 'whatsapp_template', $template->id, "template:{$template->id}:{$template->status}:".now()->toDateString(), once: true);
         });
+    }
+
+    /**
+     * A Meta avisou que vai recusar ou mudar a categoria de um modelo (WhatsAppService::categoryChange), em geral 24 h antes: um
+     * aviso por modelo, categoria e data.
+     */
+    public function whatsappTemplateWarned(WhatsappTemplate $template, string $category, ?CarbonInterface $at): void
+    {
+        $this->templateCategory($template, $category, 'warned:'.($at ?? now())->toDateString(), ['before' => true, 'at' => $at?->toIso8601String()]);
+    }
+
+    /** A Meta mudou a categoria de um modelo (pelo webhook ou na sincronização): um aviso por modelo, categoria e dia. */
+    public function whatsappTemplateReclassified(WhatsappTemplate $template): void
+    {
+        $this->templateCategory($template, (string) $template->category, 'done:'.now()->toDateString());
+    }
+
+    /** @param  array<string, mixed>  $data */
+    protected function templateCategory(WhatsappTemplate $template, string $category, string $key, array $data = []): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.whatsapp_template', $data + ['name' => $template->name, 'category' => $category],
+            'whatsapp_template', $template->id, "template:{$template->id}:{$category}:{$key}", once: true));
     }
 
     /**

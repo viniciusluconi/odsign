@@ -677,6 +677,21 @@ class NotificationCenterTest extends TestCase
         $this->assertStringContainsString('a Meta pode limitar os envios deste número', $low['body']);
     }
 
+    public function test_asaas_problems_reach_the_integrations_team_once_per_period(): void
+    {
+        [$integrations, $noIntegrations] = User::factory()->superadmin()->count(2)->create();
+        FeatureOverride::create(['feature_key' => 'superadmin.integrations', 'scope' => 'user', 'scope_id' => $noIntegrations->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        foreach (['semana 1', 'semana 1', 'semana 2'] as $period) {
+            app(PlatformAlerts::class)->asaas('unconfirmed', $period, ['since' => '2026-12-22', 'total' => 2, 'account' => 'Padaria Aurora', 'status' => 503]);
+        }
+
+        $received = fn (User $u) => UserNotification::where('user_id', $u->id)->where('type', 'platform.asaas')->count();
+        $this->assertSame([2, 0], [$received($integrations), $received($noIntegrations)]);
+        $notice = $this->presented($integrations, 'platform.asaas');
+        $this->assertSame(['2 contas em atraso sem confirmação do Asaas', route('superadmin.integrations.index', ['tab' => 'asaas'], false)], [$notice['title'], $notice['url']]);
+    }
+
     public function test_connected_app_notices_reach_the_other_admins_of_the_account(): void
     {
         $admin = User::factory()->create(['name' => 'Ana Souza']);

@@ -11,6 +11,9 @@ use App\Models\WhatsappMessage;
 use App\Services\AuditLogger;
 use App\Services\Notifier;
 use App\Services\SigningService;
+use App\Services\Sms\SmsService;
+use App\Services\WhatsApp\WhatsAppService;
+use App\Services\WhatsApp\WhatsAppSigning;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -96,6 +99,26 @@ class QueuedNotices
         $model = self::MOBILE[$r->channel()] ?? null;
 
         return $model && ! $r->email && $this->waiting($model, $r)->exists();
+    }
+
+    /**
+     * O que segura agora o convite ou o lembrete de quem só recebe pelo celular: "waiting" (o canal está parado, e o aviso sai da
+     * fila quando ele voltar), "service" ou "quota" (não sai) ou null (sai). Os motivos são os de NotificationCatalog.
+     *
+     * @param  string  $action  signing_invite ou signing_reminder
+     */
+    public function obstacle(Envelope $e, Recipient $r, string $action): ?string
+    {
+        $channel = $r->channel();
+        if ($r->email || $e->test_link || ! isset(self::MOBILE[$channel])) {
+            return null;
+        }
+        if ($channel === 'whatsapp' && $r->hasAuth('whatsapp_sign') && app(WhatsAppSigning::class)->usable($e->account)) {
+            return app(WhatsAppService::class)->obstacle('signing_whatsapp', $e->account);
+        }
+        $service = app($channel === 'sms' ? SmsService::class : WhatsAppService::class);
+
+        return $service->obstacle($service->resolve($action) ?? $action, $e->account);
     }
 
     /** O último convite ou lembrete não chegou à pessoa, por nenhum canal dela. */

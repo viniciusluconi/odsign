@@ -161,7 +161,9 @@ class WhatsAppSigningTest extends TestCase
     public function test_template_with_document_header_and_quick_replies_is_built_and_sent_with_the_pdf(): void
     {
         $built = TemplateBuilder::build(['name' => 'odsign_assinar', 'language' => 'pt_BR'] + WhatsAppActions::recommended()['odsign_assinar'], '4::h');
-        $this->assertSame([], TemplateBuilder::problems(WhatsAppActions::recommended()['odsign_assinar']));
+        // O texto dele ainda diz "código": o editor aponta, e trocar o texto pede nova aprovação da Meta.
+        $this->assertSame(['body' => TemplateBuilder::CODE_WORD], TemplateBuilder::problems(WhatsAppActions::recommended()['odsign_assinar']));
+        $this->assertSame([], TemplateBuilder::problems(WhatsAppActions::recommended()['odsign_assinado']));
         $this->assertSame(['type' => 'HEADER', 'format' => 'DOCUMENT', 'example' => ['header_handle' => ['4::h']]], $built['payload']['components'][0]);
         $this->assertSame('BUTTONS', $built['payload']['components'][3]['type']);
         // Resposta rápida e link juntos não abrem no WhatsApp Desktop.
@@ -881,6 +883,34 @@ class WhatsAppSigningTest extends TestCase
                 $this->assertCount(2, $trail($env));
             }
         }
+    }
+
+    /** Lembrar quem assina pelo WhatsApp: a resposta segue o caminho do aviso, também o do convite com o link, de reserva. */
+    public function test_reminder_says_what_happens_with_the_request(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $sender = $this->sender();
+        $env = $this->draft($sender);
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $remind = function () use ($env) {
+            app(WhatsAppService::class)->forget();
+            $this->travel(10)->minutes();
+
+            return $this->post(route('envelopes.recipients.remind', [$env, $env->recipients[0]]));
+        };
+        $remind()->assertSessionHas('success', 'Lembrete enviado a Maria Teste.');
+        $this->assertSame('odsign_assinar', $this->lastSent()['template']['name']);
+        WhatsappTemplate::where('name', 'odsign_assinar')->update(['status' => 'PAUSED']);
+        $remind()->assertSessionHas('success', 'Lembrete enviado a Maria Teste.');
+        $this->assertSame('odsign_lembrete', $this->lastSent()['template']['name']);
+
+        WhatsappTemplate::query()->update(['status' => 'PAUSED']);
+        $remind()->assertSessionHas('error', 'O lembrete não saiu para Maria Teste. Por WhatsApp: não conseguimos enviar agora. Reenvie mais tarde, corrija a forma de envio ou copie o link de assinatura no envelope.');
+        WhatsappTemplate::query()->update(['status' => 'APPROVED']);
+        $sender->account->plan->update(['max_whatsapp_month' => 3]);
+        $remind()->assertSessionHas('error', 'O lembrete não saiu para Maria Teste. Por WhatsApp: a cota mensal do plano acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.');
+        $this->assertCount(3, $this->sent);
     }
 
     public function test_the_link_page_still_works_as_the_personal_link(): void

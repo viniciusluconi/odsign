@@ -67,7 +67,7 @@ Rotas em `routes/api.php` (nomes `mobile.*`, **fora do contrato público da API 
 | `GET /api/app/envelopes?filter=all\|action\|waiting\|completed\|drafts\|ended&q=&page=` | Lista (`MobileEnvelopes`) |
 | `POST /api/app/envelopes` | Novo envelope multipart, sem campos; se o envio falhar, nada fica salvo. Com o cabeçalho `Idempotency-Key`, a nova tentativa do mesmo envio devolve o envelope que já saiu (200), por 24 h (`SendOnce`; o mesmo em Usar modelo) |
 | `GET /api/app/envelopes/{id}` | Detalhes (`Presenter::envelope`) + `permissions` (manage, send, resend, void, sign, audit) + `files` |
-| `POST …/{id}/send`, `…/resend`, `…/void` | Ações de quem gerencia (remetente ou administrador) |
+| `POST …/{id}/send`, `…/resend`, `…/void` | Ações de quem gerencia (remetente ou administrador). O `resend` que ninguém recebeu ainda, com o canal fora, responde `422` com o motivo (`docs/integracoes/mail.md`) |
 | `POST …/{id}/sign` | Link da página de assinatura da própria pessoa (`issueToken(1, keepCurrent: true)`: o link do convite continua valendo) |
 | `GET …/{id}/audit-events` | Histórico (só quem gerencia) |
 | `GET …/{id}/documents/{document}` | PDF do documento enviado |

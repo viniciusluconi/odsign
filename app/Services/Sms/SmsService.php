@@ -343,12 +343,13 @@ class SmsService
             if (! $def) {
                 return null;
             }
-            if (! $this->ready($action)) {
+            $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
+            $obstacle = $this->obstacle($action, $account);
+            if ($obstacle === 'service') {
                 return empty($context['envelope_id']) ? null : SmsMessage::create($this->base($action, $to, $context) + ['status' => 'failed', 'failed_at' => now(),
                     'error' => 'O envio por SMS está indisponível: '.($this->status($action)['issues'][0] ?? 'ação não configurada.')]);
             }
-            $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
-            if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
+            if ($obstacle === 'quota') {
                 return SmsMessage::create($this->base($action, $to, $context) + ['status' => 'skipped', 'error' => 'Limite mensal de SMS do plano atingido.']);
             }
             [$message, $text] = $this->prepare($action, $to, $values, $context, (bool) $def['quota']);
@@ -360,6 +361,18 @@ class SmsService
 
             return null;
         }
+    }
+
+    /** Por que um aviso não sai por SMS: "service" (a ação não está pronta), "quota" (a cota do plano acabou) ou null (sai). */
+    public function obstacle(string $action, ?Account $account): ?string
+    {
+        $def = SmsActions::get($action);
+
+        return match (true) {
+            ! $this->ready($action) => 'service',
+            $def['quota'] && empty($def['force']) && ! $this->hasQuota($account) => 'quota',
+            default => null,
+        };
     }
 
     /**
