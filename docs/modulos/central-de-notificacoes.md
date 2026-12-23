@@ -56,6 +56,7 @@ veio antes diz "Agora é a sua vez.".
 | `platform.signup` | Plataforma / Superadmin com Contas | Conta criada pelo cadastro público | — |
 | `platform.checkout_paid` | Plataforma / Superadmin com Cobranças | Contratação online paga | — |
 | `platform.payment_review` | Plataforma / Superadmin com Cobranças | Pagamento que não liberou nada na conta (pedido ou plano já cancelado, cobrança cancelada, pedido que não existe mais) | Um por cobrança, com o valor; abre as cobranças da conta |
+| `platform.payment_reversed` | Plataforma / Superadmin com Cobranças | Estorno, inteiro ou em parte, e contestação da compra no cartão, com o plano que terminou, se terminou | Um por cobrança e motivo; abre as cobranças da conta |
 | `platform.account_suspended` | Plataforma / Superadmin com Cobranças | Envios parados automaticamente por inadimplência | — |
 | `platform.asaas` | Plataforma / Superadmin com Integrações | Cobrança pelo Asaas com problema (23/12/2026): avisos de pagamento dele recusados pelo token, contas em atraso que ele não confirma desde o dia anterior, cancelamentos que esperam a integração ser ligada ou o cancelamento de um plano que ficou sem resposta | Recusados: um por dia, só quando a cobrança é de uma conta daqui; o cancelamento sem resposta, um por conta e dia; os outros dois, um por semana enquanto durar. O texto diz o que fazer (`NotificationCatalog::asaas`); abre Integrações › Asaas |
 | `platform.contact` | Plataforma / todos os Superadmins | Fale conosco do site | Link `mailto:` para responder; o e-mail continua |

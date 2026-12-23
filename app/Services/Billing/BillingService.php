@@ -43,7 +43,7 @@ class BillingService
         'PAYMENT_RECEIVED_IN_CASH_UNDONE' => 'pending',
     ];
 
-    /** Status da cobrança no Asaas → status local (os demais, como estorno em andamento ou chargeback, não mudam o local). */
+    /** Status da cobrança no Asaas → status local (os demais, como estorno em andamento ou contestação, não mudam o local). */
     public const REMOTE_STATUS = [
         'PENDING' => 'pending',
         'AWAITING_RISK_ANALYSIS' => 'pending',
@@ -56,6 +56,9 @@ class BillingService
         'REFUNDED' => 'refunded',
         'DELETED' => 'canceled',
     ];
+
+    /** Contestação da compra no cartão: a cobrança segue paga aqui até o banco decidir, e a equipe é avisada. */
+    protected const DISPUTED = ['CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE'];
 
     /** Chave em accounts.settings que marca os envios parados por atraso (só ela é desfeita sozinha ao quitar). */
     public const SUSPENSION_MARK = 'billing_suspended_at';
@@ -786,6 +789,10 @@ class BillingService
         if ($changed || $order) {
             $this->aside(fn () => $this->trackReferral($payment, $to));
         }
+        if ($changed && $to === 'refunded') {
+            $plan = $this->endRefunded($payment);
+            $this->aside(fn () => app(PlatformAlerts::class)->paymentReversed($payment, 'refunded', $plan));
+        }
         if ($to === 'overdue') {
             $payment->subscription()->where('status', 'active')->first()?->update(['status' => 'overdue']);
             $this->aside(fn () => app(AccountAlerts::class)->paymentOverdue($payment));
@@ -849,6 +856,39 @@ class BillingService
         $this->aside(fn () => app(PlatformAlerts::class)->checkoutPaid($account, $sub->plan, $sub->id, (float) $payment->value, $sub->coupon()->value('code')));
 
         return $sub;
+    }
+
+    /**
+     * Estorno total da mensalidade que paga o período em curso: o plano termina na hora, aqui e no Asaas, e a conta volta ao
+     * gratuito, se os dias grátis ainda valerem, ou para de enviar até contratar (decisão de 23/12/2026). O estorno de uma
+     * mensalidade antiga, de uma avulsa ou de um plano que não está mais em vigor não muda nada. Devolve o plano que terminou.
+     */
+    protected function endRefunded(Payment $payment): ?string
+    {
+        $sub = $payment->subscription()->with('plan')->first();
+        $account = $sub?->account;
+        if (! $account || $payment->isOneOff() || ! in_array($sub->status, ['active', 'overdue'], true)
+            || $sub->payments()->whereKeyNot($payment->id)->whereNull('asaas_reference')->where('status', 'received')->whereDate('due_date', '>', $payment->due_date)->exists()) {
+            return null;
+        }
+        $sub->update(['status' => 'canceled']);
+        $sub->payments()->whereNull('asaas_reference')->whereNotNull('asaas_payment_id')->whereIn('status', ['pending', 'overdue'])->update(['status' => 'canceled']);
+        $this->removeLater($sub);
+        if ((int) $account->plan_id !== (int) $sub->plan_id) {
+            return $sub->plan?->name;
+        }
+        $fallback = TrialService::freePlanFor($account, Dates::today(), (int) $sub->plan_id);
+        if ($fallback) {
+            $account->update(['plan_id' => $fallback->id]);
+            $this->reactivateIfClear($account);
+        } elseif (! $account->operatorAccount()) {
+            $account->suspendAwaitingPlan('refunded');
+        }
+        ActivityLog::record('plan_refunded', $account, ['plan' => $sub->plan?->name, 'payment' => $payment->id, 'value' => (float) $payment->value, 'fallback' => $fallback?->name],
+            'Plano '.$sub->plan?->name.' encerrado pelo estorno do pagamento: '.($fallback ? 'a conta foi para o plano '.$fallback->name : 'envios parados até contratar um plano'), true);
+        $this->aside(fn () => app(AccountAlerts::class)->planEnded($account, $sub, $fallback, refunded: true));
+
+        return $sub->plan?->name;
     }
 
     /** Pedido da contratação online que nunca chegou a valer: este é o primeiro pagamento dele (a avulsa não conta). */
@@ -1100,12 +1140,15 @@ class BillingService
 
     protected function applyPaymentEvent(string $event, array $data): void
     {
-        $target = self::EVENT_STATUS[$event] ?? self::REMOTE_STATUS[self::text($data, 'status')] ?? null;
+        // O estorno de uma parte não muda a cobrança: ela segue paga, e a equipe é avisada.
+        $partial = $event === 'PAYMENT_PARTIALLY_REFUNDED';
+        $target = $partial ? null : (self::EVENT_STATUS[$event] ?? self::REMOTE_STATUS[self::text($data, 'status')] ?? null);
+        $reversed = $partial ? 'partial' : (in_array(self::text($data, 'status'), self::DISPUTED, true) ? 'disputed' : null);
         // Excluída lá, a não ser que o evento diga que ela foi paga: o boleto pago no banco pode chegar depois da exclusão.
         if (($data['deleted'] ?? false) === true && $target !== 'received') {
             $target = 'canceled';
         }
-        DB::transaction(function () use ($event, $data, $target) {
+        DB::transaction(function () use ($event, $data, $target, $reversed) {
             if (! $accountId = $this->accountOf($data)) {
                 return;
             }
@@ -1152,6 +1195,9 @@ class BillingService
                 $changes['paid_at'] = null;
             }
             $this->settlePayment($payment, $to, $changes, $stray);
+            if ($reversed) {
+                $this->aside(fn () => app(PlatformAlerts::class)->paymentReversed($payment, $reversed));
+            }
             $this->trackNextDue($payment, $data);
             // Mensalidade nova em aberto: a recompensa da indicação que espera por ela é aplicada (pela fila).
             if ($payment->status === 'pending' && $payment->subscription_id) {

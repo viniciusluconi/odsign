@@ -66,6 +66,7 @@ export const ACTION_LABELS: Record<string, string> = {
     referral_reward_applied: 'aplicou o mês grátis da indicação na',
     plan_resumed: 'desfez o cancelamento do plano da',
     plan_ended: 'encerrou o plano cancelado da',
+    plan_refunded: 'encerrou pelo estorno o plano da',
     trial_started: 'começou o teste grátis na',
     trial_ended: 'encerrou o teste grátis da',
     trial_extended: 'estendeu o teste grátis da',
@@ -145,7 +146,7 @@ export function actionTone(action: string): ActionTone {
     if (action === 'deleted' || action === 'suspended_overdue' || action === 'checkout_paid_after_cancel' || action === 'seal_certificate_removed') return 'danger';
     if (action.startsWith('impersonate')) return 'warning';
     if (['created', 'restored', 'signup', 'oauth_connected', 'checkout_paid', 'reactivated_paid', 'reactivated_plan', 'trial_started'].includes(action)) return 'success';
-    if (['oauth_disconnected', 'plan_canceled', 'checkout_uncertain', 'free_ended', 'trial_ended', 'plan_ended', 'account_deletion_requested'].includes(action)) return 'warning';
+    if (['oauth_disconnected', 'plan_canceled', 'checkout_uncertain', 'free_ended', 'trial_ended', 'plan_ended', 'plan_refunded', 'account_deletion_requested'].includes(action)) return 'warning';
     if (action === 'login' || action === 'logout') return 'neutral';
     return 'info';
 }

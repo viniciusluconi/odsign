@@ -28,7 +28,7 @@ class Account extends Model
 
     /**
      * Chave em settings: envios parados porque os dias grátis, o teste ou o plano cancelado acabaram sem um plano pago
-     * ({reason: free|trial|canceled, plan, at}). Voltam quando um plano é pago.
+     * ({reason: free|trial|canceled|refunded, plan, at}). Voltam quando um plano é pago.
      */
     public const AWAITING_PLAN = 'awaiting_plan';
 
@@ -296,6 +296,7 @@ class Account extends Model
 
         return match ($reason) {
             'trial' => 'o teste grátis terminou',
+            'refunded' => 'o pagamento do plano '.($awaiting['plan'] ?? $this->plan?->name).' foi estornado',
             'canceled' => 'o plano '.($awaiting['plan'] ?? $this->plan?->name).' foi cancelado e o período pago terminou',
             default => 'o período grátis terminou',
         };

@@ -269,9 +269,11 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     {{
                         awaitingPlan.reason === 'trial'
                             ? 'O teste grátis terminou sem um plano pago.'
-                            : awaitingPlan.reason === 'canceled'
-                              ? `O plano ${awaitingPlan.plan ?? ''} foi cancelado e o período pago terminou.`
-                              : `Os dias grátis do plano ${awaitingPlan.plan ?? 'gratuito'} terminaram.`
+                            : awaitingPlan.reason === 'refunded'
+                              ? `O pagamento do plano ${awaitingPlan.plan ?? ''} foi estornado, e ele terminou.`
+                              : awaitingPlan.reason === 'canceled'
+                                ? `O plano ${awaitingPlan.plan ?? ''} foi cancelado e o período pago terminou.`
+                                : `Os dias grátis do plano ${awaitingPlan.plan ?? 'gratuito'} terminaram.`
                     }}
                     Para voltar a enviar envelopes, contrate um dos planos pagos abaixo. Tudo o que você já enviou continua disponível, e quem recebeu um envelope ainda pode
                     assinar.

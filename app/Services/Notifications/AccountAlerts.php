@@ -259,16 +259,16 @@ class AccountAlerts
         });
     }
 
-    /** Plano cancelado encerrado no fim do período pago (PlanCancellation::end): sino e e-mail. */
-    public function planEnded(Account $account, Subscription $sub, ?Plan $fallback): void
+    /** Plano cancelado encerrado no fim do período pago (PlanCancellation::end) ou pelo estorno (BillingService::endRefunded): sino e e-mail. */
+    public function planEnded(Account $account, Subscription $sub, ?Plan $fallback, bool $refunded = false): void
     {
-        NotificationCenter::safely(function () use ($account, $sub, $fallback) {
+        NotificationCenter::safely(function () use ($account, $sub, $fallback, $refunded) {
             $plan = $sub->plan;
             $admins = $this->admins($account);
-            $this->center->send($admins, 'billing.plan_ended', ['plan' => $plan?->name, 'fallback' => $fallback?->name], 'subscription', $sub->id, "plan-ended:{$sub->id}", once: true);
+            $this->center->send($admins, 'billing.plan_ended', ['plan' => $plan?->name, 'fallback' => $fallback?->name] + ($refunded ? ['refunded' => true] : []), 'subscription', $sub->id, "plan-ended:{$sub->id}", once: true);
             $this->mail($admins, 'billing.plan_ended', 'Seu plano no '.config('app.name').' terminou', 'Seu plano terminou', [
                 'icon' => 'lembrete',
-                'lead' => 'O período pago do plano cancelado '.$plan?->name.' da conta '.$account->name.' terminou. '.($fallback
+                'lead' => ($refunded ? 'O pagamento do plano '.$plan?->name.' da conta '.$account->name.' foi estornado, e o plano terminou. Nenhuma nova cobrança será feita. ' : 'O período pago do plano cancelado '.$plan?->name.' da conta '.$account->name.' terminou. ').($fallback
                     ? 'A conta foi para o plano '.$fallback->name.'. Para voltar aos recursos do '.$plan?->name.', contrate em Plano e cobrança.'
                     : 'O envio de envelopes está parado até você contratar um plano em Plano e cobrança. Seus envelopes, documentos e modelos continuam disponíveis.'),
             ]);

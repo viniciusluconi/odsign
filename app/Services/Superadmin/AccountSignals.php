@@ -149,6 +149,7 @@ class AccountSignals
                 'free' => 'aguardando plano: fim dos dias grátis',
                 'trial' => 'aguardando plano: fim do teste grátis',
                 'canceled' => 'aguardando plano: fim do plano cancelado',
+                'refunded' => 'aguardando plano: pagamento estornado',
                 default => 'aguardando plano',
             };
         }

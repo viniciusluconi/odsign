@@ -84,6 +84,17 @@ class PlatformAlerts
         ], 'account', $payment->account_id, "payment-review:{$payment->id}", once: true));
     }
 
+    /**
+     * Dinheiro que voltou ou pode voltar ($kind: `refunded`, `partial` ou `disputed`, a contestação da compra no cartão), com o plano
+     * que terminou por isso, se terminou. Um aviso por cobrança e motivo.
+     */
+    public function paymentReversed(Payment $payment, string $kind, ?string $ended = null): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.payment_reversed', [
+            'account' => $payment->account?->name, 'value' => (float) $payment->value, 'kind' => $kind, 'ended' => $ended,
+        ], 'account', $payment->account_id, "payment-reversed:{$kind}:{$payment->id}", once: true));
+    }
+
     /** O pagamento confirmado que fechou o limite de usos de um cupom (Coupons::redeem): um aviso por limite. */
     public function couponExhausted(Coupon $coupon): void
     {

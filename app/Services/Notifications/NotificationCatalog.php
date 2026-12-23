@@ -98,13 +98,15 @@ class NotificationCatalog
         'billing.plan_ending' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Clock', 'tone' => 'warning', 'email' => true,
             'label' => 'Plano cancelado acabando', 'description' => 'Três dias antes do último dia do plano cancelado, para contratar de novo sem interrupção.'],
         'billing.plan_ended' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Ban', 'tone' => 'danger', 'email' => true,
-            'label' => 'Plano cancelado encerrado', 'description' => 'O período pago do plano cancelado terminou: a conta foi para o plano gratuito (nos dias grátis) ou parou de enviar envelopes até contratar um plano.'],
+            'label' => 'Plano cancelado encerrado', 'description' => 'O período pago do plano cancelado terminou ou o pagamento foi estornado: a conta foi para o plano gratuito (nos dias grátis) ou parou de enviar envelopes até contratar um plano.'],
         'platform.signup' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Building2', 'tone' => 'accent',
             'label' => 'Nova conta pelo cadastro', 'description' => 'Cada conta criada pelo cadastro público.'],
         'platform.checkout_paid' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Package', 'tone' => 'success',
             'label' => 'Plano contratado', 'description' => 'Uma conta pagou a contratação online e o plano foi ativado.'],
         'platform.payment_review' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Receipt', 'tone' => 'danger',
             'label' => 'Pagamento para conferir', 'description' => 'Um pagamento que não liberou nada na conta: de um pedido ou plano já cancelado, por exemplo. A equipe devolve o valor ou acerta com o cliente.'],
+        'platform.payment_reversed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Receipt', 'tone' => 'danger',
+            'label' => 'Estorno ou contestação', 'description' => 'Um pagamento foi estornado, inteiro ou em parte, ou o cliente contestou a compra no cartão. O estorno total encerra o plano; a contestação, não.'],
         'platform.coupon_exhausted' => ['category' => 'platform', 'audience' => 'team', 'module' => 'plans', 'icon' => 'BadgePercent', 'tone' => 'warning',
             'label' => 'Cupom esgotado', 'description' => 'O pagamento que fechou o limite de usos de um cupom (Planos › Cupons). Quem já usou continua com o desconto.'],
         'platform.plan_canceled' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'warning',
@@ -412,7 +414,7 @@ class NotificationCatalog
             ],
             'billing.plan_ended' => [
                 'title' => 'O plano '.($v['plan'] ?? '').' terminou',
-                'body' => 'O período pago do plano cancelado acabou'.(! empty($v['fallback']) ? ' e a conta foi para o plano '.$v['fallback'].'.' : ', e o envio de envelopes está parado até contratar um plano em Plano e cobrança.'),
+                'body' => (! empty($v['refunded']) ? 'O pagamento foi estornado' : 'O período pago do plano cancelado acabou').(! empty($v['fallback']) ? ' e a conta foi para o plano '.$v['fallback'].'.' : ', e o envio de envelopes está parado até contratar um plano em Plano e cobrança.'),
                 'url' => self::path('settings.plan'),
             ],
             'billing.trial_ended' => [
@@ -436,6 +438,21 @@ class NotificationCatalog
                 'actor' => $v['account'] ?? null,
                 'title' => ($v['account'] ?? 'Uma conta').' pagou '.self::money($v['value'] ?? 0).' '.($v['of'] ?? ''),
                 'body' => 'O pagamento não mudou nada na conta'.(! empty($v['plan']) ? ', que está no plano '.$v['plan'] : '').'. Devolva o valor no Asaas ou acerte com o cliente.',
+                'url' => $subjectId ? self::path('superadmin.accounts.show', ['account' => $subjectId, 'tab' => 'billing']) : null,
+            ],
+            'platform.payment_reversed' => [
+                'actor' => $v['account'] ?? null,
+                'title' => match ($v['kind'] ?? null) {
+                    'disputed' => ($v['account'] ?? 'Uma conta').' contestou no cartão o pagamento de '.self::money($v['value'] ?? 0),
+                    'partial' => 'Parte do pagamento de '.self::money($v['value'] ?? 0).' de '.($v['account'] ?? 'uma conta').' foi estornada',
+                    default => 'O pagamento de '.self::money($v['value'] ?? 0).' de '.($v['account'] ?? 'uma conta').' foi estornado',
+                },
+                'body' => match (true) {
+                    ($v['kind'] ?? null) === 'disputed' => 'O plano continua valendo. Responda à contestação no Asaas, dentro do prazo, ou acerte com o cliente.',
+                    ($v['kind'] ?? null) === 'partial' => 'O plano continua valendo.',
+                    ! empty($v['ended']) => 'O plano '.$v['ended'].' terminou, e a cobrança recorrente foi cancelada. Para manter o plano mesmo assim, dê uma cortesia em Cobranças.',
+                    default => 'O estorno não mudou o plano da conta.',
+                },
                 'url' => $subjectId ? self::path('superadmin.accounts.show', ['account' => $subjectId, 'tab' => 'billing']) : null,
             ],
             'platform.coupon_exhausted' => [
