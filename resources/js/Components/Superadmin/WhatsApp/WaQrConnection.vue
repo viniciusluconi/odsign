@@ -160,7 +160,7 @@ const CARE = [
                     <UiDetail label="Cota do WhatsApp no ciclo" :value="capping || '—'" stacked />
                 </dl>
                 <UiAlert v-if="qr.paused_until" tone="warning" :icon="Pause" title="Envios parados" class="mt-4">
-                    {{ qr.pause_reason }} Até {{ formatDateTime(qr.paused_until) }}, os códigos saem pela reserva. Os avisos esperam na fila por até 24 horas; o que passaria disso não sai, e quem enviou é avisado.
+                    {{ qr.pause_reason }} Até {{ formatDateTime(qr.paused_until) }}, os códigos saem pela reserva. Os avisos esperam na fila por até 24 horas, e os de um envio em massa, por até 14 dias; o que passaria disso não sai, e quem enviou é avisado.
                     <template #action><UiButton size="sm" @click="resume">Retomar agora</UiButton></template>
                 </UiAlert>
                 <UiAlert v-else-if="qr.limit_reached" tone="info" class="mt-4">{{ qr.limit_reached }} Os avisos esperam na fila; os códigos saem pela reserva.</UiAlert>
