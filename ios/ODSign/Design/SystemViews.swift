@@ -3,6 +3,7 @@ import PDFKit
 import SafariServices
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import VisionKit
 
 /// Página da web dentro do app (assinatura da própria pessoa, central de ajuda, termos).
@@ -135,15 +136,42 @@ enum PDFPages {
     }
 }
 
-/// Arquivo temporário para a prévia (Quick Look) ou para compartilhar, com um nome legível.
+/// Arquivo temporário para a prévia (Quick Look) ou para compartilhar, com um nome legível; sai do aparelho ao sair da conta e
+/// ao abrir o app.
 enum TemporaryFiles {
+    private static var folder: URL { FileManager.default.temporaryDirectory.appendingPathComponent("odsign", isDirectory: true) }
+
+    /// Onde o sistema copia o arquivo que a pessoa abre no ODSign a partir de outro app.
+    private static var inbox: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Inbox", isDirectory: true) }
+
+    /// Os arquivos da prévia e do compartilhar; ao sair da conta, também os recebidos de outros apps.
+    static func clear(received: Bool = false) {
+        try? FileManager.default.removeItem(at: folder)
+        if received {
+            try? FileManager.default.removeItem(at: inbox)
+        }
+    }
+
+    /// Depois de lida, a cópia do arquivo recebido não precisa ficar. O arquivo de outro lugar é o da pessoa, e não muda.
+    static func discardReceived(_ url: URL) {
+        guard url.resolvingSymlinksInPath().path.hasPrefix(inbox.resolvingSymlinksInPath().path + "/") else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
     static func write(_ data: Data, named filename: String) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("odsign", isDirectory: true)
+        let folder = Self.folder
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let safe = filename.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         let url = folder.appendingPathComponent(safe.isEmpty ? "documento.pdf" : safe)
         try? FileManager.default.removeItem(at: url)
         try data.write(to: url, options: [.atomic, .completeFileProtection])
         return url
+    }
+}
+
+/// Copia uma chave ou códigos: só neste aparelho e por 2 minutos.
+enum SecretClipboard {
+    static func copy(_ text: String) {
+        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
     }
 }

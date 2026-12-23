@@ -11,7 +11,14 @@ public protocol HTTPTransport: Sendable {
 public struct URLSessionTransport: HTTPTransport {
     let session: URLSession
 
-    public init(session: URLSession = .shared) {
+    /// Sem o cache do sistema, que guardaria no aparelho as respostas com os dados da conta.
+    public static let withoutCache: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
+
+    public init(session: URLSession = URLSessionTransport.withoutCache) {
         self.session = session
     }
 

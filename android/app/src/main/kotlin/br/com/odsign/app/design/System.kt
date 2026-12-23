@@ -2,6 +2,9 @@ package br.com.odsign.app.design
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -9,6 +12,7 @@ import android.graphics.ImageDecoder
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.os.PersistableBundle
 import android.provider.OpenableColumns
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
@@ -36,10 +40,16 @@ object WebPages {
     }
 }
 
-/** Arquivo temporário para a prévia ou para compartilhar, com um nome legível. */
+/** Arquivo temporário para a prévia ou para compartilhar, com um nome legível; sai do aparelho ao sair da conta e ao abrir o app. */
 object TemporaryFiles {
+    private fun folder(context: Context) = File(context.cacheDir, "shared")
+
+    fun clear(context: Context) {
+        folder(context).deleteRecursively()
+    }
+
     fun write(context: Context, data: ByteArray, filename: String): File {
-        val folder = File(context.cacheDir, "shared").apply { mkdirs() }
+        val folder = folder(context).apply { mkdirs() }
         val safe = filename.replace("/", "-").replace(":", "-").replace("\\", "-").ifBlank { "documento.pdf" }
         val file = File(folder, safe)
         file.writeBytes(data)
@@ -58,6 +68,15 @@ object TemporaryFiles {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(send, file.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
+}
+
+/** Copia uma chave ou códigos: marcado como sensível, o Android não mostra na tela o que foi copiado. */
+object SecretClipboard {
+    fun copy(context: Context, label: String, text: String) {
+        val clip = ClipData.newPlainText(label, text)
+        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
     }
 }
 

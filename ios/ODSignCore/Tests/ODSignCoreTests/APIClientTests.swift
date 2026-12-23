@@ -360,4 +360,9 @@ final class APIClientTests: XCTestCase {
         let message = try await client.requestAccountDeletion(reason: nil)
         XCTAssertTrue(message.contains("15 dias"))
     }
+
+    /// As respostas levam os dados da conta: o cache do sistema não as guarda no aparelho.
+    func testAnswersAreNotKeptInTheSystemCache() {
+        XCTAssertNil(URLSessionTransport().session.configuration.urlCache)
+    }
 }

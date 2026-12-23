@@ -108,6 +108,9 @@ interface Platform {
     /** Desliga o push no próprio aparelho: ao sair, os avisos param mesmo que o servidor ainda não saiba. */
     fun stopPush()
     fun clearNotifications()
+
+    /** Apaga os documentos que a prévia e o compartilhar deixaram no aparelho. */
+    fun clearFiles()
     fun canUseDeviceLock(): Boolean
     val biometryName: String
 }
@@ -201,6 +204,7 @@ class AppModel(
     /** Abertura do app: com o token guardado, confere a conta; sem ele, a tela de login. */
     suspend fun start() {
         if (state != SessionState.Launching) return
+        platform.clearFiles()
         launch { finishLogouts() }
         if (isMock) {
             me = SampleData.me
@@ -312,6 +316,7 @@ class AppModel(
         state = SessionState.SignedOut
         if (!isMock) platform.stopPush()
         platform.clearNotifications()
+        platform.clearFiles()
     }
 
     suspend fun loadMe() {

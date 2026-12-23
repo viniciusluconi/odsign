@@ -172,6 +172,7 @@ final class AppModel {
     /// Abertura do app: com o token guardado, confere a conta; sem ele, a tela de login.
     func start() async {
         guard state == .launching else { return }
+        TemporaryFiles.clear()
         if isMock {
             if AppConfig.startsSignedOut {
                 state = .signedOut
@@ -333,6 +334,9 @@ final class AppModel {
         UIApplication.shared.unregisterForRemoteNotifications()
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         Task { try? await UNUserNotificationCenter.current().setBadgeCount(0) }
+        TemporaryFiles.clear(received: true)
+        // As respostas que as versões anteriores deixaram no cache do sistema.
+        URLCache.shared.removeAllCachedResponses()
     }
 
     func loadMe() async throws {
@@ -624,7 +628,9 @@ final class AppModel {
     /// Endereço aberto pelo sistema: Universal Link do app.odsign.com.br ou arquivo do "Compartilhar"/"Abrir com".
     func handleOpenURL(_ url: URL) {
         if url.isFileURL {
-            guard let file = Self.uploadFile(from: url) else {
+            let file = Self.uploadFile(from: url)
+            TemporaryFiles.discardReceived(url)
+            guard let file else {
                 toast = Toast(message: "Não foi possível abrir o arquivo.", isError: true)
                 return
             }

@@ -501,8 +501,8 @@ struct SecuritySection: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     IconButton("doc.on.doc", label: "Copiar a chave", identifier: "two-factor-copy") {
-                        UIPasteboard.general.string = setup.plainSecret
-                        app.show(message: "Chave copiada.")
+                        SecretClipboard.copy(setup.plainSecret ?? secret)
+                        app.show(message: "Chave copiada. Cole em até 2 minutos.")
                     }
                 }
                 .padding(.leading, 12)
@@ -674,8 +674,8 @@ struct RecoveryCodesCard: View {
                 .accessibilityIdentifier("recovery-codes")
                 HStack(spacing: 8) {
                     Button {
-                        UIPasteboard.general.string = text
-                        app.show(message: "Códigos copiados.")
+                        SecretClipboard.copy(text)
+                        app.show(message: "Códigos copiados. Cole em até 2 minutos.")
                     } label: {
                         ButtonLabel("Copiar", symbol: "doc.on.doc")
                     }

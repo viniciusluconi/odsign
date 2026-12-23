@@ -242,6 +242,7 @@ class ArrivalsAppTest {
         assertEquals(SessionState.SignedOut, app.state)
         assertNull(tokens.token)
         assertTrue(platform.stopped > 0)
+        assertEquals("os documentos de antes saem do aparelho ao abrir e ao sair", 2, platform.filesCleared)
         assertEquals(listOf("ods_teste"), ended.sessions.map { it.token })
         assertFalse("o aviso que chegar atrasado não aparece", app.hasSession)
 

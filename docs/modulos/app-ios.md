@@ -124,6 +124,10 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
   (`unregisterForRemoteNotifications`; `deleteToken` no Firebase). A sessão que falta encerrar no servidor fica guardada, cifrada
   (`EndedSession`), e o app repete o `DELETE /sessions/current` dela ao abrir, ao voltar para o app e ao entrar de novo, até o
   servidor confirmar.
+- **O que fica no aparelho:** os documentos da prévia e do compartilhar saem ao sair da conta e ao abrir o app, e, no iPhone, a
+  cópia do arquivo aberto de outro app sai logo depois de lida; as respostas da API não vão para o cache do sistema. A chave do
+  autenticador e os códigos de recuperação copiados são marcados como sensíveis no Android e, no iPhone, ficam só no aparelho e
+  por 2 minutos (`SecretClipboard`).
 - **Envio sem resposta:** o pedido que não saiu (`offline`) e a resposta que não chegou (`noAnswer`: tempo esgotado ou conexão
   que caiu depois do envio) são erros diferentes. No envio de um envelope, o segundo diz que ele pode ter saído e manda
   conferir em Envelopes (`sendingMessage`). Os envios esperam 180 s em qualquer tamanho, porque o servidor converte o Word

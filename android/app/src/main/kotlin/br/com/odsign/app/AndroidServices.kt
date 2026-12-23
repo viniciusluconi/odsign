@@ -21,6 +21,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import br.com.odsign.app.design.TemporaryFiles
 import br.com.odsign.core.api.EndedSession
 import br.com.odsign.core.api.EndedSessionStore
 import br.com.odsign.core.api.FirebaseSession
@@ -243,6 +244,8 @@ class AndroidPlatform(private val context: Context) : Platform {
     override fun clearNotifications() {
         context.getSystemService(NotificationManager::class.java)?.cancelAll()
     }
+
+    override fun clearFiles() = TemporaryFiles.clear(context)
 
     override fun canUseDeviceLock(): Boolean =
         BiometricManager.from(context).canAuthenticate(Authenticators.ALLOWED) == BiometricManager.BIOMETRIC_SUCCESS

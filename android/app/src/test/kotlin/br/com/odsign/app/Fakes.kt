@@ -32,6 +32,7 @@ class FakePlatform(var lockAvailable: Boolean = true, var permission: Boolean = 
     val pushTokens = mutableListOf<String>()
     var cleared = 0
     var stopped = 0
+    var filesCleared = 0
     override val deviceName = "Pixel de Carla"
     override val deviceUpdate = DeviceUpdate(platform = "android", name = "Pixel de Carla", model = "Google Pixel 9", osVersion = "16", appVersion = "1.0.0 (1)")
     override val pushConfigured = true
@@ -45,6 +46,9 @@ class FakePlatform(var lockAvailable: Boolean = true, var permission: Boolean = 
     }
     override fun clearNotifications() {
         cleared += 1
+    }
+    override fun clearFiles() {
+        filesCleared += 1
     }
     override fun canUseDeviceLock() = lockAvailable
     override val biometryName = "a biometria"

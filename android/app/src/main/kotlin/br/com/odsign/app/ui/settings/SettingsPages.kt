@@ -1,7 +1,5 @@
 package br.com.odsign.app.ui.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -50,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import br.com.odsign.app.AppConfig
 import br.com.odsign.app.AppModel
+import br.com.odsign.app.design.SecretClipboard
 import br.com.odsign.app.Route
 import br.com.odsign.app.SettingsSection
 import br.com.odsign.app.design.Icon
@@ -407,8 +406,7 @@ private fun Security(app: AppModel, model: ProfileModel) {
                                 }, kind = ButtonKind.TONAL, icon = "ExternalLink")
                             }
                             OdsButton("Copiar", {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("Chave do ODSign", pending.secret.orEmpty().replace(" ", "")))
+                                SecretClipboard.copy(context, "Chave do ODSign", pending.secret.orEmpty().replace(" ", ""))
                                 app.show("Chave copiada.")
                             }, kind = ButtonKind.GHOST, icon = "Copy")
                         }
@@ -509,8 +507,7 @@ private fun RecoveryCodes(codes: List<String>, onDone: () -> Unit) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OdsButton("Copiar", {
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("Códigos de recuperação do ODSign", text))
+            SecretClipboard.copy(context, "Códigos de recuperação do ODSign", text)
         }, kind = ButtonKind.SECONDARY, icon = "Copy")
         OdsButton("Compartilhar", {
             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Códigos de recuperação"))
