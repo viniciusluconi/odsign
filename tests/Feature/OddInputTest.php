@@ -39,7 +39,8 @@ class OddInputTest extends TestCase
         foreach (['abc', '99999999999999999999', '1.5', '-1'] as $key) {
             foreach (['GET /superadmin/contas/%s', 'GET /superadmin/usuarios/%s', 'DELETE /superadmin/planos/%s', 'DELETE /superadmin/planos/cupons/%s', 'DELETE /superadmin/planos/parceiros/%s',
                 'POST /superadmin/cobrancas/%s/pagar', 'POST /superadmin/sistema/versoes/%s/cancelar', 'POST /superadmin/sistema/provas/%s/reemitir', 'POST /superadmin/sms/mensagens/%s/consultar',
-                'DELETE /superadmin/whatsapp/modelos/%s', 'POST /superadmin/integracoes/oauth/%s/ativo', 'GET /contratar/%s', 'GET /email/descadastrar/%s/envelope.viewed', 'GET /criar-senha/%s/'.str_repeat('a', 32)] as $route) {
+                'DELETE /superadmin/whatsapp/modelos/%s', 'POST /superadmin/integracoes/oauth/%s/ativo', 'GET /contratar/%s', 'GET /email/descadastrar/%s/envelope.viewed', 'GET /criar-senha/%s/'.str_repeat('a', 32),
+                'GET /confirmar-email/%s/'.str_repeat('a', 32), 'POST /confirmar-email/%s/'.str_repeat('a', 32), 'DELETE /assinar/abc/documentos-pedidos/%s'] as $route) {
                 [$method, $uri] = explode(' ', sprintf($route, $key));
                 $this->assertSame(404, $this->answer($method, $uri), "{$method} {$uri}");
             }

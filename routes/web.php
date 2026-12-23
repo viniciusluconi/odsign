@@ -83,7 +83,7 @@ Route::prefix('assinar/{token}')->middleware('throttle:signing')->name('signing.
     Route::get('/qrcode', [SigningController::class, 'qrCode'])->name('qrcode');
     // Documentos pedidos pelo remetente, enviados antes de assinar (a rubrica vai junto com a assinatura, em finish).
     Route::post('/documentos-pedidos', [SigningController::class, 'attachmentStore'])->middleware('throttle:signing-proof')->name('attachments.store');
-    Route::delete('/documentos-pedidos/{attachment}', [SigningController::class, 'attachmentDestroy'])->whereNumber('attachment')->name('attachments.destroy');
+    Route::delete('/documentos-pedidos/{attachment}', [SigningController::class, 'attachmentDestroy'])->where('attachment', '[0-9]{1,18}')->name('attachments.destroy');
     Route::post('/recusar', [SigningController::class, 'decline'])->name('decline');
     // Começar de novo: só nos links de teste (SigningTestLinks); nos demais, 404.
     Route::post('/recomecar', [SigningController::class, 'restart'])->name('restart');
@@ -128,8 +128,8 @@ Route::post('/codigo/sms/reserva', SmsFallbackController::class)->middleware('th
 
 // Link de confirmação do e-mail novo (Configurações › Usuários): vale sem estar logado; assinado, 24 h e de uso único.
 Route::middleware('throttle:20,1')->group(function () {
-    Route::get('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'show'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->name('email.confirm');
-    Route::post('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'confirm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->name('email.confirm.store');
+    Route::get('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'show'])->where(['user' => '[0-9]{1,18}', 'stamp' => '[a-f0-9]{32}'])->name('email.confirm');
+    Route::post('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'confirm'])->where(['user' => '[0-9]{1,18}', 'stamp' => '[a-f0-9]{32}'])->name('email.confirm.store');
 });
 
 // ---------------------------------------------------------------- confirmação do celular (antes de liberar o app)
