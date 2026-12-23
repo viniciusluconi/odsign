@@ -22,6 +22,8 @@ class AtendeToolsController extends Controller
 {
     private const NOT_IDENTIFIED = 'A identidade da pessoa ainda não foi confirmada nesta conversa. Peça o e-mail que ela usa para entrar no ODSign, use odsign_identificar_pessoa e depois odsign_confirmar_codigo com o código que ela receber. Até lá, ajude só com a central de ajuda.';
 
+    private const TEAM_LOGIN = 'A pessoa está no app com um login de Superadmin da equipe do ODSign, e o atendimento não age por esse login. Diga isso a ela com naturalidade. Se quiser usar o atendimento numa conta, ela pode informar o e-mail de um usuário comum (não Superadmin, sem duas etapas) e confirmar com o código que chega nele, por odsign_identificar_pessoa e odsign_confirmar_codigo, ou entrar no app com esse usuário.';
+
     public function __construct(private SupportTools $tools) {}
 
     /** As definições para cadastrar no Libredesk: nome, título, descrição e parâmetros (JSON Schema). */
@@ -52,7 +54,7 @@ class AtendeToolsController extends Controller
             }
             $user = $identity->user();
             if (! $user && ! in_array($name, SupportTools::PUBLIC, true)) {
-                return $this->reply(['ok' => false, 'identificacao_necessaria' => true, 'erro' => self::NOT_IDENTIFIED]);
+                return $this->reply(['ok' => false, 'identificacao_necessaria' => true, 'erro' => $identity->login()?->is_superadmin ? self::TEAM_LOGIN : self::NOT_IDENTIFIED]);
             }
             // A mensagem da pessoa que está sendo respondida: é ela que mostra que houve resposta depois da prévia.
             $message = trim((string) $request->header('X-Libredesk-Message-UUID'));

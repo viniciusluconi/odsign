@@ -58,12 +58,31 @@ final class AtendeIdentity
     /** O usuário confirmado nesta conversa (pelo login no app ou pelo código), ou null. */
     public function user(): ?User
     {
-        if ($this->contactType === 'contact' && preg_match('/^ods-([0-9]+)\.([0-9a-f]{32})$/D', $this->externalId, $m) && hash_equals(self::signature($m[1]), $m[2])) {
-            return self::eligible(User::find((int) $m[1]), viaApp: true);
+        if ($user = self::eligible($this->login(), viaApp: true)) {
+            return $user;
         }
+        // Sem login no app, ou com um que não é atendido (o do Superadmin), vale o código confirmado nesta conversa.
         $link = Cache::get($this->key('link'));
 
         return is_array($link) && is_int($link['user'] ?? null) ? self::eligible(User::find($link['user']), viaApp: false) : null;
+    }
+
+    /** Quem está logado no app onde o chat foi aberto, atendido ou não; null no site. */
+    public function login(): ?User
+    {
+        return $this->contactType === 'contact' && preg_match('/^ods-([0-9]+)\.([0-9a-f]{32})$/D', $this->externalId, $m) && hash_equals(self::signature($m[1]), $m[2])
+            ? User::find((int) $m[1]) : null;
+    }
+
+    /**
+     * O login do app vale mais que o código. Confirmar outra conta aqui faria o assistente achar que trata dela, com as
+     * ferramentas agindo na do login.
+     */
+    private function refuseOtherAccount(): void
+    {
+        if ($user = self::eligible($this->login(), viaApp: true)) {
+            throw new SupportToolDenied('A pessoa já está identificada pelo login no app: '.$user->name.' ('.$user->email.'), e as ferramentas agem nessa conta. Não peça código. Para tratar de outra conta, ela precisa sair do app, entrar com essa outra e abrir o chat por lá.');
+        }
     }
 
     /**
@@ -74,6 +93,7 @@ final class AtendeIdentity
      */
     public function sendCode(string $email): array
     {
+        $this->refuseOtherAccount();
         $email = mb_strtolower(trim($email), 'UTF-8');
         if (mb_strlen($email) > 254 || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new SupportToolDenied('Peça o e-mail completo que a pessoa usa para entrar no ODSign.');
@@ -102,6 +122,7 @@ final class AtendeIdentity
     /** @return array<string, mixed> */
     public function confirmCode(string $code): array
     {
+        $this->refuseOtherAccount();
         $pending = Cache::get($this->key('code'));
         if (! is_array($pending)) {
             throw new SupportToolDenied('Não há código pendente nesta conversa, ou ele venceu. Peça o e-mail de novo e use odsign_identificar_pessoa.');

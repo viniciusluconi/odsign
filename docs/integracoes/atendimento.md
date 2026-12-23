@@ -59,7 +59,8 @@ fotos e códigos, que ela troca ou vê no app. O estorno do arrependimento e a e
   e limite de envios por contato e por e-mail. A resposta é a mesma com ou sem conta.
 - **Recusados pelo código**: Superadmin e quem usa a verificação em duas etapas, porque o código por e-mail não pode valer
   mais que o segundo fator. Quem usa as duas etapas abre o chat logado no app. O Superadmin vê o chat no app, mas as
-  ferramentas nunca agem como ele, nem pelo login. O "acessar como" não tem o chat.
+  ferramentas nunca agem como ele, nem pelo login: para usar o atendimento, ele confirma o código de um usuário comum. Com um login
+  comum no app, é nele que as ferramentas agem, e o código de outra conta é recusado. O "acessar como" não tem o chat.
 - **Prévia e confirmação**: o que mexe em dinheiro, avisa alguém ou não tem volta devolve só a prévia, e `odsign_confirmar`
   executa exatamente os dados que a pessoa viu, em até 30 minutos, na mesma conversa. A confirmação só vale com uma mensagem nova
   da pessoa (`X-Libredesk-Message-UUID`): o assistente não consegue confirmar sozinho, mesmo que alguém peça para ele não perguntar.

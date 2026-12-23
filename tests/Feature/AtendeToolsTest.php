@@ -143,6 +143,40 @@ class AtendeToolsTest extends TestCase
         $this->tool('odsign_resumo_da_conta', contact: ['type' => 'visitor'] + $this->appContact($twoFactor))->assertJsonPath('identificacao_necessaria', true);
     }
 
+    /** O caso de 23/12/2026: o dono, logado como Superadmin, confirmava o código de outro usuário e seguia sem identificação. */
+    public function test_the_code_identifies_who_opened_the_chat_with_a_team_login(): void
+    {
+        $this->turnOn();
+        $team = $this->appContact(User::factory()->superadmin()->create());
+        $this->assertStringContainsString('Superadmin', (string) $this->tool('odsign_resumo_da_conta', contact: $team)->assertJsonPath('identificacao_necessaria', true)->json('erro'));
+
+        $customer = User::factory()->create();
+        Mail::fake();
+        $this->ok('odsign_identificar_pessoa', ['email' => $customer->email], $team);
+        $code = null;
+        Mail::assertSent(EnvelopeNotification::class, function (EnvelopeNotification $m) use (&$code) {
+            $code = $m->code;
+
+            return true;
+        });
+        $this->ok('odsign_confirmar_codigo', ['codigo' => (string) $code], $team);
+        $this->assertSame($customer->email, $this->ok('odsign_resumo_da_conta', contact: $team)['usuario']['email']);
+        $this->ok('odsign_esquecer_identidade', contact: $team);
+        $this->tool('odsign_resumo_da_conta', contact: $team)->assertJsonPath('identificacao_necessaria', true);
+    }
+
+    public function test_the_app_login_is_never_mixed_with_the_code_of_another_account(): void
+    {
+        $this->turnOn();
+        [$logged, $other] = [User::factory()->create(), User::factory()->create()];
+        Mail::fake();
+        foreach ([['odsign_identificar_pessoa', ['email' => $other->email]], ['odsign_confirmar_codigo', ['codigo' => '123456']]] as [$tool, $args]) {
+            $this->assertStringContainsString('já está identificada pelo login no app', (string) $this->tool($tool, $args, $this->appContact($logged))->assertJsonPath('ok', false)->json('erro'));
+        }
+        Mail::assertNothingSent();
+        $this->assertSame($logged->email, $this->ok('odsign_resumo_da_conta', contact: $this->appContact($logged))['usuario']['email']);
+    }
+
     public function test_billing_is_only_for_administrators(): void
     {
         $this->turnOn();
