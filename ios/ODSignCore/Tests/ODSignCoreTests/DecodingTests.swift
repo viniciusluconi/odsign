@@ -127,6 +127,10 @@ final class DecodingTests: XCTestCase {
         let home = try decode(DataEnvelope<HomeData>.self, "home").data
         XCTAssertEqual(home.overview.waiting, 1)
         XCTAssertEqual(home.recent.first?.id, row.id)
+        for (count, offers) in [(0, false), (4, false), (5, true), (10, true)] {
+            let some = HomeData(overview: home.overview, tasks: Array(repeating: row, count: count), recent: [])
+            XCTAssertEqual(some.offersAllTasks, offers, "\(count) na lista")
+        }
     }
 
     func testEnvelopeDetail() throws {

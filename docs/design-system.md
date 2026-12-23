@@ -265,7 +265,8 @@ primary-container com a tinta dele; no pé, acima de uma linha, **Configuraçõe
   20/28 com o ícone de 24) em cartões de destaque (`.ods-feature-card`: contêiner do primary, raio 12, o ícone de 20 num
   círculo de 40 no card, o nome 14/20 600 e o número à direita): Aguardando outras pessoas, Rascunhos e Concluídos (6
   meses), que abrem a lista; **Acesso rápido**: Todos os envelopes, Notificações e Verificar autenticidade; **Aguardando você**
-  (cartão de conteúdo com a lista: avatar, assunto, "De Fulano · há 2 h" e **Assinar**). Sem os Últimos envelopes
+  (cartão de conteúdo com a lista: avatar, assunto, "De Fulano · há 2 h" e **Assinar**; a partir de 5, **Ver todos** no
+  título, que abre a lista da situação). Sem os Últimos envelopes
   (16/12/2026).
 - **Envelopes**: o título é a situação escolhida; a busca em pílula de 40 (surface-container-high, lupa à direita) e a lista
   num cartão (assunto 14/20 500, destinatários, o chip da situação, quem falta e o prazo; o indicador de progresso só em

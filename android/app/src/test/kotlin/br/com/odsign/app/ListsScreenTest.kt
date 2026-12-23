@@ -1,6 +1,7 @@
 package br.com.odsign.app
 
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -117,6 +118,22 @@ class ListsScreenTest : ScreenTest() {
             waitForTag(present)
             assertFalse(has("Sem conexão com a internet"))
         }
+    }
+
+    /** Com muitos envelopes aguardando a pessoa, o Início leva à lista inteira da situação. */
+    @Test
+    fun homeLeadsToEveryEnvelopeWaitingForThePerson() {
+        val server = TestServer()
+        val rows = (1..10).joinToString(",") { """{"id":"${TestServer.envelopeId(it)}","subject":"Contrato $it","status":"sent","status_label":"Em curso","recipients":"Ana","progress":0}""" }
+        server.answer = { _, route ->
+            if (route == "home") TestServer.json("""{"data":{"overview":{"action":12,"waiting":0,"expiring":0,"completed":0,"drafts":0},"tasks":[$rows],"recent":[]}}""") else null
+        }
+        launch(server)
+        waitFor("Visão geral")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("home-all-tasks"))
+        compose.onNodeWithTag("home-all-tasks").performClick()
+        waitForTag("row-${TestServer.envelopeId(1)}")
+        assertEquals("action", server.calls("GET envelopes").last().query["filter"])
     }
 
     /** Trocar de situação, de período ou de página antes de a resposta chegar não é erro. */

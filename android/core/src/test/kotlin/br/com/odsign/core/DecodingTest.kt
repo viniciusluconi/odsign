@@ -120,6 +120,9 @@ class DecodingTest {
         val home = decodeApi<DataEnvelope<HomeData>>(fixture("home")).data
         assertEquals(1, home.overview.waiting)
         assertEquals(row.id, home.recent.first().id)
+        for ((count, offers) in listOf(0 to false, 4 to false, 5 to true, 10 to true)) {
+            assertEquals("$count na lista", offers, home.copy(tasks = List(count) { row }).offersAllTasks)
+        }
         // Uso do mês (02/12/2026), sem plano nem preço.
         assertEquals(40, home.usage?.limit)
         assertEquals(false, home.usage?.full)

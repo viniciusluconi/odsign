@@ -31,7 +31,7 @@ struct HomeView: View {
                     overview(home.overview)
                     quickAccess
                     if !home.tasks.isEmpty {
-                        tasks(home.tasks)
+                        tasks(home)
                     }
                 } else if app.homeError == nil {
                     LoadingView()
@@ -100,11 +100,19 @@ struct HomeView: View {
         }
     }
 
-    /// Aguardando você: o avatar de quem enviou, o assunto, "De Fulano · há 2 h" e Assinar.
-    private func tasks(_ rows: [EnvelopeRow]) -> some View {
-        ContentCard("Aguardando você", padded: false) {
+    /// Aguardando você: o avatar de quem enviou, o assunto, "De Fulano · há 2 h" e Assinar; com muitos, Ver todos.
+    private func tasks(_ home: HomeData) -> some View {
+        ContentCard("Aguardando você", padded: false, trailing: {
+            if home.offersAllTasks {
+                Button("Ver todos") {
+                    app.showEnvelopes(.action)
+                }
+                .pill(.text, compact: true)
+                .accessibilityIdentifier("home-all-tasks")
+            }
+        }, content: {
             VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                ForEach(Array(home.tasks.enumerated()), id: \.element.id) { index, row in
                     if index > 0 {
                         RowDivider(leading: 68)
                     }
@@ -143,7 +151,7 @@ struct HomeView: View {
                     .padding(.vertical, 12)
                 }
             }
-        }
+        })
     }
 }
 
