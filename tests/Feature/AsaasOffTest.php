@@ -236,6 +236,30 @@ class AsaasOffTest extends TestCase
         $this->assertSame(['applied', 'canceled', true], [$reward->fresh()->status, $next->fresh()->status, $this->asaas->payments[$next->asaas_payment_id]['deleted']]);
     }
 
+    /** O que a versão anterior deixou na fila, ou na lista de falhas, só leva o número da assinatura: também sai do Asaas. */
+    public function test_a_removal_queued_by_the_previous_version_still_leaves_the_asaas(): void
+    {
+        $subs = collect(['Team', 'Business'])->map(fn (string $plan) => $this->contract($this->customer(), $plan));
+        foreach ($subs as $sub) {
+            $sub->update(['status' => 'canceled']);
+            CancelAsaasSubscription::dispatch($sub->asaas_subscription_id);
+        }
+        $this->assertCount(2, $this->asaas->charging());
+        foreach (DB::table('jobs')->get() as $row) {
+            $payload = json_decode($row->payload, true);
+            $job = unserialize($payload['data']['command']);
+            unset($job->customer);
+            $payload['data']['command'] = serialize($job);
+            DB::table('jobs')->where('id', $row->id)->update(['payload' => json_encode($payload)]);
+        }
+        // Uma é tentada com a integração desligada, e espera; depois, as duas saem.
+        $this->integration(false);
+        $this->work();
+        $this->assertSame([0, 2], [DB::table('failed_jobs')->count(), DB::table('jobs')->count()]);
+        $this->backOn();
+        $this->assertSame([[], 0], [$this->asaas->charging(), DB::table('failed_jobs')->count()]);
+    }
+
     public function test_without_a_queue_the_removal_fails_instead_of_looping(): void
     {
         $this->integration(false);
