@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
+use App\Models\ApiToken;
 use App\Models\AuditEvent;
 use App\Models\Document;
 use App\Models\Envelope;
@@ -357,6 +358,25 @@ class EnvelopeLifecycleTest extends TestCase
         $this->travel(200)->days();
         $this->artisan('envelopes:process-schedules')->assertSuccessful();
         $this->assertSame('sign', $this->pageState($this->tokenFrom($this->mailsTo('bia@teste.test')[0])));
+    }
+
+    /** O envelope enviado até 22/12/2026 guarda no prazo a hora do envio: a API, os apps e a página recebem o fim do dia, que é quando ele vence. */
+    public function test_on_the_last_day_nobody_is_told_that_the_envelope_expired(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-11 10:00', 'America/Sao_Paulo'));
+        $sender = User::factory()->create();
+        $env = $this->sent($sender, [$this->person('Ana', 'ana@teste.test')], ['expire_enabled' => true, 'expire_after_days' => 30, 'reminder_enabled' => false]);
+        $env->update(['expires_at' => Carbon::parse('2027-01-10 10:00', 'America/Sao_Paulo')->utc()]);
+
+        $this->travelTo(Carbon::parse('2027-01-10 15:00', 'America/Sao_Paulo'));
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $ends = '2027-01-11T02:59:59+00:00';
+        auth()->logout();
+        $this->get(route('signing.show', $this->tokenFrom($this->mailsTo('ana@teste.test')[0])))->assertInertia(fn ($p) => $p->where('state', 'sign')->where('envelope.expires_at', $ends));
+        $this->app['auth']->forgetGuards();
+        $this->withToken(ApiToken::issue($sender, 'ERP')[1]);
+        $this->getJson("/api/v1/envelopes/{$env->id}")->assertOk()->assertJsonPath('data.status', 'delivered')->assertJsonPath('data.expires_at', $ends);
+        $this->getJson('/api/v1/envelopes')->assertOk()->assertJsonPath('data.0.expires_at', $ends);
     }
 
     public function test_the_link_of_a_voided_envelope_says_what_happened_and_hides_the_document(): void

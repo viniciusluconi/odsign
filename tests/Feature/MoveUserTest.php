@@ -145,6 +145,24 @@ class MoveUserTest extends TestCase
         $this->assertSame($this->stays->id, $env->fresh()->sender_id);
     }
 
+    /** Quem saiu de uma conta que ficou vazia ainda é o remetente do que deixou lá: a tela diz por que não exclui, e o que fazer. */
+    public function test_a_refused_deletion_says_why(): void
+    {
+        $env = $this->contract();
+        $this->ana->update(['account_id' => $this->to->id]);
+        $this->stays->delete();
+        $why = 'Ana tem envelopes, e a conta Empresa A não tem outra pessoa para ficar com eles. Crie outro usuário nela antes.';
+
+        $this->asTeam()->delete(route('superadmin.accounts.destroy', $this->to))->assertSessionHas('error', "A conta {$this->to->name} não foi excluída. {$why}");
+        $this->asTeam()->post(route('superadmin.accounts.bulk'), ['action' => 'delete', 'ids' => [$this->to->id]])
+            ->assertSessionHas('error', "0 conta(s) excluída(s). 1 não foi(ram) excluída(s). {$this->to->name}: {$why}");
+        $this->asTeam()->delete(route('superadmin.users.destroy', $this->ana))->assertSessionHas('error', $why);
+        $boss = User::factory()->create(['account_id' => $this->to->id, 'role' => 'admin']);
+        $this->actingAs($boss)->delete(route('settings.users.destroy', $this->ana))->assertSessionHas('error', $why);
+        $this->assertModelExists($this->ana);
+        $this->assertSame($this->ana->id, $env->fresh()->sender_id);
+    }
+
     public function test_an_account_with_someone_who_came_from_another_one_can_be_deleted(): void
     {
         $env = $this->contract();

@@ -2,14 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Models\Feature;
 use App\Models\Payment;
+use App\Models\ReferralReward;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Billing\BillingService;
+use App\Services\Billing\Referrals;
+use App\Services\FeatureManager;
 use App\Services\Support\SupportTools;
 use App\Support\Dates;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\BillsWithAsaas;
 use Tests\Support\FakeAsaas;
 use Tests\TestCase;
@@ -159,6 +164,79 @@ class AsaasNoAnswerTest extends TestCase
         $this->assertSame([Subscription::sole()->asaas_subscription_id], $this->asaas->charging());
         $this->nextDay(30);
         $this->assertCount(2, $this->asaas->open(), 'as mensalidades de janeiro e fevereiro, uma de cada');
+    }
+
+    /** No cartão, desfazer cria outra assinatura: a cobrança dela aparece em Plano e cobrança, mesmo que o aviso chegue antes da resposta. */
+    public function test_the_charge_of_an_undone_cancellation_always_shows(): void
+    {
+        $admin = $this->customer();
+        $this->contract($admin, 'Team', 'credit_card');
+        $this->nextDay();
+        $this->actingAs($admin->fresh())->post(route('settings.plan.cancel-subscription'))->assertSessionHas('success');
+        $this->deliver();
+        $this->asaas->fail['PUT /subscriptions/{id}'] = 400;
+        $this->asaas->during['POST /subscriptions'] = function () {
+            while ($event = array_shift($this->asaas->events)) {
+                $this->hook($event['event'], $event['payment'])->assertOk();
+            }
+        };
+        $this->actingAs($admin->fresh())->post(route('settings.plan.resume'))->assertSessionHas('success');
+
+        $open = $this->asaas->open();
+        $this->assertCount(1, $open);
+        $this->assertSame(['pending', '2027-01-22'], [($fee = Payment::where('asaas_payment_id', $open[0])->sole())->status, $fee->due_date->toDateString()]);
+    }
+
+    /** Desfazer sem resposta, e a pessoa paga a cobrança que o Asaas mandou: o plano segue cancelado, e a equipe devolve ou acerta. */
+    public function test_money_for_an_undo_that_did_not_happen_reaches_the_team(): void
+    {
+        $admin = $this->customer();
+        $this->contract($admin, 'Team', 'credit_card');
+        $this->nextDay();
+        $this->actingAs($admin->fresh())->post(route('settings.plan.cancel-subscription'))->assertSessionHas('success');
+        $this->deliver();
+        $this->asaas->fail = ['PUT /subscriptions/{id}' => 400, 'POST /subscriptions' => [FakeAsaas::LOST], 'GET /subscriptions' => [null, FakeAsaas::DOWN]];
+        $this->actingAs($admin->fresh())->post(route('settings.plan.resume'))->assertSessionHas('error');
+        $this->asaas->fail = [];
+        $this->asaas->pay($this->asaas->open()[0]);
+        $this->deliver();
+
+        $this->assertNotNull(Subscription::sole()->canceled_at);
+        $this->assertContains('platform.payment_review', $this->bell($this->team));
+    }
+
+    /** O mês grátis da indicação espera o Asaas responder: se o plano muda ou é cancelado e desfeito nesse meio tempo, ele sai na mensalidade que vale. */
+    #[TestWith(['troca de plano'])]
+    #[TestWith(['cancelar e desfazer'])]
+    public function test_the_free_month_follows_the_plan_in_force(string $case): void
+    {
+        Feature::where('key', 'referral')->update(['default_enabled' => true]);
+        app(FeatureManager::class)->flush();
+        $company = fn (string $name, string $document) => $this->customer(account: ['name' => $name, 'email' => "financeiro@{$name}.test", 'document' => $document], user: ['email' => "dono@{$name}.test"]);
+        $referrer = $company('acme', '529.982.247-25');
+        $referred = $company('beta', '11.222.333/0001-81');
+        app(Referrals::class)->attach($referred->account, ['referral' => app(Referrals::class)->codeFor($referrer->account)]);
+        $this->contract($referrer, 'Team');
+        $this->nextDay();
+        $this->asaas->fail = ['DELETE /payments/{id}' => [503, 503, 503]];
+        $this->contract($referred, 'Team');
+        $reward = ReferralReward::where('account_id', $referrer->account_id)->sole();
+        $this->assertSame('pending', $reward->status);
+        $this->asaas->fail = [];
+
+        if ($case === 'troca de plano') {
+            $this->contract($referrer, 'Business');
+        } else {
+            $this->actingAs($referrer->fresh())->post(route('settings.plan.cancel-subscription'))->assertSessionHas('success');
+            $this->nextDay();
+            $this->actingAs($referrer->fresh())->post(route('settings.plan.resume'))->assertSessionHas('success');
+        }
+        $this->nextDay(2);
+
+        $this->assertSame('applied', $reward->fresh()->status);
+        $this->assertSame($referrer->account->fresh()->subscription->id, $reward->fresh()->payment->subscription_id);
+        $fees = Payment::where('account_id', $referrer->account_id)->whereDate('due_date', '>', '2027-01-01')->where('status', 'pending')->count();
+        $this->assertSame(0, $fees, 'nenhuma mensalidade de janeiro a pagar');
     }
 
     public function test_a_plan_whose_subscription_no_longer_exists_in_the_asaas_can_be_canceled(): void

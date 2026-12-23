@@ -27,10 +27,12 @@ use App\Support\Dates;
 use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\PlanLocks;
+use App\Support\RowLock;
 use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -100,7 +102,8 @@ class EnvelopeService
         try {
             try {
                 $info = $this->pdf->inspect($pdfPath);
-            } catch (\Exception) {
+            } catch (\Throwable $e) {
+                Log::info('Documento enviado que não pode ser montado', ['reason' => $e->getMessage()]);
                 throw ValidationException::withMessages(['files' => 'Não foi possível ler o arquivo '.$file->getClientOriginalName().'. Confira se ele abre no computador, salve de novo como PDF e envie outra vez.']);
             }
             $pdfBytes = (string) file_get_contents($pdfPath);
@@ -661,6 +664,19 @@ class EnvelopeService
     /** Correções enviadas por hora em cada envelope. */
     public const CORRECTIONS_PER_HOUR = 5;
 
+    /**
+     * Cada correção avisa de novo quem está na vez, sem o intervalo do Reenviar: a pessoa precisa saber que pode assinar. Conferido
+     * antes de gravar o que mudou, para a trilha não contar duas vezes o que a nova tentativa manda de novo.
+     */
+    public function assertCorrectionLimit(Envelope $envelope): void
+    {
+        $corrections = "envelope-corrections:{$envelope->id}";
+        if ($envelope->status === 'correct' && RateLimiter::tooManyAttempts($corrections, self::CORRECTIONS_PER_HOUR)) {
+            throw ValidationException::withMessages(['envelope' => 'Este envelope já teve '.self::CORRECTIONS_PER_HOUR.' correções enviadas na última hora, e cada uma avisa todos de novo. Envie a partir das '
+                .Dates::local(now()->addSeconds(RateLimiter::availableIn($corrections))->addMinute()->startOfMinute())->format('H:i').'.']);
+        }
+    }
+
     public function send(Envelope $envelope): void
     {
         if (! in_array($envelope->status, ['created', 'correct'], true)) {
@@ -670,12 +686,8 @@ class EnvelopeService
             throw ValidationException::withMessages(['envelope' => $errors]);
         }
         $corrected = $envelope->status === 'correct';
-        // Cada correção avisa de novo quem está na vez, sem o intervalo do Reenviar: a pessoa precisa saber que pode assinar.
         $corrections = "envelope-corrections:{$envelope->id}";
-        if ($corrected && RateLimiter::tooManyAttempts($corrections, self::CORRECTIONS_PER_HOUR)) {
-            throw ValidationException::withMessages(['envelope' => 'Este envelope já teve '.self::CORRECTIONS_PER_HOUR.' correções enviadas na última hora, e cada uma avisa todos de novo. O que você mudou está guardado: envie a partir das '
-                .Dates::local(now()->addSeconds(RateLimiter::availableIn($corrections))->addMinute()->startOfMinute())->format('H:i').'.']);
-        }
+        $this->assertCorrectionLimit($envelope);
         // A correção não é um envelope novo: não conta de novo no limite do mês (com o limite cheio, travaria o reenvio).
         if (! $corrected) {
             $this->assertMonthlyLimit($envelope);
@@ -693,7 +705,7 @@ class EnvelopeService
             }
             // Conferido de novo com a conta travada: dois envios ao mesmo tempo com um só no saldo não passam os dois.
             if (! $corrected && $envelope->account) {
-                Account::whereKey($envelope->account_id)->lockForUpdate()->value('id');
+                RowLock::on(Account::whereKey($envelope->account_id))->value('id');
                 $this->assertMonthlyLimit($envelope);
             }
             $envelope->forceFill([
@@ -710,7 +722,10 @@ class EnvelopeService
             ])->save();
         });
 
-        $corrected && RateLimiter::hit($corrections, 3600);
+        if ($corrected) {
+            RateLimiter::hit($corrections, 3600);
+            rescue(fn () => app(ProofPackage::class)->forgetOldOriginals($envelope->fresh()));
+        }
         $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, ['expires_at' => $envelope->expires_at?->toIso8601String()], $envelope->original_sha256);
         $this->webhooks->envelope($envelope, 'envelope.sent');
         $this->activateRoutingOrder($envelope, corrected: $corrected);
@@ -941,13 +956,21 @@ class EnvelopeService
             $envelope->update(['status' => $envelope->delivered_at ? 'delivered' : 'sent', 'status_changed_at' => now()]);
             $this->audit->log($envelope, 'correction_canceled', (auth()->user()?->name ?? 'O remetente').' desistiu da correção sem mudar nada');
         });
+        // O convite que esperava a correção pode ter vencido ou falhado nesse tempo: quem está na vez e não o recebeu é chamado de novo.
+        $started = $envelope->auditEvents()->where('action', 'correction_started')->latest('id')->first()?->created_at;
+        foreach ($envelope->load('recipients')->recipients as $r) {
+            if ($r->status !== 'created' && $r->needsAction() && ! $r->isDone() && $r->routing_order === $envelope->current_routing_order && app(QueuedNotices::class)->lastFailed($r, $started)) {
+                $this->notifier->invitation($envelope, $r->setRelation('envelope', $envelope), $r->repeatToken());
+            }
+        }
     }
 
     /** Prazo vencido sem todas as assinaturas. false: alguém concluiu, recusou, anulou ou abriu a correção antes. */
     public function expire(Envelope $envelope): bool
     {
         return DB::transaction(function () use ($envelope) {
-            if (! in_array($envelope->lockStatus(), Envelope::SIGNABLE, true)) {
+            // Todos assinaram até o último minuto do prazo: a conclusão está na fila.
+            if (! in_array($envelope->lockStatus(), Envelope::SIGNABLE, true) || $envelope->recipients()->get()->every(fn (Recipient $r) => ! $r->needsAction() || $r->isDone())) {
                 return false;
             }
             $envelope->update(['status' => 'expired', 'status_changed_at' => now()]);

@@ -769,6 +769,12 @@ class NotificationCenterTest extends TestCase
         app(PlatformAlerts::class)->proofFailed($proof->forceFill(['id' => 502, 'kind' => 'seal']));
         $this->assertSame(1, UserNotification::where('user_id', $system->id)->where('type', 'platform.proof_failed')->count());
         $this->assertSame('2 provas de envelopes falharam', $this->presented($system, 'platform.proof_failed')['title']);
+
+        // Junto com um documento que saiu sem o selo, que não tem volta: o que falhou por último dá para reemitir, e o texto é o dele.
+        app(PlatformAlerts::class)->documentNotSealed((new Envelope)->forceFill(['id' => (string) Str::uuid(), 'account_id' => $account->id]), 'certificado vencido');
+        $this->assertStringContainsString('não muda mais', $this->presented($system, 'platform.proof_failed')['body']);
+        app(PlatformAlerts::class)->proofFailed($proof->forceFill(['id' => 503, 'kind' => 'timestamp']));
+        $this->assertStringContainsString('Reemita no Painel', $this->presented($system, 'platform.proof_failed')['body']);
         $this->assertSame(0, UserNotification::where('user_id', $noSystem->id)->where('type', '!=', 'platform.security')->count(), 'sem o módulo Sistema');
 
         // Jobs com falha (varredura do notifications:sweep): só os novos desde a última olhada, num aviso que acompanha o total.

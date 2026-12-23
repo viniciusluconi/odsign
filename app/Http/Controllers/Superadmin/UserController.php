@@ -160,6 +160,7 @@ class UserController extends Controller
 
     public function store(Request $request)
     {
+        $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email:filter', 'max:190', 'unique:users,email'],
@@ -175,9 +176,10 @@ class UserController extends Controller
 
     public function update(Request $request, User $user, UserSessions $sessions, Erasure $erasure, PasswordLinks $links)
     {
+        $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', mb_strtolower(trim((string) $request->input('email'))) === $user->email ? 'string' : 'email:filter', 'max:190', Rule::unique('users')->ignore($user->id)],
+            'email' => ['required', $request->string('email', '', true)->trim()->lower()->value() === $user->email ? 'string' : 'email:filter', 'max:190', Rule::unique('users')->ignore($user->id)],
             'account_id' => ['required', 'integer', 'exists:accounts,id'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'status' => ['required', 'in:active,blocked'],
@@ -210,6 +212,9 @@ class UserController extends Controller
 
             return $heir;
         });
+        // Antes de encerrar as sessões, que gravam a pessoa de novo. O convite sai com a conta nova.
+        $emailChanged = $user->wasChanged('email');
+        $user->unsetRelation('account');
         if ($move || isset($data['password'])) {
             $sessions->end($user);
         } elseif ($data['status'] === 'blocked') {
@@ -217,7 +222,7 @@ class UserController extends Controller
         }
 
         return back()->with('success', 'Usuário atualizado.'.($heir ? " Os envelopes e modelos ficaram em {$from}, com {$heir->name}." : '')
-            .($invited && $user->wasChanged('email') ? ' '.$links->reinvite($user, $request->user()) : ''));
+            .($invited && $emailChanged ? ' '.$links->reinvite($user, $request->user()) : ''));
     }
 
     public function sendReset(User $user)
@@ -274,10 +279,13 @@ class UserController extends Controller
     {
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
         abort_if($user->is_superadmin && ! feature('superadmin.team', $request->user()), 403, 'Superadmins são gerenciados em Equipe.');
-        $sessions->end($user, devices: false);
         $heir = $erasure->heirFor($user);
         $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
-        $erasure->user($user, $heir);
+        try {
+            $this->erase($user, $erasure, $sessions);
+        } catch (ValidationException $e) {
+            return back()->with('error', $e->validator->errors()->first());
+        }
         $msg = $moved && $heir ? "Usuário excluído. Os envelopes e modelos passaram para {$heir->name}." : 'Usuário excluído.';
 
         // Excluído na própria página do usuário: "voltar" cairia num 404.

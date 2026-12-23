@@ -3,12 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
+use App\Models\ApiToken;
 use App\Models\Contact;
 use App\Models\Envelope;
+use App\Models\Partner;
 use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
 /**
@@ -17,6 +21,8 @@ use Tests\TestCase;
  */
 class OddInputTest extends TestCase
 {
+    use SendsEnvelopes;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -85,6 +91,37 @@ class OddInputTest extends TestCase
         $file = new UploadedFile(base_path('tests/Fixtures/contrato-teste.pdf'), "contrato de presta\xE7\xE3o.pdf", 'application/pdf', null, true);
         $this->postJson(route('documents.store', $envelope), ['files' => [$file]])->assertOk();
         $this->assertSame('contrato de prestação.pdf', $envelope->documents()->sole()->name);
+    }
+
+    /** Todas as rotas, com uma lista no lugar de cada texto: a resposta é um aviso, nunca a tela de erro do servidor. */
+    public function test_a_list_in_place_of_a_text_breaks_no_route(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $sent = $this->sent($admin, [$this->person('Ana', 'ana@teste.test'), $this->person('Bia', 'bia@teste.test')]);
+        $partner = Partner::create(['name' => 'Parceiro', 'code' => 'PARCEIRO', 'commission_pct' => 10, 'status' => 'active']);
+        $ids = ['envelope' => $sent->id, 'token' => $sent->recipients[0]->shareToken(), 'recipient' => $sent->recipients[0]->id, 'document' => $sent->documents[0]->id, 'account' => $admin->account_id, 'user' => $admin->id, 'partner' => $partner->id];
+        $keys = 'email password password_confirmation current_password token code name phone tax_id reason message client_id client_secret grant_type refresh_token q page per_page filter sort dir state credential nonce '
+            .'plan plan_id coupon value type action ids signature typed company url events role subject files folder_id mode kind period tab view date category sender status channel recipients documents fields send items '
+            .'account_id user_id modules admin_email admin_name document notes description discount_pct commission_pct starts_at timezone settings credentials text body';
+        $body = array_fill_keys(explode(' ', $keys), ['x' => ['y']]);
+        $people = ['ninguém' => null, 'administrador' => $admin, 'Superadmin' => auth()->user(), 'API' => ApiToken::issue($admin, 'teste')[1], 'app' => ApiToken::issue($admin, 'App do celular (iPhone)', 'device')[1]];
+        foreach (Route::getRoutes() as $route) {
+            $url = '/'.preg_replace_callback('/\{([^}?:]+)[^}]*\}/', fn ($m) => (string) ($ids[$m[1]] ?? 1), $route->uri());
+            foreach ($people as $who => $as) {
+                if (is_string($as) !== str_starts_with($route->uri(), 'api/') && $as) {
+                    continue;
+                }
+                foreach (array_diff($route->methods(), ['HEAD', 'OPTIONS']) as $method) {
+                    DB::beginTransaction();
+                    auth()->forgetGuards();
+                    $this->flushSession();
+                    $as instanceof User && $this->actingAs($as->fresh());
+                    $status = $this->flushHeaders()->withHeaders(is_string($as) ? ['Authorization' => "Bearer {$as}", 'Accept' => 'application/json'] : [])->call($method, $url, $body)->getStatusCode();
+                    DB::rollBack();
+                    $this->assertTrue($status < 500 || $status === 503, "{$who}: {$method} {$url} respondeu {$status}");
+                }
+            }
+        }
     }
 
     public function test_a_list_in_place_of_a_phone_number_is_an_error_in_the_field(): void

@@ -144,12 +144,18 @@ class WhatsAppSigning
     {
         $notices = app(QueuedNotices::class);
         $e = Envelope::withoutGlobalScopes()->with(['documents', 'sender', 'account'])->find($r->envelope_id);
-        // Em correção, o documento ainda pode mudar: o pedido vai com a versão nova, ao enviar as correções.
-        if (! $e || $e->status === 'correct' || $notices->obsolete('signing_whatsapp', $e->id, $r->id, (string) $r->phone, $notice)) {
+        // Outra tentativa deste mesmo pedido: a anterior não saiu, não conta na cota e não segura o Reenviar.
+        $this->dropLastTry($r, 'signing_whatsapp');
+        if (! $e || $notices->obsolete('signing_whatsapp', $e->id, $r->id, (string) $r->phone, $notice)) {
             return;
         }
-        // Outra tentativa deste mesmo pedido: a anterior não saiu e não conta na cota.
-        WhatsappMessage::where('envelope_id', $e->id)->where('recipient_id', $r->id)->where('action', 'signing_whatsapp')->where('status', 'queued')->update(['status' => 'canceled']);
+        // Em correção, o documento ainda pode mudar: o pedido vai com a versão nova, ao enviar as correções. A falha fica gravada
+        // para ele sair de novo se a pessoa desistir delas (EnvelopeService::cancelCorrection).
+        if ($e->status === 'correct') {
+            WhatsappMessage::create(['action' => 'signing_whatsapp', 'to' => (string) $r->phone, 'status' => 'failed', 'failed_at' => now(), 'error' => 'O envelope entrou em correção antes do envio.'] + $this->context($e, $r));
+
+            return;
+        }
         if (! $this->usable($e->account)) {
             $this->fallback($e, $r, $token, $notice);
 
@@ -716,6 +722,7 @@ class WhatsAppSigning
 
             return;
         }
+        $this->dropLastTry($r, 'signing_whatsapp_signed');
         [$message, $components] = $this->whatsapp->prepare('signing_whatsapp_signed', (string) $r->phone, $this->values($e, $r) + ['verificacao' => ShortLink::verifyCode((string) $e->final_sha256)],
             $this->context($e, $r), true, ['document' => ['id' => $media, 'filename' => $filename]]);
         $error = $this->whatsapp->deliver($message, $components, $retry);
@@ -723,6 +730,12 @@ class WhatsAppSigning
     }
 
     // ---------------------------------------------------------------- apoio
+
+    /** A tentativa anterior da mesma mensagem, que não saiu: fica cancelada, fora da cota. */
+    protected function dropLastTry(Recipient $r, string $action): void
+    {
+        WhatsappMessage::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->where('action', $action)->where('status', 'queued')->update(['status' => 'canceled']);
+    }
 
     /** @return array<string, string> variáveis comuns dos modelos de assinatura */
     protected function values(Envelope $e, Recipient $r): array

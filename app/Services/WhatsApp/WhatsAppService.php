@@ -440,10 +440,17 @@ class WhatsAppService
         };
     }
 
-    /** O que segura um aviso posto na fila agora: o mesmo de refusal() ou "waiting" (o número do QR Code está parado: sai quando ele voltar). */
+    /**
+     * O que segura um aviso posto na fila agora: o mesmo de refusal() ou, com o número do QR Code parado, "waiting" (sai quando ele
+     * voltar) ou "service" (ele só volta depois do prazo do aviso, e a mensagem não espera).
+     */
     public function obstacle(string $action, ?Account $account): ?string
     {
-        return $this->refusal($action, $account) ?? ($this->qrMode() && app(QrSender::class)->blocked() !== null ? 'waiting' : null);
+        if (($refusal = $this->refusal($action, $account)) || ! $this->qrMode() || app(QrSender::class)->blocked() === null) {
+            return $refusal;
+        }
+
+        return app(QrSender::class)->stoppedPast(now()->addHours(SendWhatsAppQrMessage::WAIT_HOURS)) ? 'service' : 'waiting';
     }
 
     /** No QR Code, a ação ligada só espera o número ser conectado de novo: o aviso fica na fila, como na queda da sessão. */

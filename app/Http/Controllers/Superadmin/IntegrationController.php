@@ -36,6 +36,7 @@ use App\Services\WhatsApp\MetaClient;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Cnpj;
+use App\Support\Dates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -146,7 +147,7 @@ class IntegrationController extends Controller
             // Preencher com IA: leituras e custo estimado do mês (sem nada dos documentos) e o modelo padrão.
             'ai' => fn () => [
                 'default_model' => config('ai.default_model'),
-                'month' => AiReading::where('created_at', '>=', now()->startOfMonth())
+                'month' => AiReading::where('created_at', '>=', Dates::monthStart())
                     ->selectRaw("count(*) as readings, sum(case when status = 'failed' then 1 else 0 end) as failed, coalesce(sum(cost_usd), 0) as cost_usd, coalesce(avg(duration_ms), 0) as avg_ms")
                     ->first()?->only(['readings', 'failed', 'cost_usd', 'avg_ms']),
             ],

@@ -173,7 +173,7 @@ class SettingsController extends Controller
     {
         abort_if($request->session()->has('impersonator_id'), 403, 'O e-mail de login é da própria pessoa: não pode ser alterado no "acessar como".');
         $u = $request->user();
-        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
         $data = $request->validate([
             'email' => ['required', 'email:filter', 'max:190', Rule::unique('users')->ignore($u->id)],
             'current_password' => ['required', 'string'],
@@ -233,7 +233,7 @@ class SettingsController extends Controller
     {
         abort_if($request->session()->has('impersonator_id'), 403, 'A senha é da própria pessoa: não pode ser alterada no "acessar como".');
         $data = $request->validate([
-            'current_password' => ['required', 'current_password'],
+            'current_password' => ['bail', 'required', 'string', 'current_password'],
             'password' => ['required', 'confirmed', Password::defaults()],
         ], ['current_password.current_password' => 'Senha atual incorreta.']);
         $request->user()->update(['password' => $data['password']]);
@@ -374,7 +374,7 @@ class SettingsController extends Controller
             return back()->with('error', "Limite de {$limit} usuários do plano atingido.");
         }
         // O e-mail é o login e o destino do convite: sem espaços e em minúsculas.
-        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email:filter', 'max:190', 'unique:users,email'],
@@ -403,7 +403,7 @@ class SettingsController extends Controller
     public function updateUser(Request $request, User $user, EmailChanges $changes, PasswordLinks $links)
     {
         $this->authorizeManaging($request, $user);
-        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             // O endereço já guardado passa como está: bloquear alguém não depende de corrigi-lo.
@@ -469,7 +469,11 @@ class SettingsController extends Controller
         $this->authorizeManaging($request, $user);
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
         $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
-        $erasure->user($user, $request->user());
+        try {
+            $erasure->user($user, $request->user());
+        } catch (ValidationException $e) {
+            return back()->with('error', $e->validator->errors()->first());
+        }
 
         return back()->with('success', $moved ? "Usuário excluído. Os envelopes e modelos de {$user->name} passaram para você." : 'Usuário excluído.');
     }

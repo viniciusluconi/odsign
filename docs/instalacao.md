@@ -226,8 +226,8 @@ repositório e consomem a API pública do app (`docs/site-e-ajuda.md`). Aqui só
 
 1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central; sem a central no ar, `DOCS_DOMAIN=` vazio ou sem a
    linha, que é o padrão de `config/site.php`) e `SITE_API_KEY` (`openssl rand -hex 32`; a
-   mesma chave vai na configuração do site). Depois, `php artisan config:clear` e `optimize`, e reinicie `queue` e
-   `scheduler`.
+   mesma chave vai na configuração do site). Depois, `php artisan config:clear` e `optimize`, e reinicie `queue`,
+   `queue-fast` e `scheduler`.
 2. Prestador nos documentos legais do site e no rodapé dos e-mails: `LEGAL_COMPANY`, `LEGAL_CNPJ`, `LEGAL_ADDRESS`,
    `LEGAL_DPO_NAME` e `LEGAL_DPO_EMAIL` (`config/legal.php`, `App\Support\LegalInfo`). Sem razão social e CNPJ, valem os
    do certificado do selo ICP-Brasil ativo. Preencha o encarregado (DPO): a LGPD exige nome e contato públicos.
@@ -337,7 +337,7 @@ O ClamAV atualiza as assinaturas via `clamav-freshclam`. O serviço web recebe o
 
 O Ubuntu instala correções de segurança pelo `unattended-upgrades`. O timer `odsign-security-audit.timer` executa as auditorias do Composer e do npm toda segunda-feira. As mudanças de dependências passam pelos testes antes da publicação.
 
-Consulte o sino do Superadmin com acesso ao módulo Sistema para falhas repetidas de senha no aplicativo, novas permissões administrativas e alertas da VPS. No Painel, **Filas** fica com falha quando um trabalho pronto espera há 10 minutos ou mais em qualquer uma delas (o texto diz qual), e **Agendador**, quando ele não roda há 5 (`SystemInfo`). O mesmo teste, `php artisan system:check`, roda fora do app, no timer abaixo, porque um agendador parado não avisa que parou. Todo dia, `system:prune` apaga o cache vencido, as falhas da fila com mais de 30 dias, os links de senha vencidos e as cópias temporárias que um processo interrompido deixou.
+Consulte o sino do Superadmin com acesso ao módulo Sistema para falhas repetidas de senha no aplicativo, novas permissões administrativas e alertas da VPS. No Painel, **Filas** fica com falha quando um trabalho pronto espera há 10 minutos ou mais em qualquer uma delas (o texto diz qual), e **Agendador**, quando ele não roda há 5 (`SystemInfo`). O mesmo teste, `php artisan system:check`, roda fora do app, no timer abaixo, porque um agendador parado não avisa que parou. De hora em hora, `system:prune` apaga o cache vencido, as falhas da fila com mais de 30 dias, os links de senha vencidos e as cópias temporárias que um processo interrompido deixou há mais de 3 horas; os quatro serviços do PHP dividem o mesmo `/tmp` (volume `temporarios`), porque a limpeza roda no do agendador.
 
 O S3 tem limite de espera (`IntegrationConfigurator::S3_HTTP`): 5 s para conectar e 10 s de transferência parada, com uma nova tentativa; depois, a tela diz que o armazenamento está fora do ar e o resto do site segue.
 

@@ -73,7 +73,9 @@ final class ErrorPage
         $message = $e instanceof HttpExceptionInterface && ! $e->getPrevious() instanceof ModelNotFoundException ? self::own($e->getMessage()) : null;
         $shown = ! $request->is('api/*') && ! ($status === 500 && config('app.debug'));
         if ($shown && $request->header('X-Inertia') && ! $request->isMethod('GET') && (in_array($status, self::ACTIONS, true) || $e instanceof PlanLocked)) {
-            return back(303)->with('error', $message ?? self::MESSAGES[$status]); // 303: o navegador volta sempre com GET
+            // Recusado antes de a sessão abrir (pedido maior que o PHP aceita, manutenção), o aviso se perderia na volta: vai a própria
+            // resposta, que a tela mostra (httpException em app.ts). 303: o navegador volta sempre com GET.
+            return $request->hasSession() ? back(303)->with('error', $message ?? self::MESSAGES[$status]) : $response;
         }
         if (! $shown || ! in_array($status, self::STATUSES, true) || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
             return $response;

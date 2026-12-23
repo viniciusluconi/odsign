@@ -130,7 +130,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Sinal de vida do agendador (Superadmin › Painel e scripts/security-monitor.sh).
         $schedule->call(fn () => Cache::forever(SystemInfo::SCHEDULER_SEEN, now()->getTimestamp()))->everyMinute()->name('system:scheduler');
         // O que só cresce e não serve mais: cache vencido, falhas antigas da fila, links de senha vencidos e temporários.
-        $schedule->command('system:prune')->dailyAt('04:20');
+        $schedule->command('system:prune')->hourlyAt(20);
         $schedule->command('envelopes:process-schedules')->hourly();
         $schedule->command('billing:suspend-overdue')->dailyAt('03:00');
         // Pedidos de plano sem resposta do Asaas ou não pagos (7 dias depois do vencimento, saem aqui e lá).

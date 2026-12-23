@@ -506,11 +506,13 @@ class BillingService
             // Ela não existe mais lá: não há cobrança nenhuma a espelhar, e não adianta esperar por outra resposta.
             return $e instanceof AsaasRequestException && $e->status === 404;
         }
+        // As pagas por último: é o pagamento que ativa o plano, e as mensalidades que venceram antes dele precisam já estar aqui
+        // para saírem junto, em vez de virarem dívida.
+        $list = collect(is_array($list) ? $list : [])->filter(fn ($data) => is_array($data))
+            ->sortBy(fn (array $data) => (self::REMOTE_STATUS[self::text($data, 'status')] ?? null) === 'received');
         try {
-            foreach (is_array($list) ? $list : [] as $data) {
-                if (is_array($data)) {
-                    $this->handleWebhook(['event' => 'PAYMENT_CREATED', 'payment' => $data + ['subscription' => $sub->asaas_subscription_id]]);
-                }
+            foreach ($list as $data) {
+                $this->handleWebhook(['event' => 'PAYMENT_CREATED', 'payment' => $data + ['subscription' => $sub->asaas_subscription_id]]);
             }
         } catch (\Throwable $e) {
             report($e);
@@ -774,7 +776,8 @@ class BillingService
         }
         if ($changed && $to === 'received' && ! $order) {
             $this->aside(fn () => app(AccountAlerts::class)->paymentConfirmed($payment));
-            if (! $owed && ! $payment->subscription?->canceledButActive()) {
+            // Paga no plano cancelado e ainda em vigor, a mensalidade estende o plano; a de outra assinatura não vale por nada.
+            if (! $owed && ($stray || ! $payment->subscription?->canceledButActive())) {
                 $this->aside(fn () => $this->reviewPayment($payment));
             }
         }
@@ -1397,6 +1400,9 @@ class BillingService
                     $unconfirmed[] = $a->name;
                 } elseif ($debt && $before) {
                     $count += DB::transaction(fn () => $this->suspendForDebt($a, $debt, $before)) ? 1 : 0;
+                } elseif (! $debt && ! $before) {
+                    // Suspensa por atraso e sem dever mais nada: a cobrança era de um pedido cancelado, ou o plano mudou.
+                    $this->reactivateIfClear($a->fresh());
                 }
             });
         app(PlatformAlerts::class)->overdueUnconfirmed($unconfirmed, $this->failure);
@@ -1520,6 +1526,6 @@ class BillingService
         $settings = $account->settings ?? [];
         unset($settings[self::SUSPENSION_MARK]);
         $account->update(['status' => 'active', 'suspended_at' => null, 'settings' => $settings]);
-        ActivityLog::record('reactivated_paid', $account, [], 'Reativada automaticamente após quitar as cobranças vencidas');
+        ActivityLog::record('reactivated_paid', $account, [], 'Reativada automaticamente: não há mais cobrança vencida');
     }
 }

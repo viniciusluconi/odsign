@@ -610,6 +610,8 @@ async function adopt() {
     if (adopting.value) return;
     adopting.value = true;
     try {
+        // A resposta traz os campos como estão guardados: o que foi preenchido há pouco precisa ter chegado antes dela.
+        await saveAll();
         if (!adopter.value?.kept) {
             const sig = await adopter.value?.produce();
             if (!sig) return;
@@ -636,6 +638,13 @@ async function adopt() {
 }
 const signaturePreview = ref<string | null>(props.recipient.signature_image ?? null);
 const initialsPreview = ref<string | null>(props.recipient.initials_image ?? null);
+// Com o código de acesso ou o do celular, os campos e a assinatura guardada só vêm depois de a pessoa abrir o documento.
+watch(locked, (now) => {
+    if (now) return;
+    fields.value = props.fields.map((f) => ({ ...f }));
+    signaturePreview.value = props.recipient.signature_image ?? null;
+    initialsPreview.value = props.recipient.initials_image ?? null;
+});
 
 /** Assinar/Concluir: campos pendentes primeiro (envelopes antigos); depois, a forma de autenticação escolhida pelo remetente. */
 function finish() {

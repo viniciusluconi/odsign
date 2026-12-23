@@ -47,6 +47,8 @@ class PageAnnotations
 
     protected const PASSWORD = 1 << 13;
 
+    protected const RADIO = 1 << 15;
+
     protected const PUSH_BUTTON = 1 << 16;
 
     protected const COMB = 1 << 24;
@@ -84,6 +86,9 @@ class PageAnnotations
     /** O formulário manda o leitor desenhar os campos (as aparências guardadas podem estar velhas). */
     protected bool $regenerate = false;
 
+    /** @var list<int> objetos das camadas desligadas */
+    protected array $off = [];
+
     protected int $next = 1;
 
     /** @var array<int, string> número do objeto => texto do objeto novo ou regravado */
@@ -113,6 +118,7 @@ class PageAnnotations
         $dynamic = $this->get($this->catalog, 'NeedsRendering');
         $this->incomplete = $dynamic instanceof PdfBoolean && $dynamic->value;
         $this->layers($trailer);
+        $this->attachments($trailer);
 
         for ($i = 1, $count = $reader->getPageCount(); $i <= $count; $i++) {
             $page = $reader->getPage($i);
@@ -171,8 +177,9 @@ class PageAnnotations
                 continue;
             }
             $type = $this->name($this->get($annot, 'Subtype'));
-            // Oculta, ou a janela de um comentário: não é conteúdo da página.
-            $shown = $type !== 'Popup' && ! ((int) $this->number($this->get($annot, 'F')) & self::HIDDEN);
+            // Oculta, numa camada desligada ou a janela de um comentário: não é conteúdo da página.
+            $off = $this->inHiddenLayer($annot);
+            $shown = $type !== 'Popup' && ! $off && ! ((int) $this->number($this->get($annot, 'F')) & self::HIDDEN);
             $new = match (true) {
                 ! $shown => null,
                 $type === 'Widget' => $this->field($annot),
@@ -189,7 +196,7 @@ class PageAnnotations
             }
             $drawn = $shown && ($new || $this->appearance($annot) !== null);
             $this->visible = $this->visible || $drawn;
-            if (! $drawn && ! in_array($type, self::KEPT, true)) {
+            if (! $drawn && ($off || ! in_array($type, self::KEPT, true))) {
                 unset($list->value[$i]);
                 if ($entry instanceof PdfIndirectObjectReference) {
                     $this->objects[$entry->value] = 'null'; // outras partes do arquivo também apontam para ela
@@ -208,7 +215,7 @@ class PageAnnotations
         $type = $this->name($this->inherited($annot, 'FT'));
         $flags = (int) $this->number($this->inherited($annot, 'Ff'));
         if ($type === 'Btn') {
-            return $flags & self::PUSH_BUTTON ? null : $this->checkbox($annot);
+            return $flags & self::PUSH_BUTTON ? null : $this->checkbox($annot, (bool) ($flags & self::RADIO));
         }
         if (! in_array($type, ['Tx', 'Ch'], true) || (! $this->regenerate && ($this->asShown || $this->appearance($annot)))) {
             return null; // assinatura digital anterior e campos com a aparência em dia
@@ -230,24 +237,27 @@ class PageAnnotations
         return $this->withAppearance($annot, [0, 0, $w, $h], $ops.$draw, $fonts, $matrix);
     }
 
-    /** Caixa de seleção: a marca que vale, quando o leitor teria de escolhê-la, ou um visto, quando ela vem sem desenho. */
-    protected function checkbox(PdfDictionary $annot): ?PdfDictionary
+    /**
+     * Caixa de seleção e botão de opção: vale o desenho que o arquivo escolhe (/AS), como em todos os leitores, mesmo que o valor do
+     * campo diga outra coisa; sem a escolha, o do valor. A caixa marcada que vem sem desenho ganha um visto; o botão, nada, como na tela.
+     */
+    protected function checkbox(PdfDictionary $annot, bool $radio): ?PdfDictionary
     {
         $state = (string) $this->name($this->get($annot, 'AS'));
-        $value = (string) $this->name($this->inherited($annot, 'V'));
+        $value = $this->inherited($annot, 'V');
+        $value = $this->name($value) ?? $this->text($value);
         $drawings = $this->get($this->get($annot, 'AP'), 'N');
         if ($drawings instanceof PdfDictionary) {
-            $wanted = isset($drawings->value[$value]) ? $value : 'Off';
-            if (! $this->regenerate || $this->asShown || $wanted === $state) {
+            if ($state !== '') {
                 return null;
             }
             $annot = clone $annot;
-            $annot->value['AS'] = PdfName::create($wanted);
+            $annot->value['AS'] = PdfName::create(isset($drawings->value[$value]) ? $value : 'Off');
 
             return $annot;
         }
         $on = $state !== '' ? $state : $value;
-        if ($drawings instanceof PdfStream || $on === '' || $on === 'Off') {
+        if ($radio || $drawings instanceof PdfStream || $on === '' || $on === 'Off') {
             return null;
         }
         [$w, $h, $matrix] = $this->fieldBox($annot);
@@ -261,7 +271,7 @@ class PageAnnotations
     {
         [$x1, $y1, $x2, $y2] = $this->rect($annot);
         $color = $this->get($annot, 'C');
-        $width = $this->borderWidth($annot, 1.0);
+        $width = $this->borderWidth($annot, in_array($type, ['Square', 'Circle'], true) ? 0.0 : 1.0); // sem espessura, eles não têm contorno
         $stroke = $this->color($color, true) ?? ($color instanceof PdfArray ? null : '0 0 0 RG');
         if ($type === 'FreeText') {
             if ($this->asShown) {
@@ -356,6 +366,8 @@ class PageAnnotations
         $room = max(1.0, $w - 2 * self::PAD);
         if ($size == 0.0) {
             $size = $multiline ? 12.0 : min($h / 1.35, $cells ? $h : $room / max(.001, $this->width($text, $style)));
+            // Texto que não caberia nem numa folha inteira na menor letra: direto nela, sem experimentar as outras.
+            $size = $multiline && mb_strlen($text) > 40000 ? 4.0 : $size;
             while ($multiline && $size > 4 && count($this->wrap($text, $room / $size, $style)) * $size * 1.15 > $h) {
                 $size -= .5;
             }
@@ -391,20 +403,21 @@ class PageAnnotations
     {
         $lines = [];
         foreach (explode("\n", $text) as $paragraph) {
-            $line = '';
-            foreach (preg_split('/(?<= )/u', $paragraph) ?: [$paragraph] as $word) {
-                if ($line !== '' && $this->width($line.rtrim($word), $style) > $max) {
-                    $lines[] = rtrim($line);
-                    $line = '';
+            $chars = mb_str_split($paragraph);
+            // Onde a linha começa, o último espaço dela e a largura até cada letra: cada uma é medida uma vez só.
+            [$start, $space, $wide, $before] = [0, 0, 0.0, 0.0];
+            foreach ($chars as $i => $char) {
+                $one = $this->width($char, $style);
+                $wide += $one;
+                if ($char === ' ') {
+                    [$space, $before] = [$i + 1, $wide]; // o espaço do fim da linha não conta na largura
+                } elseif ($wide > $max && $i > $start) {
+                    [$end, $used] = $space > $start ? [$space, $before] : [$i, $wide - $one];
+                    $lines[] = rtrim(implode('', array_slice($chars, $start, $end - $start)));
+                    [$start, $space, $wide] = [$end, $end, $wide - $used];
                 }
-                while ($this->width(rtrim($word), $style) > $max && ($length = mb_strlen($word)) > 1) {
-                    for ($cut = $length - 1; $cut > 1 && $this->width(mb_substr($word, 0, $cut), $style) > $max; $cut--);
-                    $lines[] = mb_substr($word, 0, $cut);
-                    $word = mb_substr($word, $cut);
-                }
-                $line .= $word;
             }
-            $lines[] = rtrim($line);
+            $lines[] = rtrim(implode('', array_slice($chars, $start)));
         }
 
         return $lines;
@@ -508,6 +521,26 @@ class PageAnnotations
             .($line && $width > 0 ? $this->ops("{$line} %s w %s %s %s %s re S", $width, $width / 2, $width / 2, $w - $width, $h - $width) : '');
     }
 
+    // ---------------------------------------------------------------- anexos do arquivo
+
+    /** Arquivos embutidos no PDF (uma planilha, por exemplo): a tela não os mostra, e quem assina os receberia sem saber. */
+    protected function attachments(PdfDictionary $trailer): void
+    {
+        $names = $this->get($this->catalog, 'Names');
+        $embedded = $this->get($names, 'EmbeddedFiles') !== null;
+        if (! $embedded && ! isset($this->catalog->value['AF'])) {
+            return;
+        }
+        unset($this->catalog->value['AF'], $this->catalog->value['Collection']);
+        if ($embedded) {
+            $names = clone $names;
+            unset($names->value['EmbeddedFiles']);
+            $this->catalog->value['Names'] = $names;
+        }
+        $this->objects[(int) $trailer->value['Root']->value] = $this->write($this->catalog);
+        $this->notes = true;
+    }
+
     // ---------------------------------------------------------------- camadas
 
     /** Camadas desligadas ou escondidas da tela: ficam todas em /OFF, a lista que todo leitor respeita. */
@@ -530,11 +563,37 @@ class PageAnnotations
             return in_array($id, $off, true) || ($base && ! in_array($id, $on, true)) || $view === 'OFF';
         }));
         $this->hiddenLayers = $hidden !== [];
+        $this->off = $ids(PdfArray::create($hidden));
         if ($this->hiddenLayers && count($hidden) !== count($off)) {
             $layers = clone $layers;
             $layers->value['D'] = PdfDictionary::create(['OFF' => PdfArray::create($hidden)]);
             $this->replace($this->catalog, 'OCProperties', $layers, $trailer->value['Root']);
         }
+    }
+
+    /** A anotação está numa camada desligada, ou num grupo delas que a regra do grupo esconde? */
+    protected function inHiddenLayer(PdfDictionary $annot): bool
+    {
+        $ref = $annot->value['OC'] ?? null;
+        if (! $this->off || ! $ref instanceof PdfType) {
+            return false;
+        }
+        $id = fn (mixed $x) => $x instanceof PdfIndirectObjectReference ? (int) $x->value : 0;
+        $group = $this->resolve($ref);
+        if ($this->name($this->get($group, 'Type')) !== 'OCMD') {
+            return in_array($id($ref), $this->off, true);
+        }
+        $member = $group->value['OCGs'] ?? null;
+        $list = $this->resolve($member);
+        $layers = array_map($id, $list instanceof PdfArray ? $list->value : [$member]);
+        $off = array_intersect($layers, $this->off);
+
+        return $layers && match ($this->name($this->get($group, 'P'))) {
+            'AllOn' => $off !== [],
+            'AnyOff' => $off === [],
+            'AllOff' => count($off) < count($layers),
+            default => count($off) === count($layers),
+        };
     }
 
     // ---------------------------------------------------------------- valores do PDF

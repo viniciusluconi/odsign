@@ -110,6 +110,18 @@ class ProofPackage
         return $sha;
     }
 
+    /** Depois da correção que trocou documentos: o arquivo juntado antes sai, com o documento que a pessoa retirou dentro dele. */
+    public function forgetOldOriginals(Envelope $e): void
+    {
+        $e->loadMissing('documents');
+        $kept = $e->documents->count() > 1 ? self::originalPath($e, (string) $e->original_sha256) : null;
+        foreach ($this->storage->disk()->files("envelopes/{$e->account_id}/{$e->id}") as $path) {
+            if (str_starts_with(basename($path), 'original-') && $path !== $kept) {
+                $this->storage->delete($path);
+            }
+        }
+    }
+
     protected function join(Envelope $e): string
     {
         return app(PdfService::class)->merge($e->documents->lazy()->map(fn (Document $d) => $this->storage->get($d->pdf_path)));
@@ -219,7 +231,7 @@ class ProofPackage
         } else {
             $lines[] = '  '.match ($ts?->status) {
                 'pending' => 'Pendente: o carimbo ainda não foi emitido. Baixe o pacote de novo mais tarde.',
-                'failed' => 'Não emitido: '.$ts->last_error,
+                'failed' => 'Não emitido até a geração deste pacote.',
                 default => 'Não aplicado a este envelope.',
             };
         }
@@ -237,7 +249,7 @@ class ProofPackage
         } else {
             $lines[] = '  '.match ($seal?->status) {
                 'pending' => 'Pendente.',
-                'failed' => 'Não aplicado: '.$seal->last_error,
+                'failed' => 'Não aplicado a este comprovante.',
                 default => 'Este comprovante não tem selo eletrônico.',
             };
         }

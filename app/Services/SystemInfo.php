@@ -74,8 +74,12 @@ class SystemInfo
         }
         $now = now()->getTimestamp();
         $reserve = (int) ($connection['retry_after'] ?? 90);
-        $oldest = $this->safe(fn () => DB::table('jobs')->where('available_at', '<=', $now)->where(fn ($q) => $q->whereNull('reserved_at')->orWhere('reserved_at', '<=', $now - $reserve))
-            ->selectRaw("queue, case when reserved_at is null then available_at else reserved_at + {$reserve} end as ready_at")->orderBy('ready_at')->first());
+        try {
+            $oldest = DB::table('jobs')->where('available_at', '<=', $now)->where(fn ($q) => $q->whereNull('reserved_at')->orWhere('reserved_at', '<=', $now - $reserve))
+                ->selectRaw("queue, case when reserved_at is null then available_at else reserved_at + {$reserve} end as ready_at")->orderBy('ready_at')->first();
+        } catch (\Throwable) {
+            return ['ok' => false, 'error' => 'O banco não respondeu.'];
+        }
         $late = $oldest ? intdiv($now - (int) $oldest->ready_at, 60) : 0;
 
         return $late >= self::QUEUE_LATE

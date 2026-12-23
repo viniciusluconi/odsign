@@ -35,6 +35,8 @@ de 23/11/2026 (`docs/estrategia-comercial.md`); fora do plano, o cadeado (`PlanL
   (22/12/2026, `Recipient::repeatToken`).
 - Teto: `reminder_max` (3, sem tela para mudar) **por vez na ordem**. A contagem recomeça quando chega a vez da próxima
   ordem e quando as correções são enviadas; o reenvio só reinicia o relógio, não a contagem.
+- O aviso "Expira em breve" sai às 9h de Brasília, tantos dias antes do prazo quanto diz **Avisar antes**, e nunca a quem foi
+  convidado nesse dia ou depois, porque o convite já diz a data (23/12/2026).
 - O aviso "Expira em breve" vale como lembrete daquele ciclo (`last_reminder_at`), sem segundo e-mail, e não conta no
   teto (`docs/integracoes/mail.md`).
 - O lembrete leva o link para compartilhar (`Recipient::repeatToken`, 22/12/2026) e o link do convite continua valendo:

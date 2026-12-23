@@ -1,7 +1,17 @@
 import type { Page } from '@playwright/test';
+import { maskPhoneInput, normalizePhone } from '../../resources/js/lib/phone';
 import { CPF, DESKTOP, PHONE, expect, sendEnvelope, signButton, test, type Person } from './support';
 
 const dialog = (page: Page) => page.getByRole('dialog');
+
+test('celular com o DDD 55: um dígito a mais é ignorado, e o número colado com o código do país continua certo', () => {
+    expect(maskPhoneInput('(55) 99123-45678')).toBe('(55) 99123-4567');
+    expect(maskPhoneInput('(11) 98765-43210')).toBe('(11) 98765-4321');
+    for (const pasted of ['5555991234567', '+55 55 99123-4567', '(55) 55 99123-4567']) {
+        expect(normalizePhone(maskPhoneInput(pasted)), pasted).toBe('5555991234567');
+    }
+    expect(maskPhoneInput('(55) 11 3333-4444')).toBe('(11) 3333-4444');
+});
 
 test('código de acesso: o teclado do celular não troca a primeira letra por maiúscula', async ({ visit }) => {
     const [link] = await sendEnvelope({ people: [{ access_code: 'casa123' }] });

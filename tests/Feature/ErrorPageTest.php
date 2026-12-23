@@ -165,4 +165,12 @@ class ErrorPageTest extends TestCase
         $this->assertSame('Preencha o campo e-mail.', __('validation.required', ['attribute' => __('validation.attributes.email')]));
         $this->assertSame('pt_BR', app()->getLocale());
     }
+
+    /** Pedido maior que o PHP aceita é recusado antes de a sessão abrir: sem onde guardar o aviso, vai a própria resposta, que a tela mostra. */
+    public function test_a_request_refused_before_the_session_is_not_taken_for_success(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->call('POST', route('settings.signature.save'), [], [], [], ['CONTENT_LENGTH' => (string) (1024 ** 3), 'HTTP_X_INERTIA' => 'true', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_REFERER' => route('settings.signature')])
+            ->assertStatus(413);
+    }
 }

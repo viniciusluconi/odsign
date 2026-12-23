@@ -149,6 +149,20 @@ class OverdueConfirmationTest extends TestCase
         $this->assertSame('suspended', $byTeam->account->fresh()->status, 'só a equipe desfaz a dela');
     }
 
+    /** Suspensa por uma cobrança que deixou de ser devida, sem outro aviso do Asaas: volta na noite seguinte. */
+    public function test_an_account_suspended_for_what_it_no_longer_owes_comes_back(): void
+    {
+        [$canceledOrder, $courtesy, $owes] = $this->late('Pedido cancelado', 'Cortesia da equipe', 'Mercado Sol');
+        $this->nextDay();
+        $this->assertSame('suspended', $canceledOrder->account->fresh()->status);
+        $canceledOrder->account->fresh()->subscription->update(['status' => 'canceled']);
+        $this->actingAs($this->team)->post(route('superadmin.billing.subscribe'), ['account_id' => $courtesy->account_id, 'plan_id' => $this->plans['Business']->id, 'courtesy' => true, 'billing_type' => 'PIX', 'next_due_date' => '2027-02-22'])->assertSessionHas('success');
+        $this->asaas->events = [];
+
+        $this->schedule(['billing:suspend-overdue']);
+        $this->assertSame(['active', 'active', 'suspended'], array_map(fn (User $u) => $u->account->fresh()->status, [$canceledOrder, $courtesy, $owes]));
+    }
+
     public function test_an_account_waiting_for_a_plan_comes_back_even_without_the_notice(): void
     {
         $pays = $this->customer();
@@ -293,6 +307,25 @@ class OverdueConfirmationTest extends TestCase
 
         $this->assertSame(['active', 'suspended'], [$there->account->fresh()->status, $here->account->fresh()->status]);
         $this->assertSame([['Padaria Aurora está em atraso, e o Asaas não confirma', 'Desde 30/01/2027 não dá para saber se a conta pagou, e nada muda nela até ele responder. A integração está desligada: ligue em Integrações › Asaas.']], $this->warnings());
+    }
+
+    /** O teste grátis com um pedido em aberto espera o Asaas dizer se ele foi pago, mas nada novo é enviado depois do último dia. */
+    public function test_with_the_integration_off_a_finished_trial_does_not_keep_sending(): void
+    {
+        $this->plans['Corporate']->update(['trial_days' => 7]);
+        $admin = $this->customer();
+        $this->actingAs($admin->fresh())->post(route('settings.plan.trial'), ['plan_id' => $this->plans['Corporate']->id])->assertSessionHas('success');
+        $this->order($admin, 'Business', 'boleto')->assertOk();
+        $this->deliver();
+        config(['services.asaas.key' => null]);
+        $limit = fn () => $admin->account->fresh()->limit('max_envelopes_month');
+        $open = $limit();
+        $this->nextDay(6);
+        $this->assertSame($open, $limit(), 'até o último dia');
+        $this->nextDay();
+
+        $this->assertNotSame(0, $open);
+        $this->assertSame(['active', 0, 'o teste grátis terminou'], [$admin->account->fresh()->status, $limit(), $admin->account->fresh()->planEndReason()]);
     }
 
     /** Cancelar plano sem resposta nenhuma: a pessoa lê que nada mudou, mas a renovação parou lá. A equipe confere. */

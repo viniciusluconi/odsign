@@ -19,6 +19,7 @@ use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Dates;
 use App\Support\ListPage;
 use App\Support\Phone;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ class WhatsAppController extends Controller
     {
         $integration = Integration::where('type', 'whatsapp')->first();
         $templates = WhatsappTemplate::with('actions')->orderBy('name')->orderBy('language')->get();
-        $month = now()->startOfMonth();
+        $month = Dates::monthStart();
         $monthly = WhatsappMessage::where('created_at', '>=', $month)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
         $credentials = $this->whatsapp->credentials();
 
@@ -190,7 +191,7 @@ class WhatsAppController extends Controller
             'text_examples' => PlainTexts::values(PlainTexts::examples()),
             'text_required' => PlainTexts::required($key),
             'suggested' => $this->whatsapp->suggest($key)?->id,
-            'sent_month' => WhatsappMessage::where('action', $key)->where('created_at', '>=', now()->startOfMonth())->whereNotIn('status', ['failed', 'skipped', 'canceled'])->count(),
+            'sent_month' => WhatsappMessage::where('action', $key)->where('created_at', '>=', Dates::monthStart())->whereNotIn('status', ['failed', 'skipped', 'canceled'])->count(),
             // Modelos que podem ser escolhidos: códigos aceitam autenticação e também utilidade (com aviso da regra da
             // Meta); avisos não aceitam modelo de autenticação (que só envia código).
             'compatible' => $templates->filter(fn (WhatsappTemplate $t) => $t->status !== 'DELETED' && ($def['category'] === 'AUTHENTICATION' || $t->category !== 'AUTHENTICATION'))

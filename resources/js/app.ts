@@ -47,10 +47,10 @@ router.on('flash', (event) => {
 });
 
 // As listas se atualizam trocando a própria página (`replace`), e a pesquisa delas espera 350 ms sem digitar. Quem já saiu para
-// outra página, ou está saindo, não é puxado de volta.
+// outra página, ou está saindo, não é puxado de volta. Uma ação da própria lista (Reenviar) não é sair dela.
 let leaving = false;
 const elsewhere = (url: URL) => url.pathname !== window.location.pathname;
-router.on('start', ({ detail: { visit } }) => void (visit.async || (leaving = elsewhere(visit.url))));
+router.on('start', ({ detail: { visit } }) => void (visit.async || (leaving = visit.method === 'get' && elsewhere(visit.url))));
 router.on('finish', ({ detail: { visit } }) => void (visit.async || (leaving = false)));
 router.on('before', ({ detail: { visit } }) => (visit.replace && (leaving || elsewhere(visit.url)) ? false : undefined));
 
