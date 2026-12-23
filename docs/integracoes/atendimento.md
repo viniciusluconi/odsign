@@ -19,7 +19,7 @@ dono, antes da versão nova dos textos legais e do aviso de 30 dias do Acordo** 
 | Onde | O quê |
 |---|---|
 | ODSign | `App\Services\Support\SupportTools` (ferramentas), `AtendeIdentity` (quem é a pessoa), `SupportAtende` (situação), `SupportChat` (widget no app), `App\Http\Controllers\Api\AtendeToolsController`, rotas `GET /api/atende/ferramentas` e `POST /api/atende/ferramentas/{nome}` (fora do contrato da API v1), comando `support:atende`, `resources/js/lib/supportChat.ts` (carregado pelo `WorkspaceLayout`). Teste: `tests/Feature/AtendeToolsTest.php` |
-| Libredesk | caixa, equipe, ferramentas, assistente e regra (conversa nova da caixa vai para o assistente) criados por `/opt/libredesk-deploy/scripts/odsign_atende.py`; central "odsign" com o chat da caixa; patch `v2.10.0-orvya-kb-por-central.patch`, que limita a busca do assistente aos artigos da central da caixa (`help.help_center_id`), para os artigos do ODSign e do Orvya não se misturarem |
+| Libredesk | caixa, equipe, ferramentas, assistente e regra (conversa nova da caixa vai para o assistente) criados por `/root/assistente-odsign/configura_vjud.py` (a caixa já existia); central "odsign" com o chat da caixa; patch `v2.10.0-orvya-kb-por-central.patch`, que limita a busca do assistente aos artigos da central da caixa (`help.help_center_id`), para os artigos do ODSign e do Orvya não se misturarem |
 | Site (Hostinger) | o script do widget no fim das páginas, com a caixa |
 
 ## Ferramentas
@@ -119,5 +119,7 @@ textos legais que preveja o chat e o assistente.
 No VJud, o assistente usa **Responder só pelas próprias instruções**: a base de conhecimento de lá é uma só para todos os assistentes,
 e a de outra empresa não pode chegar aos clientes do ODSign.
 
-Mudou o nome, a descrição ou os parâmetros de uma ferramenta? Rode de novo `python3 /opt/libredesk-deploy/scripts/odsign_atende.py`
-para o Libredesk ler as definições. As instruções do assistente ficam nesse script.
+Mudou o nome, a descrição ou os parâmetros de uma ferramenta? Rode de novo `python3 /root/assistente-odsign/configura_vjud.py`
+para o VJud ler as definições. As instruções e os limites do assistente ficam nessa pasta (`instrucoes.md` e `limites.md`): o script põe os
+dela no lugar dos que estiverem no VJud. `--desligar` tira as conversas novas do assistente, sem mexer no chat, e `--ligar` as devolve.
+O `odsign_atende.py` antigo não vale mais.
