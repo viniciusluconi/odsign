@@ -16,6 +16,7 @@ use App\Services\WebhookDispatcher;
 use App\Support\EnvelopeQuota;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\FakesSms;
@@ -445,6 +446,36 @@ class EnvelopeLifecycleTest extends TestCase
         $this->artisan('envelopes:process-schedules')->assertSuccessful();
         $this->assertCount(1, $this->mailsTo('bruno@teste.test'));
         $this->assertSame('sign', $this->pageState($this->tokenFrom($this->mailsTo('bruno@teste.test')[0])));
+    }
+
+    /** O processo cai no meio dos convites: quem ficou sem o dele recebe pela rotina, pelo Reenviar ou pelo Lembrar. */
+    #[TestWith(['rotina'])]
+    #[TestWith(['reenviar'])]
+    #[TestWith(['lembrar'])]
+    public function test_who_was_left_without_the_invite_is_called(string $how): void
+    {
+        $env = $this->sent(User::factory()->create(), [$this->person('Ana', 'ana@teste.test'), $this->person('Bruno', 'bruno@teste.test')]);
+        $bruno = $env->recipients()->where('name', 'Bruno')->sole();
+        $bruno->forceFill(['status' => 'created', 'sent_at' => null, 'token_hash' => null])->save();
+        Mail::fake();
+        $this->travel(10)->minutes();
+
+        match ($how) {
+            'rotina' => $this->artisan('envelopes:process-schedules')->assertSuccessful(),
+            'reenviar' => $this->post(route('envelopes.resend', $env))->assertSessionHas('success'),
+            'lembrar' => $this->post(route('envelopes.recipients.remind', [$env, $bruno]))->assertSessionHas('success'),
+        };
+        $this->assertCount(1, $this->mailsTo('bruno@teste.test'));
+        $this->assertSame('sign', $this->pageState($this->tokenFrom($this->mailsTo('bruno@teste.test')[0])));
+        // Quem já tinha recebido só recebe de novo no Reenviar.
+        $this->assertCount($how === 'reenviar' ? 1 : 0, $this->mailsTo('ana@teste.test'));
+    }
+
+    public function test_resending_when_everyone_signed_says_that_the_document_is_on_its_way(): void
+    {
+        $env = $this->sent(User::factory()->create(), [$this->person('Ana', 'ana@teste.test')]);
+        $env->recipients()->update(['status' => 'signed', 'signed_at' => now()]);
+        $this->post(route('envelopes.resend', $env))->assertSessionHas('error', 'Todos já assinaram. O documento final está sendo montado e chega em instantes.')->assertSessionMissing('success');
     }
 
     // ---------------------------------------------------------------- limite do mês e textos

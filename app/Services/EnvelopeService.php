@@ -803,11 +803,12 @@ class EnvelopeService
             // Em correção o link mostra "em correção": o novo convite ("Corrigido:") sai ao enviar as correções.
             throw ValidationException::withMessages(['envelope' => 'Envie as correções para reenviar o envelope.']);
         }
-        // Quem está na vez já terminou e o próximo nunca foi chamado (o processo caiu logo depois da assinatura): chama agora.
-        if ($this->resumeOrder($envelope)) {
-            return;
-        }
+        // Alguém nunca foi chamado (o processo caiu logo depois de uma assinatura ou no meio dos convites): chama agora.
+        $resumed = $this->resumeOrder($envelope);
         $envelope->load('recipients');
+        if (! $envelope->recipients->contains(fn (Recipient $r) => $r->needsAction() && ! $r->isDone())) {
+            throw ValidationException::withMessages(['envelope' => 'Todos já assinaram. O documento final está sendo montado e chega em instantes.']);
+        }
         [$sent, $blocked] = [0, null];
         foreach ($envelope->recipients as $r) {
             if (! $r->needsAction() || $r->isDone() || $r->routing_order !== $envelope->current_routing_order) {
@@ -822,20 +823,21 @@ class EnvelopeService
             $this->notifier->invitation($envelope, $r, $r->repeatToken(), resent: true);
             $sent++;
         }
-        if (! $sent && $blocked) {
+        if (! $sent && ! $resumed && $blocked) {
             throw ValidationException::withMessages(['envelope' => $blocked]);
         }
     }
 
     /**
-     * Retoma o envelope parado entre uma ordem e outra: ninguém da vez atual falta assinar, mas há quem falte depois. Acontece
-     * quando o processo é interrompido logo depois de gravar a assinatura. true: a próxima ordem foi chamada.
+     * Retoma o envelope com alguém que nunca foi chamado: ninguém da vez atual falta assinar, mas há quem falte depois, ou parte
+     * da vez atual ficou sem o convite. Acontece quando o processo é interrompido logo depois de gravar a assinatura ou no meio
+     * dos convites. true: quem faltava foi chamado.
      */
     public function resumeOrder(Envelope $envelope): bool
     {
         $pending = $envelope->recipients()->get()->filter(fn (Recipient $r) => $r->needsAction() && ! $r->isDone());
-        if (! in_array($envelope->status, Envelope::SIGNABLE, true) || $pending->isEmpty()
-            || $pending->contains(fn (Recipient $r) => $r->routing_order === $envelope->current_routing_order)) {
+        $turn = $pending->where('routing_order', $envelope->current_routing_order);
+        if (! in_array($envelope->status, Envelope::SIGNABLE, true) || $pending->isEmpty() || ($turn->isNotEmpty() && ! $turn->contains('status', 'created'))) {
             return false;
         }
         $this->activateRoutingOrder($envelope);
@@ -855,6 +857,10 @@ class EnvelopeService
         }
         if ($recipient->envelope_id !== $envelope->id || ! $recipient->needsAction() || $recipient->isDone() || $recipient->routing_order !== $envelope->current_routing_order) {
             throw ValidationException::withMessages(['envelope' => 'Esta pessoa não está aguardando para assinar agora.']);
+        }
+        // Ainda sem o primeiro convite (o processo caiu no meio do envio): é ele que sai, e não um lembrete.
+        if ($recipient->status === 'created' && $this->resumeOrder($envelope)) {
+            return;
         }
         if (($why = $this->noticeBlocked($envelope, $recipient)) || (! $this->claimNotice($recipient) && $why = $this->noticeBlocked($envelope, $recipient))) {
             throw ValidationException::withMessages(['envelope' => $why]);
