@@ -18,9 +18,9 @@ participantes", sem o conteúdo.
 | `EnvelopeService::logCorrection` | Na correção, "documentos pedidos: A, B (opcional)" no histórico quando a lista, um nome ou o obrigatório muda. |
 | `EnvelopeService::duplicateInTransaction` | Cópia, salvar como modelo, usar modelo e envio em massa copiam os pedidos; os arquivos enviados, nunca. |
 | `GET /assinar/{token}` → `SigningController::show` | `attachments`: pedidos com os arquivos já enviados (nome, tamanho, tipo, SHA-256, nunca o conteúdo), só com `state = sign` e o documento liberado. |
-| `POST /assinar/{token}/documentos-pedidos` → `SigningController::attachmentStore` | `throttle:30,1`; arquivo até 10 MB (`RecipientAttachment::MAX_KB`), tipo pelo conteúdo (`MIMES`); `assertCanAct` e o aceite do termo antes de guardar; `SignerAttachments::store`. |
+| `POST /assinar/{token}/documentos-pedidos` → `SigningController::attachmentStore` | `throttle:signing-proof` (30 por minuto por link, `docs/modulos/auth-document.md`); arquivo até 10 MB (`RecipientAttachment::MAX_KB`), tipo pelo conteúdo (`MIMES`); `assertCanAct` e o aceite do termo antes de guardar; `SignerAttachments::store`. |
 | `DELETE /assinar/{token}/documentos-pedidos/{attachment}` → `attachmentDestroy` | Só os arquivos do próprio destinatário (404 para os de outro), só antes de assinar (`assertCanAct`). |
-| `SignerAttachments` (`app/Services`) | `normalize`, `requests`, `state`, `missing`, `store` (limite de 5 por pedido sob trava da linha do destinatário; EXIF retirado de JPEG/PNG por `ImageMetadata::strip`; PDF precisa começar com `%PDF-`; cifrado com `Crypt`; `attachment_uploaded` no histórico), `delete` (`attachment_removed`), `read`, `forget`, `fileName` (sem caminho, sem caracteres de controle nem os invisíveis de formatação `\p{Cf}`, como a inversão da direção do texto, e com a extensão real). |
+| `SignerAttachments` (`app/Services`) | `normalize`, `requests`, `state`, `missing`, `store` (limite de 5 por pedido sob trava do envelope; EXIF retirado de JPEG/PNG por `ImageMetadata::strip`; PDF com o cabeçalho nos primeiros 1.024 bytes, como nos leitores, e sem senha para abrir (`qpdf --requires-password`), 22/12/2026; cifrado com `Crypt`; `attachment_uploaded` no histórico), `delete` (`attachment_removed`), `read`, `forget`, `fileName` (sem caminho, sem caracteres de controle nem os invisíveis de formatação `\p{Cf}`, como a inversão da direção do texto, e com a extensão real). |
 | `SigningService::finish` | Recusa assinar com obrigatório sem arquivo (`attachments`: "Envie o documento pedido: …"), antes da rubrica e da forma de autenticação. |
 | `Signing/Show.vue` + `Components/Signing/SignerRequests.vue` | Aviso no topo (**Enviar agora** / **Ver ou trocar**), frase da barra, termo de uso com os documentos; ao assinar, a janela abre com os obrigatórios faltando e **Continuar** segue para a assinatura; erro `attachments` do servidor recarrega a lista e reabre a janela. |
 | `GET /envelopes/{envelope}/documentos-enviados/{attachment}` → `EnvelopeController::attachment` | `authorizeManage` (remetente ou administrador), 403 no "acessar como", 404 para arquivo de outro envelope (e o envelope de outra conta nem resolve, pelo tenant); lê antes de registrar `attachment_viewed`; `?baixar=1` baixa; nome em UTF-8 no `filename*` com reserva em ASCII (`HeaderUtils::makeDisposition`), `no-store`, `nosniff`. |
@@ -28,16 +28,21 @@ participantes", sem o conteúdo.
 | `Notifier` (convite) | "Documentos pedidos" nos detalhes do convite por e-mail. |
 | `Support\Trail::attachmentsLine`, `resources/views/pdf/certificate.blade.php` | Linha "Documentos" de cada pessoa e a seção "Documentos enviados pelos participantes" (nome, data, SHA-256). |
 | Dados | `recipients.attachment_requests` (JSON `[{id, name, help, required}]`), tabela `recipient_attachments` (migração `2026_11_15_120000_add_sign_as_initials_attachments_and_batches`). |
-| Catálogo | `FeatureManager::CATALOG`, `config/site.php` (Incluído em todos os planos e comparativo), central de ajuda `envelopes/documentos-pedidos`, `assinar/enviar-documentos-pedidos`, `envelopes/adicionar-destinatarios`, `envelopes/reenviar-corrigir-anular`. |
+| Catálogo | `FeatureManager::CATALOG`, `config/plans.php` (Incluído em todos os planos e comparativo), central de ajuda `documentos-pedidos`, `enviar-documentos-pedidos`, `adicionar-destinatarios` e `reenviar-corrigir-anular`. |
 
 ## Regras importantes
 
 - Só quem assina recebe pedidos (`Recipient::signs()`); cópia e visualização ficam sem.
 - Até 10 pedidos por pessoa, até 5 arquivos por pedido, até 10 MB cada, PDF/JPG/PNG pelo conteúdo (não pela extensão).
+- PDF que pede senha para abrir volta na hora, com o que fazer (22/12/2026): depois da assinatura, não há como trocar o
+  arquivo. O que abre sem senha e só restringe a impressão ou a cópia é aceito.
 - Nada é guardado antes do aceite do termo de uso, que avisa que os documentos ficam com o remetente.
 - Obrigatório sem arquivo impede a assinatura no servidor, não só na tela.
 - Arquivos só valem para a mesma pessoa e o mesmo pedido: destinatário reiniciado, retirado ou pedido tirado/renomeado
   na correção apagam os arquivos (registro e disco).
+- Nenhum arquivo entra nem sai depois de assinar (23/12/2026): a gravação e a retirada conferem, com o envelope travado, se
+  ainda é a vez da pessoa (`SigningService::whileSigning`). O que estava subindo quando ela assinou em outro aparelho não
+  fica guardado.
 - Abrir ou baixar: só remetente e administradores, nunca no "acessar como"; cada abertura no histórico. Os arquivos não
   vão para as outras partes; a trilha só lista nome e SHA-256.
 - Funcionalidade desligada: os pedidos já existentes continuam valendo para quem assina (a exigência não cai sozinha);
@@ -49,6 +54,7 @@ participantes", sem o conteúdo.
   - `test_requested_documents_are_sent_before_signing_without_photo_metadata_and_only_managers_open_them` (aceite,
     pedido inexistente, tipo recusado, EXIF retirado, retirar e reenviar, obrigatório antes de assinar, trilha, só quem
     gerencia abre);
+  - `test_a_requested_pdf_must_open_without_a_password_and_may_have_something_before_the_header`;
   - `test_requested_documents_stay_with_their_envelope_signer_and_account` (limite de 5, pedido de outra pessoa, retirar
     arquivo de outro destinatário, nada muda depois de assinar, `Content-Disposition` em UTF-8, arquivo de outro envelope,
     "acessar como" na tela e no download, outra conta);

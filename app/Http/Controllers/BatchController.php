@@ -8,10 +8,14 @@ use App\Models\EnvelopeBatch;
 use App\Models\EnvelopeBatchRow;
 use App\Services\BulkSend;
 use App\Services\EnvelopeService;
+use App\Support\Csv;
 use App\Support\Dates;
+use App\Support\ListPage;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Str;
@@ -22,7 +26,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Envio em massa por planilha (Modelos › Enviar em massa): planilha de exemplo do modelo, conferência linha a linha,
- * envio pela fila e acompanhamento do lote. Só quem envia; o lote é de quem o criou (e dos administradores da conta).
+ * envio pela fila e acompanhamento do lote. Começar um envio pede o plano e a permissão de enviar; acompanhar, cancelar e
+ * anular o que já começou, não: o lote é de quem o criou (e dos administradores da conta).
  */
 class BatchController extends Controller implements HasMiddleware
 {
@@ -57,20 +62,33 @@ class BatchController extends Controller implements HasMiddleware
     public function index(Request $request): Response
     {
         $u = $request->user();
-        $q = EnvelopeBatch::query()->with('user')->latest();
-        if (! $u->isAdmin()) {
-            $q->where('user_id', $u->id);
-        }
-        $page = $q->paginate(25)->withQueryString();
+        $page = ListPage::of(EnvelopeBatch::query()->visibleFor($u)->with('user')->latest()->latest('id'));
+        $canCreate = $u->can('send') && feature('templates') && feature('bulk_send');
 
         return Inertia::render('Batches/Index', [
+            'canCreate' => $canCreate,
             'batches' => [
                 'data' => collect($page->items())->map(fn (EnvelopeBatch $b) => $this->row($b))->values(),
-                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
+                'meta' => ListPage::meta($page),
             ],
-            // Novo envio em massa: os modelos da conta que podem ser enviados (com documento), para escolher na janela.
-            'templates' => Envelope::templates()->whereHas('documents')->orderBy('template_name')->get(['id', 'template_name'])
-                ->map(fn (Envelope $t) => ['id' => $t->id, 'name' => $t->template_name ?: 'Modelo sem título'])->values(),
+        ]);
+    }
+
+    /** Modelos da janela Novo envio em massa. */
+    public const TEMPLATES = 25;
+
+    /** Os modelos da conta que podem ser enviados (com documento), pedidos quando a janela abre e a cada pesquisa nela (JSON). */
+    public function templates(Request $request): JsonResponse
+    {
+        $q = Envelope::templates()->whereHas('documents');
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->templatesMatching($s);
+        }
+        $found = $q->orderBy('template_name')->orderBy('id')->limit(self::TEMPLATES + 1)->get(['id', 'template_name']);
+
+        return response()->json([
+            'items' => $found->take(self::TEMPLATES)->map(fn (Envelope $t) => ['id' => $t->id, 'name' => $t->template_name ?: 'Modelo sem título'])->values(),
+            'more' => $found->count() > self::TEMPLATES,
         ]);
     }
 
@@ -126,6 +144,7 @@ class BatchController extends Controller implements HasMiddleware
             'token' => $token,
             'valid' => $preview['valid'],
             'invalid' => $preview['invalid'],
+            'flagged' => $preview['flagged'],
             'warnings' => $preview['warnings'],
             'remaining' => $preview['remaining'],
             'rows' => collect($preview['rows'])->map(fn ($r) => [
@@ -151,30 +170,40 @@ class BatchController extends Controller implements HasMiddleware
         return redirect()->route('batches.show', $batch)->with('success', $batch->total === 1 ? 'Envio em massa iniciado: 1 envelope na fila.' : "Envio em massa iniciado: {$batch->total} envelopes na fila.");
     }
 
-    public function show(EnvelopeBatch $batch): Response
+    /** Os números do envio inteiro e uma página das linhas: enquanto envia, a tela pede de novo só isso a cada 3 segundos. */
+    public function show(Request $request, EnvelopeBatch $batch): Response
     {
         $this->authorizeBatch($batch);
         $batch->load('user');
-        $rows = $batch->rows()->with('envelope')->get();
+        $failed = $request->input('linhas') === 'nao-enviadas';
+        $byStatus = $batch->rows()->reorder()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $envelopes = $batch->envelopes()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $page = ListPage::of($batch->rows()->with('envelope')->when($failed, fn ($q) => $q->whereIn('status', ['failed', 'canceled'])));
 
         return Inertia::render('Batches/Show', [
             'batch' => $this->row($batch) + [
-                'pending' => $rows->where('status', 'pending')->count(),
-                'canceled' => $rows->where('status', 'canceled')->count(),
-                'in_progress' => $rows->filter(fn (EnvelopeBatchRow $r) => $r->envelope?->isInProgress())->count(),
-                'completed' => $rows->filter(fn (EnvelopeBatchRow $r) => $r->envelope?->status === 'completed')->count(),
+                'pending' => (int) ($byStatus['pending'] ?? 0),
+                'canceled' => (int) ($byStatus['canceled'] ?? 0),
+                'in_progress' => (int) $envelopes->only(Envelope::IN_PROGRESS)->sum(),
+                'completed' => (int) ($envelopes['completed'] ?? 0),
                 'save_contacts' => (bool) ($batch->options['save_contacts'] ?? true),
                 'template_id' => $batch->template_id,
+                'whatsapp' => $this->bulk->whatsappWaiting($batch),
             ],
-            'rows' => $rows->map(fn (EnvelopeBatchRow $r) => [
-                'id' => $r->id,
-                'line' => $r->line,
-                'status' => $r->status,
-                'status_label' => EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status,
-                'error' => $r->error,
-                'people' => collect($r->data['people'] ?? [])->map(fn ($p) => ['role' => $p['role'] ?? '', 'name' => $p['name'] ?? '', 'contact' => ($p['channel'] ?? 'email') === 'email' ? ($p['email'] ?? '') : Phone::format($p['phone'] ?? null)])->values(),
-                'envelope' => $r->envelope ? ['id' => $r->envelope->id, 'status' => $r->envelope->status, 'status_label' => $r->envelope->statusLabel()] : null,
-            ])->values(),
+            'filter' => $failed ? 'failed' : 'all',
+            'rows' => [
+                'data' => collect($page->items())->map(fn (EnvelopeBatchRow $r) => [
+                    'id' => $r->id,
+                    'line' => $r->line,
+                    'status' => $r->status,
+                    // Envelope excluído: a linha fica na contagem do lote, sem as pessoas.
+                    'status_label' => $r->envelope_id && ! $r->envelope ? 'Envelope excluído' : (EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status),
+                    'error' => $r->error,
+                    'people' => collect($r->data['people'] ?? [])->map(fn ($p) => ['role' => $p['role'] ?? '', 'name' => $p['name'] ?? '', 'contact' => ($p['channel'] ?? 'email') === 'email' ? ($p['email'] ?? '') : Phone::format($p['phone'] ?? null)])->values(),
+                    'envelope' => $r->envelope ? ['id' => $r->envelope->id, 'status' => $r->envelope->status, 'status_label' => $r->envelope->statusLabel()] : null,
+                ])->values(),
+                'meta' => ListPage::meta($page),
+            ],
         ]);
     }
 
@@ -204,18 +233,11 @@ class BatchController extends Controller implements HasMiddleware
     public function report(EnvelopeBatch $batch): StreamedResponse
     {
         $this->authorizeBatch($batch);
-        $rows = $batch->rows()->with('envelope')->get();
+        $people = fn (EnvelopeBatchRow $r) => collect($r->data['people'] ?? [])->map(fn ($p) => ($p['role'] ?? '').': '.($p['name'] ?? '').' <'.(($p['channel'] ?? 'email') === 'email' ? ($p['email'] ?? '') : Phone::format($p['phone'] ?? null)).'>')->implode(' | ');
+        $rows = $batch->rows()->with('envelope')->get()
+            ->map(fn (EnvelopeBatchRow $r) => [$r->line, EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status, $people($r), $r->envelope_id ? strtoupper($r->envelope_id) : '', $r->envelope?->statusLabel() ?? '', $r->error ?? '']);
 
-        return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['Linha', 'Situação', 'Pessoas', 'Envelope', 'Situação do envelope', 'Motivo'], ';');
-            foreach ($rows as $r) {
-                $people = collect($r->data['people'] ?? [])->map(fn ($p) => ($p['role'] ?? '').': '.($p['name'] ?? '').' <'.(($p['channel'] ?? 'email') === 'email' ? ($p['email'] ?? '') : Phone::format($p['phone'] ?? null)).'>')->implode(' | ');
-                fputcsv($out, [$r->line, EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status, $people, $r->envelope_id ? strtoupper($r->envelope_id) : '', $r->envelope?->statusLabel() ?? '', $r->error ?? ''], ';');
-            }
-            fclose($out);
-        }, 'envio-em-massa-'.$batch->id.'-'.now(Dates::tz())->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Csv::download('envio-em-massa-'.$batch->id.'-'.now(Dates::tz())->format('Ymd-His').'.csv', ['Linha', 'Situação', 'Pessoas', 'Envelope', 'Situação do envelope', 'Motivo'], $rows);
     }
 
     /** @return array<string, mixed> */

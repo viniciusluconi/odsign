@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Bell, CheckCheck } from '@/icons';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import NotificationItem from './NotificationItem.vue';
-import { dateGroup, type AppNotification, type FeedState } from '@/lib/notifications';
+import { useConfirm } from '@/composables/useConfirm';
+import { dateGroup, remove, type AppNotification, type FeedState } from '@/lib/notifications';
 
 /**
  * Lista da central de notificações: cartões na folha do sino (`compact`) e linhas na página, com os avisos agrupados por
@@ -13,6 +15,19 @@ import { dateGroup, type AppNotification, type FeedState } from '@/lib/notificat
  */
 const props = defineProps<{ feed: FeedState; compact?: boolean; readonly?: boolean }>();
 const emit = defineEmits<{ navigate: []; retry: []; more: [] }>();
+
+/** Excluir é definitivo: confirma antes, com o aviso escolhido à vista. */
+const { request, ask } = useConfirm();
+function confirmRemove(n: AppNotification) {
+    ask({
+        title: 'Excluir a notificação?',
+        details: [{ label: 'Notificação', value: n.title }],
+        body: 'Ela sai de vez. Não dá para desfazer.',
+        confirm: 'Excluir',
+        danger: true,
+        run: (done) => void remove(n).then(done),
+    });
+}
 
 const groups = computed(() => {
     const out: { label: string; items: AppNotification[] }[] = [];
@@ -52,14 +67,15 @@ const empty = computed(
         </UiEmptyState>
         <template v-else>
             <template v-for="g in groups" :key="g.label">
-                <h3 class="ods-notice-day" :class="{ 'sr-only': compact }">{{ g.label }}</h3>
+                <component :is="compact ? 'h3' : 'h2'" class="ods-notice-day" :class="{ 'sr-only': compact }">{{ g.label }}</component>
                 <ul class="ods-notice-list" :class="{ 'ods-notice-list--cards': compact }">
-                    <NotificationItem v-for="n in g.items" :key="n.id" :notification="n" :compact="compact" :readonly="readonly" @navigate="emit('navigate')" />
+                    <NotificationItem v-for="n in g.items" :key="n.id" :notification="n" :compact="compact" :readonly="readonly" @navigate="emit('navigate')" @remove="confirmRemove(n)" />
                 </ul>
             </template>
             <div v-if="feed.next" class="px-4 py-2 text-center">
                 <UiButton variant="ghost" :loading="feed.loadingMore" @click="emit('more')">Carregar mais</UiButton>
             </div>
         </template>
+        <ConfirmDialog v-model:request="request" />
     </div>
 </template>

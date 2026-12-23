@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\NeedsAccount;
+use App\Models\ActivityLog;
 use App\Models\Contact;
 use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
@@ -12,26 +14,36 @@ use App\Models\RecipientAttachment;
 use App\Services\Ai\AiReadings;
 use App\Services\AuditLogger;
 use App\Services\ContactBook;
+use App\Services\DraftVersion;
 use App\Services\EnvelopeService;
 use App\Services\Identity\IdDocumentService;
+use App\Services\Pdf\PdfFont;
 use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\ProofPackage;
 use App\Services\SendModes;
 use App\Services\SignerAttachments;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
+use App\Services\Storage\DocumentStorageException;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Dates;
 use App\Support\DocumentUploads;
 use App\Support\Downloads;
 use App\Support\EnvelopeCsv;
+use App\Support\ListPage;
+use App\Support\NameSearch;
 use App\Support\Phone;
+use App\Support\PlanLocked;
 use App\Support\Presenter;
 use App\Support\ShortLink;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -41,8 +53,10 @@ use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-class EnvelopeController extends Controller
+class EnvelopeController extends Controller implements HasMiddleware
 {
+    use NeedsAccount;
+
     public function __construct(protected EnvelopeService $service) {}
 
     protected function authorizeManage(Envelope $e): void
@@ -88,15 +102,14 @@ class EnvelopeController extends Controller
         if ($batch = (int) $request->input('lote')) {
             $q->where('batch_id', $batch);
         }
-        if ($s = trim((string) $request->input('q'))) {
-            $q->where(fn ($w) => $w->whereLike('subject', "%{$s}%")->when(Str::isUuid($s), fn ($q) => $q->orWhere('id', $s))
-                ->orWhereHas('recipients', fn ($r) => $r->whereLike('name', "%{$s}%")->orWhereLike('email', "%{$s}%")));
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->matching($s);
         }
         // Categoria escolhida em Preparar (filtro da lista e coluna do CSV).
         if ($category = trim((string) $request->input('category'))) {
             $q->where('category', $category);
         }
-        if ($statuses = array_filter((array) $request->input('status', []))) {
+        if ($statuses = array_filter(Arr::flatten((array) $request->input('status', [])))) {
             $map = ['inprogress' => Envelope::IN_PROGRESS];
             $q->whereIn('status', collect($statuses)->flatMap(fn ($s) => $map[$s] ?? [$s])->all());
         }
@@ -120,7 +133,8 @@ class EnvelopeController extends Controller
         $sort = in_array($request->input('sort'), ['subject', 'status', 'updated_at', 'created_at'], true) ? $request->input('sort') : 'updated_at';
         $dir = $request->input('dir') === 'asc' ? 'asc' : 'desc';
 
-        return $q->orderBy($sort, $dir);
+        // O id desempata: sem ele, o PostgreSQL repete e pula envelopes entre as páginas quando vários têm a mesma alteração.
+        return $q->orderBy($sort, $dir)->orderBy('id', $dir);
     }
 
     /**
@@ -129,7 +143,7 @@ class EnvelopeController extends Controller
      */
     protected static function defaultDate(Request $request): string
     {
-        return trim((string) $request->input('q')) !== '' ? 'all' : '6m';
+        return NameSearch::typed($request) !== '' ? 'all' : '6m';
     }
 
     /** Remetente padrão: quem só envia vê o que é seu; os rascunhos, de cada um (o contador do menu conta os seus). */
@@ -138,15 +152,22 @@ class EnvelopeController extends Controller
         return $user->role === 'sender' || $folder === 'drafts' ? 'me' : 'all';
     }
 
+    /** Todo filtro da lista é um texto só, menos a situação: uma lista no lugar dele, num endereço montado à mão, é ignorada. */
+    protected static function onlyTextFilters(Request $request): void
+    {
+        $request->query->replace(array_filter($request->query->all(), fn ($value, $key) => $key === 'status' || is_scalar($value), ARRAY_FILTER_USE_BOTH));
+    }
+
     public function index(Request $request): Response|RedirectResponse
     {
-        // Pasta que não existe mais (eliminada) ou não é sua: volta para Todos os envelopes.
+        self::onlyTextFilters($request);
+        // Pasta que não existe mais (excluída) ou não é sua: volta para Todos os envelopes.
         $folder = (string) $request->input('folder', 'all');
         if (str_starts_with($folder, 'f') && ctype_digit(substr($folder, 1)) && ! Folder::whereKey((int) substr($folder, 1))->where('user_id', $request->user()->id)->exists()) {
             return redirect()->route('envelopes.index');
         }
         $perPage = in_array((int) $request->input('per_page'), [5, 10, 25, 50], true) ? (int) $request->input('per_page') : 25;
-        $page = $this->query($request)->paginate($perPage)->withQueryString();
+        $page = ListPage::of($this->query($request), $perPage);
         $u = $request->user();
 
         return Inertia::render('Envelopes/Index', [
@@ -156,8 +177,8 @@ class EnvelopeController extends Controller
             ],
             'filters' => [
                 'folder' => $request->input('folder', 'all'),
-                'q' => $request->input('q', ''),
-                'status' => array_values((array) $request->input('status', [])),
+                'q' => NameSearch::typed($request),
+                'status' => Arr::flatten((array) $request->input('status', [])),
                 'date' => $request->input('date', self::defaultDate($request)),
                 'from' => $request->input('date') === 'custom' ? $request->input('from') : null,
                 'to' => $request->input('date') === 'custom' ? $request->input('to') : null,
@@ -168,17 +189,19 @@ class EnvelopeController extends Controller
                 'lote' => ($batch = (int) $request->input('lote')) ? $batch : null,
                 'category' => $request->input('category') ?: null,
             ],
-            // Categorias já usadas na conta (o filtro só aparece com alguma).
-            'categories' => Envelope::envelopes()->whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->limit(50)->pluck('category'),
-            // Nome do envio em massa filtrado (chip "Envio em massa" na lista).
-            'batch' => ($batch = (int) $request->input('lote')) ? EnvelopeBatch::query()->whereKey($batch)->value('name') : null,
+            // Categorias já usadas nos envelopes que a pessoa vê (o filtro só aparece com alguma).
+            'categories' => Envelope::envelopes()->visibleFor($u)->whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->limit(50)->pluck('category'),
+            // Nome do envio em massa filtrado (chip "Envio em massa" na lista), para quem pode abri-lo.
+            'batch' => ($batch = (int) $request->input('lote')) ? EnvelopeBatch::query()->visibleFor($u)->whereKey($batch)->value('name') : null,
             'folders' => Folder::where('user_id', $u->id)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
     public function export(Request $request): StreamedResponse
     {
-        return EnvelopeCsv::download($this->query($request)->limit(5000)->get());
+        self::onlyTextFilters($request);
+
+        return EnvelopeCsv::download($this->query($request));
     }
 
     public function store(Request $request)
@@ -199,7 +222,7 @@ class EnvelopeController extends Controller
             $modes = app(SendModes::class);
             $state = $modes->availability($request->user(), $mode);
             if (! $state['available']) {
-                return back()->with('error', 'A assinatura pelo WhatsApp '.$state['reason']);
+                return back()->with('error', 'A assinatura pelo WhatsApp está indisponível: '.$state['reason']);
             }
             if ($mode === 'whatsapp' && count($files) > 1) {
                 return back()->with('error', 'A assinatura pelo WhatsApp aceita um documento só. Escolha um arquivo.');
@@ -209,20 +232,27 @@ class EnvelopeController extends Controller
         if ($mode === 'whatsapp') {
             $envelope->forceFill(['sign_mode' => 'whatsapp'])->save();
         }
+        // Conversão do Word que falhou, PDF que não se lê (ValidationException de addDocument) ou armazenamento fora do ar: os
+        // outros arquivos entram, e a pessoa segue para o rascunho, que já existe, com o erro de cada um que ficou de fora.
+        $failed = [];
         foreach ($files as $file) {
-            // Conversão do Word que falhou ou PDF que não se lê (ValidationException de addDocument) e armazenamento fora do
-            // ar: o rascunho já existe, então a pessoa segue para ele com o erro (e os arquivos que entraram), em vez de
-            // voltar ao Início com um rascunho pela metade escondido nos Rascunhos.
             try {
                 $this->service->addDocument($envelope, $file);
-            } catch (ValidationException $e) {
-                return redirect()->route('envelopes.prepare', $envelope)->with('error', collect($e->errors())->flatten()->first());
-            } catch (\RuntimeException $e) {
-                return redirect()->route('envelopes.prepare', $envelope)->with('error', $e->getMessage());
+            } catch (ValidationException|DocumentStorageException $e) {
+                $reason = $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : $e->getMessage();
+                $failed[] = count($files) > 1 ? $file->getClientOriginalName().': '.$reason : $reason;
             }
         }
+        $error = implode(' ', $failed) ?: null;
+        // O Início envia um arquivo por requisição: o primeiro cria o envelope aqui e os demais vão por documents.store.
+        if ($request->wantsJson()) {
+            return response()->json(['id' => $envelope->id, 'url' => route('envelopes.prepare', $envelope), 'error' => $error], 201);
+        }
+        if ($error) {
+            return redirect()->route('envelopes.prepare', $envelope)->with('error', $error);
+        }
 
-        // Início › Enviar com IA: o envelope nasce com o arquivo e Preparar já abre lendo. A leitura que não começa (IA
+        // Com `ai` no pedido, o envelope nasce com o arquivo e Preparar já abre lendo. A leitura que não começa (IA
         // desligada, leituras do mês acabadas) nunca impede o envio: Preparar abre como sempre, com o motivo.
         if ($request->boolean('ai') && $files) {
             try {
@@ -235,7 +265,7 @@ class EnvelopeController extends Controller
         return redirect()->route('envelopes.prepare', $envelope);
     }
 
-    /** Preparar › Preencher com IA (e o Enviar com IA do Início): começa a leitura do documento pela IA. */
+    /** Preparar › Preencher com IA: começa a leitura do documento pela IA. */
     public function aiStart(Request $request, Envelope $envelope, AiReadings $ai): JsonResponse
     {
         $this->authorizeManage($envelope);
@@ -265,7 +295,7 @@ class EnvelopeController extends Controller
     public function show(Envelope $envelope): Response
     {
         $this->authorizeView($envelope);
-        $envelope->load(['auditEvents', 'documents', 'recipients.identityDocuments', 'recipients.attachments', 'sender']);
+        $envelope->load(['auditEvents.recipient', 'documents', 'recipients.identityDocuments', 'recipients.attachments', 'sender']);
         $u = auth()->user();
         // Assinar: só com o envelope em curso (anulado, expirado, recusado ou em correção, o destinatário segue "Enviado").
         $myRecipient = in_array($envelope->status, ['sent', 'delivered'], true)
@@ -286,7 +316,7 @@ class EnvelopeController extends Controller
                 'id' => $d->id,
                 'side' => $d->side,
                 'side_label' => $d->sideLabel(),
-                'type_label' => $d->typeLabel(),
+                'type_label' => $d->declaredLabel(),
                 'sha256' => $d->sha256,
                 'captured_at' => Presenter::date($d->created_at),
                 'url' => route('envelopes.identity', [$envelope->id, $d->id]),
@@ -342,7 +372,7 @@ class EnvelopeController extends Controller
         return redirect()->route('signing.show', $r->shareToken());
     }
 
-    public function prepare(Envelope $envelope): Response|SymfonyResponse
+    public function prepare(Envelope $envelope, DraftVersion $versions): Response|SymfonyResponse
     {
         $this->authorizeManage($envelope);
         if (! $envelope->isEditable()) {
@@ -362,6 +392,8 @@ class EnvelopeController extends Controller
             // Teto de lembretes automáticos de cada vez na ordem (recomeça na vez seguinte e nas correções enviadas).
             'reminderMax' => (int) $envelope->reminder_max,
             'docxEnabled' => feature('docx_conversion'),
+            // Letras que a fonte do documento assinado desenha: o nome com emoji ou de outro alfabeto recebe um aviso.
+            'pdfLetters' => PdfFont::pattern(),
             // Papéis ("assinar como"), documentos pedidos a quem assina e a correção com assinaturas (documentos travados).
             'signAsOptions' => collect(Recipient::SIGN_AS)->map(fn ($o, $key) => ['value' => $key, 'label' => $o['label'], 'kind' => $o['kind']])->values(),
             'attachmentsEnabled' => feature('signer_attachments'),
@@ -370,8 +402,10 @@ class EnvelopeController extends Controller
             // Envelopes que ainda dá para enviar neste mês (null = sem limite; a correção não conta de novo): o aviso
             // aparece só quando faltam poucos.
             'remaining' => $envelope->is_template || $envelope->status === 'correct' ? null : $this->service->remainingThisMonth($envelope->account),
-            // Envio com IA: se aparece, se dá para ler agora (e o motivo), e a leitura em curso ou a última.
+            // Preencher com IA: se aparece, se dá para ler agora (e o motivo), e a leitura em curso ou a última.
             'ai' => $envelope->is_template || ! $envelope->isDraft() ? null : app(AiReadings::class)->state(auth()->user()) + ['extraction' => app(AiReadings::class)->present($envelope)],
+            // Rascunho guardado sozinho: a versão que esta tela tem e o sinal de que ela veio do servidor agora, e não do histórico.
+            'draft' => $envelope->is_template || ! $envelope->isDraft() ? null : ['version' => $versions->of($envelope), 'opened' => Str::random(12)],
             'categories' => ['Contrato de prestação de serviços', 'Contrato de trabalho', 'Acordo de confidencialidade (NDA)', 'Contrato de compra e venda', 'Locação', 'Procuração', 'Termo de adesão', 'Outro'],
         ]);
     }
@@ -401,97 +435,52 @@ class EnvelopeController extends Controller
                 'contact_email' => $contact ? Contact::normalizedEmail($contact->email) : null,
                 'contact_phone' => $contact?->phone,
                 'save_contact' => $recipient?->save_contact,
+                'phone_draft' => $recipient?->phone_draft,
             ];
         })->values()->all();
 
         return $presented;
     }
 
-    public function update(Request $request, Envelope $envelope)
+    public function update(Request $request, Envelope $envelope, DraftVersion $versions)
     {
         $this->authorizeManage($envelope);
         $send = $request->boolean('send') && ! $envelope->is_template;
         if ($send) {
             abort_unless($request->user()->can('send'), 403, 'Você não tem permissão para enviar envelopes.');
         }
-        $data = $request->validate([
-            'subject' => ['nullable', 'string', 'max:100'],
-            'message' => ['nullable', 'string', 'max:10000'],
-            'template_name' => ['nullable', 'string', 'max:150'],
-            'template_description' => ['nullable', 'string', 'max:1000'],
-            'category' => ['nullable', 'string', 'max:100'],
-            'signing_order_enabled' => ['boolean'],
-            'reminder_enabled' => ['boolean'],
-            'reminder_delay_days' => ['integer', 'min:1', 'max:60'],
-            'reminder_frequency_days' => ['integer', 'min:1', 'max:60'],
-            'expire_enabled' => ['boolean'],
-            'expire_after_days' => ['integer', 'min:1', 'max:365'],
-            'expire_warn_days' => ['integer', 'min:0', 'max:60'],
-            'allow_reassign' => ['boolean'],
-            'recipients' => ['array', 'max:50'],
-            'recipients.*.id' => ['nullable', 'integer'],
-            'recipients.*.type' => ['required', Rule::in(array_keys(Recipient::TYPES))],
-            'recipients.*.name' => ['nullable', 'string', 'max:150'],
-            'recipients.*.email' => ['nullable', 'email', 'max:190'],
-            'recipients.*.role_name' => ['nullable', 'string', 'max:100'],
-            'recipients.*.routing_order' => ['nullable', 'integer', 'min:1', 'max:50'],
-            'recipients.*.access_code' => ['nullable', 'string', 'max:50'],
-            'recipients.*.phone' => ['nullable', 'string', 'max:30', Phone::rule()],
-            'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
-            'recipients.*.sms_auth' => ['nullable', 'boolean'],
-            'recipients.*.channel' => ['nullable', Rule::in(array_keys(Recipient::CHANNELS))],
-            'recipients.*.auth_method' => ['nullable', Rule::in(array_keys(Recipient::AUTH_METHODS))],
-            // Várias formas de autenticação (28/11/2026): a lista; a combinação passa por Recipient::normalizeAuth.
-            'recipients.*.auth_methods' => ['nullable', 'array', 'max:'.count(Recipient::AUTH_METHODS)],
-            'recipients.*.auth_methods.*' => ['string', Rule::in(array_keys(Recipient::AUTH_METHODS))],
-            'recipients.*.require_tax_id' => ['nullable', 'boolean'],
-            'recipients.*.contact_id' => ['nullable', 'integer'],
-            'recipients.*.save_contact' => ['nullable', 'boolean'],
-            // Papéis ("assinar como"), rubrica de todas as páginas e documentos pedidos a quem assina.
-            'recipients.*.sign_as' => ['nullable', 'array', 'max:'.Recipient::MAX_SIGN_AS],
-            'recipients.*.sign_as.*' => ['string', Rule::in(array_keys(Recipient::SIGN_AS))],
-            'recipients.*.sign_as_label' => ['nullable', 'string', 'max:60'],
-            'recipients.*.initials' => ['nullable', 'boolean'],
-            'recipients.*.attachment_requests' => ['nullable', 'array', 'max:'.SignerAttachments::MAX_REQUESTS],
-            'recipients.*.attachment_requests.*.id' => ['nullable', 'string', 'max:20'],
-            'recipients.*.attachment_requests.*.name' => ['nullable', 'string', 'max:80'],
-            'recipients.*.attachment_requests.*.help' => ['nullable', 'string', 'max:200'],
-            'recipients.*.attachment_requests.*.required' => ['nullable', 'boolean'],
-        ]);
+        // Fechar guarda o rascunho com o contato pela metade; a conferência fica para o envio. A correção muda um envelope já
+        // enviado, e cada mudança entra na trilha: nela, só dados completos.
+        $unfinished = $request->boolean('close') && $envelope->status !== 'correct';
+        $data = $request->validate($this->draftRules($unfinished));
         if (! $envelope->isEditable()) {
             return back()->with('error', 'Envelope enviado não pode ser alterado.');
         }
-        // Correção: assunto, mensagem, prazo e lembretes alterados entram na trilha (os destinatários, no syncRecipients).
-        $this->service->logEnvelopeCorrection($envelope, collect($data)->except('recipients')->all());
         if (array_key_exists('recipients', $data)) {
-            // Sem a funcionalidade não se define nem troca código; remover um já existente (vindo de modelo/cópia ou
-            // de antes de mudar de plano) continua permitido, para o remetente não ficar com uma exigência que não vê.
-            if (! feature('access_code')) {
-                foreach ($data['recipients'] as &$r) {
-                    if (! array_key_exists('access_code', $r) || $r['access_code'] !== null) {
-                        unset($r['access_code']);
-                    }
-                }
-                unset($r);
-            }
-            // Documentos pedidos, com a mesma regra: sem a funcionalidade não se pede documento novo nem se muda um pedido;
-            // manter ou tirar os que já estavam (vindos de modelo/cópia ou de antes de mudar de plano) continua permitido.
-            if (! feature('signer_attachments')) {
-                $current = $envelope->recipients()->get()->keyBy('id');
-                foreach ($data['recipients'] as &$r) {
-                    if (! array_key_exists('attachment_requests', $r)) {
-                        continue;
-                    }
-                    $before = ($prev = $current->get((int) ($r['id'] ?? 0))) ? collect(SignerAttachments::requests($prev))->keyBy('id') : collect();
-                    $r['attachment_requests'] = collect($r['attachment_requests'] ?? [])
-                        ->map(fn ($a) => is_array($a) && is_string($a['id'] ?? null) ? $before->get($a['id']) : null)
-                        ->filter()->unique('id')->values()->all();
-                }
-                unset($r);
-            }
-            $this->service->syncRecipients($envelope, $data['recipients'], (bool) ($data['signing_order_enabled'] ?? $envelope->signing_order_enabled));
+            $data['recipients'] = $this->allowedRecipients($envelope, $data['recipients']);
         }
-        $envelope->update(collect($data)->except('recipients')->all());
+        // Envio da correção que o servidor recusa (forma de autenticação indisponível, celular faltando): nada fica gravado,
+        // para a trilha não contar mudanças que ninguém recebeu nem repeti-las na nova tentativa.
+        try {
+            DB::transaction(function () use ($envelope, $data, $send) {
+                $send && $this->service->assertCorrectionLimit($envelope);
+                // Correção: assunto, mensagem, prazo e lembretes alterados entram na trilha (os destinatários, no syncRecipients).
+                $this->service->logEnvelopeCorrection($envelope, collect($data)->except('recipients')->all());
+                if (array_key_exists('recipients', $data)) {
+                    $this->service->syncRecipients($envelope, $data['recipients'], (bool) ($data['signing_order_enabled'] ?? $envelope->signing_order_enabled));
+                }
+                $envelope->update(collect($data)->except('recipients')->all());
+                if ($send && $envelope->status === 'correct' && $errors = $this->service->sendErrors($envelope->fresh())) {
+                    throw ValidationException::withMessages(['envelope' => $errors]);
+                }
+            });
+        } catch (ValidationException $e) {
+            return back()->withErrors(['envelope' => collect($e->errors())->flatten()->unique()->implode(' ')]);
+        }
+        // Se o envio não der certo, a mesma aba continua guardando sozinha a partir daqui.
+        if ($envelope->isDraft() && ! $envelope->is_template && $request->filled('tab')) {
+            $versions->saved($envelope, $request->validate(DraftVersion::RULES));
+        }
 
         // "Enviar para assinatura" (no topo de Preparar): salva e envia na mesma ação, sem a etapa de campos.
         if ($send) {
@@ -526,10 +515,134 @@ class EnvelopeController extends Controller
             return redirect()->route($template ? 'templates.index' : 'envelopes.index');
         }
         if ($request->boolean('close') || ($request->boolean('send') && $envelope->is_template)) {
-            return redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index', $envelope->is_template ? [] : ['folder' => 'drafts'])->with('success', $envelope->is_template ? 'Modelo salvo.' : 'Rascunho salvo.');
+            return redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index', $envelope->is_template ? [] : ['folder' => 'drafts'])
+                ->with('success', $envelope->is_template ? 'Modelo salvo.' : 'Rascunho salvo.');
         }
 
         return back();
+    }
+
+    /**
+     * Regras do que Preparar manda. Com $unfinished (guardar o rascunho), o contato pode estar pela metade.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    protected function draftRules(bool $unfinished): array
+    {
+        return [
+            'subject' => ['nullable', 'string', 'max:100'],
+            'message' => ['nullable', 'string', 'max:10000'],
+            'template_name' => ['nullable', 'string', 'max:150'],
+            'template_description' => ['nullable', 'string', 'max:1000'],
+            'category' => ['nullable', 'string', 'max:100'],
+            'signing_order_enabled' => ['boolean'],
+            'reminder_enabled' => ['boolean'],
+            'reminder_delay_days' => ['integer', 'min:1', 'max:60'],
+            'reminder_frequency_days' => ['integer', 'min:1', 'max:60'],
+            'expire_enabled' => ['boolean'],
+            'expire_after_days' => ['integer', 'min:1', 'max:365'],
+            'expire_warn_days' => ['integer', 'min:0', 'max:60'],
+            'allow_reassign' => ['boolean'],
+            'recipients' => ['array', 'max:50'],
+            'recipients.*.id' => ['nullable', 'integer'],
+            'recipients.*.type' => ['required', Rule::in(array_keys(Recipient::TYPES))],
+            'recipients.*.name' => ['nullable', 'string', 'max:150'],
+            'recipients.*.email' => ['nullable', $unfinished ? 'string' : 'email', 'max:190'],
+            'recipients.*.role_name' => ['nullable', 'string', 'max:100'],
+            'recipients.*.routing_order' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'recipients.*.access_code' => ['nullable', 'string', 'max:50'],
+            'recipients.*.phone' => ['nullable', 'string', 'max:30', ...($unfinished ? [] : [Phone::rule()])],
+            'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
+            'recipients.*.sms_auth' => ['nullable', 'boolean'],
+            'recipients.*.channel' => ['nullable', Rule::in(array_keys(Recipient::CHANNELS))],
+            'recipients.*.auth_method' => ['nullable', Rule::in(array_keys(Recipient::AUTH_METHODS))],
+            // Várias formas de autenticação (28/11/2026): a lista; a combinação passa por Recipient::normalizeAuth.
+            'recipients.*.auth_methods' => ['nullable', 'array', 'max:'.count(Recipient::AUTH_METHODS)],
+            'recipients.*.auth_methods.*' => ['string', Rule::in(array_keys(Recipient::AUTH_METHODS))],
+            'recipients.*.require_tax_id' => ['nullable', 'boolean'],
+            'recipients.*.contact_id' => ['nullable', 'integer'],
+            'recipients.*.save_contact' => ['nullable', 'boolean'],
+            // Papéis ("assinar como"), rubrica de todas as páginas e documentos pedidos a quem assina.
+            'recipients.*.sign_as' => ['nullable', 'array', 'max:'.Recipient::MAX_SIGN_AS],
+            'recipients.*.sign_as.*' => ['string', Rule::in(array_keys(Recipient::SIGN_AS))],
+            'recipients.*.sign_as_label' => ['nullable', 'string', 'max:60'],
+            'recipients.*.initials' => ['nullable', 'boolean'],
+            'recipients.*.attachment_requests' => ['nullable', 'array', 'max:'.SignerAttachments::MAX_REQUESTS],
+            'recipients.*.attachment_requests.*.id' => ['nullable', 'string', 'max:20'],
+            'recipients.*.attachment_requests.*.name' => ['nullable', 'string', 'max:80'],
+            'recipients.*.attachment_requests.*.help' => ['nullable', 'string', 'max:200'],
+            'recipients.*.attachment_requests.*.required' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /**
+     * Destinatários sem o que a conta não tem.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array<int, array<string, mixed>>
+     */
+    protected function allowedRecipients(Envelope $envelope, array $items): array
+    {
+        // Sem a funcionalidade não se define nem troca código; remover um já existente (vindo de modelo/cópia ou
+        // de antes de mudar de plano) continua permitido, para o remetente não ficar com uma exigência que não vê.
+        if (! feature('access_code')) {
+            foreach ($items as &$r) {
+                if (! array_key_exists('access_code', $r) || $r['access_code'] !== null) {
+                    unset($r['access_code']);
+                }
+            }
+            unset($r);
+        }
+        // Documentos pedidos, com a mesma regra: sem a funcionalidade não se pede documento novo nem se muda um pedido;
+        // manter ou tirar os que já estavam (vindos de modelo/cópia ou de antes de mudar de plano) continua permitido.
+        if (! feature('signer_attachments')) {
+            $current = $envelope->recipients()->get()->keyBy('id');
+            foreach ($items as &$r) {
+                if (! array_key_exists('attachment_requests', $r)) {
+                    continue;
+                }
+                $before = ($prev = $current->get((int) ($r['id'] ?? 0))) ? collect(SignerAttachments::requests($prev))->keyBy('id') : collect();
+                $r['attachment_requests'] = collect($r['attachment_requests'] ?? [])
+                    ->map(fn ($a) => is_array($a) && is_string($a['id'] ?? null) ? $before->get($a['id']) : null)
+                    ->filter()->unique('id')->values()->all();
+            }
+            unset($r);
+        }
+
+        return $items;
+    }
+
+    /**
+     * Preparar guarda o rascunho sozinho, com o que estiver pela metade e sem conferir nada (a conferência é do envio), e só o
+     * rascunho: a correção de um envelope enviado e o modelo mudam só quando a pessoa manda (DraftVersion diz se outra aba já
+     * guardou outra coisa).
+     */
+    public function autosave(Request $request, Envelope $envelope, DraftVersion $versions): JsonResponse
+    {
+        $this->authorizeManage($envelope);
+        $from = $request->validate(DraftVersion::RULES);
+        $input = $request->except(array_keys(DraftVersion::RULES));
+        // O que ainda não vale (um prazo em branco, por exemplo) fica como estava, e o resto entra.
+        $rules = ['recipients.*.type' => ['nullable', Rule::in(array_keys(Recipient::TYPES))]] + $this->draftRules(true);
+        Arr::forget($input, array_keys(Validator::make($input, $rules)->errors()->messages()));
+        $data = Validator::make($input, $rules)->validate();
+        if (array_key_exists('recipients', $data)) {
+            $data['recipients'] = $this->allowedRecipients($envelope, $data['recipients']);
+        }
+
+        return DB::transaction(function () use ($envelope, $data, $from, $versions) {
+            if ($envelope->is_template || $envelope->lockStatus() !== 'created') {
+                return response()->json(['message' => 'Este envelope não é mais um rascunho'], 409);
+            }
+            if (! $versions->accepts($envelope->refresh(), $from)) {
+                return response()->json(['message' => 'Este rascunho mudou em outra aba'], 409);
+            }
+            $ids = array_key_exists('recipients', $data)
+                ? $this->service->syncRecipients($envelope, $data['recipients'], (bool) ($data['signing_order_enabled'] ?? $envelope->signing_order_enabled)) : null;
+            $envelope->update(Arr::except($data, 'recipients'));
+
+            return response()->json(['version' => $versions->saved($envelope, $from), 'ids' => $ids]);
+        });
     }
 
     /**
@@ -547,26 +660,45 @@ class EnvelopeController extends Controller
     {
         $this->authorizeManage($envelope);
         abort_if($envelope->is_template, 422);
-        $this->service->send($envelope);
 
-        return redirect()->route('envelopes.index', ['sender' => 'me'])->with('success', 'Envelope enviado.');
+        return $this->act(function () use ($envelope) {
+            $this->service->send($envelope);
+
+            return redirect()->route('envelopes.index', ['sender' => 'me'])->with('success', 'Envelope enviado.');
+        });
     }
 
     public function resend(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        $this->service->resend($envelope);
 
-        return back()->with('success', "\"{$envelope->subject}\" foi reenviado aos destinatários.");
+        return $this->act(function () use ($envelope) {
+            $held = $this->service->resend($envelope)['held'];
+
+            return back()->with('success', $held ?? "\"{$envelope->subject}\" foi reenviado aos destinatários.");
+        });
+    }
+
+    /** Ação do envelope sem campo na tela: o motivo da recusa sai no aviso do canto. */
+    protected function act(callable $action): RedirectResponse
+    {
+        try {
+            return $action();
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors())->with('error', collect($e->errors())->flatten()->first());
+        }
     }
 
     public function void(Request $request, Envelope $envelope)
     {
         $this->authorizeManage($envelope);
         $data = $request->validate(['reason' => ['required', 'string', 'max:200']], ['reason.required' => 'Informe o motivo da anulação.']);
-        $this->service->void($envelope, $data['reason']);
 
-        return back()->with('success', "\"{$envelope->subject}\" foi anulado.");
+        return $this->act(function () use ($envelope, $data) {
+            $this->service->void($envelope, $data['reason']);
+
+            return back()->with('success', "\"{$envelope->subject}\" foi anulado.");
+        });
     }
 
     /** Rascunho que ninguém mexeu: sem documento, sem destinatário preenchido e sem assunto ou nome de modelo. */
@@ -583,9 +715,12 @@ class EnvelopeController extends Controller
         $this->authorizeManage($envelope);
         abort_if($this->impersonating(), 403, 'O acesso como cliente é só para consulta.');
         abort_unless($recipient->envelope_id === $envelope->id, 404);
-        $this->service->remind($envelope, $recipient);
 
-        return back()->with('success', "Lembrete enviado a {$recipient->name}.");
+        return $this->act(function () use ($envelope, $recipient) {
+            $held = $this->service->remind($envelope, $recipient);
+
+            return back()->with('success', $held ?? "Lembrete enviado a {$recipient->name}.");
+        });
     }
 
     /**
@@ -610,9 +745,12 @@ class EnvelopeController extends Controller
     public function cancelCorrection(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        $this->service->cancelCorrection($envelope);
 
-        return redirect()->route('envelopes.show', $envelope)->with('success', 'Correção cancelada. Os destinatários podem assinar de novo.');
+        return $this->act(function () use ($envelope) {
+            $this->service->cancelCorrection($envelope);
+
+            return redirect()->route('envelopes.show', $envelope)->with('success', 'Correção cancelada. Os destinatários podem assinar de novo.');
+        });
     }
 
     /** Mover um envelope para uma pasta (ou tirar dela), pelo menu da linha, sem depender das ações em lote. */
@@ -623,7 +761,7 @@ class EnvelopeController extends Controller
         $data = $request->validate(['folder_id' => ['nullable', 'integer']]);
         $folderId = $data['folder_id'] ?? null;
         if ($folderId) {
-            abort_unless(feature('folders'), 403, 'Funcionalidade não disponível no seu plano.');
+            throw_unless(feature('folders'), new PlanLocked($u, 'folders'));
             if (! Folder::whereKey($folderId)->where('user_id', $u->id)->exists()) {
                 return back()->with('error', 'A pasta escolhida não existe mais. Atualize a página e tente de novo.');
             }
@@ -636,14 +774,19 @@ class EnvelopeController extends Controller
     public function correct(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        $this->service->correct($envelope);
 
-        return redirect()->route('envelopes.prepare', $envelope)->with('success', 'Faça as correções e envie novamente.');
+        return $this->act(function () use ($envelope) {
+            $this->service->correct($envelope);
+
+            return redirect()->route('envelopes.prepare', $envelope)->with('success', 'Faça as correções e envie novamente.');
+        });
     }
 
     public function duplicate(Envelope $envelope)
     {
         $this->authorizeView($envelope);
+        // Um modelo também não vira envelope por aqui sem Modelos no plano.
+        throw_if($envelope->is_template && ! feature('templates'), new PlanLocked(auth()->user(), 'templates'));
         $copy = $this->service->duplicate($envelope, auth()->user());
 
         return redirect()->route('envelopes.prepare', $copy)->with('success', 'Cópia criada como rascunho.');
@@ -660,14 +803,16 @@ class EnvelopeController extends Controller
     public function destroy(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        $this->service->destroy($envelope);
 
-        // Excluído a partir das próprias páginas (preparar, campos, detalhes), "voltar" cairia num 404: vai para a lista.
-        $previous = parse_url(url()->previous(), PHP_URL_PATH) ?: '';
-        $fromOwnPage = preg_match('#/envelopes/'.preg_quote((string) $envelope->getRouteKey(), '#').'(/|$)#', $previous) === 1;
-        $redirect = $fromOwnPage ? redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index') : back();
+        return $this->act(function () use ($envelope) {
+            $this->service->destroy($envelope);
+            // Excluído a partir das próprias páginas (preparar, campos, detalhes), "voltar" cairia num 404: vai para a lista.
+            $previous = parse_url(url()->previous(), PHP_URL_PATH) ?: '';
+            $fromOwnPage = preg_match('#/envelopes/'.preg_quote((string) $envelope->getRouteKey(), '#').'(/|$)#', $previous) === 1;
+            $redirect = $fromOwnPage ? redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index') : back();
 
-        return $redirect->with('success', $envelope->is_template ? 'Modelo excluído.' : 'Envelope excluído.');
+            return $redirect->with('success', $envelope->is_template ? 'Modelo excluído.' : 'Envelope excluído.');
+        });
     }
 
     /**
@@ -677,8 +822,6 @@ class EnvelopeController extends Controller
     public function bulk(Request $request)
     {
         $u = $request->user();
-        // Sem conta (Superadmin da plataforma) não há tenant: a consulta alcançaria os envelopes de todas as contas.
-        abort_unless($u->account_id, 403, 'Os envelopes pertencem a uma conta.');
         $data = $request->validate([
             'action' => ['required', Rule::in(['delete', 'move'])],
             'ids' => ['required', 'array', 'max:500'],
@@ -688,7 +831,7 @@ class EnvelopeController extends Controller
         $folderId = $data['action'] === 'move' && ! empty($data['folder_id']) ? (int) $data['folder_id'] : null;
         if ($folderId) {
             // Pôr numa pasta é das Pastas (a tela só mostra "Mover para pasta" com elas); tirar da pasta segue permitido.
-            abort_unless(feature('folders'), 403, 'Funcionalidade não disponível no seu plano.');
+            throw_unless(feature('folders'), new PlanLocked($u, 'folders'));
             // Pasta excluída, de outra pessoa ou inexistente: nada muda (antes, os envelopes saíam da pasta em que estavam).
             if (! Folder::whereKey($folderId)->where('user_id', $u->id)->exists()) {
                 return back()->with('error', 'A pasta escolhida não existe mais. Atualize a página e tente de novo.');
@@ -711,19 +854,21 @@ class EnvelopeController extends Controller
                 $skipped++;
             }
         }
-        // Nada alterado (só envelopes de colegas, ou já alterados em outra aba): erro, e não o sucesso "0 envelope(s)".
+        // Nada alterado (só envelopes de colegas, ou já alterados em outra aba): erro, e não o sucesso com zero.
         if (! $done && ! $skipped) {
             return back()->with('error', 'Nenhum envelope foi alterado: só quem enviou o envelope ou um administrador da conta pode alterá-lo. Atualize a página e confira.');
         }
-        $done = count($done);
-        $msg = match ($data['action']) {
-            'delete' => "{$done} envelope(s) excluído(s).", 'move' => "{$done} envelope(s) movido(s)."
+        $verb = $data['action'] === 'delete' ? 'excluído' : 'movido';
+        $msg = match (count($done)) {
+            0 => "Nenhum envelope {$verb}.",
+            1 => "1 envelope {$verb}.",
+            default => count($done)." envelopes {$verb}s.",
         };
         if ($skipped) {
             $msg .= $skipped === 1 ? ' 1 em curso não foi alterado (anule antes).' : " {$skipped} em curso não foram alterados (anule antes).";
         }
 
-        return back()->with('success', $msg);
+        return back()->with($done ? 'success' : 'error', $msg);
     }
 
     /**
@@ -748,9 +893,12 @@ class EnvelopeController extends Controller
             abort_unless($file, 404);
         } else {
             $file = $package->file($envelope, $kind);
-            abort_unless($file, 404, $kind === 'timestamp' ? 'O carimbo do tempo ainda não foi emitido.' : 'O certificado ainda não está disponível.');
+            abort_unless($file, 404, $kind === 'timestamp' ? 'O carimbo do tempo ainda não foi emitido.' : 'O comprovante ainda não está disponível.');
         }
-        app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
+        // No "acessar como", quem baixou foi a equipe: fica em Atividades, e a trilha não diz que foi o cliente.
+        $this->impersonating()
+            ? ActivityLog::record('envelope_downloaded', $envelope, ['arquivo' => $kind])
+            : app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
 
         return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => Downloads::disposition($file['name'])]);
     }

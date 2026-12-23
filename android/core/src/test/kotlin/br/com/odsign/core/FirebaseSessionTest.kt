@@ -2,11 +2,13 @@ package br.com.odsign.core
 
 import br.com.odsign.core.api.ApiClient
 import br.com.odsign.core.api.ApiError
+import br.com.odsign.core.api.EndedSession
 import br.com.odsign.core.api.FirebaseSession
 import br.com.odsign.core.api.HttpRequest
 import br.com.odsign.core.api.HttpResponse
 import br.com.odsign.core.api.HttpTransport
 import br.com.odsign.core.api.MemoryFirebaseSessionStore
+import br.com.odsign.core.api.NetworkException
 import br.com.odsign.core.models.AuthResult
 import br.com.odsign.core.models.DeviceUpdate
 import kotlinx.coroutines.test.runTest
@@ -50,6 +52,27 @@ class FirebaseSessionTest {
         ApiClient(base, transport, "ODSign-Android/1.3.0", store, { now }) { token }
 
     private val required = 401 to """{"message":"Sua sessão precisa ser renovada.","code":"firebase_session"}"""
+
+    /** Encerrar depois a sessão que já saiu do aparelho: com o token e a sessão do Firebase dela, sem mexer na de agora. */
+    @Test
+    fun endedSessionIsClosedWithItsOwnTokens() = runTest {
+        val current = FirebaseSession("id-de-agora", "rt", now + 3_000_000)
+        val left = EndedSession("ods_que_saiu", FirebaseSession("id-que-saiu", "rt-que-saiu", now + 3_000_000))
+        val store = MemoryFirebaseSessionStore(current)
+        for ((status, done) in listOf(204 to true, 401 to true, 404 to true, 403 to false, 429 to false, 503 to false)) {
+            val transport = ScriptedTransport(mapOf("sessions/current" to listOf(status to "{}")))
+            assertEquals("$status", done, client(transport, store).end(left))
+            val request = transport.to("sessions/current").first()
+            assertEquals("DELETE", request.method)
+            assertEquals("Bearer ods_que_saiu", request.header("Authorization"))
+            assertEquals("id-que-saiu", request.header(ApiClient.FIREBASE_TOKEN))
+        }
+        val offline = HttpTransport { throw NetworkException("sem rede", offline = true) }
+        assertEquals("sem rede, tenta de novo depois", false, client(offline, store).end(left))
+        assertEquals(current, store.session)
+        assertEquals(EndedSession("ods_token", current), client(offline, store).currentSession())
+        assertNull(client(offline, store, token = null).currentSession())
+    }
 
     @Test
     fun withoutTheStoreTheAppIsTheOldOne() = runTest {
@@ -123,6 +146,40 @@ class FirebaseSessionTest {
         client(transport, store).notificationSummary()
         assertNull(store.session)
         assertNull(transport.to("notifications/summary").last().header(ApiClient.FIREBASE_TOKEN))
+    }
+
+    /**
+     * Muitos pedidos, o servidor fora ou uma resposta estranha na renovação passam: a sessão continua guardada, e a renovação
+     * vale na tentativa seguinte.
+     */
+    @Test
+    fun refreshThatFailsForAWhileKeepsTheSession() = runTest {
+        val session = FirebaseSession("id-velho", "rt-velho", now + 600_000)
+        val summary = 200 to """{"data":{"unseen":0,"unread":3}}"""
+        val failures = listOf(
+            (429 to """{"message":"Muitas tentativas. Aguarde um minuto."}""") to ApiError.RateLimited("Muitas tentativas. Aguarde um minuto."),
+            (503 to """{"message":"Em manutenção."}""") to ApiError.Server(503, "O servidor não respondeu como esperado. Tente de novo em instantes."),
+            (403 to """{"message":"Acesso suspenso.","code":"inactive"}""") to ApiError.Inactive("Acesso suspenso."),
+            (200 to "<html></html>") to ApiError.Decoding("auth/firebase/refresh"),
+        )
+        for ((answer, expected) in failures) for (stored in listOf(session, session.copy(expiresAtMillis = now + 30_000))) {
+            val store = MemoryFirebaseSessionStore(stored)
+            val transport = ScriptedTransport(
+                mapOf(
+                    "notifications/summary" to listOf(if (stored == session) required else summary, summary),
+                    "auth/firebase/refresh" to listOf(answer, 200 to fixture("firebase-refreshed")),
+                ),
+            )
+            val api = client(transport, store)
+            try {
+                api.notificationSummary()
+                fail("${answer.first}: devia mostrar o erro")
+            } catch (error: ApiError) {
+                assertEquals(expected, error)
+            }
+            assertEquals("${answer.first}", stored, store.session)
+            assertEquals(3, api.notificationSummary().unread)
+        }
     }
 
     @Test

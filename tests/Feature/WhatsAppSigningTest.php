@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendWhatsAppSigningDocument;
 use App\Models\Account;
 use App\Models\AuditEvent;
 use App\Models\Contact;
@@ -11,6 +12,7 @@ use App\Models\Integration;
 use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappSigning;
@@ -20,15 +22,19 @@ use App\Services\FeatureManager;
 use App\Services\IntegrationConfigurator;
 use App\Services\SigningService;
 use App\Services\Storage\DocumentStorage;
+use App\Services\Storage\DocumentStorageException;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Services\WhatsApp\WhatsAppSigning as SigningFlow;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Concerns\RunsTheQueue;
 use Tests\TestCase;
 
 /**
@@ -38,6 +44,8 @@ use Tests\TestCase;
  */
 class WhatsAppSigningTest extends TestCase
 {
+    use RunsTheQueue;
+
     protected const SECRET = 'segredo-do-app';
 
     protected const FLOW_ID = '123456789012345';
@@ -59,7 +67,7 @@ class WhatsAppSigningTest extends TestCase
         ]]);
         app(IntegrationConfigurator::class)->apply();
         $recommended = WhatsAppActions::recommended();
-        foreach (['signing_invite' => 'odsign_convite', 'signing_reminder' => 'odsign_lembrete', 'envelope_completed' => 'odsign_concluido', 'signing_whatsapp' => 'odsign_assinar', 'signing_whatsapp_signed' => 'odsign_assinado'] as $action => $name) {
+        foreach (['signing_invite' => 'odsign_convite', 'signing_reminder' => 'odsign_lembrete', 'envelope_completed' => 'odsign_concluido_v2', 'signing_whatsapp' => 'odsign_assinar_v2', 'signing_whatsapp_signed' => 'odsign_assinado'] as $action => $name) {
             $built = TemplateBuilder::build(['name' => $name, 'language' => 'pt_BR'] + $recommended[$name], '4::exemplo');
             $t = WhatsappTemplate::create(['meta_id' => (string) crc32($name), 'name' => $name, 'language' => 'pt_BR', 'category' => 'UTILITY', 'status' => 'APPROVED', 'components' => $built['payload']['components'], 'variables' => $built['variables']]);
             $def = WhatsAppActions::get($action);
@@ -149,18 +157,37 @@ class WhatsAppSigningTest extends TestCase
         return end($this->sent) ?: [];
     }
 
+    /** A Meta responde 503 enquanto $down for verdadeiro (ou por esse número de vezes, para o modelo $only). */
+    protected function metaThatFails(bool|int &$down, ?string $only = null): void
+    {
+        $this->fakeMeta(['graph.facebook.com/v27.0/222/messages*' => function (HttpRequest $r) use (&$down, $only) {
+            if ($down && ($only === null || ($r['template']['name'] ?? '') === $only)) {
+                $down = is_int($down) ? $down - 1 : $down;
+
+                return Http::response(['error' => ['code' => 131016, 'message' => 'Service unavailable']], 503);
+            }
+            $this->sent[] = $r->data();
+
+            return Http::response(['contacts' => [['wa_id' => '5511987654321']], 'messages' => [['id' => 'wamid.OUT'.(count($this->sent) + 1)]]]);
+        }]);
+    }
+
     // ---------------------------------------------------------------- modelos
 
     public function test_template_with_document_header_and_quick_replies_is_built_and_sent_with_the_pdf(): void
     {
-        $built = TemplateBuilder::build(['name' => 'odsign_assinar', 'language' => 'pt_BR'] + WhatsAppActions::recommended()['odsign_assinar'], '4::h');
-        $this->assertSame([], TemplateBuilder::problems(WhatsAppActions::recommended()['odsign_assinar']));
+        $built = TemplateBuilder::build(['name' => 'odsign_assinar_v2', 'language' => 'pt_BR'] + WhatsAppActions::recommended()['odsign_assinar_v2'], '4::h');
+        // Nenhum recomendado de Utilidade diz "código" (a Meta lê como código de acesso) nem "certificado" (o nome é comprovante).
+        foreach (WhatsAppActions::recommended() as $name => $r) {
+            $this->assertSame([], TemplateBuilder::problems($r), $name);
+            $this->assertStringNotContainsString('certificado', mb_strtolower((string) ($r['body'] ?? '')), $name);
+        }
         $this->assertSame(['type' => 'HEADER', 'format' => 'DOCUMENT', 'example' => ['header_handle' => ['4::h']]], $built['payload']['components'][0]);
         $this->assertSame('BUTTONS', $built['payload']['components'][3]['type']);
         // Resposta rápida e link juntos não abrem no WhatsApp Desktop.
         $this->assertArrayHasKey('button_text', TemplateBuilder::problems(['category' => 'UTILITY', 'body' => 'Olá, {{nome}}. Documento para assinar no ODSign.', 'quick_replies' => ['Sim'], 'button_text' => 'Abrir']));
 
-        $t = new WhatsappTemplate(['name' => 'odsign_assinar', 'language' => 'pt_BR', 'category' => 'UTILITY', 'status' => 'APPROVED', 'components' => $built['payload']['components'], 'variables' => $built['variables']]);
+        $t = new WhatsappTemplate(['name' => 'odsign_assinar_v2', 'language' => 'pt_BR', 'category' => 'UTILITY', 'status' => 'APPROVED', 'components' => $built['payload']['components'], 'variables' => $built['variables']]);
         $def = WhatsAppActions::get('signing_whatsapp');
         $mapping = TemplateSchema::autoMapping($t, $def['variables']);
         $this->assertSame([], TemplateSchema::issues($t, 'UTILITY', $def['variables'], $mapping, $def));
@@ -182,7 +209,7 @@ class WhatsAppSigningTest extends TestCase
             ['type' => 'HEADER', 'format' => 'DOCUMENT', 'example' => ['header_handle' => ['https://scontent.whatsapp.net/exemplo.pdf?oh=1']]],
             ['type' => 'BODY', 'text' => $body],
             ['type' => 'FOOTER', 'text' => 'ODSign'],
-        ] + ($name === 'odsign_assinar' || str_contains($name, 'assinatura') ? [3 => ['type' => 'BUTTONS', 'buttons' => [['type' => 'QUICK_REPLY', 'text' => 'Assinar'], ['type' => 'QUICK_REPLY', 'text' => 'Recusar']]]] : [])]);
+        ] + (str_starts_with($name, 'odsign_assinar') || str_contains($name, 'assinatura') ? [3 => ['type' => 'BUTTONS', 'buttons' => [['type' => 'QUICK_REPLY', 'text' => 'Assinar'], ['type' => 'QUICK_REPLY', 'text' => 'Recusar']]]] : [])]);
     }
 
     public function test_synced_signing_template_without_saved_variables_is_mapped_right(): void
@@ -190,11 +217,14 @@ class WhatsAppSigningTest extends TestCase
         // Produção, 11/12/2026: o odsign_assinar veio da sincronização sem a correspondência, e o palpite deixava o
         // remetente e o código do documento em branco (associados à mão com o nome e o assunto).
         $def = WhatsAppActions::get('signing_whatsapp');
-        $text = TemplateBuilder::positional(WhatsAppActions::recommended()['odsign_assinar']['body'])[0];
+        // O aprovado com o texto de antes de 23/12/2026 vale até a Meta aprovar o novo.
+        $text = 'Olá, {{1}}. {{2}} enviou o documento *{{3}}* para você assinar. Código de verificação: {{4}}. Ao tocar em Assinar e confirmar com o seu CPF, você assina este documento eletronicamente, nos termos da MP 2.200-2/2001. Prazo: {{5}}. A confirmação abre no celular.';
         $expected = ['body.1' => 'nome', 'body.2' => 'remetente', 'body.3' => 'documento', 'body.4' => 'verificacao', 'body.5' => 'prazo'];
         $this->assertSame($expected, TemplateSchema::autoMapping($this->synced('odsign_assinar', $text), $def['variables']));
         // Com outro nome (sem o recomendado de referência), o palpite pelo texto chega ao mesmo resultado.
         $this->assertSame($expected, TemplateSchema::autoMapping($this->synced('minha_assinatura', $text), $def['variables']));
+        $new = TemplateBuilder::positional(WhatsAppActions::recommended()['odsign_assinar_v2']['body'])[0];
+        $this->assertSame(['body.1' => 'nome', 'body.2' => 'remetente', 'body.3' => 'documento', 'body.4' => 'prazo'], TemplateSchema::autoMapping($this->synced('odsign_assinar_v2', $new), $def['variables']));
         // Nas ações de código, "código de verificação" continua sendo o código.
         $code = new WhatsappTemplate(['category' => 'UTILITY', 'components' => [['type' => 'BODY', 'text' => 'Olá, {{1}}. Seu código de verificação é {{2}}. Não compartilhe.']]]);
         $this->assertSame(['body.1' => 'nome', 'body.2' => 'codigo'], TemplateSchema::autoMapping($code, WhatsAppActions::get('signing_code')['variables']));
@@ -232,7 +262,7 @@ class WhatsAppSigningTest extends TestCase
         $this->post(route('envelopes.send', $this->draft($this->sender())))->assertSessionHasNoErrors();
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/222/media') && $r->isMultipart() && ! $r->isJson()
             && str_contains($r->body(), 'name="messaging_product"') && str_contains($r->body(), 'application/pdf'));
-        $this->assertSame('odsign_assinar', $this->lastSent()['template']['name']);
+        $this->assertSame('odsign_assinar_v2', $this->lastSent()['template']['name']);
     }
 
     public function test_the_action_needs_the_flow_and_the_option_only_shows_when_everything_is_ready(): void
@@ -328,10 +358,10 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame($env->documents[0]->sha256, $sha);
         $this->assertSame([$sha, 'MIDIA1', 'sent'], [$signing->pdf_sha256, $signing->media_id, $signing->status]);
         $request = $this->lastSent();
-        $this->assertSame(['odsign_assinar', '+551187654321'], [$request['template']['name'], $request['to']]);
+        $this->assertSame(['odsign_assinar_v2', '+551187654321'], [$request['template']['name'], $request['to']]);
         $this->assertSame(['id' => 'MIDIA1', 'filename' => 'contrato.pdf'], $request['template']['components'][0]['parameters'][0]['document']);
         $this->assertSame(['odsign_assinar', 'odsign_recusar'], collect($request['template']['components'])->where('sub_type', 'quick_reply')->pluck('parameters.0.payload')->values()->all());
-        $this->assertContains(strtoupper(substr($sha, 0, 12)), collect($request['template']['components'][1]['parameters'])->pluck('text')->all());
+        $this->assertNotContains(strtoupper(substr($sha, 0, 12)), collect($request['template']['components'][1]['parameters'])->pluck('text')->all(), 'sem o código que não se confere em lugar nenhum');
         $this->assertFalse(WhatsappMessage::where('action', 'signing_invite')->exists(), 'sem o convite com link');
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'whatsapp_signing_sent')->where('document_sha256', $sha)->exists());
 
@@ -347,9 +377,10 @@ class WhatsAppSigningTest extends TestCase
         $token = $flow['interactive']['action']['parameters']['flow_token'];
         $this->assertSame(['confirming', 'Maria', '5511987654321'], [$signing->fresh()->status, $signing->fresh()->click_profile, $signing->fresh()->click_from]);
 
-        // 3. Resposta do Flow com outro token (de uma confirmação antiga): ignorada.
+        // 3. Resposta do Flow com outro token (de uma confirmação antiga): não assina, e a pessoa fica sabendo.
         $this->flowAnswer($this->wamid('signing_whatsapp_flow'), 'token-errado', '529.982.247-25', true, 'wamid.IN2');
         $this->assertSame('sent', $env->recipients[0]->fresh()->status);
+        $this->assertStringStartsWith('Esta confirmação não vale mais.', $this->lastSent()['text']['body']);
 
         // 4. CPF e aceite: assina, conclui e manda o PDF assinado na conversa.
         $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $token, '52998224725', true, 'wamid.IN3');
@@ -370,7 +401,8 @@ class WhatsAppSigningTest extends TestCase
         $this->assertFalse(WhatsappMessage::where('action', 'signing_whatsapp_document')->sole()->counts_quota);
         $this->assertFalse(WhatsappMessage::where('action', 'envelope_completed')->exists(), 'sem o aviso com link para quem assinou pelo WhatsApp');
         foreach (['whatsapp_signing_clicked', 'consented', 'tax_id_informed', 'signed', 'completed'] as $action) {
-            $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', $action)->exists(), $action);
+            $event = AuditEvent::where('envelope_id', $env->id)->where('action', $action)->sole();
+            $this->assertSame([null, null], [$event->ip, $event->user_agent], "{$action}: quem chama é o servidor da Meta, não a pessoa");
         }
 
         // 5. A Meta reenvia o mesmo webhook, ou a pessoa toca de novo em Assinar: nada muda, só a resposta curta.
@@ -379,6 +411,96 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame($before, WhatsappMessage::count());
         $this->click(WhatsappMessage::where('action', 'signing_whatsapp')->value('wamid'), 'odsign_assinar', 'wamid.IN4');
         $this->assertSame('Você já assinou este documento.', $this->lastSent()['text']['body']);
+    }
+
+    /** O remetente corrige a pessoa do envelope e envia de novo. */
+    protected function correct(User $sender, Envelope $env, array $person): void
+    {
+        $this->actingAs($sender)->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $this->put(route('envelopes.update', $env), ['send' => true, 'subject' => $env->subject, 'recipients' => [array_replace([
+            'id' => $env->recipients[0]->id, 'type' => 'signer', 'name' => 'Maria Teste', 'email' => null, 'phone' => '(11) 98765-4321', 'channel' => 'whatsapp', 'auth_methods' => ['whatsapp_sign'], 'routing_order' => 1,
+        ], $person)]])->assertSessionHasNoErrors();
+        auth()->logout();
+    }
+
+    protected function readReceipt(string $wamid): void
+    {
+        $this->signedPost(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => 'messages', 'value' => ['statuses' => [['id' => $wamid, 'status' => 'read', 'timestamp' => (string) now()->timestamp]]]]]]]]);
+    }
+
+    public function test_after_the_phone_is_corrected_only_the_new_number_answers(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($sender = $this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $first = $this->wamid('signing_whatsapp');
+        // No primeiro número, a confirmação e os motivos da recusa ficam abertos.
+        $this->click($first, 'odsign_assinar', 'wamid.IN1');
+        [$confirmation, $token] = [$this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token']];
+        $this->click($first, 'odsign_recusar', 'wamid.IN2');
+        [$reasons, $reason] = [$this->wamid('signing_whatsapp_reply'), $this->lastSent()['interactive']['action']['buttons'][0]['reply']['id']];
+
+        $this->correct($sender, $env, ['phone' => '(21) 97777-6666']);
+        $second = $this->wamid('signing_whatsapp');
+        $this->assertSame('+552177776666', $this->lastSent()['to']);
+        $trail = AuditEvent::where('envelope_id', $env->id)->count();
+
+        $this->flowAnswer($confirmation, $token, '529.982.247-25', true, 'wamid.IN3');
+        $this->incoming(['id' => 'wamid.IN4', 'type' => 'interactive', 'context' => ['id' => $reasons], 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => $reason, 'title' => 'x']]]);
+        $this->click($first, 'odsign_assinar', 'wamid.IN5');
+        $this->readReceipt($first);
+        $answers = array_slice($this->sent, -3);
+        $this->assertSame(['+551187654321'], array_values(array_unique(array_column($answers, 'to'))), 'a resposta vai para quem tocou, nunca para o número novo');
+        $this->assertSame(['Este pedido de assinatura não vale mais.'], array_values(array_unique(array_map(fn ($m) => $m['text']['body'], $answers))));
+        $this->assertSame(['sent', 'sent'], [$env->fresh()->status, $env->recipients[0]->fresh()->status]);
+        $this->assertSame($trail, AuditEvent::where('envelope_id', $env->id)->count(), 'nada do número antigo entra na trilha');
+        $this->assertNull(WhatsappSigning::sole()->read_at);
+
+        // O número novo lê, toca em Assinar, confirma e conclui.
+        $this->readReceipt($second);
+        $this->click($second, 'odsign_assinar', 'wamid.IN6');
+        $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token'], '529.982.247-25', true, 'wamid.IN7');
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertSame(1, AuditEvent::where('envelope_id', $env->id)->where('action', 'whatsapp_signing_read')->count());
+        $this->assertSame('+552177776666', collect($this->sent)->firstWhere('type', 'document')['to']);
+    }
+
+    public function test_the_confirmation_shows_the_role_and_the_one_opened_before_the_correction_is_not_accepted(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($sender = $this->sender(), ['sign_as' => ['witness']]);
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $request = $this->wamid('signing_whatsapp');
+        $this->click($request, 'odsign_assinar', 'wamid.IN1');
+        $this->assertStringStartsWith('Para assinar *Contrato de locação* como testemunha, confirme o seu CPF', $this->lastSent()['interactive']['body']['text']);
+        [$confirmation, $token] = [$this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token']];
+
+        $this->correct($sender, $env, ['sign_as' => ['surety']]);
+        $this->flowAnswer($confirmation, $token, '529.982.247-25', true, 'wamid.IN2');
+        $this->assertStringStartsWith('Esta confirmação não vale mais.', $this->lastSent()['text']['body']);
+        $this->assertSame('sent', $env->fresh()->status);
+
+        // O mesmo celular segue com o pedido que já tem na conversa e confirma no papel atual.
+        $this->click($request, 'odsign_assinar', 'wamid.IN3');
+        $this->assertStringStartsWith('Para assinar *Contrato de locação* como fiador, confirme o seu CPF', $this->lastSent()['interactive']['body']['text']);
+        $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token'], '529.982.247-25', true, 'wamid.IN4');
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertStringContainsString('como fiador', AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->value('description'));
+    }
+
+    public function test_a_correction_that_changes_nothing_for_the_person_keeps_the_open_confirmation(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($sender = $this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', 'wamid.IN1');
+        [$confirmation, $token] = [$this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token']];
+        $this->correct($sender, $env, []);
+        $this->flowAnswer($confirmation, $token, '529.982.247-25', true, 'wamid.IN2');
+        $this->assertSame('completed', $env->fresh()->status);
     }
 
     public function test_signed_document_goes_by_the_template_when_the_conversation_is_closed(): void
@@ -402,6 +524,29 @@ class WhatsAppSigningTest extends TestCase
         $signed = collect($this->sent)->firstWhere('template.name', 'odsign_assinado');
         $this->assertNotNull($signed, 'conversa fechada: vai o modelo');
         $this->assertNull(collect($this->sent)->firstWhere('type', 'document'));
+    }
+
+    /** Com a Meta oscilando, o documento assinado que saiu na terceira tentativa conta uma vez na cota. */
+    public function test_signed_document_tried_again_counts_once(): void
+    {
+        $this->ready();
+        $down = 2;
+        $this->metaThatFails($down, 'odsign_assinado');
+        $env = $this->draft($this->sender(), ['name' => 'Ana Primeira', 'routing_order' => 1]);
+        $env->update(['signing_order_enabled' => true]);
+        $second = $env->recipients()->create(['type' => 'signer', 'name' => 'Bruno Segundo', 'email' => 'bruno@example.com', 'routing_order' => 2, 'auth_methods' => ['link'], 'status' => 'created', 'account_id' => $env->account_id]);
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', 'wamid.IN1');
+        $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token'], '52998224725', true, 'wamid.IN2');
+        $before = WhatsappMessage::countingQuota($env->account_id)->count();
+        $this->travel(2)->days();
+        $this->useQueue();
+        app(SigningService::class)->finish($second->fresh()->setRelation('envelope', $env->fresh()));
+        for ($i = 0; $i < 6; $i++) {
+            $this->work();
+            $this->travel(3)->minutes();
+        }
+        $this->assertSame([0, 1, 1], [$down, collect($this->sent)->where('template.name', 'odsign_assinado')->count(), WhatsappMessage::countingQuota($env->account_id)->count() - $before]);
     }
 
     /** Foto de documento como a câmera manda (cartão claro com texto sobre a mesa escura). */
@@ -571,7 +716,7 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame([null, 'off'], array_column($modes['modes'], 'code'));
         $this->assertArrayNotHasKey('last', $modes);
         $count = Envelope::count();
-        $this->post(route('envelopes.store'), ['mode' => 'whatsapp'])->assertSessionHas('error');
+        $this->post(route('envelopes.store'), ['mode' => 'whatsapp'])->assertSessionHas('error', 'A assinatura pelo WhatsApp está indisponível: não está liberada para a sua conta.');
         $this->assertSame($count, Envelope::count());
 
         // Ligada: o item Aceite via WhatsApp cria o envelope no modo WhatsApp; o Enviar documento, no envio padrão.
@@ -621,7 +766,7 @@ class WhatsAppSigningTest extends TestCase
 
         $env->recipients[0]->update(['auth_methods' => ['whatsapp_sign']]);
         $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
-        $this->assertSame('odsign_assinar', $this->lastSent()['template']['name']);
+        $this->assertSame('odsign_assinar_v2', $this->lastSent()['template']['name']);
     }
 
     public function test_whatsapp_signature_accepts_the_personal_document_and_nothing_else(): void
@@ -690,6 +835,75 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame('completed', $env->recipients[0]->fresh()->status);
     }
 
+    /** O contato guardou o CPF de uma assinatura anterior, digitado errado: não é o que o remetente informou. */
+    public function test_cpf_saved_from_a_previous_signature_is_not_used_to_refuse(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $sender = $this->sender();
+        $contact = Contact::create(['account_id' => $sender->account_id, 'user_id' => $sender->id, 'name' => 'Maria Teste', 'phone' => '5511987654321']);
+        foreach (['111.444.777-35', '529.982.247-25'] as $i => $cpf) {
+            $env = $this->draft($sender, ['contact_id' => $contact->id]);
+            $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+            $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', "wamid.C{$i}");
+            $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token'], $cpf, true, "wamid.F{$i}");
+            $this->assertSame('completed', $env->fresh()->status, $cpf);
+            $this->assertSame('11144477735', $contact->fresh()->tax_id);
+        }
+    }
+
+    /** Dois toques em Assinar deixam duas confirmações iguais na conversa: a pessoa responde qualquer uma. */
+    public function test_any_of_the_confirmations_in_the_chat_is_valid(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $confirmations = [];
+        foreach (['wamid.A1', 'wamid.A2'] as $tap) {
+            $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', $tap);
+            $confirmations[] = [$this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token']];
+        }
+        // Confirmação que não é deste pedido: a pessoa é avisada, em vez de achar que assinou.
+        $this->flowAnswer($confirmations[1][0], 'outro-token', '52998224725', true, 'wamid.R0');
+        $this->assertStringContainsString('não vale mais', $this->lastSent()['text']['body']);
+        $this->assertSame('sent', $env->fresh()->status);
+
+        $this->flowAnswer($confirmations[0][0], $confirmations[0][1], '52998224725', true, 'wamid.R1');
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->flowAnswer($confirmations[1][0], $confirmations[1][1], '52998224725', true, 'wamid.R2');
+        $this->assertSame('Você já assinou este documento.', $this->lastSent()['text']['body']);
+        $this->assertSame(1, AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->count());
+    }
+
+    /** O banco cai no meio da confirmação: a nova tentativa da fila conclui a assinatura; se nenhuma conseguir, a pessoa é avisada. */
+    public function test_confirmation_interrupted_by_a_failure_is_finished_by_the_next_try(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        foreach ([1 => 'completed', 99 => 'sent'] as $failures => $status) {
+            config(['queue.default' => 'sync']);
+            $env = $this->draft($this->sender());
+            $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+            $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', "wamid.A{$failures}");
+            $token = $this->lastSent()['interactive']['action']['parameters']['flow_token'];
+            Recipient::updating(function (Recipient $r) use (&$failures) {
+                if ($r->isDirty('consent_at') && $failures-- > 0) {
+                    throw new \RuntimeException('conexão encerrada');
+                }
+            });
+            $this->useQueue();
+            $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $token, '52998224725', true, 'wamid.R'.$status);
+            for ($i = 0; $i < 6; $i++) {
+                $this->work();
+                $this->travel(6)->minutes();
+            }
+            $this->assertSame($status, $env->fresh()->status);
+            $failures = 0;
+        }
+        $this->assertStringContainsString('Não conseguimos registrar a sua resposta agora', $this->lastSent()['text']['body']);
+    }
+
     public function test_meta_failure_falls_back_to_the_invite_with_the_link(): void
     {
         $this->ready();
@@ -704,6 +918,177 @@ class WhatsAppSigningTest extends TestCase
         $this->assertFalse(WhatsappMessage::where('action', 'signing_whatsapp')->exists());
     }
 
+    /** O número não tem WhatsApp (a situação chega depois do aceite): o remetente é avisado, como no convite com o link. */
+    /** A tentativa que não saiu não conta na cota nem segura o Reenviar: anulado o envelope, nada conta; desistida a correção, o pedido sai de novo. */
+    public function test_a_request_tried_again_counts_once_and_survives_a_correction(): void
+    {
+        $this->ready();
+        $down = true;
+        $this->metaThatFails($down);
+        $sender = $this->sender();
+        [$voided, $corrected] = [$this->draft($sender), $this->draft($sender)];
+        $this->useQueue();
+        $quota = fn () => WhatsappMessage::countingQuota($sender->account_id)->count();
+        foreach ([$voided, $corrected] as $env) {
+            $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        }
+        $this->work();
+        $down = false;
+        $this->post(route('envelopes.void', $voided), ['reason' => 'Enviado por engano'])->assertSessionHasNoErrors();
+        $this->post(route('envelopes.correct', $corrected))->assertSessionHasNoErrors();
+        $this->travel(10)->minutes();
+        $this->work();
+        $this->assertSame([0, 0], [count($this->sent), $quota()]);
+
+        $this->post(route('envelopes.correct.cancel', $corrected))->assertSessionHasNoErrors();
+        $this->work();
+        $this->assertSame(['odsign_assinar_v2'], array_column(array_column($this->sent, 'template'), 'name'));
+        $this->assertSame(1, $quota());
+    }
+
+    public function test_request_that_was_not_delivered_reaches_the_sender(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->signedPost(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => 'messages', 'value' => ['statuses' => [
+            ['id' => $this->wamid('signing_whatsapp'), 'status' => 'failed', 'timestamp' => (string) now()->timestamp, 'errors' => [['code' => 131026, 'title' => 'Message undeliverable']]],
+        ]]]]]]])->assertOk();
+        $this->artisan('notifications:sweep')->run();
+        $this->assertSame(1, UserNotification::where('user_id', $env->sender_id)->where('type', 'envelope.delivery_failed')->count());
+    }
+
+    /** O PDF não pôde ser lido em nenhuma tentativa: sai o convite com o link pessoal, e ninguém fica esperando. */
+    public function test_request_whose_document_cannot_be_read_becomes_the_invite_with_the_link(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $this->useQueue();
+        $env = $this->draft($this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->mock(DocumentStorage::class, fn ($m) => $m->shouldReceive('get')->andThrow(new DocumentStorageException('fora do ar')));
+        for ($i = 0; $i < 5; $i++) {
+            $this->work();
+            $this->travel(11)->minutes();
+        }
+        $this->assertSame(['odsign_convite'], array_map(fn ($m) => $m['template']['name'], $this->sent));
+        $this->artisan('notifications:sweep')->run();
+        $this->assertSame(0, UserNotification::where('user_id', $env->sender_id)->where('type', 'envelope.delivery_failed')->count());
+    }
+
+    /** A Meta recusa o PDF assinado, no arquivo ou na mensagem: quem assinou recebe o aviso com o link. */
+    public function test_signed_document_the_meta_refuses_becomes_the_notice_with_the_link(): void
+    {
+        $this->ready();
+        $refuse = null;
+        $this->fakeMeta([
+            'graph.facebook.com/v27.0/222/media*' => function () use (&$refuse) {
+                return $refuse === 'media' ? Http::response(['error' => ['code' => 131053, 'message' => 'Media upload error']], 400) : Http::response(['id' => 'MIDIA9']);
+            },
+            'graph.facebook.com/v27.0/222/messages*' => function (HttpRequest $r) use (&$refuse) {
+                $document = $r['type'] === 'document' || ($r['template']['name'] ?? '') === 'odsign_assinado';
+                if ($refuse === 'message' && $document) {
+                    return Http::response(['error' => ['code' => 131009, 'message' => 'Parameter value is not valid']], 400);
+                }
+                $this->sent[] = $r->data();
+
+                return Http::response(['contacts' => [['wa_id' => '5511987654321']], 'messages' => [['id' => 'wamid.'.Str::random(8)]]]);
+            },
+        ]);
+        foreach (['media', 'message'] as $case) {
+            [$refuse, $this->sent] = [null, []];
+            $env = $this->draft($this->sender());
+            $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+            $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', "wamid.{$case}1");
+            $token = $this->lastSent()['interactive']['action']['parameters']['flow_token'];
+            $refuse = $case;
+            $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $token, '529.982.247-25', true, "wamid.{$case}2");
+            $this->assertSame('completed', $env->fresh()->status);
+            $this->assertSame(['odsign_assinar_v2', 'odsign_concluido_v2'], collect($this->sent)->pluck('template.name')->filter()->values()->all(), $case);
+            $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'copy_sent')->exists());
+        }
+    }
+
+    /**
+     * A Meta recebeu o pedido e não respondeu a tempo, ou a resposta veio sem o ID da mensagem (vazia, a página de um
+     * intermediário): nada é mandado de novo, e a situação que chega confirma o envio.
+     */
+    public function test_unanswered_send_is_not_repeated_and_the_status_of_meta_confirms_it(): void
+    {
+        $this->ready();
+        $tries = [];
+        $answer = null;
+        $this->fakeMeta(['graph.facebook.com/v27.0/222/messages*' => function (HttpRequest $r) use (&$tries, &$answer) {
+            $tries[] = $r['biz_opaque_callback_data'];
+
+            return $answer === null ? throw new ConnectionException('cURL error 28: Operation timed out after 20001 milliseconds') : Http::response($answer);
+        }]);
+        $status = fn (string $mark, string $wamid) => $this->signedPost(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => 'messages', 'value' => ['statuses' => [
+            ['id' => $wamid, 'status' => 'delivered', 'timestamp' => (string) now()->timestamp, 'biz_opaque_callback_data' => $mark],
+        ]]]]]]])->assertOk();
+        $trail = fn (Envelope $e) => AuditEvent::where('envelope_id', $e->id)->whereNotNull('recipient_id')->orderBy('id')->pluck('action')->all();
+
+        // O pedido com o PDF (o convite com o link seria o segundo) e o convite comum.
+        foreach ([null, '', '<html>Em manutenção</html>', '{"messages":[{"message_status":"accepted"}]}'] as $i => $answer) {
+            foreach (['signing_whatsapp' => [['whatsapp_sign'], 'whatsapp_signing_sent'], 'signing_invite' => [['link'], 'whatsapp_sent']] as $action => [$auth, $event]) {
+                $env = $this->draft($this->sender(), ['auth_methods' => $auth]);
+                $tries = [];
+                $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+                $m = WhatsappMessage::where('envelope_id', $env->id)->sole();
+                $this->assertSame([$action, 'uncertain', ["odsign:{$m->id}"], []], [$m->action, $m->status, $tries, $trail($env)], (string) $answer);
+
+                $status($tries[0], "wamid.{$action}{$i}");
+                $this->assertSame(['delivered', "wamid.{$action}{$i}"], [$m->refresh()->status, $m->wamid]);
+                $this->assertSame(['sent', $event], $trail($env));
+                $status($tries[0], "wamid.{$action}{$i}");
+                $this->assertCount(2, $trail($env));
+            }
+        }
+    }
+
+    /** Lembrar quem assina pelo WhatsApp: a resposta segue o caminho do aviso, também o do convite com o link, de reserva. */
+    public function test_reminder_says_what_happens_with_the_request(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $sender = $this->sender();
+        $env = $this->draft($sender);
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $remind = function () use ($env) {
+            app(WhatsAppService::class)->forget();
+            $this->travel(10)->minutes();
+
+            return $this->post(route('envelopes.recipients.remind', [$env, $env->recipients[0]]));
+        };
+        $remind()->assertSessionHas('success', 'Lembrete enviado a Maria Teste.');
+        $this->assertSame('odsign_assinar_v2', $this->lastSent()['template']['name']);
+        WhatsappTemplate::where('name', 'odsign_assinar_v2')->update(['status' => 'PAUSED']);
+        $remind()->assertSessionHas('success', 'Lembrete enviado a Maria Teste.');
+        $this->assertSame('odsign_lembrete', $this->lastSent()['template']['name']);
+
+        WhatsappTemplate::query()->update(['status' => 'PAUSED']);
+        $remind()->assertSessionHas('error', 'O lembrete não saiu para Maria Teste. Por WhatsApp: não conseguimos enviar agora. Reenvie mais tarde, corrija a forma de envio ou copie o link de assinatura no envelope.');
+        WhatsappTemplate::query()->update(['status' => 'APPROVED']);
+        $sender->account->plan->update(['max_whatsapp_month' => 3]);
+        $remind()->assertSessionHas('error', 'O lembrete não saiu para Maria Teste. Por WhatsApp: a cota do mês acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.');
+        $this->assertCount(3, $this->sent);
+    }
+
+    /** O pedido que a versão anterior deixou na fila leva o nome do aviso, e o envio já está na trilha: só falta o registro do WhatsApp. */
+    public function test_request_queued_by_the_previous_version_is_recorded_once(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $trail = fn () => AuditEvent::where('recipient_id', $env->recipients[0]->id)->orderBy('id')->pluck('action')->all();
+        $this->assertSame(['sent', 'whatsapp_signing_sent'], $trail());
+
+        SendWhatsAppSigningDocument::dispatchSync('request', $env->recipients[0]->id, $env->recipients[0]->fresh()->issueToken(), 'Convite');
+        $this->assertSame(['sent', 'whatsapp_signing_sent', 'whatsapp_signing_sent'], $trail());
+    }
+
     public function test_the_link_page_still_works_as_the_personal_link(): void
     {
         $this->ready();
@@ -714,5 +1099,32 @@ class WhatsAppSigningTest extends TestCase
         $token = $r->issueToken(keepCurrent: true);
 
         $this->get(route('signing.show', $token))->assertOk()->assertInertia(fn ($p) => $p->where('auth.method', 'link'));
+    }
+
+    /** Textos novos (23/12/2026): vão à análise com um nome novo, e o modelo aprovado continua enviando até a equipe trocar. */
+    public function test_the_new_texts_go_to_review_without_stopping_the_approved_ones(): void
+    {
+        $this->ready();
+        foreach (['odsign_assinar', 'odsign_concluido'] as $old) {
+            WhatsappTemplate::where('name', "{$old}_v2")->update(['name' => $old, 'meta_id' => (string) crc32($old)]);
+        }
+        Http::fake(['graph.facebook.com/v27.0/111/message_templates*' => fn ($r) => Http::response(['id' => (string) crc32($r['name']), 'status' => 'PENDING', 'category' => $r['category']]),
+            'graph.facebook.com/v27.0/333/uploads*' => Http::response(['id' => 'upload:EXEMPLO']),
+            'graph.facebook.com/v27.0/upload:EXEMPLO*' => Http::response(['h' => '4::exemplo']),
+            'graph.facebook.com/v27.0/111/flows*' => fn (HttpRequest $r) => $r->method() === 'GET' ? Http::response(['data' => []]) : Http::response(['id' => '777000111222', 'success' => true, 'validation_errors' => []]),
+            'graph.facebook.com/*' => Http::response(['error' => ['message' => 'indisponível', 'code' => 1]], 500)]);
+        $this->actingAs(User::factory()->superadmin()->create())->post(route('superadmin.whatsapp.templates.recommended'));
+
+        $this->assertSame(['odsign_assinar_v2', 'odsign_concluido_v2'], WhatsappTemplate::where('status', 'PENDING')->where('name', '!=', 'odsign_codigo')->orderBy('name')->pluck('name')->all());
+        $wa = app(WhatsAppService::class);
+        $used = fn (string $action) => WhatsappAction::with('template')->find($action)->template->name;
+        $this->assertSame([true, true, 'odsign_assinar', 'odsign_concluido'], [$wa->ready('signing_whatsapp'), $wa->ready('envelope_completed'), $used('signing_whatsapp'), $used('envelope_completed')]);
+        // Aprovados, continuam os de antes até a troca em Mensagens.
+        WhatsappTemplate::where('status', 'PENDING')->update(['status' => 'APPROVED']);
+        $wa->autoLink();
+        $this->assertSame('odsign_assinar', $used('signing_whatsapp'));
+        $new = WhatsappTemplate::firstWhere('name', 'odsign_assinar_v2');
+        $def = WhatsAppActions::get('signing_whatsapp');
+        $this->assertSame([], TemplateSchema::issues($new, 'UTILITY', $def['variables'], TemplateSchema::autoMapping($new, $def['variables']), $def));
     }
 }

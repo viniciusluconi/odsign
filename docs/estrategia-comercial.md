@@ -1,33 +1,39 @@
-# Estratégia comercial (lançamento em 10/11/2026; catálogo revisto em 23/11/2026; conferido na produção em 02/12/2026)
+# Estratégia comercial (lançamento em 10/11/2026; catálogo revisto em 23/11/2026; conferido na produção em 22/12/2026)
 
 O catálogo vale a partir do **Superadmin › Planos** (fonte da verdade: o site, o app e a contratação leem os planos de lá,
-`App\Services\Billing\PlanCatalog`). O `database/seeders/PlanCatalogSeeder.php` repete o catálogo à venda só para as
-instalações novas: cria o que falta e nunca muda um valor. O plano **Interno** nunca é alterado.
+`App\Services\Billing\PlanCatalog`). O `database/seeders/PlanCatalogSeeder.php` só serve às instalações novas, com os
+preços e os limites que estavam à venda em 23/12/2026: cria o que falta e nunca muda um valor. O plano
+**Interno** nunca é alterado.
 
-## Catálogo na produção (conferido em 02/12/2026)
+## Catálogo na produção (conferido em 22/12/2026)
 
-O Superadmin › Planos mudou depois da revisão de 23/11/2026 (a tabela da seção seguinte fica como histórico). Valores
-lidos da API pública (`/api/public/plans`) em 02/12/2026:
+O Superadmin › Planos mudou depois da revisão de 23/11/2026 (a seção seguinte fica como histórico). Valores lidos da API
+pública (`/api/public/plans`) e conferidos em 22/12/2026:
 
 | | Starter | Team | Business | Corporate | Enterprise |
 |---|---|---|---|---|---|
 | Preço de tabela | grátis (365 dias, só no cadastro) | R$ 23,80/mês | R$ 59,51/mês | R$ 141,67/mês | R$ 226,19/mês |
 | Com o desconto do plano (16%) | — | **R$ 19,99/mês** | **R$ 49,99/mês** | **R$ 119,00/mês** | **R$ 190,00/mês** |
 | Envelopes/mês | 5 | 20 | 60 | 120 | 300 |
-| WhatsApp/mês | **30** (02/12/2026) | ilimitado | ilimitado | ilimitado | ilimitado |
-| SMS/mês | 0 | 0 | 0 | 0 | 0 |
+| WhatsApp/mês | ilimitado | ilimitado | ilimitado | ilimitado | ilimitado |
+| SMS/mês | ilimitado | ilimitado | ilimitado | ilimitado | ilimitado |
+| Formas de autenticação | todas, menos o código de acesso | todas | todas | todas | todas |
 
-- **WhatsApp no gratuito (decisão do dono, 02/12/2026):** o Starter estava com o WhatsApp ilimitado na produção (a
+- WhatsApp e SMS são ilimitados nos cinco planos, e o site volta sozinho a mostrar "WhatsApp ilimitado" e "SMS ilimitado"
+  em todos os cartões.
+- **WhatsApp no gratuito, histórico (decisão do dono de 02/12/2026, já substituída):** o Starter estava com o WhatsApp ilimitado na produção (a
   migração de 30/11/2026 tinha posto 0; alguém o mudou no Superadmin). Passou a **30 mensagens por mês**, para quem
   experimenta sentir o diferencial (convite, lembrete e concluído pelo WhatsApp em uns 5 a 7 envelopes) com o custo
   limitado a cerca de R$ 1 por conta por mês. Consequência: como o WhatsApp deixou de ser ilimitado em **todos** os
   planos, o site e Plano e cobrança param sozinhos de mostrar o destaque "Usuários e WhatsApp ilimitados em todos os
   planos" (item 5 das táticas) e passam a mostrar só "Usuários ilimitados" nesse lugar; os pagos seguem com
-  "WhatsApp ilimitado" nos cartões.
-- Os preços e envelopes dos pagos acima são os da produção; o `PlanCatalogSeeder` (instalações novas) ainda repete o
-  catálogo de 23/11/2026.
+  "WhatsApp ilimitado" nos cartões. Em 22/12/2026, o Superadmin › Planos estava com WhatsApp e SMS sem limite em todos os
+  planos, o Starter inclusive. **Decisão de 23/12/2026: o gratuito volta a ter teto, de 30 WhatsApp e 30 SMS por mês**; falta mudar
+  na produção, em Superadmin › Planos (`docs/pendencias.md`, item 22). O teto vale também nos códigos (`docs/integracoes/sms.md`).
+- O `PlanCatalogSeeder` e a migração `2026_12_24_100006` (só em instalação ainda sem contas) trazem estes preços e limites, com o teto
+  do gratuito, as **ações em lote em todos os planos** e sem os destaques "Suporte com Agente IA" e "Volume sob medida" (23/12/2026).
 
-## Catálogo à venda (23/11/2026, aplicado na produção no mesmo dia)
+## Catálogo de 23/11/2026 (histórico)
 
 Revisto com a pesquisa de mercado da seção 1: os mesmos preços com mais envelopes, recursos básicos descendo para os
 planos de baixo e o **Enterprise**, novo, no topo. Usuários, WhatsApp e armazenamento seguem ilimitados em todos os
@@ -82,10 +88,11 @@ lembretes, modelos e webhooks; só o Corporate com tudo.
   Corporativo (a partir de R$ 2.000). O do ODSign é contratável online, com preço publicado e 1.000 envelopes; acima
   disso, a equipe combina o volume (limite personalizado em Superadmin › Contas e assinatura definida em Cobranças).
 - **Starter grátis por 1 ano** (decisão de 30/11/2026; antes, porta de entrada de 30 dias, de 13/11/2026): 5 envelopes (10 até 11/12/2026)
-  por mês, só envio por e-mail (WhatsApp e SMS 0) e autenticação só por link pessoal, assinatura na tela e código
-  por e-mail (documento pessoal, selfie e código de acesso ficam nos pagos, com cadeado). A migration
+  por mês, só envio por e-mail (WhatsApp e SMS 0 na decisão; os limites de hoje estão na tabela do início) e autenticação só
+  por link pessoal, assinatura na tela e código por e-mail (documento pessoal, selfie e código de acesso ficam nos pagos, com
+  cadeado). A migration
   `2026_11_30_120000_free_plan_one_year` ajusta o Starter e estende as contas ainda nos dias grátis; no fim do ano, sem
-  plano pago, a conta é suspensa até contratar, como antes. O texto abaixo é o de 13/11/2026: 10 envelopes,
+  plano pago, o envio para até contratar (só ele, desde 23/12/2026). O texto abaixo é o de 13/11/2026: 10 envelopes,
   como os planos grátis da Autentique e da Assinafy, e os recursos básicos ligados para enviar documentos de verdade.
   Um plano grátis permanente, como o da ZapSign (3 por mês), o da Autentique e o da Assinafy (10 por mês), mudaria o
   cadastro, os avisos, o site e a central de ajuda (fora deste repositório): fica como decisão do dono.
@@ -189,7 +196,7 @@ Os degraus de upgrade são: **Rubrica → Firma** quando passa de 5 envelopes ou
 1. **Preço fundador:** os preços acima valem como lançamento. A assinatura grava o valor do momento da contratação (`subscriptions.value` e a assinatura no Asaas), então quem assinar agora mantém o preço quando a tabela subir. Tabela sugerida após o lançamento: Firma R$ 39,90 · Selo R$ 89,90 · Chancela R$ 199,90. Para subir, basta editar o preço em Superadmin › Planos.
 2. **Anual em destaque:** a mensagem é "2 meses grátis". O anual melhora o caixa e reduz cancelamento.
 3. **Migração de concorrente:** ofereça o 1º mês do Selo como cortesia (Superadmin › Cobranças, opção cortesia) ou um desconto fixo na assinatura (campo desconto) para quem trouxer uma fatura da ZapSign, Clicksign ou D4Sign.
-4. **Starter como porta de entrada, por 1 ano (decisão de 13/11/2026; 30 dias até 30/11/2026):** o cadastro ("Experimente grátis") cai direto no Starter, grátis por 1 ano (365 dias), uma vez por conta e sem renovação. No fim, ou a conta já contratou um plano pago ou é suspensa até contratar (o administrador entra só em Plano e cobrança; ao pagar, reativa). Aviso 3 dias antes e no fim, pelo sino e por e-mail. Não há volta ao Starter nem teste grátis depois dele.
+4. **Starter como porta de entrada, por 1 ano (decisão de 13/11/2026; 30 dias até 30/11/2026):** o cadastro ("Experimente grátis") cai direto no Starter, grátis por 1 ano (365 dias), uma vez por conta e sem renovação. No fim, ou a conta já contratou um plano pago ou para de enviar até contratar (só o envio, desde 23/12/2026; ao pagar, volta). Aviso 3 dias antes e no fim, pelo sino e por e-mail. Não há volta ao Starter nem teste grátis depois dele.
 5. **Comunicação:** destacar "armazenamento ilimitado", "avisos e códigos pelo WhatsApp inclusos" e "o dobro de envelopes pelo menor preço". Desde 14/11/2026, com usuários e WhatsApp ilimitados em todos os planos à venda, o destaque principal é **"Usuários e WhatsApp ilimitados em todos os planos"** (o site e Plano e cobrança mostram isso sozinhos enquanto valer para todos os planos à venda): Clicksign (5 e 10 usuários, R$ 15 por usuário extra), DocuSign (preço por usuário) e ZapSign (WhatsApp ilimitado só no plano Equipe) cobram por isso.
 6. **Desconto e teste grátis por plano (13/11/2026):** em Superadmin › Planos, cada plano tem **Desconto (%)** e **Teste grátis (dias)**. O desconto aparece no site e no app (selo com o percentual e o preço normal riscado) e vale para quem contratar enquanto ele estiver no plano, em todas as renovações; tirar o desconto depois não muda quem já assina (como o preço fundador). O teste grátis é sem cartão e um por conta: a conta usa o plano na hora, recebe o aviso 3 dias antes do fim e, sem assinar, volta ao Starter se os 30 dias dele ainda valerem; senão, é suspensa até contratar. Com o plano do cadastro (Configurações gerais) num plano com teste, toda conta nova já começa no teste.
 7. **Cupons de desconto (14/11/2026):** em Superadmin › Planos › **Cupons** (mesma permissão de Planos), cada cupom tem código (de 3 a 30 letras, números, hífen ou sublinhado), desconto, descrição interna, validade (início e fim, com hora de Brasília), limite de usos, planos e ciclos (nenhum marcado = todos; plano gratuito e o Interno ficam de fora) e a chave **Cupom ativo**. A pessoa informa o código na página de pagamento (**Tenho um cupom de desconto**, conferido na hora) ou chega por um link `/contratar/{plano}?cupom=CODIGO`. Regras decididas:
@@ -204,16 +211,16 @@ Os degraus de upgrade são: **Rubrica → Firma** quando passa de 5 envelopes ou
 
 8. **Página de planos: só o que muda (14/11/2026).** Inspirada nas páginas de preço de Clicksign, ZapSign, Autentique, DocuSign, Dropbox Sign, PandaDoc, Yousign e Zoho Sign: cartões com o público do plano, o preço, o número de envelopes em destaque, a caixa de destaque com o que é ilimitado (usuários e WhatsApp) e "Tudo do plano anterior, e mais" só com as funcionalidades que mudam; o que todo plano tem (envio de documentos, todas as formas de autenticação de quem assina, contatos, trilha de assinaturas, selo ICP-Brasil, verificação pública, API, armazenamento e as formas de entrar) fica em **Incluído em todos os planos**, como o "Each plan includes" da Yousign, e não aparece nos cartões nem no comparativo. Essas funcionalidades de base (`FeatureManager::BASE`) não são ligadas nem desligadas por plano. O comparativo mostra só o que muda (limites e funcionalidades), com o plano em destaque marcado, e as perguntas da página respondem as objeções de compra que as concorrentes respondem: o que conta como envelope, o que acontece quando os envelopes do mês acabam e se quem assina paga alguma coisa.
 
-9. **Indique e ganhe (02/12/2026):** cada conta tem um link de indicação (Configurações › Indique e ganhe). Quando a empresa que se cadastrou pelo link faz o **primeiro pagamento** de um plano pago, as duas ganham **1 mês grátis**: a próxima mensalidade de quem indicou e a do indicado (a seguinte à primeira paga) saem grátis; no plano anual, um mês (1/12) sai da próxima anuidade. Quem indica no Starter ganha quando assinar um plano pago. Sem limite de indicações por conta; uma recompensa por indicado; não vale a mesma pessoa ou empresa (CPF ou CNPJ, e-mail, domínio próprio de e-mail ou celular) nem pagamento estornado. Nasce desligado (funcionalidade `referral`); detalhes em `docs/modulos/contratacao-online.md`.
+9. **Indique e ganhe (02/12/2026):** cada conta tem um link de indicação (Configurações › Indique e ganhe). Quando a empresa que se cadastrou pelo link faz o **primeiro pagamento** de um plano pago, as duas ganham **1 mês grátis**: a próxima mensalidade de quem indicou e a do indicado (a seguinte à primeira paga) saem grátis; no plano anual, um mês (1/12) sai da próxima anuidade. Quem indica no Starter ganha quando assinar um plano pago. Sem limite de indicações por conta; uma recompensa por indicado; não vale a mesma pessoa ou empresa (CPF ou CNPJ, e-mail, domínio próprio de e-mail ou celular) nem pagamento estornado. Ligado para todos desde 02/12/2026 (funcionalidade `referral`); detalhes em `docs/modulos/contratacao-online.md`.
 
 ## 7. Riscos e pendências
 
-- **Cadastro público:** existe desde 10/11/2026 (`/cadastro`, no padrão do trial do DocuSign, com um código antes de criar a conta: por SMS até 07/12/2026 e, desde então, só por e-mail, sem pedir o celular); as novas contas entram direto no plano escolhido em Configurações gerais (desde 13/11/2026, o Starter, com 30 dias grátis); quem escolheu um plano no site cai depois em Plano e cobrança com ele selecionado. Sem plano do cadastro e sem plano gratuito à venda, o cadastro fica indisponível.
+- **Cadastro público:** existe desde 10/11/2026 (`/cadastro`, no padrão do trial do DocuSign, com um código antes de criar a conta: por SMS até 07/12/2026 e, desde então, só por e-mail, sem pedir o celular); as novas contas entram direto no plano escolhido em Configurações gerais (o Starter, com 365 dias grátis); quem escolheu um plano no site cai depois em Plano e cobrança com ele selecionado. Sem plano do cadastro e sem plano gratuito à venda, o cadastro fica indisponível.
 - **Custo do SMS:** o Firebase (códigos digitados no site, desde 04/12/2026) cobra por SMS de verificação, no plano Blaze do projeto, e a SMS Mais (avisos, apps e reserva) cobra por SMS de até 160 caracteres (acima disso só com SMS longo contratado; sem ele, o texto falha; o app remove os acentos por padrão). As cotas de SMS são metade das do WhatsApp porque o SMS custa mais por envio. Código do cadastro, confirmação do celular, recuperação de senha e lembretes de cobrança não contam na cota (custo da plataforma): acompanhe em Superadmin › SMS › Histórico.
 - **Sem envelope avulso/pacote extra:** quem estoura o limite precisa mudar de plano. Um pacote extra é uma evolução natural, abaixo do mercado (R$ 2,50 na ZapSign, R$ 2,40 a R$ 6,90 na Clicksign, R$ 0,50 a R$ 1,00 na Assinafy em 23/11/2026).
 - **Anual:** saiu de venda em 13/11/2026, mas todas as concorrentes oferecem (15% a 25% de desconto). Para voltar, basta um plano anual ligado ao mensal em Superadmin › Planos (`monthly_plan_id`); o site e o app calculam a economia.
 - **Custo do WhatsApp:** a Meta cobra por mensagem de modelo (utilidade e autenticação têm preços diferentes). As cotas acima foram dimensionadas para o custo ficar bem abaixo do preço de cada plano. Revise com o extrato real da Meta após o primeiro mês.
-- **Volume alto (Corporate e Enterprise, desde 23/11/2026):** não há plano ilimitado; acima de 1.000 envelopes, a equipe combina o volume (limite personalizado em Superadmin › Contas e assinatura definida em Cobranças). Monitore contas com volume anormal (Superadmin › Contas › uso).
+- **Volume alto (Corporate e Enterprise, desde 23/11/2026):** não há plano ilimitado; acima de 300 envelopes, a equipe combina o volume (limite personalizado em Superadmin › Contas e assinatura definida em Cobranças). Monitore contas com volume anormal (Superadmin › Contas › uso).
 - **Assinatura ICP-Brasil:** concorrentes cobram à parte (ex.: ZapSign R$ 0,50 por assinatura). O ODSign ainda não oferece. Quando oferecer, cobre como adicional, não como plano.
 
 ## Fontes

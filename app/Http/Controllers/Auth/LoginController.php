@@ -45,8 +45,6 @@ class LoginController extends Controller
         'expirou' => 'Sua tentativa de entrar expirou. Entre de novo.',
         'suspensa' => 'Conta suspensa. Fale com o suporte.',
         'bloqueado' => 'Usuário bloqueado.',
-        // Conta suspensa aguardando um plano pago: só o administrador entra (para contratar).
-        'plano' => 'A conta está suspensa até contratar um plano. Peça ao administrador da conta para contratar um plano.',
         // Link de confirmação do e-mail novo aberto sem estar logado (EmailChangeController).
         'email' => 'E-mail de login trocado. Entre com o novo endereço.',
         'email-invalido' => 'O link de confirmação do e-mail venceu, já foi usado ou foi substituído por um pedido mais novo. Entre e peça a troca de novo em Meu perfil.',
@@ -56,8 +54,8 @@ class LoginController extends Controller
     public function show(Request $request): Response
     {
         $email = $request->query('email');
-        // Aviso fixo no cartão, não um toast que some em segundos: o ?aviso= (tentativa expirada, conta suspensa,
-        // bloqueada ou aguardando plano) ou o motivo que outro fluxo trouxe para cá (ex.: Continuar com o Google recusado).
+        // Aviso fixo no cartão, não um toast que some em segundos: o ?aviso= (tentativa expirada, conta suspensa ou
+        // bloqueada) ou o motivo que outro fluxo trouxe para cá (ex.: Continuar com o Google recusado).
         $notice = $request->query('aviso');
         $text = is_string($notice) && isset(self::NOTICES[$notice]) ? self::NOTICES[$notice] : null;
         $flashed = $request->session()->pull('error');
@@ -98,7 +96,7 @@ class LoginController extends Controller
             }
             throw ValidationException::withMessages(['email' => 'E-mail ou senha incorretos.']);
         }
-        if (! $user instanceof User || ! $user->canSignIn()) {
+        if (! $user instanceof User || ! $user->isActive()) {
             throw ValidationException::withMessages(['email' => self::NOTICES[$user instanceof User ? ($user->signInRefusal() ?? 'suspensa') : 'suspensa'] ?? self::NOTICES['suspensa']]);
         }
         $guard->getProvider()->rehashPasswordIfRequired($user, $credentials);
@@ -180,7 +178,7 @@ class LoginController extends Controller
      */
     public static function smsAllowed(User $user, SmsService $sms): bool
     {
-        return ! $user->is_superadmin && $user->canSignIn() && $user->phone && $user->phone_verified_at
+        return ! $user->is_superadmin && $user->isActive() && $user->phone && $user->phone_verified_at
             && ! TwoFactor::enabled($user) && feature('login.sms', $user) && $sms->ready('login_code');
     }
 

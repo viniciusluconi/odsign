@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Jobs\SendPlanEndNotice;
 use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Plan;
@@ -23,7 +24,7 @@ use RuntimeException;
  * funcionalidades dele, numa assinatura "trial" até o último dia (trial_ends_at, contando o dia em que começou). Assinar
  * (contratação online paga) encerra o teste; sem assinatura, o agendador (billing:trials) avisa os administradores
  * REMIND_DAYS dias antes e, no dia seguinte ao último, devolve a conta ao plano gratuito de entrada (o Starter) se os dias
- * grátis dela ainda estiverem valendo (ele vale só no cadastro, sem renovação). Senão, a conta é suspensa até contratar um
+ * grátis dela ainda estiverem valendo (ele vale só no cadastro, sem renovação). Senão, só o envio para até contratar um
  * plano pago (Account::suspendAwaitingPlan; nada é enviado mesmo antes, Account::trialEnded). Com os dias grátis
  * encerrados não há teste: é contratar um plano pago.
  */
@@ -50,7 +51,7 @@ class TrialService
     public function accountBlocker(Account $account, bool $newAccount = false): ?string
     {
         if ($account->awaitingPlan()) {
-            return 'A conta está suspensa: contrate um plano pago para reativá-la.';
+            return 'Para voltar a enviar, contrate um dos planos pagos.';
         }
         if ($account->status !== 'active') {
             return 'A conta não está ativa.';
@@ -146,14 +147,26 @@ class TrialService
     }
 
     /**
-     * Agendador (billing:trials, uma vez por dia): o aviso de fim para os testes que acabam em até REMIND_DAYS dias (uma
-     * vez por teste, e nunca no dia em que ele começou) e o encerramento dos que acabaram ontem ou antes.
+     * Agendador (billing:trials): à meia-noite de Brasília, o encerramento dos testes que acabaram ontem ou antes; às 9h,
+     * também o aviso de fim para os que acabam em até REMIND_DAYS dias (uma vez por teste, e nunca no dia em que ele começou).
      *
      * @return array{reminded: int, ended: int}
      */
-    public function sweep(): array
+    public function sweep(bool $endOnly = false): array
     {
         $today = Dates::today();
+        $reminded = $endOnly ? 0 : $this->remind($today);
+        $ended = 0;
+        Subscription::where('status', 'trial')->whereDate('trial_ends_at', '<', $today)->pluck('id')
+            ->each(function (int $id) use (&$ended) {
+                $ended += $this->end($id) ? 1 : 0;
+            });
+
+        return ['reminded' => $reminded, 'ended' => $ended];
+    }
+
+    protected function remind(string $today): int
+    {
         $startOfToday = Carbon::createFromFormat('Y-m-d', $today, Dates::tz())->startOfDay()->utc();
         $reminded = 0;
         Subscription::where('status', 'trial')->whereNull('trial_reminded_at')
@@ -170,13 +183,7 @@ class TrialService
                 }
             });
 
-        $ended = 0;
-        Subscription::where('status', 'trial')->whereDate('trial_ends_at', '<', $today)->pluck('id')
-            ->each(function (int $id) use (&$ended) {
-                $ended += $this->end($id) ? 1 : 0;
-            });
-
-        return ['reminded' => $reminded, 'ended' => $ended];
+        return $reminded;
     }
 
     /**
@@ -186,8 +193,13 @@ class TrialService
      */
     public function end(int $subscriptionId): bool
     {
-        $result = DB::transaction(function () use ($subscriptionId) {
-            $sub = Subscription::whereKey($subscriptionId)->lockForUpdate()->first();
+        $accountId = (int) Subscription::whereKey($subscriptionId)->value('account_id');
+        if (! app(BillingService::class)->confirmOrder($accountId)) {
+            return false;
+        }
+        $result = DB::transaction(function () use ($subscriptionId, $accountId) {
+            Account::lockForBilling($accountId);
+            $sub = Subscription::find($subscriptionId);
             if (! $sub || $sub->status !== 'trial') {
                 return null;
             }
@@ -201,7 +213,7 @@ class TrialService
                 $account->update(['plan_id' => $fallback->id]);
             } else {
                 $account->update(['settings' => array_merge($account->settings ?? [], [Account::TRIAL_ENDED => ['plan_id' => $sub->plan_id, 'at' => now()->toIso8601String()]])]);
-                // Sem plano gratuito para voltar: suspensa até contratar (a conta da operação nunca é suspensa).
+                // Sem plano gratuito para voltar: envios parados até contratar (os da conta da operação nunca param).
                 if (! $account->operatorAccount()) {
                     $account->suspendAwaitingPlan('trial');
                 }
@@ -215,8 +227,8 @@ class TrialService
         [$sub, $account, $fallback, $applied] = $result;
         if ($account && $applied) {
             $plan = $sub->plan;
-            ActivityLog::record('trial_ended', $account, ['plan' => $plan?->name, 'fallback' => $fallback?->name], 'Teste grátis do plano '.$plan?->name.' encerrado: '.($fallback ? 'a conta voltou ao plano '.$fallback->name : 'conta suspensa até contratar um plano pago'), true);
-            app(AccountAlerts::class)->trialEnded($account->fresh(), $sub, $fallback);
+            ActivityLog::record('trial_ended', $account, ['plan' => $plan?->name, 'fallback' => $fallback?->name], 'Teste grátis do plano '.$plan?->name.' encerrado: '.($fallback ? 'a conta voltou ao plano '.$fallback->name : 'envios parados até contratar um plano pago'), true);
+            SendPlanEndNotice::morning('trialEnded', $account, $sub, $fallback);
             // Funil: o teste acabou sem assinatura.
             ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'cancelamento', 'teste:'.$sub->id));
         }

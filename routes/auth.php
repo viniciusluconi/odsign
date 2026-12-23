@@ -25,10 +25,11 @@ Route::middleware('guest')->group(function () {
     Route::post('/login/sms', [LoginController::class, 'sendSms'])->middleware('throttle:login')->name('login.sms');
     Route::get('/login/codigo', [LoginController::class, 'codeForm'])->name('login.code');
     Route::post('/login/codigo', [LoginController::class, 'verifyCode'])->middleware('throttle:10,1')->name('login.code.verify');
-    // Verificação em duas etapas: o código do app autenticador depois da senha, do Google ou da Apple.
+    // Verificação em duas etapas: o código do app autenticador depois da senha, do Google ou da Apple. As tentativas do código
+    // são contadas por pessoa (TwoFactor); o limite daqui é da rede toda, que pode ser a de um escritório.
     Route::get('/login/verificacao', [TwoFactorController::class, 'show'])->name('login.two-factor');
-    Route::post('/login/verificacao', [TwoFactorController::class, 'verify'])->middleware('throttle:10,1')->name('login.two-factor.verify');
-    Route::post('/login/verificacao/whatsapp', [TwoFactorController::class, 'resend'])->middleware('throttle:5,1')->name('login.two-factor.whatsapp');
+    Route::post('/login/verificacao', [TwoFactorController::class, 'verify'])->middleware('throttle:60,1')->name('login.two-factor.verify');
+    Route::post('/login/verificacao/whatsapp', [TwoFactorController::class, 'resend'])->middleware('throttle:30,1')->name('login.two-factor.whatsapp');
     Route::get('/esqueci-senha', [PasswordController::class, 'forgot'])->name('password.request');
     Route::post('/esqueci-senha', [PasswordController::class, 'sendLink'])->middleware('throttle:login')->name('password.email');
     // Recuperação pelo WhatsApp ou SMS: código no celular confirmado leva à mesma tela de nova senha.
@@ -40,8 +41,8 @@ Route::middleware('guest')->group(function () {
     Route::post('/redefinir-senha', [PasswordController::class, 'reset'])->name('password.update');
     // Continuar com o Google (App\Services\Auth\GoogleLogin): ida e volta pelo Google e, numa conta já usada, a
     // confirmação única do vínculo com a senha atual ou o código por SMS.
-    Route::get('/google', [GoogleController::class, 'redirect'])->middleware('throttle:20,1')->name('google.redirect');
-    Route::get('/google/retorno', [GoogleController::class, 'callback'])->middleware('throttle:20,1')->name('google.callback');
+    Route::get('/google', [GoogleController::class, 'redirect'])->middleware('throttle:60,1')->name('google.redirect');
+    Route::get('/google/retorno', [GoogleController::class, 'callback'])->middleware('throttle:60,1')->name('google.callback');
     Route::get('/google/vincular', [GoogleController::class, 'confirmForm'])->name('google.confirm');
     Route::post('/google/vincular/senha', [GoogleController::class, 'confirmPassword'])->middleware('throttle:login')->name('google.confirm.password');
     Route::post('/google/vincular/sms', [GoogleController::class, 'sendSms'])->middleware('throttle:10,1')->name('google.confirm.sms');
@@ -53,6 +54,6 @@ Route::middleware('guest')->group(function () {
 // PasswordLinks): assinado, vale por 7 dias e uma vez só. Fora do guest: abre também com a sessão
 // do app aberta (o link de Meu perfil chega com a pessoa conectada); depois de criar, a entrada é pelo login.
 Route::middleware('throttle:20,1')->group(function () {
-    Route::get('/criar-senha/{user}/{stamp}', [PasswordController::class, 'createForm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->name('password.create');
-    Route::post('/criar-senha/{user}/{stamp}', [PasswordController::class, 'create'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->name('password.create.store');
+    Route::get('/criar-senha/{user}/{stamp}', [PasswordController::class, 'createForm'])->where(['user' => '[0-9]{1,18}', 'stamp' => '[a-f0-9]{32}'])->name('password.create');
+    Route::post('/criar-senha/{user}/{stamp}', [PasswordController::class, 'create'])->where(['user' => '[0-9]{1,18}', 'stamp' => '[a-f0-9]{32}'])->name('password.create.store');
 });

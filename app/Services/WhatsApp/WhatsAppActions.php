@@ -2,6 +2,8 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Services\CompletionService;
+
 /**
  * Ações da plataforma que podem enviar WhatsApp, as variáveis que cada uma oferece aos modelos e os modelos
  * recomendados (criados com um clique em Superadmin › WhatsApp › Modelos).
@@ -111,7 +113,7 @@ final class WhatsAppActions
         'signing_code' => [
             'group' => 'signing',
             'label' => 'Código do signatário',
-            'description' => 'Token de assinatura (forma de autenticação "Código pelo WhatsApp", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
+            'description' => 'Código de assinatura (forma de autenticação "Código pelo WhatsApp", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
             'category' => 'AUTHENTICATION',
             'variables' => ['codigo', 'nome', 'remetente', 'empresa', 'documento'],
             'quota' => true,
@@ -122,7 +124,7 @@ final class WhatsAppActions
         'signing_invite' => [
             'group' => 'signing',
             'label' => 'Convite com link pessoal',
-            'description' => 'Convite para quem recebe pelo WhatsApp, com o botão para abrir o documento. Também no reenvio e na correção (o novo link substitui o anterior).',
+            'description' => 'Convite para quem recebe pelo WhatsApp, com o botão para abrir o documento. Também no reenvio e na correção (o link que a pessoa já tem continua valendo).',
             'category' => 'UTILITY',
             'variables' => self::RECIPIENT_VARS,
             'quota' => true,
@@ -132,7 +134,7 @@ final class WhatsAppActions
         'signing_reminder' => [
             'group' => 'signing',
             'label' => 'Lembrete de assinatura',
-            'description' => 'Lembretes automáticos do envelope (até 3) e o aviso de que o prazo está acabando, com o novo link pessoal.',
+            'description' => 'Lembretes automáticos do envelope (até 3) e o aviso de que o prazo está acabando, com o link pessoal.',
             'category' => 'UTILITY',
             'variables' => self::RECIPIENT_VARS,
             'quota' => true,
@@ -146,7 +148,7 @@ final class WhatsAppActions
             'category' => 'UTILITY',
             'variables' => ['nome', 'remetente', 'empresa', 'documento', 'link'],
             'quota' => true,
-            'recommended' => 'odsign_concluido',
+            'recommended' => 'odsign_concluido_v2',
             'keywords' => ['concluido', 'completed'],
             'avoid' => ['sender', 'remetente'],
         ],
@@ -157,11 +159,12 @@ final class WhatsAppActions
             'label' => 'Assinatura pelo WhatsApp',
             'description' => 'Pedido de assinatura com o PDF anexado e os botões Assinar e Recusar (forma de autenticação "Assinatura pelo WhatsApp"), também no lembrete e no reenvio. Assinar abre a confirmação com o CPF: informe o ID do Flow publicado na Meta.',
             'category' => 'UTILITY',
+            // `verificacao` só para o modelo aprovado antes de 23/12/2026 (odsign_assinar), que ainda leva o código do documento.
             'variables' => ['nome', 'remetente', 'empresa', 'documento', 'prazo', 'verificacao'],
             'quota' => true,
             'document' => true,
             'replies' => ['sign', 'decline'],
-            'recommended' => 'odsign_assinar',
+            'recommended' => 'odsign_assinar_v2',
             'keywords' => ['assinar'],
         ],
         'signing_whatsapp_signed' => [
@@ -218,7 +221,9 @@ final class WhatsAppActions
     }
 
     /**
-     * Modelos recomendados (pt_BR). Textos começam e terminam com texto (a Meta recusa variável nas pontas).
+     * Modelos recomendados (pt_BR). Textos começam e terminam com texto (a Meta recusa variável nas pontas). Texto novo de um
+     * modelo já criado vai num nome novo (_v2): o aprovado segue enviando até a Meta aprovar o outro e a equipe trocar em
+     * Mensagens, porque o modelo editado volta para a análise e para de sair.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -249,20 +254,21 @@ final class WhatsAppActions
                 'footer' => $footer,
                 'button_text' => 'Revisar e assinar',
             ],
-            'odsign_concluido' => [
+            'odsign_concluido_v2' => [
                 'label' => 'Documento concluído',
                 'category' => 'UTILITY',
-                'body' => "Olá, {{nome}}. O documento *{{documento}}* foi assinado por todos os participantes no *{$app}*. Toque no botão abaixo para baixar a via assinada e o certificado de conclusão.",
+                'body' => "Olá, {{nome}}. O documento *{{documento}}* foi assinado por todos os participantes no *{$app}*. Toque no botão abaixo para baixar, em até ".CompletionService::LINK_DAYS.' dias, a via assinada e o comprovante.',
                 'footer' => $footer,
                 'button_text' => 'Baixar documento',
             ],
             // Assinatura pelo WhatsApp: texto seco e específico do envelope (a Meta reclassifica como marketing o que parece
             // promoção). O clique é a assinatura, por isso o texto diz isso e cita a MP 2.200-2/2001.
-            'odsign_assinar' => [
+            // Sem o código do documento (23/12/2026): a Meta o lia como código de acesso, e ele não se confere em lugar nenhum.
+            'odsign_assinar_v2' => [
                 'label' => 'Assinatura pelo WhatsApp',
                 'category' => 'UTILITY',
                 'header_type' => 'document',
-                'body' => 'Olá, {{nome}}. {{remetente}} enviou o documento *{{documento}}* para você assinar. Código de verificação: {{verificacao}}. Ao tocar em Assinar e confirmar com o seu CPF, você assina este documento eletronicamente, nos termos da MP 2.200-2/2001. Prazo: {{prazo}}. A confirmação abre no celular.',
+                'body' => 'Olá, {{nome}}. {{remetente}} enviou o documento *{{documento}}* para você assinar. Ao tocar em Assinar e confirmar com o seu CPF, você assina este documento eletronicamente, nos termos da MP 2.200-2/2001. Prazo: {{prazo}}. A confirmação abre no celular.',
                 'footer' => "{$app} · verificar.odsign.com.br",
                 'quick_replies' => ['Assinar', 'Recusar'],
             ],

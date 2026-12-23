@@ -13,10 +13,11 @@ use RuntimeException;
 use Symfony\Component\Process\ExecutableFinder;
 
 /**
- * Converte uploads para PDF: PDF (normalizado), imagens (TCPDF) e DOC/DOCX/ODT/RTF/TXT (Gotenberg ou, sem ele, o
- * LibreOffice instalado no servidor). Os formatos de texto só entram com a funcionalidade docx_conversion, conferida
- * por quem chama (validação do upload, pela extensão do nome e pelo conteúdo). As mensagens de erro vão à tela, então
- * não citam nomes internos: o detalhe fica no log.
+ * Converte uploads para PDF: PDF (normalizado e com os campos e anotações na página, PdfService::prepare), imagens (TCPDF) e DOC/DOCX/ODT/RTF/TXT (Gotenberg ou, sem ele, o
+ * LibreOffice instalado no servidor). O PDF e a foto são reconhecidos pelo conteúdo, e não pelo nome: "contrato.jpg" que é
+ * um PDF segue como PDF. Os formatos de texto só entram com a funcionalidade docx_conversion, conferida por quem chama
+ * (validação do upload, pela extensão do nome e pelo conteúdo). As mensagens de erro vão à tela, então não citam nomes
+ * internos: o detalhe fica no log.
  */
 class DocumentConverter
 {
@@ -28,9 +29,14 @@ class DocumentConverter
     /** Tempo máximo de uma conversão (segundos). */
     public const TIMEOUT = 120;
 
+    /** PDF pelo LibreOffice local, sem campos (como no Gotenberg). */
+    protected const LOCAL_FORMAT = 'pdf:writer_pdf_Export:{"ExportFormFields":{"type":"boolean","value":"false"}}';
+
     public const FAILED = 'Falha ao converter o documento para PDF. Abra o arquivo no editor de texto, salve como PDF e envie o PDF.';
 
     public const UNAVAILABLE = 'A conversão de DOCX para PDF está indisponível no momento. Envie o documento em PDF ou tente mais tarde.';
+
+    public const PROTECTED = 'Este PDF está protegido por senha. Abra o arquivo no computador, use Imprimir e Salvar como PDF, e envie o arquivo novo, sem senha.';
 
     public function __construct(protected PdfService $pdf) {}
 
@@ -39,21 +45,26 @@ class DocumentConverter
     {
         $ext = strtolower($file->getClientOriginalExtension() ?: (string) $file->extension());
         $src = $file->getRealPath();
+        $image = in_array(@getimagesize($src)[2] ?? null, [IMAGETYPE_JPEG, IMAGETYPE_PNG], true);
 
-        if ($ext === 'pdf') {
-            return $this->pdf->normalize($src);
+        if (PdfService::isPdf($src) || ($ext === 'pdf' && ! $image)) {
+            return $this->pdf->prepare($src);
         }
-        if (in_array($ext, self::IMAGES, true)) {
+        if ($image || in_array($ext, self::IMAGES, true)) {
             return $this->pdf->imageToPdf($src);
         }
         if (in_array($ext, self::OFFICE, true)) {
             $converted = $this->office($src, $ext);
-            $normalized = $this->pdf->normalize($converted);
-            if ($normalized !== $converted) {
-                @unlink($converted); // intermediário temporário
+            try {
+                // Os comentários do Word vêm junto como anotações do PDF: saem aqui, e não chegam a quem assina.
+                $ready = $this->pdf->prepare($converted);
+            } finally {
+                if (($ready ?? null) !== $converted) {
+                    @unlink($converted); // intermediário temporário
+                }
             }
 
-            return $normalized;
+            return $ready;
         }
 
         throw new RuntimeException('Formato não suportado. Envie PDF, DOCX ou imagem.');
@@ -83,7 +94,8 @@ class DocumentConverter
     {
         $stream = fopen($path, 'r');
         try {
-            $res = Http::timeout(self::TIMEOUT)->attach('files', $stream, $name)->post($url.'/forms/libreoffice/convert');
+            // Sem campos no PDF: o que foi preenchido no Word sai no meio do texto, como lá, e não numa caixa por cima dele.
+            $res = Http::timeout(self::TIMEOUT)->attach('files', $stream, $name)->post($url.'/forms/libreoffice/convert', ['exportFormFields' => 'false']);
         } catch (ConnectionException $e) {
             Log::warning('Conversão de documento: Gotenberg fora do ar.', ['error' => $e->getMessage()]);
 
@@ -105,13 +117,15 @@ class DocumentConverter
     }
 
     /**
-     * LibreOffice local, numa pasta temporária própria (com o perfil dentro: duas conversões ao mesmo tempo com o
+     * LibreOffice local, numa pasta temporária própria (com o perfil e os temporários dele dentro: duas conversões ao mesmo tempo com o
      * perfil padrão falham), apagada no fim, com a cópia do documento.
      */
     protected function libreOffice(string $soffice, string $path, string $name): string
     {
         $dir = sys_get_temp_dir().'/odc'.Str::random(16);
         File::ensureDirectoryExists($dir);
+        // O arquivo pode citar imagens e estilos de outros endereços: o conversor não busca nenhum (proxy numa porta fechada).
+        $env = ['HOME' => $dir, 'TMPDIR' => $dir, 'http_proxy' => 'http://127.0.0.1:9', 'https_proxy' => 'http://127.0.0.1:9', 'no_proxy' => ''];
         try {
             copy($path, $dir.'/'.$name);
             // Perfil já criado numa conversão anterior (storage/app/libreoffice): copiado para a pasta desta conversão,
@@ -122,12 +136,12 @@ class DocumentConverter
             }
             try {
                 $command = [
-                    $soffice, '-env:UserInstallation=file://'.$dir.'/perfil', '--headless', '--convert-to', 'pdf', '--outdir', $dir, $dir.'/'.$name,
+                    $soffice, '-env:UserInstallation=file://'.$dir.'/perfil', '--headless', '--convert-to', self::LOCAL_FORMAT, '--outdir', $dir, $dir.'/'.$name,
                 ];
-                $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run($command);
+                $result = Process::timeout(self::TIMEOUT)->path($dir)->env($env)->run($command);
                 // Com o perfil novo, o LibreOffice só cria o perfil e sai com 81 (pedido de reinício), sem converter.
                 if ($result->exitCode() === 81) {
-                    $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run($command);
+                    $result = Process::timeout(self::TIMEOUT)->path($dir)->env($env)->run($command);
                 }
                 $ok = $result->successful();
                 if ($ok && ! is_dir($template) && is_dir($dir.'/perfil')) {

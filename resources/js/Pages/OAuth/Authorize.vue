@@ -128,7 +128,7 @@ const usageLines = computed(() =>
                 </div>
 
                 <p class="text-xs text-on-surface-variant">
-                    Tudo é feito em seu nome, com o seu perfil, e você pode desconectar quando quiser em Configurações › API › Aplicativos conectados. O {{ client.name }} segue os próprios
+                    Tudo é feito em seu nome, com o seu perfil, e você pode desconectar quando quiser em Configurações › API e automações › Aplicativos conectados. O {{ client.name }} segue os próprios
                     <a v-if="client.terms_url" :href="client.terms_url" target="_blank" rel="noopener noreferrer" class="text-accent-600 hover:underline">termos de uso<span class="sr-only"> (abre em outra aba)</span></a><template v-else>termos de uso</template>
                     e
                     <a v-if="client.privacy_url" :href="client.privacy_url" target="_blank" rel="noopener noreferrer" class="text-accent-600 hover:underline">política de privacidade<span class="sr-only"> (abre em outra aba)</span></a><template v-else>política de privacidade</template>.

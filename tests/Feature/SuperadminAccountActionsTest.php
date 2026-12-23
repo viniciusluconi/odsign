@@ -40,11 +40,11 @@ class SuperadminAccountActionsTest extends TestCase
         $acc = Account::factory()->create(['plan_id' => $plan->id]);
         $admin = User::factory()->create(['account_id' => $acc->id, 'role' => 'admin', 'last_login_at' => now()->subHour()]);
         Subscription::create(['account_id' => $acc->id, 'plan_id' => $plan->id, 'status' => 'overdue', 'value' => 1200, 'discount' => 120, 'next_due_date' => $this->day(-20)]);
-        Payment::create(['account_id' => $acc->id, 'value' => 1080, 'due_date' => $this->day(-20), 'status' => 'overdue']);
+        Payment::create(['account_id' => $acc->id, 'value' => 1080, 'due_date' => $this->day(-20), 'status' => 'overdue'])->forceFill(['overdue_warned_at' => now()->subDays(3)])->save();
         app(BillingService::class)->suspendOverdue(10);
 
         $this->get(route('superadmin.accounts.show', $acc))->assertInertia(fn ($p) => $p
-            ->where('account.situation.label', 'Suspensa')
+            ->where('account.situation.label', 'Envios parados')
             ->where('account.situation.reason', 'inadimplência (automática)')
             ->where('account.mrr', 90) // 1080 / 12
             ->where('account.admin.id', $admin->id)
@@ -158,5 +158,92 @@ class SuperadminAccountActionsTest extends TestCase
         $this->assertAuthenticatedAs($this->sa);
         $this->assertTrue(ActivityLog::where('action', 'impersonate_expired')->where('user_id', $this->sa->id)->exists());
         $this->get(route('superadmin.dashboard'))->assertOk();
+    }
+
+    public function test_a_page_left_open_changes_only_what_was_edited_on_it(): void
+    {
+        $old = Plan::factory()->create(['price' => 0]);
+        $new = Plan::factory()->create(['price' => 69.9, 'max_envelopes_month' => 60]);
+        $acc = Account::factory()->create(['name' => 'Cliente', 'plan_id' => $old->id]);
+        $page = $this->get(route('superadmin.accounts.show', $acc))->viewData('page')['props']['account'];
+
+        // Com a página aberta, o cliente contrata outro plano e a equipe muda o limite da conta.
+        app(BillingService::class)->subscribe($acc->fresh(), $new);
+        $acc->fresh()->update(['custom_limits' => ['max_users' => 9]]);
+
+        // A gaveta Editar grava o CNPJ; o plano muda só pela assinatura, ainda que venha no pedido.
+        $this->put(route('superadmin.accounts.update', $acc), ['name' => 'Cliente', 'document' => '11.222.333/0001-81', 'email' => null, 'plan_id' => $page['plan_id'], 'custom_limits' => ['max_users' => 9]])->assertSessionHas('success');
+        $acc->refresh();
+        $this->assertSame('11.222.333/0001-81', $acc->document);
+        $this->assertSame($new->id, $acc->plan_id);
+        $this->assertSame(60, $acc->limit('max_envelopes_month'));
+
+        // Salvar as funcionalidades não mexe no cadastro nem nos limites.
+        $this->put(route('superadmin.accounts.update', $acc), ['features' => ['templates' => false]])->assertSessionHas('success');
+        $acc->refresh();
+        $this->assertSame(['Cliente', '11.222.333/0001-81', $new->id, ['max_users' => 9]], [$acc->name, $acc->document, $acc->plan_id, $acc->custom_limits]);
+        $this->assertFalse(FeatureOverride::where(['scope' => 'account', 'scope_id' => $acc->id, 'feature_key' => 'templates'])->sole()->enabled);
+    }
+
+    public function test_suspend_and_reactivate_do_what_the_page_showed(): void
+    {
+        $acc = Account::factory()->create();
+        $go = fn (?string $status) => $this->post(route('superadmin.accounts.status', $acc), array_filter(['status' => $status]));
+
+        $go('suspended')->assertSessionHas('success', 'Conta suspensa.');
+        $since = $acc->fresh()->suspended_at;
+        $this->assertNotNull($since);
+
+        // Outra pessoa já tinha suspendido: na página antiga, Suspender continua a dizer Suspender, e nada muda.
+        $this->travel(5)->minutes();
+        $go('suspended')->assertSessionHas('success', 'A conta já estava suspensa · pela equipe');
+        $this->assertSame('suspended', $acc->fresh()->status);
+        $this->assertEquals($since, $acc->fresh()->suspended_at);
+        // A página carregada antes desta regra não diz a situação: nada muda.
+        $go(null)->assertSessionHas('error');
+        $this->assertSame('suspended', $acc->fresh()->status);
+
+        $go('active')->assertSessionHas('success', 'Conta reativada.');
+        $go('active')->assertSessionHas('success', 'A conta já estava ativa.');
+        $this->assertSame('active', $acc->fresh()->status);
+        $this->assertNull($acc->fresh()->suspended_at);
+    }
+
+    public function test_the_cpf_or_cnpj_is_checked_like_in_the_other_screens(): void
+    {
+        foreach (['12.345.678/0001-90' => 'CNPJ inválido. Confira os números.', '111.222.333-44' => 'CPF inválido. Confira os números.', '123' => 'Informe o CPF com 11 números ou o CNPJ com 14 caracteres.'] as $wrong => $why) {
+            $this->post(route('superadmin.accounts.store'), ['name' => 'Padaria Aurora', 'document' => (string) $wrong])->assertSessionHasErrors(['document' => $why]);
+        }
+        $this->assertSame(0, Account::where('name', 'Padaria Aurora')->count());
+        $this->post(route('superadmin.accounts.store'), ['name' => 'Padaria Aurora', 'document' => '11222333000181'])->assertSessionHas('success', 'Conta criada.');
+        $this->post(route('superadmin.accounts.store'), ['name' => 'Sem documento'])->assertSessionHas('success', 'Conta criada.');
+        $this->assertSame('11.222.333/0001-81', Account::where('name', 'Padaria Aurora')->value('document'));
+
+        // O errado que já estava na conta não impede de mudar o nome, mas não se troca por outro errado.
+        $old = Account::factory()->create(['name' => 'Antiga', 'document' => '123.456.789-00']);
+        $this->put(route('superadmin.accounts.update', $old), ['name' => 'Antiga Ltda', 'document' => '123.456.789-00'])->assertSessionHasNoErrors();
+        $this->put(route('superadmin.accounts.update', $old), ['name' => 'Antiga', 'document' => '123.456.789-01'])->assertSessionHasErrors('document');
+        $this->assertSame(['Antiga Ltda', '123.456.789-00'], [$old->fresh()->name, $old->fresh()->document]);
+        $this->put(route('superadmin.accounts.update', $old), ['name' => 'Antiga', 'document' => '52998224725'])->assertSessionHasNoErrors();
+        $this->assertSame('529.982.247-25', $old->fresh()->document);
+    }
+
+    public function test_suspending_an_overdue_account_again_keeps_the_automatic_return(): void
+    {
+        // Suspensa pela rotina com a página ou a lista aberta: Suspender não muda nada, e ela volta sozinha quando paga.
+        foreach (['menu', 'lote'] as $how) {
+            $acc = Account::factory()->create();
+            $charge = Payment::create(['account_id' => $acc->id, 'value' => 30, 'due_date' => $this->day(-20), 'status' => 'overdue']);
+            $charge->forceFill(['overdue_warned_at' => now()->subDays(3)])->save();
+            app(BillingService::class)->suspendOverdue(7);
+            $this->assertSame('suspended', $acc->fresh()->status);
+            $this->travel(1)->hours();
+
+            $how === 'menu'
+                ? $this->post(route('superadmin.accounts.status', $acc), ['status' => 'suspended'])->assertSessionHas('success', 'Os envios da conta já estavam parados · inadimplência (automática)')
+                : $this->post(route('superadmin.accounts.bulk'), ['action' => 'suspend', 'ids' => [$acc->id]])->assertSessionHas('success');
+            app(BillingService::class)->markPaid($charge->fresh());
+            $this->assertSame('active', $acc->fresh()->status, $how);
+        }
     }
 }

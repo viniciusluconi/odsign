@@ -31,17 +31,17 @@ consentimento genéricos, para servir também ao MCP remoto e a Zapier, Make, n8
 |---|---|
 | `GET /oauth/authorize` (`OAuth\AuthorizeController::show`, `phone.verified`, 30/min) | valida cliente e `redirect_uri` antes de tudo (inválidos: página `OAuth/Error`, 400, nunca redireciona, RFC 6749 §4.1.2.1); depois PKCE S256, `state` (até 255), escopos e `prompt`, com os erros voltando ao aplicativo |
 | `POST /oauth/authorize` (`decide`, `auth`, CSRF) | Permitir (código de 48 caracteres, só o SHA-256, 60 s) ou Cancelar; o pedido é da própria pessoa, sem código e dentro de 15 min |
-| `POST /oauth/authorize/outra-conta` (`switchAccount`) | sai do app guardando o pedido e volta ao login |
+| `POST /oauth/authorize/outra-conta` (`switchAccount`) | sai do app (também da sessão do Firebase) guardando o pedido e volta ao login; depois de entrar, a pessoa volta ao consentimento do mesmo pedido |
 | `POST /oauth/token` (`OAuth\TokenController`, sem sessão nem CSRF, `throttle:oauth-token` 60/min por aplicativo e IP, `no-store`) | `authorization_code` e `refresh_token`; autenticação do cliente por HTTP Basic (`client_secret_basic`, form-urlencoded, RFC 6749 §2.3.1) ou no corpo (`client_secret_post`), nunca os dois |
 | `POST /oauth/provision` (`OAuth\TokenController::provision`, `App\Services\OAuth\OAuthProvisioning`, sem sessão nem CSRF, `throttle:oauth-token`, `no-store`) | só o aplicativo com `can_provision`: cria a conta com os dados do cadastro dele e devolve os tokens da conexão, sem consentimento (ver "Provisão pelo aplicativo") |
 | `POST /oauth/revoke` (RFC 7009) | access ou refresh token da conexão desfaz a conexão inteira; token desconhecido responde 200; token de outro aplicativo, 400 |
 | `GET /.well-known/oauth-authorization-server` (RFC 8414) | `issuer` (= `APP_URL`), endpoints, `code_challenge_methods_supported: [S256]`, `authorization_response_iss_parameter_supported: true` |
 | `App\Services\OAuth\OAuthServer` | regras do pedido, do código, da troca, da rotação, da revogação e os escopos (`SCOPES`) |
 | `App\Services\OAuth\OAuthConnections` | conectar e desconectar: log (`oauth_connected`, `oauth_disconnected`), sino dos administradores e `connection.revoked` |
-| `App\Http\Middleware\AuthenticateToken` (`auth.token:personal,oauth` na API v1) e `EnsureTokenScope` (`scope:<escopo>` por rota) | token OAuth vencido, revogado ou de aplicativo desativado: 401 com `WWW-Authenticate: Bearer error="invalid_token"`; conta ou usuário parados: 403 com `code` (`inactive`, `awaiting_plan`), sem desconectar; sem o escopo: 403 `insufficient_scope` |
+| `App\Http\Middleware\AuthenticateToken` (`auth.token:personal,oauth` na API v1) e `EnsureTokenScope` (`scope:<escopo>` por rota) | token OAuth vencido, revogado ou de aplicativo desativado: 401 com `WWW-Authenticate: Bearer error="invalid_token"`; conta suspensa pela equipe ou usuário bloqueado: 403 com `code: inactive`, sem desconectar (só com os envios parados, por falta de pagamento ou de plano, a leitura segue e o envio responde 422 com o motivo, 23/12/2026); sem o escopo: 403 `insufficient_scope` |
 | `GET /api/v1/account` (`Api\AccountApiController`, escopo `account:read`, também com o token pessoal) | conta, usuário, plano e situação, limites e uso do mês (`AccountUsage`), formas de envio e de autenticação com o motivo (`SendingCapabilities`, sem o texto neutro do app do iPhone), funcionalidades que mudam o envio e os links |
 | `php artisan oauth:client` (`routes/console.php`) | cadastra (nome, `--redirect` repetível, `--scopes`, `--events-url`, `--logo`, `--homepage`, `--privacy`, `--terms`), mostra o `client_secret` e o segredo dos eventos uma única vez; `--list`; `--rotate=<client_id>` troca o segredo |
-| Configurações › API, aba Aplicativos conectados (`?tab=aplicativos`, `Components/Settings/ApiConnectedApps.vue`, `DELETE /configuracoes/api/aplicativos/{conexão}`) | só administradores, em qualquer plano: aplicativo, quem conectou, quando, permissões, último uso e Desconectar |
+| Configurações › API e automações, aba Aplicativos conectados (`?tab=aplicativos`, `Components/Settings/ApiConnectedApps.vue`, `DELETE /configuracoes/api/aplicativos/{conexão}`) | só administradores, em qualquer plano: aplicativo, quem conectou, quando, permissões, último uso e Desconectar |
 | Superadmin › Integrações (`Superadmin\OAuthClientController`, `Components/Superadmin/OAuthClients.vue`, permissão de Integrações) | lista, contas conectadas, endereços, último evento do aplicativo e falhas em 24 h, liga e desliga |
 
 ## Escopos
@@ -49,8 +49,8 @@ consentimento genéricos, para servir também ao MCP remoto e a Zapier, Make, n8
 | Escopo | Rotas da API v1 |
 |---|---|
 | `account:read` | `GET /account` |
-| `envelopes:read` | `GET /envelopes`, `GET /envelopes/{id}`, `GET /envelopes/{id}/audit-events` |
-| `envelopes:write` | `POST /envelopes`, `POST /envelopes/{id}/send`, `/resend` e `/void` |
+| `envelopes:read` | `GET /envelopes`, `GET /envelopes/{id}`, `GET /envelopes/{id}/audit-events`, `GET /templates` e `GET /templates/{id}` |
+| `envelopes:write` | `POST /envelopes`, `POST /envelopes/{id}/send`, `/resend` e `/void`, e `POST /templates/{id}/envelopes` |
 | `documents:read` | `GET /envelopes/{id}/documents/{kind}` |
 
 O token pessoal vale por todos. Sem `scope` no pedido, valem os permitidos ao aplicativo (RFC 6749 §3.3).
@@ -68,8 +68,9 @@ O token pessoal vale por todos. Sem `scope` no pedido, valem os permitidos ao ap
   (`admin`, `client`, `reuse`, `code_reuse`, `user`).
 - **Quem autorizou deixa de ser administrador** (ou sai da conta): os tokens param na hora (401) e a próxima renovação
   desfaz a conexão (`user`).
-- **Limitador da API:** o balde é da conexão (`OAuthServer::connectionIdFor`, achado pelo próprio access token, porque o
-  `throttle` roda antes do `auth.token`), para o aplicativo não disputar com o uso da pessoa.
+- **Limitador da API:** o balde é da conexão (`ApiToken::limitKey`, achado pelo próprio access token, porque o `throttle`
+  roda antes do `auth.token`), para o aplicativo não disputar com o uso da pessoa. Nos outros tokens, é do usuário (API v1)
+  ou do aparelho (apps); só sem um token que exista vale o endereço de rede (22/12/2026).
 
 ## Recusas na tela de consentimento
 
@@ -84,7 +85,7 @@ primeira conexão de um aplicativo em produção (16/11/2026).
 | Usuário sem conta (o Superadmin só da plataforma) | "Este usuário não pertence a uma conta" |
 | "Acessar como" | "Indisponível no acessar como" (Permitir vira `access_denied`; `prompt=login` não derruba a sessão) |
 | Remetente e Visualizador | "Só um administrador pode conectar", com o perfil e a orientação de pedir a um administrador |
-| Conta aguardando plano | a recusa com **Ir para Plano e cobrança** (`oauth.*` está em `SetTenant::AWAITING_PLAN_ROUTES`) |
+| Conta com os envios parados (falta de pagamento ou de plano) | conecta como sempre; só o envio é recusado (23/12/2026) |
 | Conta suspensa ou usuário bloqueado | saem antes, pelo `SetTenant`; na troca do código, a mesma regra recusa com `invalid_grant` |
 
 ## Provisão pelo aplicativo (`POST /oauth/provision`)
@@ -99,7 +100,9 @@ quem se cadastra direto no ODSign continua só no ODSign; o ODSign nunca cria co
   Orvya. Sem a permissão, `403 unauthorized_client`.
 - **Autenticação:** a mesma do `/oauth/token` (`client_secret_basic` ou `client_secret_post`).
 - **Corpo:** `email`, `name`, `company` (nome da conta; sem ela, o nome da pessoa), `external_id` (a conta no
-  aplicativo — no Orvya, o escritório) e `scope` (opcional; sem ele, os escopos do aplicativo).
+  aplicativo — no Orvya, o escritório), `scope` (opcional; sem ele, os escopos do aplicativo) e `terms_version`
+  (opcional, 22/12/2026: o número da versão dos Termos do ODSign que a pessoa aceitou no cadastro do aplicativo, como
+  `2.18`; fica em `accounts.settings.signup.terms`, com a data. Sem ele, a conta nasce sem o registro do aceite).
 - **Resposta 200:** a mesma do `/oauth/token` mais `provisioned`:
   - `created`: o e-mail estava livre. Conta e usuário administrador nascem pelo `SignupService::provision`, no plano do
     cadastro (`signup.plan_id`, hoje o Starter grátis), com `settings.signup.origin` apontando o aplicativo e o
@@ -112,7 +115,7 @@ quem se cadastra direto no ODSign continua só no ODSign; o ODSign nunca cria co
     único por aplicativo, e sai um par de tokens novo — nunca uma segunda conta.
 - **Resposta 409 `account_exists`:** o e-mail já é de uma conta em uso, ou de alguém que não pode autorizar. Nada é
   criado nem vinculado, e o `reason` diz ao aplicativo o que mostrar: `consent` (conta em uso: a pessoa conecta pelo
-  consentimento, com um clique), `role`, `plano`, `suspensa`, `bloqueado`, `celular` ou `conta` — os mesmos motivos do
+  consentimento, com um clique), `role`, `suspensa`, `bloqueado`, `celular` ou `conta` — os mesmos motivos do
   `OAuthServer::refusal()`. Não existe segunda conta com o mesmo e-mail: `users.email` é único e cada usuário pertence a
   uma conta só.
 - **Concorrência:** trava por aplicativo e `external_id` (60 s) e a conferência do e-mail de novo dentro da transação,
@@ -131,8 +134,8 @@ eventos e um segredo próprios (`oauth_clients.events_url` e `events_secret`, ci
 - **Disparo:** `WebhookDispatcher::envelope` (os mesmos pontos de sempre), `accountChanged` (`account.plan_changed`,
   pelo `updated` do `Account` quando mudam `plan_id`, `status` ou `custom_limits`) e `connectionRevoked`.
 - **Entrega:** a mesma `webhook_deliveries` (com `oauth_connection_id` no lugar de `webhook_id`) e o mesmo
-  `DeliverWebhook`: 3 tentativas (10, 60 e 300 s), `OutboundUrl::check` a cada entrega, sem seguir redirecionamento, só
-  2xx conta. Aplicativo desativado ou conexão desfeita não recebem mais nada, menos o próprio `connection.revoked`.
+  `DeliverWebhook`: tentativas por 6 horas, com intervalos crescentes, a mesma pausa do servidor que não responde
+  (`webhooks.md`), `OutboundUrl::check` a cada entrega, sem seguir redirecionamento, só 2xx conta. Aplicativo desativado ou conexão desfeita não recebem mais nada, menos o próprio `connection.revoked`.
 - **Corpo:** o mesmo dos webhooks (`event`, `sent_at`, `envelope`, `recipient`) mais `connection: {id, account_id}`;
   `account.plan_changed` leva `account: {id, plan, status}` e `connection.revoked` leva `reason`.
 - **Cabeçalhos:** `X-Signature` (HMAC-SHA256 do corpo exato, hexadecimal minúsculo, com o segredo dos eventos do
@@ -205,4 +208,4 @@ em fixtures pelo `OAuthFixturesTest` (`OAUTH_FIXTURES_OUT=<pasta>`).
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-Aplicativos conectados (OAuth 2.0, 16/11/2026, `docs/integracoes/oauth.md`): servidor de autorização próprio (`App\Services\OAuth\OAuthServer`, sem pacote, no desenho do `AppLogins`), Authorization Code com PKCE S256 obrigatório, `state` e `iss` na volta, código de 60 s, access token `odat_` de 1 h em `api_tokens.kind = oauth` (`auth.token:personal,oauth` e `scope:<escopo>` em cada rota da API v1; o pessoal vale por todos) e refresh `odrt_` rotativo de 180 dias sem uso com detecção de reuso (`oauth_refresh_tokens`, tolerância de 60 s). Só o Administrador autoriza (D4) e o consentimento é sempre exibido (`Pages/OAuth/Authorize.vue`, sem moldura nem cache); sem sessão, o pedido fica em `OAuthServer::PENDING` e vence o destino do cadastro, do Google e do código por SMS. Aplicativos em `oauth_clients` (cadastro e troca do segredo só por `php artisan oauth:client`; liga e desliga em Superadmin › Integrações), conexões em `oauth_connections` (aba Aplicativos conectados de Configurações › API, em qualquer plano; conectar e desconectar no log e no sino dos administradores). Eventos do aplicativo (URL e segredo do cliente) saem pelo mesmo `WebhookDispatcher`/`DeliverWebhook`, em qualquer plano (D3), com `connection`, `X-Delivery` e `X-Timestamp`, mais `connection.revoked` e `account.plan_changed`. `GET /api/v1/account` (plano, uso e formas disponíveis) usa `AccountUsage` e `SendingCapabilities`, os mesmos de Plano e cobrança e do app do iPhone. Provisão pelo aplicativo (09/12/2026, `POST /oauth/provision`, `App\Services\OAuth\OAuthProvisioning`): só com `oauth_clients.can_provision` (hoje o Orvya), cria a conta pelo `SignupService::provision` no plano do cadastro, sem consentimento e sem e-mail, vincula sozinho a conta que ninguém usou e recusa com `409 account_exists` + `reason` quando o e-mail já tem conta em uso; idempotente pelo `oauth_connections.external_id`. O ODSign nunca cria conta no aplicativo.
+Aplicativos conectados (OAuth 2.0, 16/11/2026, `docs/integracoes/oauth.md`): servidor de autorização próprio (`App\Services\OAuth\OAuthServer`, sem pacote, no desenho do `AppLogins`), Authorization Code com PKCE S256 obrigatório, `state` e `iss` na volta, código de 60 s, access token `odat_` de 1 h em `api_tokens.kind = oauth` (`auth.token:personal,oauth` e `scope:<escopo>` em cada rota da API v1; o pessoal vale por todos) e refresh `odrt_` rotativo de 180 dias sem uso com detecção de reuso (`oauth_refresh_tokens`, tolerância de 60 s). Só o Administrador autoriza (D4) e o consentimento é sempre exibido (`Pages/OAuth/Authorize.vue`, sem moldura nem cache); sem sessão, o pedido fica em `OAuthServer::PENDING` e vence o destino do cadastro, do Google e do código por SMS. Aplicativos em `oauth_clients` (cadastro e troca do segredo só por `php artisan oauth:client`; liga e desliga em Superadmin › Integrações), conexões em `oauth_connections` (aba Aplicativos conectados de Configurações › API e automações, em qualquer plano; conectar e desconectar no log e no sino dos administradores). Eventos do aplicativo (URL e segredo do cliente) saem pelo mesmo `WebhookDispatcher`/`DeliverWebhook`, em qualquer plano (D3), com `connection`, `X-Delivery` e `X-Timestamp`, mais `connection.revoked` e `account.plan_changed`. `GET /api/v1/account` (plano, uso e formas disponíveis) usa `AccountUsage` e `SendingCapabilities`, os mesmos de Plano e cobrança e do app do iPhone. Provisão pelo aplicativo (09/12/2026, `POST /oauth/provision`, `App\Services\OAuth\OAuthProvisioning`): só com `oauth_clients.can_provision` (hoje o Orvya), cria a conta pelo `SignupService::provision` no plano do cadastro, sem consentimento e sem e-mail, vincula sozinho a conta que ninguém usou e recusa com `409 account_exists` + `reason` quando o e-mail já tem conta em uso; idempotente pelo `oauth_connections.external_id`. O ODSign nunca cria conta no aplicativo.

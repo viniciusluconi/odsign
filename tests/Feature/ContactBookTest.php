@@ -343,6 +343,33 @@ class ContactBookTest extends TestCase
         $this->assertSame('52998224725', $env2->recipients()->first()->tax_id, 'na trilha vale o que a pessoa digitou');
     }
 
+    /** De onde veio o CPF: da própria pessoa, ao assinar, ou de alguém da conta, também nos contatos de antes. */
+    public function test_contact_knows_when_the_tax_id_came_from_a_signature(): void
+    {
+        $user = User::factory()->create();
+        [$signed, $changed, $typed] = [$this->contact($user, ['name' => 'Ana', 'tax_id' => '52998224725']), $this->contact($user, ['name' => 'Bia', 'tax_id' => '52998224725']), $this->contact($user, ['name' => 'Caio', 'tax_id' => '11144477735'])];
+        ActivityLog::record('updated', $signed, ['tax_id' => '•••'], system: true);
+        ActivityLog::record('updated', $changed, ['tax_id' => '•••'], system: true);
+        $env = $this->draft($user);
+        foreach ([$signed, $changed] as $contact) {
+            $env->recipients()->create(['type' => 'signer', 'name' => $contact->name, 'routing_order' => 1, 'contact_id' => $contact->id])->forceFill(['tax_id' => '52998224725', 'status' => 'signed', 'signed_at' => now()])->save();
+        }
+        // Digitado por quem depois foi excluído da conta: o registro fica sem autor, como os do sistema.
+        ActivityLog::record('updated', $typed, ['tax_id' => '•••'], system: true);
+        $this->actingAs($user)->put(route('contacts.update', $changed), ['name' => 'Bia', 'tax_id' => '111.444.777-35'])->assertSessionHasNoErrors();
+        $this->put(route('contacts.update', $signed), ['name' => 'Ana', 'company' => 'Exemplo', 'tax_id' => '529.982.247-25'])->assertSessionHasNoErrors();
+        $migration = require database_path('migrations/2026_12_23_300002_mark_contact_tax_id_from_signature.php');
+        $migration->down();
+        $migration->up();
+        $this->assertSame([true, false, false], array_map(fn (Contact $c) => $c->fresh()->tax_id_from_signature, [$signed, $changed, $typed]));
+
+        $this->put(route('contacts.update', $signed), ['name' => 'Ana', 'tax_id' => '111.444.777-35'])->assertSessionHasNoErrors();
+        $this->assertFalse($signed->fresh()->tax_id_from_signature, 'trocado por alguém da conta');
+        $changes = ActivityLog::where('target_type', 'Contact')->latest('id')->first()->changes;
+        $this->assertSame('•••.444.777-••', $changes['tax_id']);
+        $this->assertArrayNotHasKey('tax_id_from_signature', $changes, 'só a mudança que a pessoa fez');
+    }
+
     public function test_copy_keeps_the_contact_link(): void
     {
         $sender = User::factory()->create();

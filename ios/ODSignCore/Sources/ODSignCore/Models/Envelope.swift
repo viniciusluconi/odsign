@@ -99,6 +99,11 @@ public struct EnvelopeDetail: Codable, Hashable, Identifiable, Sendable {
     public var envelopeStatus: EnvelopeStatus { EnvelopeStatus(rawValue: status) ?? .unknown }
     public var displaySubject: String { (subject?.isEmpty == false ? subject : nil) ?? "(sem assunto)" }
 
+    /// O rascunho que a pessoa pode enviar continua no site, em Preparar; nulo nos demais envelopes.
+    public func draftAddress(web: String) -> String? {
+        permissions.send ? "\(web)/envelopes/\(id)/preparar" : nil
+    }
+
     /// Quem assina ou visualiza (cópias ficam de fora do andamento).
     public var actionableRecipients: [Recipient] { recipients.filter { $0.kind != .cc } }
 
@@ -295,4 +300,6 @@ public struct Page<Item: Codable & Hashable & Sendable>: Codable, Hashable, Send
         self.data = data
         self.meta = meta
     }
+
+    public var slice: Slice<Item> { Slice(items: data, next: meta.hasMore ? String(meta.page + 1) : nil) }
 }

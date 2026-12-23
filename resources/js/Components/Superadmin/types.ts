@@ -59,6 +59,8 @@ export interface UserRow {
     account_id: number | null;
     account?: string | null;
     account_suspended?: boolean;
+    /** Por que não dá para acessar como a pessoa agora (null: dá). */
+    impersonate_refusal?: string | null;
     last_login_at: string | null;
     created_at?: string | null;
 }

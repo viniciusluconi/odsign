@@ -189,6 +189,24 @@ class SmsIntegrationTest extends TestCase
         $this->actingAs($user)->get(route('superadmin.sms.index'))->assertForbidden();
     }
 
+    public function test_turning_every_message_on_uses_the_saved_text_and_leaves_out_the_one_without_the_code(): void
+    {
+        $this->smsReady();
+        $this->actingAs(User::factory()->superadmin()->create());
+        SmsAction::query()->delete();
+        SmsAction::create(['action' => 'signing_code', 'active' => false, 'body' => 'Seu token chegou.']);
+        SmsAction::create(['action' => 'signing_invite', 'active' => false, 'body' => 'Assine em {{link}}']);
+        $n = count(SmsActions::ACTIONS) - 1;
+
+        $this->post(route('superadmin.sms.actions.enable'))->assertSessionHas('error', "{$n} ação(ões) ligada(s) com o texto salvo. Falta o código ou o link no texto de: Código do signatário.");
+        $this->assertFalse(SmsAction::find('signing_code')->active);
+        $this->assertSame([true, 'Assine em {{link}}'], [SmsAction::find('signing_invite')->active, SmsAction::find('signing_invite')->body]);
+
+        $this->put(route('superadmin.sms.actions.update', 'signing_code'), ['active' => false, 'body' => 'Seu token: {{codigo}}']);
+        $this->post(route('superadmin.sms.actions.enable'))->assertSessionHas('success', '1 ação(ões) ligada(s) com o texto salvo.');
+        $this->post(route('superadmin.sms.actions.enable'))->assertSessionHas('success', 'Todas as ações já estavam ligadas.');
+    }
+
     // ---------------------------------------------------------------- webhook
 
     public function test_webhook_token_can_be_rotated_and_is_validated(): void
@@ -231,7 +249,7 @@ class SmsIntegrationTest extends TestCase
     protected function sentEnvelope(User $sender, array $recipient): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), ['subject' => 'Contrato de teste', 'recipients' => [array_replace(['type' => 'signer', 'name' => 'Maria Teste', 'email' => 'maria@teste.test', 'routing_order' => 1], $recipient)]])->assertSessionHasNoErrors();
         $env->refresh()->load(['documents', 'recipients']);
@@ -260,8 +278,10 @@ class SmsIntegrationTest extends TestCase
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'sms_sent')->exists());
         $this->assertSame(['limit' => 2, 'used' => 1, 'remaining' => 1], app(SmsService::class)->quota($sender->account->fresh()));
 
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env));
         $this->assertSame(2, SmsMessage::countingQuota($sender->account_id)->count());
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env));
         $this->assertSame('skipped', SmsMessage::latest('id')->first()->status, 'cota esgotada: não enviado');
     }
@@ -273,6 +293,7 @@ class SmsIntegrationTest extends TestCase
         $sender = User::factory()->create(['phone' => '5521999998888', 'phone_verified_at' => now()]);
         $env = $this->sentEnvelope($sender, ['channel' => 'sms', 'email' => null, 'phone' => '(11) 99234-5678']);
         $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHasNoErrors();
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('description', 'like', 'Convite reenviado enviado por SMS%')->exists());
         $env->update(['expires_at' => now()->addDays(2)]);
@@ -411,6 +432,6 @@ class SmsIntegrationTest extends TestCase
         $this->put(route('superadmin.accounts.update', $account), ['name' => $account->name, 'plan_id' => $plan->id, 'custom_limits' => ['max_sms_month' => 3]])->assertSessionHas('success');
         $this->assertSame(3, $account->fresh()->limit('max_sms_month'));
         $this->get(route('superadmin.accounts.show', $account))->assertInertia(fn ($p) => $p->where('usage.sms_month', 0)->where('usage.max_sms_month', 3));
-        $this->assertSame(0, collect(PlanCatalogSeeder::catalog())->firstWhere('name', 'Team')['max_sms_month'], 'o catálogo à venda não tem cota de SMS');
+        $this->assertSame([30, null], [collect(PlanCatalogSeeder::catalog())->firstWhere('name', 'Starter')['max_sms_month'], collect(PlanCatalogSeeder::catalog())->firstWhere('name', 'Team')['max_sms_month']], 'teto só no gratuito');
     }
 }

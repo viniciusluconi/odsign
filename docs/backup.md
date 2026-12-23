@@ -24,6 +24,25 @@ Uma falha marca o serviço como falho, e o monitor (`odsign-security@monitor`) a
 quando falta cópia local, envio ao S3 ou backup base com menos de 30 horas, ou quando o arquivamento do WAL está falhando
 (`pg_stat_archiver`).
 
+## Prazos de guarda no app (23/12/2026)
+
+O que não é prova do envelope tem prazo, e sai sozinho de madrugada, em lotes. A trilha (`audit_events`), os documentos, o carimbo, o selo
+e as fotos de quem assinou ficam enquanto o envelope existir.
+
+| O quê | Prazo | Quem apaga |
+|---|---|---|
+| Fotos do documento pessoal e selfies de **quem não assinou** | 30 dias depois da recusa, da anulação ou do vencimento do envelope | `identity:prune` (04:20 UTC): até 500 por noite, com o total apagado e o que falta no log |
+| Entregas de webhook | 90 dias | `model:prune` (04:10 UTC) |
+| Histórico de mensagens do WhatsApp e SMS | 1 ano; o de envelope ainda em curso fica até ele acabar | `model:prune` |
+| Registro de atividades (`activity_log`) | 1 ano | `model:prune` |
+| SHA-256 e data do documento concluído que foi excluído (`erased_documents`) | 10 anos da conclusão | `model:prune` |
+| Valor, data e CPF ou CNPJ dos pagamentos de conta excluída (`erased_payments`) | 5 anos do pagamento | `model:prune` |
+| Notificações do sino | 90 dias | `notifications:prune` |
+| Códigos de verificação | 30 dias | `model:prune` |
+| Registros de acesso do Marco Civil | 200 dias | rotação do log (`docs/instalacao.md`) |
+
+O apagado ainda aparece nos backups pelo prazo deles, na tabela do começo.
+
 ## WAL contínuo (wal-g, 01/12/2026)
 - O serviço `postgres` (`docker-compose.override.yml`) roda com `archive_mode=on`, `archive_command=wal-g wal-push %p` e
   `archive_timeout=60`: no máximo um minuto de dados perdidos se o servidor for perdido. O binário (`/usr/local/lib/odsign/wal-g`,
@@ -56,7 +75,7 @@ aws s3 cp s3://odsign-backup-db/postgresql/odsign-<data>.sql.gz /var/tmp/
 docker compose exec -T app php artisan down
 zcat /var/tmp/odsign-<data>.sql.gz | docker compose exec -T postgres sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$ODSIGN_DB_USER" "$POSTGRES_DB"'
 docker compose exec -T app php artisan up
-docker compose restart queue scheduler
+docker compose restart queue queue-fast scheduler
 ```
 Restaure sempre em um banco vazio. Para conferir antes, restaure num banco temporário (`CREATE DATABASE odsign_restore_test`) e compare. Se o servidor foi perdido, restaure também o `.env` de `config/` (mesmo `APP_KEY`), senão as credenciais das integrações não decifram.
 

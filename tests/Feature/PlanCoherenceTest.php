@@ -1,0 +1,124 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Account;
+use App\Models\FeatureOverride;
+use App\Models\Plan;
+use App\Models\User;
+use App\Services\Billing\Coupons;
+use App\Services\FeatureManager;
+use App\Services\SignupService;
+use App\Support\Dates;
+use Database\Seeders\PlanCatalogSeeder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Tests\Concerns\TestPlans;
+use Tests\TestCase;
+
+/**
+ * O que se anuncia é o que o app entrega (22/12/2026): os preços, os limites e os recursos da API pública, que o site mostra, são os
+ * que valem para uma conta de cada plano. Falha se um lado mudar sem o outro.
+ */
+class PlanCoherenceTest extends TestCase
+{
+    use TestPlans;
+
+    /** Chave do limite na API pública => coluna do plano, que é a que o app confere no envio. */
+    protected const LIMITS = ['users' => 'max_users', 'envelopes' => 'max_envelopes_month', 'whatsapp' => 'max_whatsapp_month', 'sms' => 'max_sms_month'];
+
+    /** @return Collection<int, array<string, mixed>> as ofertas como o site as recebe */
+    protected function offers(): Collection
+    {
+        return collect($this->getJson('/api/public/site')->assertOk()->json('plans.offers'));
+    }
+
+    public function test_prices_limits_and_features_announced_are_the_ones_of_an_account_on_the_plan(): void
+    {
+        $plans = $this->testPlans();
+        $plans['Team']->update(['discount_pct' => 16, 'trial_days' => 7]);
+        $plans['Business Anual']->update(['discount_pct' => 10]);
+        FeatureOverride::create(['feature_key' => 'templates', 'scope' => 'plan', 'scope_id' => $plans['Starter']->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+
+        $offers = $this->offers();
+        $this->assertSame(['Starter', 'Team', 'Business', 'Corporate'], $offers->pluck('name')->all());
+        foreach ($offers as $offer) {
+            foreach (array_filter([$offer['monthly'], $offer['yearly']]) as $cycle) {
+                $plan = Plan::findOrFail($cycle['plan_id']);
+                $user = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+                // O preço que a página de pagamento cobra, e os dias de teste que a contratação dá.
+                $this->assertEqualsWithDelta(Coupons::quote($plan)['value'], $cycle['price'], 0.001, "preço do {$plan->name}");
+                $this->assertSame($plan->hasTrial() ? $plan->trial_days : 0, $cycle['trial_days'], "teste do {$plan->name}");
+                foreach (self::LIMITS as $key => $column) {
+                    $this->assertSame($user->account->limit($column), $offer['limits'][$key], "{$key} do {$plan->name}");
+                }
+                foreach ($offer['features'] as $key => $included) {
+                    $this->assertSame(feature($key, $user), $included, "{$key} no {$plan->name}");
+                }
+            }
+        }
+    }
+
+    /** Os textos prontos (cartão e comparativo) repetem os números dos limites. */
+    public function test_ready_texts_repeat_the_limits_of_each_plan(): void
+    {
+        $this->testPlans();
+        $offers = $this->offers();
+        $rows = collect($this->getJson('/api/public/site')->json('plans.comparison'))->flatten(1)->keyBy('limit');
+        $number = fn (?int $n) => $n === null ? 'Ilimitado' : ($n === 0 ? false : number_format($n, 0, ',', '.'));
+        foreach (array_keys(self::LIMITS) as $key) {
+            $limits = $offers->pluck("limits.{$key}")->map($number)->all();
+            $this->assertSame($limits, $rows[$key]['values'] ?? $limits, "comparativo de {$key}");
+        }
+        foreach ($offers as $offer) {
+            $quotas = collect($offer['quotas'])->keyBy('key');
+            foreach (self::LIMITS as $key => $column) {
+                $limit = $offer['limits'][$key];
+                $this->assertSame($limit !== 0, $quotas->has($key), "{$key} no cartão do {$offer['name']}");
+                if ($limit !== 0) {
+                    $this->assertSame([$limit === null, $limit === null ? null : $number($limit)], [$quotas[$key]['unlimited'], $quotas[$key]['value']], "{$key} no cartão do {$offer['name']}");
+                }
+            }
+            $this->assertSame($quotas->map(fn ($q) => trim("{$q['value']} {$q['text']}"))->sort()->values()->all(), collect($offer['highlights'])->reject(fn ($t) => $t === 'Armazenamento ilimitado')->sort()->values()->all());
+        }
+    }
+
+    /** O plano gratuito anunciado é o do cadastro, pelos mesmos dias. */
+    public function test_the_free_plan_announced_is_the_one_the_signup_gives(): void
+    {
+        $this->testPlans()['Starter']->update(['trial_days' => 365]);
+        $free = $this->getJson('/api/public/site')->json('free_plan');
+        $plan = app(SignupService::class)->plan();
+        $account = Account::factory()->create(['plan_id' => $plan->id]);
+        $this->assertSame($plan->name, $free['name']);
+        $this->assertSame(Carbon::parse(Dates::today())->addDays($free['days'] - 1)->toDateString(), $account->free_until->toDateString(), 'o primeiro dia conta');
+        $this->assertSame($free['days'], $this->offers()->firstWhere('free', true)['free_days']);
+    }
+
+    /** config/plans.php só fala de recurso e de limite que existem, com um nome só para cada um. */
+    public function test_the_plans_page_only_names_features_that_exist(): void
+    {
+        $catalog = collect(FeatureManager::CATALOG)->where('area', 'app')->pluck('key');
+        $items = collect([...config('plans.comparison'), ...config('plans.included.groups'), config('plans.included.highlights')])->flatten(1);
+        $this->assertSame([], $items->pluck('feature')->filter()->diff($catalog)->values()->all(), 'recurso fora do catálogo');
+        $this->assertSame([], $items->pluck('limit')->filter()->diff(array_keys(self::LIMITS))->values()->all(), 'limite que o plano não tem');
+        foreach ($items->whereNotNull('feature')->whereNotNull('label')->groupBy('feature') as $key => $same) {
+            $this->assertCount(1, $same->pluck('label')->unique(), "um nome só para {$key}");
+        }
+    }
+
+    /** Os números escritos à mão no catálogo à venda (descrição e benefícios) são os dos limites do plano. */
+    public function test_numbers_written_in_the_catalog_are_the_limits_of_the_plan(): void
+    {
+        $previous = null;
+        foreach (PlanCatalogSeeder::catalog() as $plan) {
+            $text = implode(' ', [$plan['description'] ?? '', ...(array) ($plan['benefits'] ?? [])]);
+            preg_match_all('/(\d[\d.]*) envelopes/u', $text, $numbers);
+            foreach ($numbers[1] as $n) {
+                $this->assertContains((int) str_replace('.', '', $n), array_filter([$plan['max_envelopes_month'] ?? null, $previous]), "{$plan['name']}: {$text}");
+            }
+            $previous = $plan['max_envelopes_month'] ?? null;
+        }
+    }
+}

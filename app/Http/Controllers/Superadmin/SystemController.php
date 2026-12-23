@@ -8,12 +8,15 @@ use App\Models\ActivityLog;
 use App\Models\AppRelease;
 use App\Models\Setting;
 use App\Services\Deploy\ReleaseService;
+use App\Services\FeatureManager;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\SystemInfo;
 use App\Support\Branding;
+use Illuminate\Foundation\Http\MaintenanceModeBypassCookie;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -30,14 +33,14 @@ class SystemController extends Controller
         'maintenance-off' => 'Desativar modo manutenção',
     ];
 
-    /** O antigo endereço da página Sistema leva ao Dashboard. */
+    /** O antigo endereço da página Sistema leva ao Painel. */
     public function index(): RedirectResponse
     {
         return redirect()->route('superadmin.system.dashboard');
     }
 
     /**
-     * Dashboard (item próprio do menu, antes a aba Configurações › Sistema): uso da VPS (gráficos, consultados a cada 5 s
+     * Painel (item próprio do menu, antes a aba Configurações › Sistema): uso da VPS (gráficos, consultados a cada 5 s
      * em superadmin.resources), saúde dos serviços, integrações, ações, erros e versões e a saúde da plataforma: jobs com
      * falha e provas dos envelopes pendentes ou com falha.
      */
@@ -51,7 +54,7 @@ class SystemController extends Controller
         ]);
     }
 
-    /** Dados de sistema do Dashboard (saúde, versão, ações, erros, versões). Nome, marca e VPS: SettingsController. */
+    /** Dados de sistema do Painel (saúde, versão, ações, erros, versões). Nome, marca e VPS: SettingsController. */
     public static function panelData(SystemInfo $info, ReleaseService $releases): array
     {
         $releases->sync();
@@ -62,7 +65,7 @@ class SystemController extends Controller
             'integrations' => IntegrationController::statuses(),
             'errors' => $info->recentErrors(),
             'actions' => self::ACTIONS,
-            'maintenanceSecret' => session('maintenanceSecret'),
+            'maintenanceUrl' => self::maintenanceUrl(),
             'deployAgent' => $releases->agentInstalled(),
             'releases' => AppRelease::with('requester:id,name')->latest('id')->limit(20)->get()->map(fn (AppRelease $r) => [
                 'id' => $r->id,
@@ -80,13 +83,26 @@ class SystemController extends Controller
         ];
     }
 
-    public function action(string $action)
+    /** Link que abre o app durante a manutenção, para entrar por outro navegador (null fora dela). */
+    protected static function maintenanceUrl(): ?string
+    {
+        $mode = app()->maintenanceMode();
+        $secret = $mode->active() ? ($mode->data()['secret'] ?? null) : null;
+
+        return is_string($secret) && $secret !== '' ? url($secret) : null;
+    }
+
+    public function action(string $action, FeatureManager $features): RedirectResponse
     {
         abort_unless(isset(self::ACTIONS[$action]), 404);
-        $secret = null;
+        $bypass = null;
         switch ($action) {
             case 'clear-cache':
-                Artisan::call('optimize:clear');
+                // Do cache do aplicativo, só o que se refaz sozinho: ele também guarda códigos de entrada, prévias de envio em
+                // massa e pausas de provedores, que se perderiam no meio.
+                Artisan::call('optimize:clear', ['--except' => 'cache']);
+                Cache::memo()->forget('settings.all');
+                $features->flush();
                 break;
             case 'restart-workers':
                 Artisan::call('queue:restart');
@@ -95,8 +111,10 @@ class SystemController extends Controller
                 Artisan::call('queue:retry', ['id' => ['all']]);
                 break;
             case 'maintenance-on':
+                // Sem --render: a página é a do app (ErrorPage), em português, e a API recebe o 503 em JSON.
                 $secret = Str::random(24);
-                Artisan::call('down', ['--secret' => $secret, '--render' => 'errors::503']);
+                Artisan::call('down', ['--secret' => $secret]);
+                $bypass = MaintenanceModeBypassCookie::create($secret);
                 break;
             case 'maintenance-off':
                 Artisan::call('up');
@@ -104,12 +122,10 @@ class SystemController extends Controller
         }
         ActivityLog::record('system_'.$action, null, [], self::ACTIONS[$action]);
 
-        $msg = self::ACTIONS[$action].': concluído.';
-        if ($secret) {
-            $msg .= ' Acesso administrativo durante a manutenção: '.url($secret);
-        }
+        $back = back()->with('success', self::ACTIONS[$action].': concluído.');
 
-        return back()->with('success', $msg)->with('maintenanceSecret', $secret);
+        // Quem ativou continua no painel, por este navegador, e desativa quando quiser.
+        return $bypass ? $back->withCookie($bypass) : $back;
     }
 
     public function clearErrors(SystemInfo $info): RedirectResponse
@@ -174,29 +190,31 @@ class SystemController extends Controller
             }
         }
 
-        Setting::put('app.name', $data['app_name']);
-        Setting::put('mail.from_address', $data['mail_from_address'] ?? null);
-        Setting::put('mail.from_name', $data['mail_from_name'] ?? null);
-        foreach (['contact', 'support', 'report'] as $link) {
-            Setting::put("mail.{$link}_url", isset($data["mail_{$link}_url"]) ? trim($data["mail_{$link}_url"]) : null);
-        }
-        if ($request->has('signup_enabled')) {
-            Setting::put('signup.enabled', $request->boolean('signup_enabled') ? '1' : '0');
-            Setting::put('signup.terms_url', $data['signup_terms_url'] ?? null);
-            Setting::put('signup.privacy_url', $data['signup_privacy_url'] ?? null);
-        }
-        foreach ($fields as $field => [$slot, $remove]) {
-            if (isset($uploads[$slot])) {
-                try {
-                    Branding::storeLogo($uploads[$slot][0], $uploads[$slot][1], $slot);
-                } catch (DocumentStorageException $e) {
-                    // Falha no armazenamento (S3): o logotipo atual continua valendo.
-                    throw ValidationException::withMessages([$field => $e->getMessage()]);
-                }
-            } elseif ($request->boolean($remove)) {
-                Branding::removeLogo($slot);
+        Setting::logged('Configurações gerais', function () use ($request, $data, $fields, $uploads) {
+            Setting::put('app.name', $data['app_name']);
+            Setting::put('mail.from_address', $data['mail_from_address'] ?? null);
+            Setting::put('mail.from_name', $data['mail_from_name'] ?? null);
+            foreach (['contact', 'support', 'report'] as $link) {
+                Setting::put("mail.{$link}_url", isset($data["mail_{$link}_url"]) ? trim($data["mail_{$link}_url"]) : null);
             }
-        }
+            if ($request->has('signup_enabled')) {
+                Setting::put('signup.enabled', $request->boolean('signup_enabled') ? '1' : '0');
+                Setting::put('signup.terms_url', $data['signup_terms_url'] ?? null);
+                Setting::put('signup.privacy_url', $data['signup_privacy_url'] ?? null);
+            }
+            foreach ($fields as $field => [$slot, $remove]) {
+                if (isset($uploads[$slot])) {
+                    try {
+                        Branding::storeLogo($uploads[$slot][0], $uploads[$slot][1], $slot);
+                    } catch (DocumentStorageException $e) {
+                        // Falha no armazenamento (S3): o logotipo atual continua valendo.
+                        throw ValidationException::withMessages([$field => $e->getMessage()]);
+                    }
+                } elseif ($request->boolean($remove)) {
+                    Branding::removeLogo($slot);
+                }
+            }
+        });
 
         return back()->with('success', 'Configurações gerais salvas.');
     }

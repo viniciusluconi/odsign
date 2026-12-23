@@ -329,6 +329,27 @@
         }
     }
 
+    /* Campo no documento da assinatura. No celular ele fica com uns 10 px de altura: a folga em volta, até 40 px, também vale
+       como toque nele, atrás dos outros campos. */
+    .ods-sheet-field {
+        position: absolute;
+    }
+    @media (pointer: coarse) {
+        .ods-sheet-field > * {
+            position: relative;
+            z-index: 1;
+        }
+        .ods-sheet-field::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: max(100%, 40px);
+            height: max(100%, 40px);
+            transform: translate(-50%, -50%);
+        }
+    }
+
     /* Botão de ícone do M3 (layout e UiButton variant="icon"): 40 × 40, redondo, on-surface-variant; ligado ou aberto no
        contêiner do primary, com o ícone na mesma cor (o sino aberto do Firebase); desativado a 30%. */
     .ods-icon-button {
@@ -644,7 +665,7 @@
         flex: 0 1 3rem;
         place-items: center;
         width: 3rem;
-        min-width: 2.25rem;
+        min-width: 1.5rem; /* o texto ampliado no celular: as seis caixas cabem */
         height: 3.5rem;
         border-radius: var(--shape-sm);
         background: var(--surface);
@@ -1427,6 +1448,21 @@
         font: var(--type-headline-small);
         font-variant-numeric: tabular-nums;
     }
+    /* Números (Relatórios): dois por linha e, a partir de 48rem, quatro; com o texto maior, menos, para o nome caber inteiro. */
+    .ods-feature-numbers {
+        --columns: 2;
+        --least: 8.5rem;
+        --gap: .75rem;
+        display: grid;
+        gap: var(--gap);
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, max(var(--least), (100% - (var(--columns) - 1) * var(--gap)) / var(--columns))), 1fr));
+    }
+    @media (min-width: 40rem) {
+        .ods-feature-numbers { --gap: 1rem; }
+    }
+    @media (min-width: 48rem) {
+        .ods-feature-numbers { --columns: 4; --least: 10rem; }
+    }
     /* Grade dos cartões de destaque: um por linha no celular, dois a partir de 40rem e três a partir de 64rem. */
     .ods-feature-grid {
         display: grid;
@@ -1904,6 +1940,10 @@
     .ods-table-scroll {
         min-width: 0;
     }
+    /* O foco por dentro: o cartão em volta corta o que passa dele. */
+    .ods-table-scroll:focus-visible {
+        outline-offset: -2px;
+    }
     /* O ⋮ da linha: botão de ícone de 40 em on-surface-variant. */
     .ods-row-action {
         display: grid;
@@ -2355,6 +2395,17 @@
             width: 100%;
         }
     }
+    /* Tela baixa (o teclado do celular aberto, ou o aparelho deitado): a janela rola inteira. Fixos, o título e as ações tomam
+       a tela com o texto ampliado, e a pessoa digita sem ver o campo. */
+    @media (max-height: 30rem) {
+        .ods-modal:not(.ods-modal--full) {
+            display: block;
+            overflow-y: auto;
+        }
+        .ods-modal:not(.ods-modal--full) > .ods-modal-body {
+            overflow: visible;
+        }
+    }
     @keyframes ods-dialog-in {
         from { opacity: 0; transform: scale(.92); }
     }
@@ -2493,6 +2544,8 @@
     .ods-progress[data-tone='success'] { --progress: var(--success-600); --progress-track: var(--success-100); }
     .ods-progress[data-tone='warning'] { --progress: var(--warning-600); --progress-track: var(--warning-100); }
     .ods-progress[data-tone='danger'] { --progress: var(--danger-600); --progress-track: var(--danger-100); }
+    /* No cartão de destaque, que já é o contêiner do primary, o trilho é a superfície: no tom do cartão, ele sumia. */
+    .ods-feature-card .ods-progress[data-tone='accent'] { --progress-track: var(--surface); }
     /* Contínuo (sem medida, enquanto algo carrega): o trecho da barra corre pelo trilho. Com o movimento reduzido, para. */
     .ods-progress--indeterminate > span {
         width: 40%;
@@ -2503,7 +2556,7 @@
         to { transform: translateX(250%); }
     }
     /*
-     * Envio com IA (11/12/2026): o ícone da IA com um brilho suave enquanto lê, os cartões esqueleto com o brilho passando
+     * Preencher com IA (11/12/2026): o ícone da IA com um brilho suave enquanto lê, os cartões esqueleto com o brilho passando
      * e os campos preenchidos pela IA no tom claro do primary, com a faísca ao lado do rótulo (somem quando a pessoa edita).
      * Com o movimento reduzido, sem brilho: fica só o texto das etapas.
      */
@@ -2636,7 +2689,7 @@
     }
 
     /*
-     * Botão da IA (Preencher com IA em Preparar, 12/12/2026; o Enviar com IA do Início e a janela do Enviar documento
+     * Botão da IA (Preencher com IA em Preparar, 12/12/2026; o botão do Início e a janela do Enviar documento
      * saíram no mesmo dia): o contornado com o contorno em degradê girando, as faíscas do ícone da IA (AiSparkIcon de
      * 20, em azul e sem o fundo) e a sombra no primary com o mouse. Desativado ou lendo: o contorno apagado do M3, sem giro, e
      * as faíscas na cor do texto desativado.
@@ -2865,7 +2918,7 @@
         font: var(--type-body-small);
     }
     @media (min-width: 64rem) {
-        .ods-metric-panel-body { grid-template-columns: auto minmax(0, 1fr); align-items: end; }
+        .ods-metric-panel-body { grid-template-columns: auto minmax(16rem, 1fr); align-items: end; }
     }
 
     /* ---------------------------------------------------------------- Estado vazio, cabeçalho, voltar, passos */
@@ -3134,6 +3187,18 @@
         .ods-radio-group--grid label,
         .ods-calendar-grid button {
             min-height: 44px;
+        }
+        /* Caixa, opção e interruptor: 44 px de toque na linha do texto, sem mudar o desenho. A área fica atrás do conteúdo, para
+           um link no texto continuar ao alcance. */
+        .ods-choice:not(.ods-hit) {
+            position: relative;
+            z-index: 0;
+        }
+        .ods-choice:not(.ods-hit)::after {
+            content: '';
+            position: absolute;
+            inset: min(0px, (100% - 44px) / 2) 0;
+            z-index: -1;
         }
         .ods-calendar-grid--wide button {
             height: 44px;

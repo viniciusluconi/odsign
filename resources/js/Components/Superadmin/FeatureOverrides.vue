@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
@@ -20,7 +20,10 @@ const emit = defineEmits<{ save: [values: Record<string, Choice>] }>();
 const { has } = useFeature();
 const saved = computed<Record<string, Choice>>(() => Object.fromEntries(props.features.map((f) => [f.key, f.override === null ? 'inherit' : f.override ? 'on' : 'off'])));
 const values = reactive<Record<string, Choice>>({ ...saved.value });
-const dirty = computed(() => props.features.some((f) => values[f.key] !== saved.value[f.key]));
+watch(saved, (now) => Object.assign(values, now));
+/** Só o que mudou aqui vai no pedido: o que outra pessoa ajustou enquanto a página estava aberta continua valendo. */
+const changed = computed(() => props.features.filter((f) => values[f.key] !== saved.value[f.key]));
+const dirty = computed(() => !!changed.value.length);
 const OPTIONS = [
     { value: 'inherit', label: 'Herdar' },
     { value: 'on', label: 'Ligar' },
@@ -63,6 +66,6 @@ function why(f: FeatureRow): { text: string; href?: string; link?: string } {
                 <div class="w-32 shrink-0"><UiSelect v-model="values[f.key]" size="sm" :aria-label="f.name" :options="OPTIONS" /></div>
             </li>
         </ul>
-        <template #footer><SaveActions :dirty="dirty" label="Salvar funcionalidades" @save="emit('save', { ...values })" /></template>
+        <template #footer><SaveActions :dirty="dirty" label="Salvar funcionalidades" @save="emit('save', Object.fromEntries(changed.map((f) => [f.key, values[f.key]])))" /></template>
     </UiCard>
 </template>

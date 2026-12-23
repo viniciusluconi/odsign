@@ -43,6 +43,35 @@ class Dates
         return self::local($d)?->format($seconds ? 'd/m/Y H:i:s' : 'd/m/Y H:i');
     }
 
+    /** Começo do mês civil no horário de Brasília, em UTC: os limites do plano viram à meia-noite daqui, não às 21h do dia 31. */
+    public static function monthStart(): CarbonInterface
+    {
+        return now(self::tz())->startOfMonth()->utc();
+    }
+
+    /** Horário em que um aviso automático pode chegar no celular ou no e-mail de alguém: das 8h às 20h de Brasília (23/12/2026). */
+    public const DAY_STARTS = 8;
+
+    public const DAY_ENDS = 20;
+
+    /** Este momento, se for das 8h às 20h de Brasília; senão, as próximas 8h (UTC). */
+    public static function daytime(CarbonInterface $at): CarbonInterface
+    {
+        $local = self::local($at);
+        $opens = $local->copy()->setTime(self::DAY_STARTS, 0);
+
+        return match (true) {
+            $local->lt($opens) => $opens->utc(),
+            $local->gte($local->copy()->setTime(self::DAY_ENDS, 0)) => $opens->addDay()->utc(),
+            default => $at->copy(),
+        };
+    }
+
+    public static function isDaytime(CarbonInterface $at): bool
+    {
+        return self::daytime($at)->equalTo($at);
+    }
+
     /** Data de hoje (aaaa-mm-dd) no fuso de exibição — para vencimentos e validação "a partir de hoje". */
     public static function today(): string
     {

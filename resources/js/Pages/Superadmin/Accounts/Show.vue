@@ -19,7 +19,7 @@ import AccountTimeline, { type TimelineItem } from '@/Components/Superadmin/Acco
 import AccountFormDrawer from '@/Components/Superadmin/AccountFormDrawer.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
-import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { useTabUrl } from '@/composables/useTabUrl';
 import ExtendDialog, { type ExtendTarget } from '@/Components/Superadmin/ExtendDialog.vue';
 import FeatureOverrides from '@/Components/Superadmin/FeatureOverrides.vue';
 import ImpersonateDialog, { type ImpersonateTarget } from '@/Components/Superadmin/ImpersonateDialog.vue';
@@ -27,7 +27,7 @@ import OneOffDrawer from '@/Components/Superadmin/OneOffDrawer.vue';
 import SubscriptionDrawer, { type PlanOption, type SubscriptionDraft } from '@/Components/Superadmin/SubscriptionDrawer.vue';
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
 import UserFormDrawer from '@/Components/Superadmin/UserFormDrawer.vue';
-import { confirmDeleteAccount, confirmSuspend } from '@/Components/Superadmin/accountActions';
+import { confirmDeleteAccount, confirmSuspend, reactivate } from '@/Components/Superadmin/accountActions';
 import { paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
 import { useConfirm } from '@/composables/useConfirm';
 import { userMenu, userStatus } from '@/Components/Superadmin/userActions';
@@ -45,7 +45,7 @@ const props = defineProps<{
     usage: { users: number; max_users: number | null; envelopes_month: number; envelopes_total: number; max_envelopes_month: number | null; storage_mb: number; whatsapp_month: number; max_whatsapp_month: number | null; sms_month: number; max_sms_month: number | null };
     users: UserRow[];
     payments: PaymentRow[];
-    features: FeatureRow[];
+    featureRows: FeatureRow[];
     timeline: TimelineItem[];
     plans: Option[];
     subscriptionPlans: PlanOption[];
@@ -72,9 +72,8 @@ const subOpen = ref(false);
 const courtesy = ref(false);
 const payOpen = ref(false);
 const self = computed(() => ({ id: props.account.id, name: props.account.name }));
-const base = () => ({ name: props.account.name, document: props.account.document, email: props.account.email, plan_id: props.account.plan_id, custom_limits: props.account.custom_limits });
 function saveFeatures(values: Record<string, string>) {
-    router.put(route('superadmin.accounts.update', props.account.id), { ...base(), features: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v === 'inherit' ? null : v === 'on'])) } as Record<string, any>, { preserveScroll: true });
+    router.put(route('superadmin.accounts.update', props.account.id), { features: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v === 'inherit' ? null : v === 'on'])) } as Record<string, any>, { preserveScroll: true });
 }
 function openUser(u?: UserRow) {
     editingUser.value = u ?? null;
@@ -83,7 +82,8 @@ function openUser(u?: UserRow) {
 /** Gaveta de assinatura com o que está em vigor (Trocar plano) ou já como cortesia (Dar cortesia). */
 const draft = computed<SubscriptionDraft | null>(() => {
     const s = props.account.subscription;
-    return s ? { plan_id: s.plan_id, discount: s.discount, courtesy: s.courtesy, billing_type: s.billing_type, next_due_date: s.next_due_date } : { plan_id: props.account.plan_id, discount: 0, courtesy: false, billing_type: null, next_due_date: null };
+    // Em teste e na cortesia não há desconto combinado: vale o do plano, como em quem ainda não tem assinatura.
+    return s ? { plan_id: s.plan_id, discount: s.courtesy || s.status === 'trial' ? null : s.discount, courtesy: s.courtesy, billing_type: s.billing_type, next_due_date: s.next_due_date } : { plan_id: props.account.plan_id, discount: null, courtesy: false, billing_type: null, next_due_date: null };
 });
 function openSubscription(asCourtesy: boolean) {
     courtesy.value = asCourtesy;
@@ -96,20 +96,20 @@ const actions = computed(() => [
     { label: 'Estender teste', hidden: !inTrial.value, action: () => (extending.value = { type: 'trial', accountId: props.account.id, until: props.account.subscription?.trial_ends_at ?? null }) },
     { label: 'Estender dias grátis', hidden: !props.account.can_extend_free, action: () => (extending.value = { type: 'free', accountId: props.account.id, until: props.account.free_until, reactivates: props.account.awaiting_plan }) },
     { divider: true, label: '' },
-    { label: 'Acessar como admin', hidden: !props.account.admin, action: () => (impersonating.value = props.account.admin) },
+    { label: props.account.admin?.refusal ? 'Acessar como admin (conta suspensa)' : 'Acessar como admin', disabled: !!props.account.admin?.refusal, hidden: !props.account.admin, action: () => (impersonating.value = props.account.admin) },
     { label: 'Editar dados da conta', action: () => (editOpen.value = true) },
     { label: 'Ver usuários na lista geral', hidden: !props.can.users, action: () => router.visit(route('superadmin.users.index', { account: props.account.id })) },
     { label: 'Ver tudo no Log', action: () => router.visit(route('superadmin.activity', { account: props.account.id, period: 'all' })) },
     { divider: true, label: '' },
-    { label: props.account.status === 'active' ? 'Suspender conta' : 'Reativar conta', danger: props.account.status === 'active', action: () => (props.account.status === 'active' ? ask(confirmSuspend(props.account)) : router.post(route('superadmin.accounts.status', props.account.id), {}, { preserveScroll: true })) },
+    { label: props.account.status === 'active' ? 'Suspender conta' : 'Reativar conta', danger: props.account.status === 'active', action: () => (props.account.status === 'active' ? ask(confirmSuspend(props.account)) : reactivate(props.account.id)) },
     { label: 'Excluir conta', danger: true, action: () => ask(confirmDeleteAccount(props.account)) },
 ]);
 const customLimits = computed(() => Object.values(props.account.custom_limits ?? {}).some((v) => v !== null));
-/** Um aviso só, o mais importante, sobre o que acontece com a conta (suspensa aguardando plano, cancelamento, envios pausados). */
+/** Um aviso só, o mais importante, sobre o que acontece com a conta (envios parados, cancelamento). */
 const planNote = computed<{ tone: 'warning' | 'info'; text: string } | null>(() => {
     const a = props.account;
-    if (a.awaiting_plan) return { tone: 'warning', text: 'Suspensa até contratar um plano pago: o administrador só entra em Plano e cobrança e, ao pagar, a conta volta sozinha.' };
-    if (a.subscription?.canceled_at) return { tone: 'info', text: 'Sem renovação (assinatura inativa no Asaas): o cliente pode desfazer até o último dia. Depois, a conta vai para o plano gratuito, se os dias grátis ainda valerem, ou fica suspensa até contratar um plano.' };
+    if (a.awaiting_plan) return { tone: 'warning', text: 'Envios parados até contratar um plano pago: a conta entra, vê e baixa tudo e, ao pagar, volta a enviar sozinha.' };
+    if (a.subscription?.canceled_at) return { tone: 'info', text: 'Sem renovação (assinatura inativa no Asaas): o cliente pode desfazer até o último dia. Depois, a conta vai para o plano gratuito, se os dias grátis ainda valerem, ou para de enviar até contratar um plano.' };
     if (a.trial_ended && !a.subscription) return { tone: 'warning', text: 'Sem plano gratuito para voltar: envios pausados até a conta assinar.' };
     if (a.free_ended) return { tone: 'warning', text: 'O plano gratuito não renova: envios pausados até a conta contratar um plano pago.' };
     return null;
@@ -147,7 +147,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                 <UiBadge v-if="account.plan" tone="info">{{ account.plan }}</UiBadge>
             </template>
             <p v-if="account.situation.reason" class="mt-1 text-sm" :class="account.status === 'suspended' ? 'text-danger-600' : 'text-on-surface-variant'">
-                {{ account.status === 'suspended' ? 'Suspensa' : 'Situação' }}: {{ account.situation.reason }}<template v-if="account.status === 'suspended' && account.suspended_at"> · {{ relativeTime(account.suspended_at) }}</template>
+                {{ account.status === 'suspended' ? account.situation.label : 'Situação' }}: {{ account.situation.reason }}<template v-if="account.status === 'suspended' && account.suspended_at"> · {{ relativeTime(account.suspended_at) }}</template>
             </p>
             <p class="mt-1 text-sm break-words text-on-surface-variant">{{ account.email ?? 'sem e-mail' }}<template v-if="account.document"> · <span class="whitespace-nowrap">{{ account.document }}</span></template></p>
             <p class="mt-0.5 text-xs text-on-surface-variant">Cliente desde {{ formatDate(account.created_at, false) }} · ID {{ account.id }}</p>
@@ -178,8 +178,8 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                 <!-- Armazenamento não é limite de plano (sempre ilimitado): por último e, no celular, na largura toda. -->
                 <UsageMeter class="col-span-2 md:col-span-1" label="Armazenamento" :value="usage.storage_mb" :max="null" unit="MB" />
             </div>
-            <!-- Tablet: plano e pessoas lado a lado e a atividade embaixo, na largura toda. -->
-            <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <!-- Até o computador largo: plano e pessoas lado a lado e a atividade embaixo, na largura toda. -->
+            <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
                 <UiCard title="Plano e assinatura">
                     <template v-if="can.billing" #actions><UiButton variant="ghost" @click="openSubscription(false)">Trocar plano</UiButton></template>
                     <dl class="space-y-2.5 text-sm">
@@ -208,7 +208,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                             <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                             <div class="min-w-0 flex-1">
                                 <p class="flex min-w-0 items-center gap-1.5 text-sm">
-                                    <Link v-if="can.users" :href="route('superadmin.users.show', u.id)" class="ods-row-link truncate font-medium">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
+                                    <Link v-if="can.users && (!u.is_superadmin || can.team)" :href="route('superadmin.users.show', u.id)" class="ods-row-link truncate font-medium">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
                                     <UiBadge v-if="u.is_superadmin" tone="accent">Equipe</UiBadge>
                                 </p>
                                 <p class="truncate text-xs text-on-surface-variant">{{ roles[u.role] }} · {{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca acessou' }}</p>
@@ -220,7 +220,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                         <UiButton v-if="can.users" size="sm" class="mt-3" @click="openUser()"><Plus :size="18" />Adicionar usuário</UiButton>
                     </template>
                 </UiCard>
-                <UiCard title="Atividade recente" class="md:col-span-2 lg:col-span-1">
+                <UiCard title="Atividade recente" class="md:col-span-2 xl:col-span-1">
                     <template v-if="timeline.length" #actions><UiButton variant="ghost" @click="tab = 'activity'">Ver tudo</UiButton></template>
                     <AccountTimeline :items="timeline.slice(0, 5)" />
                 </UiCard>
@@ -239,7 +239,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                                     <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                                     <div class="min-w-0">
                                         <p class="flex min-w-0 items-center gap-1.5">
-                                            <Link v-if="can.users" :href="route('superadmin.users.show', u.id)" class="ods-row-link truncate font-medium">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
+                                            <Link v-if="can.users && (!u.is_superadmin || can.team)" :href="route('superadmin.users.show', u.id)" class="ods-row-link truncate font-medium">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
                                             <UiBadge v-if="u.is_superadmin" tone="accent">Equipe</UiBadge>
                                         </p>
                                         <p class="truncate text-xs text-on-surface-variant">{{ u.email }}</p>
@@ -265,7 +265,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             </UiDataTable>
         </template>
 
-        <FeatureOverrides v-else-if="tab === 'features'" title="Funcionalidades da conta" :features="features" hint="Herdar segue o plano (ou o padrão da plataforma). O ajuste de um usuário fica no perfil dele." :context="{ scope: 'account', plan: account.plan }" @save="saveFeatures" />
+        <FeatureOverrides v-else-if="tab === 'features'" title="Funcionalidades da conta" :features="featureRows" hint="Herdar segue o plano (ou o padrão da plataforma). O ajuste de um usuário fica no perfil dele." :context="{ scope: 'account', plan: account.plan }" @save="saveFeatures" />
 
         <template v-else-if="tab === 'billing'">
             <div v-if="can.billing && payments.length" class="flex flex-wrap justify-end gap-2">

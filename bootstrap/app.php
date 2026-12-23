@@ -4,6 +4,8 @@ use App\Http\Controllers\Mobile\AssetLinksController;
 use App\Http\Controllers\Mobile\SiteAssociationController;
 use App\Http\Middleware\AppHeaders;
 use App\Http\Middleware\AuthenticateToken;
+use App\Http\Middleware\CompleteForm;
+use App\Http\Middleware\ComposeAccents;
 use App\Http\Middleware\EnsureAppVersion;
 use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureInstalled;
@@ -13,17 +15,32 @@ use App\Http\Middleware\EnsureTokenScope;
 use App\Http\Middleware\ExpireImpersonation;
 use App\Http\Middleware\FirebaseSession;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ReadOnlyImpersonation;
 use App\Http\Middleware\RecordAccess;
 use App\Http\Middleware\ScanUploads;
 use App\Http\Middleware\SetTenant;
 use App\Http\Middleware\SuperadminViteDevServer;
+use App\Http\Middleware\ThrottleEachRoute;
+use App\Http\Middleware\ValidText;
+use App\Models\ActivityLog;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
+use App\Models\Contact;
 use App\Models\DeletedEnvelopeSend;
+use App\Models\Document;
+use App\Models\EmailCode;
+use App\Models\ErasedDocument;
+use App\Models\ErasedPayment;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
+use App\Models\SmsCode;
+use App\Models\SmsMessage;
+use App\Models\WebhookDelivery;
+use App\Models\WhatsappCode;
+use App\Models\WhatsappMessage;
 use App\Models\WhatsappWindow;
 use App\Services\Storage\DocumentStorageException;
+use App\Services\SystemInfo;
 use App\Support\ErrorPage;
 use App\Support\Hosting;
 use App\Support\Queues;
@@ -38,6 +55,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
@@ -69,13 +87,18 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Antes de tudo: nenhum texto fora do UTF-8 chega ao resto do app.
+        $middleware->prepend(ValidText::class);
         PreventRequestsDuringMaintenance::except('/up');
-        // Atrás do proxy reverso (Caddy) — respeita X-Forwarded-Proto/Host para gerar URLs https.
-        $middleware->appendToGroup('web', ScanUploads::class);
-        $middleware->appendToGroup('api', ScanUploads::class);
-        $middleware->trustProxies(at: '*');
+        // Um formulário maior que o PHP lê volta com o motivo, em vez de seguir com o que coube.
+        $middleware->appendToGroup('web', [CompleteForm::class, ScanUploads::class]);
+        $middleware->appendToGroup('api', [CompleteForm::class, ScanUploads::class]);
+        // Atrás do proxy reverso: do que ele repassa, só o IP, o host, a porta e o protocolo. O caminho dos links é sempre o do app.
+        $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO);
         // Registros de acesso do Marco Civil (IP, porta, rota e usuário), em todas as rotas, depois da resposta.
         $middleware->append(RecordAccess::class);
+        // Acento separado da letra (texto colado do Mac) vira uma letra só, em todo texto que chega.
+        $middleware->append(ComposeAccents::class);
         // AppHeaders na frente do grupo: o Authenticate sobe na ordem de prioridade e, depois dele, o redirecionamento de
         // quem não entrou saía sem os cabeçalhos (nem o X-Robots-Tag).
         $middleware->web(prepend: [AppHeaders::class], append: [
@@ -83,6 +106,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // Sessão pelo Firebase (auth.firebase.web): confere o cookie do Firebase e reabre a sessão expirada.
             FirebaseSession::class,
             ExpireImpersonation::class,
+            ReadOnlyImpersonation::class,
             SuperadminViteDevServer::class,
             SetTenant::class,
             HandleInertiaRequests::class,
@@ -90,8 +114,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // O escopo por conta precisa existir antes do route model binding (isolamento entre contas).
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetTenant::class);
         $middleware->validateCsrfTokens(except: ['webhooks/*', 'email/descadastrar/*']);
-        // A chave do HMR vai pura no cookie: o Caddy compara o valor (SuperadminViteDevServer).
-        $middleware->encryptCookies(except: [SuperadminViteDevServer::COOKIE]);
+        // A chave do HMR vai pura no cookie: o nginx do host compara o valor (SuperadminViteDevServer). O passe da manutenção
+        // é conferido antes da descriptografia (PreventRequestsDuringMaintenance) e já sai assinado com o segredo dela.
+        $middleware->encryptCookies(except: [SuperadminViteDevServer::COOKIE, 'laravel_maintenance']);
         $middleware->alias([
             'superadmin' => EnsureSuperadmin::class,
             'feature' => EnsureFeature::class,
@@ -99,6 +124,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth.token' => AuthenticateToken::class,
             'scope' => EnsureTokenScope::class,
             'phone.verified' => EnsurePhoneVerified::class,
+            'throttle' => ThrottleEachRoute::class,
         ]);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: AuthenticateToken::class);
         // A versão mínima dos apps (Fase 4) vem antes do token: a versão antiga sempre recebe a mensagem para atualizar.
@@ -109,8 +135,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn () => route('home'));
     })
     ->withSchedule(function (Schedule $schedule): void {
+        // Sinal de vida do agendador (Superadmin › Painel e scripts/security-monitor.sh).
+        $schedule->call(fn () => Cache::forever(SystemInfo::SCHEDULER_SEEN, now()->getTimestamp()))->everyMinute()->name('system:scheduler');
+        // O que só cresce e não serve mais: cache vencido, falhas antigas da fila, links de senha vencidos e temporários.
+        $schedule->command('system:prune')->hourlyAt(20);
         $schedule->command('envelopes:process-schedules')->hourly();
         $schedule->command('billing:suspend-overdue')->dailyAt('03:00');
+        // Plano menor marcado pela conta: começa à meia-noite de Brasília do dia do vencimento.
+        $schedule->command('billing:plan-changes')->dailyAt('03:00')->withoutOverlapping();
+        // Pedidos de plano sem resposta do Asaas ou não pagos (7 dias depois do vencimento, saem aqui e lá).
+        $schedule->command('billing:pending-orders')->hourlyAt(25)->withoutOverlapping();
         // Situação dos modelos e números do WhatsApp também sem webhook (o webhook atualiza na hora).
         $schedule->command('whatsapp:sync')->hourly();
         // WhatsApp por QR Code: situação da sessão e limites do número também sem o webhook.
@@ -120,18 +154,25 @@ return Application::configure(basePath: dirname(__DIR__))
         // Lembretes de cobrança por SMS às 09:00 de Brasília (12:00 UTC); de hora em hora, saldo dos provedores de SMS
         // e, na SMS Mais, as situações que não chegaram pelo webhook e as respostas.
         $schedule->command('billing:sms-reminders')->dailyAt('12:00');
-        // Teste grátis dos planos às 09:00 de Brasília: aviso 3 dias antes do fim e encerramento dos que acabaram ontem.
-        $schedule->command('billing:trials')->dailyAt('12:00')->withoutOverlapping();
-        // Mês grátis (o plano gratuito vale 1 mês por conta, sem renovação): aviso 3 dias antes e no encerramento.
-        $schedule->command('billing:free-plans')->dailyAt('12:00')->withoutOverlapping();
-        // Planos cancelados pelo cliente às 09:00 de Brasília: aviso 3 dias antes do fim do período pago e encerramento.
-        $schedule->command('billing:canceled-plans')->dailyAt('12:00')->withoutOverlapping();
+        // Teste grátis, dias grátis do plano gratuito e planos cancelados pelo cliente: terminam à meia-noite de Brasília
+        // (03:00 UTC), no fim do último dia; às 9h saem os avisos, o de encerramento e o de 3 dias antes.
+        foreach (['billing:trials', 'billing:free-plans', 'billing:canceled-plans'] as $command) {
+            $schedule->command($command, ['--end-only'])->dailyAt('03:00')->withoutOverlapping();
+            $schedule->command($command)->dailyAt('12:00')->withoutOverlapping();
+        }
         $schedule->command('sms:sync')->hourly();
         $schedule->command('signup:prune')->dailyAt('04:00');
         // Logins do app do celular e pedidos de autorização
         // OAuth com mais de um dia; tokens do app do celular parados há 180 dias, access tokens OAuth vencidos e refresh
-        // tokens vencidos, gastos ou revogados; envios de envelopes excluídos de meses que já não contam no limite.
-        $schedule->command('model:prune', ['--model' => [AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class, DeletedEnvelopeSend::class]])->dailyAt('04:10');
+        // tokens vencidos, gastos ou revogados; envios de envelopes excluídos de meses que já não contam no limite; códigos
+        // de verificação com mais de 30 dias; pagamentos de contas excluídas com mais de 5 anos; SHA-256 de documentos excluídos com mais de 10. Históricos (23/12/2026): entregas de webhook com mais de 90 dias; mensagens do
+        // WhatsApp e SMS e registro de atividades com mais de 1 ano (a trilha do envelope é outra tabela e não sai).
+        $schedule->command('model:prune', ['--model' => [
+            AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class, DeletedEnvelopeSend::class,
+            EmailCode::class, SmsCode::class, WhatsappCode::class, WebhookDelivery::class, SmsMessage::class, WhatsappMessage::class, ActivityLog::class, ErasedPayment::class, ErasedDocument::class,
+        ]])->dailyAt('04:10');
+        // Fotos do documento pessoal e selfies de quem não assinou, 30 dias depois do fim do envelope, em lotes por noite.
+        $schedule->command('identity:prune')->dailyAt('04:20')->withoutOverlapping();
         // Sino: convites pelo celular que não chegaram e certificado do selo vencendo; de madrugada, a limpeza (90 dias).
         $schedule->command('notifications:sweep')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('notifications:prune')->dailyAt('04:30');
@@ -141,15 +182,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // Hospedagem compartilhada (HOSTING=shared, docs/hostinger.md): sem workers permanentes nem agentes do systemd,
         // o cron da hospedagem chama este agendador a cada minuto e ele roda as filas (cada execução por até
         // hosting.queue_max_time segundos; a seguinte só começa quando a anterior termina): dois workers da default
-        // (avisos, para um lote de e-mails não segurar os outros) e um da slow (App\Support\Queues). Roda
-        // também o agente da hospedagem (troca de versão) e o backup diário do banco às 06:00 UTC (03:00 de Brasília),
-        // como na VPS.
+        // (avisos, para um lote de e-mails não segurar os outros) e um da slow e, com ela vazia, da webhooks
+        // (App\Support\Queues). Roda também o agente da hospedagem (troca de versão) e o backup diário do banco às
+        // 06:00 UTC (03:00 de Brasília), como na VPS.
         if (Hosting::shared()) {
             $max = '--max-time='.max(10, (int) config('hosting.queue_max_time', 55));
             foreach (['default-1', 'default-2'] as $name) {
                 $schedule->command('queue:work', ['--queue=default', '--name='.$name, '--tries=3', '--sleep=1', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
             }
-            $schedule->command('queue:work', ['--queue='.Queues::SLOW, '--tries=3', '--timeout=200', '--sleep=2', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
+            $schedule->command('queue:work', ['--queue='.Queues::SLOW.','.Queues::WEBHOOKS, '--tries=3', '--timeout=200', '--sleep=2', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
             $schedule->exec('bash '.escapeshellarg(base_path('scripts/hostinger/agent.sh')))->everyMinute()->withoutOverlapping(60)->runInBackground();
             $schedule->exec('bash '.escapeshellarg(base_path('scripts/hostinger/backup-db.sh')))->dailyAt('06:00')->withoutOverlapping(60)->runInBackground();
         }
@@ -164,11 +205,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // cabeçalhos (Allow, Retry-After, X-RateLimit-*) continuam os do Laravel.
         $exceptions->render(function (NotFoundHttpException $e, Request $request) {
             if ($request->is('api/*') && ($e->getPrevious() instanceof ModelNotFoundException || $e->getMessage() === '' || str_starts_with($e->getMessage(), 'The route '))) {
-                $message = $e->getPrevious() instanceof ModelNotFoundException ? 'Envelope não encontrado.' : 'Endpoint não encontrado. Confira o método e o caminho na referência da API.';
-                if ($e->getPrevious() instanceof ModelNotFoundException && $request->is('api/v1/templates/*')) {
+                $missing = $e->getPrevious() instanceof ModelNotFoundException ? $e->getPrevious()->getModel() : null;
+                $message = match (true) {
+                    $missing === null => 'Endpoint não encontrado. Confira o método e o caminho na referência da API.',
                     // Modelo que não existe ou é de outra conta (o binding `{template}` só resolve modelos da conta).
-                    $message = 'Modelo não encontrado.';
-                }
+                    $request->is('api/*/templates/*') => 'Modelo não encontrado.',
+                    $missing === Contact::class => 'Contato não encontrado.',
+                    $missing === Document::class => 'Documento não encontrado.',
+                    default => 'Envelope não encontrado.',
+                };
 
                 return response()->json(['message' => $message], 404, $e->getHeaders());
             }

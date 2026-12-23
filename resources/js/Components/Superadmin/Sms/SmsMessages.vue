@@ -51,6 +51,7 @@ const views = computed(() => [
 const when = (m: SmsMessage) => (m.delivered_at ? `entregue ${formatTime(m.delivered_at)}` : m.sent_at ? `enviado ${formatTime(m.sent_at)}` : '');
 /** Tentativas por provedor, em uma linha cada (tooltip do provedor). */
 const attempts = (m: SmsMessage) => m.attempts.map((a) => `${a.provider} ${ATTEMPT_LABELS[a.outcome ?? ''] ?? a.outcome ?? ''}${a.at ? ` às ${formatTime(a.at)}` : ''}${a.detail ? `: ${a.detail}` : ''}`).join('\n');
+const showError = (m: SmsMessage) => !!m.error && ['failed', 'skipped', 'uncertain'].includes(m.status);
 const parts = (n: number) => `${n} ${n === 1 ? 'parte' : 'partes'}`;
 const checking = ref<number | null>(null);
 const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.check', m.id), {}, { preserveScroll: true, onStart: () => (checking.value = m.id), onFinish: () => (checking.value = null) });
@@ -74,15 +75,16 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
                         <td class="w-full max-w-0 max-md:pl-6 max-sm:pl-4">
                             <span class="block">{{ m.to || '—' }}</span>
                             <span v-if="m.who" class="block truncate text-xs text-on-surface-variant">{{ m.who }}</span>
-                            <!-- Sob o número, o que as colunas escondidas mostrariam: a mensagem, a data (celular) e a conta. -->
+                            <!-- Sob o número, o que as colunas escondidas mostrariam: a mensagem, a data (celular), a conta e, no celular, o erro. -->
                             <span class="mt-1 block truncate text-sm font-medium 2xl:hidden">{{ m.action_label }}</span>
                             <span v-if="m.body" class="block truncate text-xs text-on-surface-variant 2xl:hidden" v-tooltip.truncated="m.body">{{ parts(m.segments) }} · {{ m.body }}</span>
                             <span class="block truncate text-xs text-on-surface-variant xl:hidden"><span class="md:hidden">{{ formatDate(m.created_at) }}<template v-if="m.account"> · </template></span>{{ m.account?.name }}</span>
+                            <span v-if="showError(m)" class="mt-1 block text-xs break-words md:hidden" :class="m.status === 'uncertain' ? 'text-warning-600' : 'text-danger-600'">{{ m.error }}</span>
                             <span v-if="m.reply" class="mt-1 flex items-start gap-1 text-xs text-accent-600 2xl:hidden"><MessageSquareReply :size="16" class="shrink-0" /><span class="min-w-0 break-words">Resposta: {{ m.reply }}</span></span>
                         </td>
                         <td class="hidden xl:table-cell">
-                            <Link v-if="m.account && has('superadmin.accounts')" :href="route('superadmin.accounts.show', m.account.id)" class="hover:underline">{{ m.account.name }}</Link>
-                            <span v-else-if="m.account">{{ m.account.name }}</span>
+                            <Link v-if="m.account && has('superadmin.accounts')" v-tooltip.truncated="m.account.name" :href="route('superadmin.accounts.show', m.account.id)" class="block max-w-40 truncate hover:underline">{{ m.account.name }}</Link>
+                            <span v-else-if="m.account" v-tooltip.truncated="m.account.name" class="block max-w-40 truncate">{{ m.account.name }}</span>
                             <span v-else class="text-xs text-on-surface-variant">Plataforma</span>
                             <span v-if="m.counts_quota && m.account" class="block text-xs text-on-surface-variant">conta na cota</span>
                         </td>
@@ -103,8 +105,8 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
                                 <template v-else>via {{ m.provider_label }}</template>
                                 <UiBadge v-if="m.fallback" tone="info" class="ml-1">reserva</UiBadge>
                             </span>
-                            <span v-if="m.error && ['failed', 'skipped', 'uncertain'].includes(m.status)" class="block max-w-xs truncate text-xs" :class="m.status === 'uncertain' ? 'text-warning-600' : 'text-danger-600'" v-tooltip.truncated="m.error">{{ m.error }}</span>
-                            <UiButton v-if="m.can_check" size="sm" variant="ghost" class="mt-1" :loading="checking === m.id" @click="check(m)"><SearchCheck :size="18" />Consultar situação</UiButton>
+                            <span v-if="showError(m)" class="hidden max-w-48 truncate text-xs md:block 2xl:max-w-64" :class="m.status === 'uncertain' ? 'text-warning-600' : 'text-danger-600'" v-tooltip.truncated="m.error">{{ m.error }}</span>
+                            <UiButton v-if="m.can_check" size="sm" variant="ghost" class="mt-1" :loading="checking === m.id" @click="check(m)"><SearchCheck :size="18" /><span>Consultar<span class="max-sm:sr-only"> situação</span></span></UiButton>
                         </td>
                     </tr>
                 </tbody>

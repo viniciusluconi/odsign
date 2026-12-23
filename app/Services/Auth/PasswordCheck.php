@@ -13,19 +13,33 @@ use RuntimeException;
 /**
  * Quem o e-mail e a senha identificam, no site e nos apps. Com a entrada pelo Firebase ligada para a pessoa
  * (auth.firebase.web no site, auth.firebase.apps nos apps; docs/integracoes/firebase-auth.md), a senha é conferida no
- * Firebase; a do ODSign só vale de reserva, quando o Firebase não responde ou quando a cópia dele ainda não recebeu a
- * senha trocada (a cópia é regravada na hora). Sem a funcionalidade, a conferência de sempre. Só usuários ativos.
+ * Firebase e no ODSign, de onde ela sai: a do ODSign vale sozinha quando o Firebase não responde ou quando a cópia dele
+ * ainda não recebeu a senha trocada (a cópia é regravada na hora). Sem a funcionalidade, a conferência de sempre. Só
+ * usuários ativos.
  */
 class PasswordCheck
 {
-    public function __construct(protected FirebaseAuth $firebase) {}
+    public function __construct(protected FirebaseAuth $firebase, protected LoginAttempts $attempts) {}
 
     /**
      * @param  array{email: string, password: string}  $credentials
      *
-     * @throws RuntimeException muitas tentativas ou usuário desativado no Firebase
+     * @throws RuntimeException muitas tentativas (LoginAttempts ou o Firebase) ou usuário desativado no Firebase
      */
     public function user(array $credentials, string $feature): ?User
+    {
+        [$email, $ip] = [$credentials['email'], request()->ip()];
+        if ($wait = $this->attempts->blocked($email, $ip)) {
+            throw new RuntimeException($wait);
+        }
+        $user = $this->check($credentials, $feature);
+        $user ? $this->attempts->succeeded($email, $ip) : $this->attempts->failed($email, $ip);
+
+        return $user;
+    }
+
+    /** @param  array{email: string, password: string}  $credentials */
+    protected function check(array $credentials, string $feature): ?User
     {
         $guard = Auth::guard('web');
         $candidate = $guard->getProvider()->retrieveByCredentials(['email' => $credentials['email'], 'status' => 'active']);
@@ -40,7 +54,8 @@ class PasswordCheck
 
             return $local ? $candidate : null;
         }
-        if ($uid !== null && $uid === $candidate->firebase_uid) {
+        // Trocada a senha, só a nova entra, mesmo que a cópia do Firebase ainda não a tenha recebido.
+        if ($local && $uid !== null && $uid === $candidate->firebase_uid) {
             // Quem tem o app autenticador no Firebase: a segunda etapa que ele pediu segue para o TwoFactor.
             if ($this->firebase->pending) {
                 request()->attributes->set(TwoFactor::PENDING_ATTRIBUTE, $this->firebase->pending);

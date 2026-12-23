@@ -10,8 +10,10 @@ use App\Models\OauthClient;
 use App\Models\OauthConnection;
 use App\Models\OauthRefreshToken;
 use App\Models\Plan;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\OAuth\OAuthServer;
+use App\Support\LegalInfo;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
 use Tests\Concerns\UsesOAuth;
@@ -181,12 +183,12 @@ class OAuthServerTest extends TestCase
             $this->assertSame('access_denied', $q['error']);
         }
 
-        // Conta suspensa aguardando plano: o administrador entra, vê a recusa com Plano e cobrança e volta ao aplicativo.
+        // Só com os envios parados (aqui, à espera de um plano), o administrador conecta como sempre.
         $waiting = $this->admin();
         $waiting->account->forceFill(['status' => 'suspended', 'settings' => [Account::AWAITING_PLAN => ['reason' => 'free']]])->save();
         $this->actingAs($waiting->fresh())->get($this->authorizeUrl($verifier))->assertOk()
-            ->assertInertia(fn ($p) => $p->where('refusal.code', 'plano')->where('refusal.link.href', route('settings.plan')));
-        // Conta suspensa (sem ser por plano): quem não pode entrar sai antes de chegar à tela.
+            ->assertInertia(fn ($p) => $p->where('refusal', null));
+        // Conta suspensa pela equipe: quem não pode entrar sai antes de chegar à tela.
         $suspended = $this->admin();
         $suspended->account->update(['status' => 'suspended']);
         $this->actingAs($suspended->fresh())->get($this->authorizeUrl($verifier))->assertRedirect();
@@ -456,9 +458,9 @@ class OAuthServerTest extends TestCase
         $this->postJson('/api/v1/envelopes', [], $h)->assertForbidden()->assertJsonPath('code', 'insufficient_scope');
         $this->assertNotNull(OauthConnection::sole()->last_used_at);
 
-        // Conta parada: 403 com o código, sem derrubar a conexão; volta sozinha ao reativar.
+        // Só com os envios parados, a leitura segue. Suspensa pela equipe: 403 com o código, sem derrubar a conexão.
         $user->account->forceFill(['status' => 'suspended', 'settings' => [Account::AWAITING_PLAN => ['reason' => 'free']]])->save();
-        $this->getJson('/api/v1/account', $h)->assertForbidden()->assertJsonPath('code', 'awaiting_plan');
+        $this->getJson('/api/v1/account', $h)->assertOk()->assertJsonPath('data.plan.status', 'awaiting_plan')->assertJsonPath('data.usage.envelopes.limit', 0);
         $user->account->forceFill(['settings' => []])->save();
         $this->getJson('/api/v1/account', $h)->assertForbidden()->assertJsonPath('code', 'inactive');
         $user->account->update(['status' => 'active']);
@@ -513,6 +515,26 @@ class OAuthServerTest extends TestCase
     }
 
     // ---------------------------------------------------------------- cadastro e metadados
+
+    /** Conta criada pelo cadastro do aplicativo: guarda a versão dos Termos do ODSign que a pessoa aceitou lá, se ele a manda. */
+    public function test_an_account_created_by_the_app_keeps_the_terms_version_it_sent(): void
+    {
+        Setting::put('signup.plan_id', (string) Plan::factory()->create(['name' => 'Starter', 'price' => 0])->id);
+        $this->client->forceFill(['can_provision' => true])->save();
+        $provision = fn (string $id, array $extra = []) => $this->withBasicAuth($this->client->client_id, $this->clientSecret)
+            ->post('/oauth/provision', $extra + ['email' => "{$id}@cliente.test", 'name' => 'Ana Lima', 'external_id' => $id]);
+        $accepted = fn (string $id) => User::where('email', "{$id}@cliente.test")->sole()->account->setting('signup');
+
+        $provision('com-aceite', ['terms_version' => LegalInfo::VERSION])->assertOk()->assertJsonPath('provisioned', 'created');
+        $this->assertSame(LegalInfo::VERSION, $accepted('com-aceite')['terms']);
+        $this->assertNotEmpty($accepted('com-aceite')['at']);
+
+        $provision('sem-aceite')->assertOk()->assertJsonPath('provisioned', 'created');
+        $this->assertArrayNotHasKey('terms', $accepted('sem-aceite'));
+
+        $provision('errado', ['terms_version' => '<b>2.18</b>'])->assertStatus(400)->assertJsonPath('error', 'invalid_request');
+        $this->assertFalse(User::where('email', 'errado@cliente.test')->exists());
+    }
 
     public function test_metadata_and_the_client_command(): void
     {

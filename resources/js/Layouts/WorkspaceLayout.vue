@@ -53,15 +53,17 @@ const superadminItem = { label: 'Superadmin', action: () => router.visit(route(h
 const isAccountAdmin = computed(() => user.value?.role === 'admin' && !!user.value.account);
 const settingsUrl = computed(() => props.superadmin && has('superadmin.system') ? route('superadmin.settings.general') : route('settings.profile'));
 const { dark, scale } = useWorkspaceAppearance();
-// Ajuda: a central de ajuda e, com o atendimento ligado, o chat (Libredesk), com o botão do próprio widget no canto; no
-// menu do avatar (sem o botão Ajuda na barra superior desde 12/12/2026).
+// Ajuda, no menu do avatar: a central de ajuda e, com o atendimento ligado, o chat (Libredesk), com o botão do próprio widget
+// no canto; com os dois desligados (22/12/2026), o Fale conosco do site.
 const chat = computed(() => page.props.help?.chat ?? null);
 onMounted(() => { if (chat.value) loadSupportChat(chat.value); });
 watch(chat, (value) => { if (value) loadSupportChat(value); });
 const help = computed(() => {
     const url = page.props.help?.url;
+    const contact = page.props.help?.contact;
     return [
         ...(url ? [{ label: 'Central de ajuda', action: () => window.open(url, '_blank', 'noopener') }] : []),
+        ...(contact && !chat.value ? [{ label: 'Fale conosco', action: () => window.open(contact, '_blank', 'noopener') }] : []),
         ...(chat.value ? [{ label: 'Falar com o atendimento', action: openSupportChat }] : []),
     ];
 });
@@ -82,6 +84,8 @@ const menu = computed(() => [
     ...(props.superadmin ? [backItem] : []),
     ...(!props.superadmin && user.value?.is_superadmin && !page.props.auth.impersonating ? [superadminItem] : []),
     ...(!desktop.value && referral.value ? [referralItem] : []),
+    // O tema e o tamanho do texto ficam só na gaveta do celular (09/12/2026): quem os mudou neste navegador volta por aqui.
+    ...(desktop.value && (dark.value || scale.value) ? [{ label: 'Voltar à aparência padrão', action: () => ((dark.value = false), (scale.value = 0)) }] : []),
     ...(help.value.length ? [{ divider: true, label: '' }, ...help.value] : []),
     { divider: true, label: '' },
     { label: 'Sair', action: () => { logoutSupportChat(); router.post(route('logout')); } },
@@ -154,7 +158,7 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                     <div v-if="user" class="ods-topbar-actions" role="group" aria-label="Ferramentas">
                         <template v-if="desktop">
                             <Link v-if="superadmin" :href="route('superadmin.activity')" class="ods-icon-button" aria-label="Atividades" v-tooltip.bottom="'Atividades'"><History :size="24" /></Link>
-                            <UiButton v-if="referral" variant="tonal" :href="route('settings.referral')"><Wand :size="18" aria-hidden="true" />Indique e ganhe</UiButton>
+                            <UiButton v-if="referral" variant="tonal" :href="route('settings.referral')" v-tooltip.bottom.truncated="'Indique e ganhe'"><Wand :size="18" aria-hidden="true" />Indique e ganhe</UiButton>
                             <Link :href="settingsUrl" class="ods-icon-button" aria-label="Configurações" v-tooltip.bottom="'Configurações'"><Settings :size="24" /></Link>
                         </template>
                         <button v-else ref="searchToggle" type="button" class="ods-icon-button" :aria-label="searchOpen ? 'Fechar a pesquisa' : 'Pesquisar'" aria-controls="busca-workspace" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">

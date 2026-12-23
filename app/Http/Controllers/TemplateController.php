@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Envelope;
 use App\Services\EnvelopeService;
+use App\Support\ListPage;
+use App\Support\NameSearch;
 use App\Support\Presenter;
 use Closure;
 use Illuminate\Http\Request;
@@ -35,13 +37,12 @@ class TemplateController extends Controller implements HasMiddleware
         if ($view === 'mine') {
             $q->where('sender_id', $request->user()->id);
         }
-        if ($s = trim((string) $request->input('q'))) {
-            // % e _ digitados valem como texto (como na busca do cabeçalho), não como curingas.
-            $like = '%'.addcslashes($s, '%_\\').'%';
-            $q->where(fn ($w) => $w->whereLike('template_name', $like)->orWhereLike('template_description', $like));
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->templatesMatching($s);
         }
         $sort = in_array($request->input('sort'), ['template_name', 'created_at', 'updated_at', 'template_use_count'], true) ? $request->input('sort') : 'updated_at';
-        $page = $q->orderBy($sort, $request->input('dir') === 'asc' ? 'asc' : 'desc')->paginate(25)->withQueryString();
+        $dir = $request->input('dir') === 'asc' ? 'asc' : 'desc';
+        $page = ListPage::of($q->orderBy($sort, $dir)->orderBy('id', $dir));
 
         return Inertia::render('Templates/Index', [
             'templates' => [
@@ -58,9 +59,9 @@ class TemplateController extends Controller implements HasMiddleware
                     'created_at' => Presenter::date($t->created_at),
                     'updated_at' => Presenter::date($t->updated_at),
                 ])->values(),
-                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
+                'meta' => ListPage::meta($page),
             ],
-            'filters' => ['view' => $view, 'q' => $request->input('q', ''), 'sort' => $sort, 'dir' => $request->input('dir', 'desc')],
+            'filters' => ['view' => $view, 'q' => $s, 'sort' => $sort, 'dir' => $dir],
         ]);
     }
 

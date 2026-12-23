@@ -15,10 +15,36 @@ class Setting extends Model
 
     protected $fillable = ['key', 'value'];
 
+    /** @var array<string, mixed>|null o que mudou desde que logged() começou */
+    protected static ?array $recording = null;
+
+    protected static function booted(): void
+    {
+        static::saved(function (self $s) {
+            if (self::$recording !== null && ($s->wasRecentlyCreated ? filled($s->value) : $s->wasChanged('value'))) {
+                self::$recording[$s->key] = $s->value;
+            }
+        });
+    }
+
+    /** Roda $save e registra em Atividades, numa linha só, os ajustes que ele mudou, com a tela de onde vieram. */
+    public static function logged(string $screen, callable $save): mixed
+    {
+        self::$recording = [];
+        try {
+            return $save();
+        } finally {
+            [$changes, self::$recording] = [self::$recording, null];
+            if ($changes) {
+                ActivityLog::record('setting_changed', null, $changes, $screen);
+            }
+        }
+    }
+
     public static function get(string $key, mixed $default = null): mixed
     {
         try {
-            $all = Cache::rememberForever('settings.all', fn () => static::pluck('value', 'key')->all());
+            $all = Cache::memo()->rememberForever('settings.all', fn () => static::pluck('value', 'key')->all());
         } catch (\Throwable) {
             return $default;
         }
@@ -29,6 +55,6 @@ class Setting extends Model
     public static function put(string $key, mixed $value): void
     {
         static::updateOrCreate(['key' => $key], ['value' => $value]);
-        Cache::forget('settings.all');
+        Cache::memo()->forget('settings.all');
     }
 }

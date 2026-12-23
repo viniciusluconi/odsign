@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, useAttrs, useId } from 'vue';
+import { computed, ref, useAttrs, useId, useTemplateRef } from 'vue';
 import UiField, { fieldDescription } from './UiField.vue';
+import { useAutofocus } from '@/composables/useAutofocus';
 
 /**
  * Campo do código de 6 dígitos (entrar por SMS, recuperar a senha, confirmar o celular, cadastro, confirmação do Google,
@@ -22,6 +23,7 @@ const digits = computed(() => Array.from({ length: props.length }, (_, i) => cod
 /** A caixa da vez: a próxima vazia ou, com o código completo, a última. */
 const current = computed(() => Math.min(code.value.length, props.length - 1));
 const disabled = computed(() => attrs.disabled !== undefined && attrs.disabled !== false);
+useAutofocus(useTemplateRef<HTMLInputElement>('input'));
 
 function onInput(e: Event) {
     const el = e.target as HTMLInputElement;
@@ -42,6 +44,7 @@ function toEnd(e: Event) {
             <span v-for="(d, i) in digits" :key="i" class="ods-code-box" :data-active="focused && i === current ? 'true' : undefined" aria-hidden="true">{{ d }}</span>
             <input
                 :id="fieldId"
+                ref="input"
                 :value="code"
                 type="text"
                 inputmode="numeric"

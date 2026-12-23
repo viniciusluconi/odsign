@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsApp\Qr;
 
+use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -16,6 +17,13 @@ class WahaClient
 {
     /** Eventos do webhook: só a situação da sessão e a das nossas mensagens (nunca "message", o que chega ao número). */
     public const EVENTS = ['session.status', 'message.ack'];
+
+    /**
+     * O que o motor GOWS não guarda no volume da sessão (WAHA › Sessions › GOWS): cada opção que falta vale como ligada, e
+     * desligar todas funciona desde a versão 2026.8.1. O envio, a situação das mensagens e a conferência do número não dependem
+     * disso.
+     */
+    public const STORAGE_OFF = ['messages' => false, 'groups' => false, 'chats' => false, 'labels' => false, 'contacts' => false, 'messageSecrets' => false];
 
     public function __construct(protected string $url, protected string $key, protected string $session) {}
 
@@ -35,7 +43,8 @@ class WahaClient
         try {
             $res = $this->http($timeout)->{$method}($path, $data);
         } catch (ConnectionException $e) {
-            throw new WahaException('Sem resposta do WAHA ('.$e->getMessage().').');
+            // Conexão que nem abriu: nada chegou ao WAHA. Depois dela, a mensagem pode ter saído.
+            throw new WahaException('Sem resposta do WAHA ('.$e->getMessage().').', unconfirmed: str_starts_with($path, '/api/send') && ! $e->getPrevious() instanceof ConnectException);
         }
 
         return $this->check($res);
@@ -50,13 +59,16 @@ class WahaClient
         // 4xx: {"error": "..."} ou {"message": "..."}; 500: {"exception": {"message": "server returned error 463"}}.
         $text = $res->json('exception.message') ?? $res->json('error') ?? $res->json('message') ?? $res->body();
         $text = is_string($text) ? $text : (string) json_encode($text);
+        // Sessão parada: 422 {"error": "Session status is not as expected...", "status": "STOPPED", "expected": ["WORKING"]}.
+        $stopped = $res->status() === 422 && $res->json('expected') !== null;
         $message = match (true) {
             $res->status() === 401 => 'O WAHA recusou a chave da API.',
             $res->status() === 404 => 'Sessão não encontrada no WAHA: conecte o número de novo.',
+            $stopped => 'O número não está conectado no WAHA.',
             default => 'WAHA respondeu '.$res->status().': '.mb_substr((string) $text, 0, 200),
         };
 
-        throw new WahaException($message, $res->status(), WahaException::restrictionIn((string) $text));
+        throw new WahaException($message, $res->status(), WahaException::restrictionIn((string) $text), sessionDown: $stopped || $res->status() === 404);
     }
 
     // ---------------------------------------------------------------- sessão
@@ -76,26 +88,29 @@ class WahaClient
     }
 
     /**
-     * Cria a sessão (ou atualiza o webhook da que existe) e inicia. $webhook: o endereço que recebe a situação, assinado
+     * Cria a sessão (ou atualiza a configuração da que existe) e inicia. $webhook: o endereço que recebe a situação, assinado
      * com HMAC SHA-512 ($secret).
      *
      * @return array<string, mixed>
      */
     public function start(string $webhook, string $secret): array
     {
-        $config = ['webhooks' => [[
-            'url' => $webhook,
-            'events' => self::EVENTS,
-            'hmac' => ['key' => $secret],
-            'retries' => ['policy' => 'exponential', 'delaySeconds' => 5, 'attempts' => 5],
-        ]]];
+        $config = [
+            'webhooks' => [[
+                'url' => $webhook,
+                'events' => self::EVENTS,
+                'hmac' => ['key' => $secret],
+                'retries' => ['policy' => 'exponential', 'delaySeconds' => 5, 'attempts' => 5],
+            ]],
+            'gows' => ['storage' => self::STORAGE_OFF],
+        ];
         $info = $this->sessionInfo();
         if (! $info) {
             return $this->call('post', '/api/sessions', ['name' => $this->session, 'start' => true, 'config' => $config]);
         }
-        // Atualizar a configuração reinicia a sessão no WAHA: só quando o webhook mudou (reconectar à toa conta contra o número).
+        // Atualizar a configuração reinicia a sessão no WAHA: só quando ela mudou (reconectar à toa conta contra o número).
         $current = $info['config']['webhooks'][0] ?? [];
-        if (($current['url'] ?? null) !== $webhook || ($current['hmac']['key'] ?? null) !== $secret || array_values((array) ($current['events'] ?? [])) !== self::EVENTS) {
+        if (($current['url'] ?? null) !== $webhook || ($current['hmac']['key'] ?? null) !== $secret || array_values((array) ($current['events'] ?? [])) !== self::EVENTS || self::storesMessages($info)) {
             $info = $this->call('put', '/api/sessions/'.rawurlencode($this->session), ['config' => $config]);
         }
         if (in_array($info['status'] ?? null, ['STOPPED', 'FAILED'], true)) {
@@ -103,6 +118,23 @@ class WahaClient
         }
 
         return $this->sessionInfo() ?? $info;
+    }
+
+    /**
+     * A sessão ainda guarda no WAHA algo do que passa pelo número (STORAGE_OFF)? O que a configuração não diz está ligado.
+     *
+     * @param  array<string, mixed>  $info  sessionInfo()
+     */
+    public static function storesMessages(array $info): bool
+    {
+        $storage = (array) ($info['config']['gows']['storage'] ?? []);
+        foreach (array_keys(self::STORAGE_OFF) as $kind) {
+            if (($storage[$kind] ?? null) !== false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Desconecta o número (sai do WhatsApp no celular também) e apaga a sessão. */
@@ -175,13 +207,16 @@ class WahaClient
     // ---------------------------------------------------------------- envio
 
     /**
-     * Conversa do celular no WhatsApp (o número com ou sem o 9º dígito, como o WhatsApp tem): null quando o número não
-     * tem WhatsApp. $phone: só dígitos, com o 55.
+     * Conversa do celular no WhatsApp (o número com ou sem o 9º dígito, como o WhatsApp tem): null só quando o WAHA diz que
+     * o número não tem WhatsApp. $phone: só dígitos, com o 55.
      */
     public function chatId(string $phone): ?string
     {
         $res = $this->call('get', '/api/contacts/check-exists', ['phone' => $phone, 'session' => $this->session]);
-        if (empty($res['numberExists'])) {
+        if (! isset($res['numberExists'])) {
+            throw new WahaException('O WAHA respondeu sem dizer se o número tem WhatsApp.');
+        }
+        if (! $res['numberExists']) {
             return null;
         }
 
@@ -215,7 +250,8 @@ class WahaClient
 
     /**
      * ID da mensagem na resposta do envio, que muda de motor para motor ("true_<conversa>_<id>", {id: {_serialized}},
-     * {key: {id}}): fica só a parte final, a mesma que volta no message.ack.
+     * {key: {id}}): fica só a parte final, a mesma que volta no message.ack. Numa resposta sem ele, vazia ou de um
+     * intermediário no caminho, a mensagem pode ter saído ou não, como na falta de resposta.
      */
     protected function messageId(array $res): string
     {
@@ -223,8 +259,9 @@ class WahaClient
         if (is_array($raw)) {
             $raw = $raw['_serialized'] ?? $raw['id'] ?? null;
         }
+        $id = is_string($raw) ? self::shortId($raw) : '';
 
-        return self::shortId((string) $raw);
+        return $id !== '' ? $id : throw new WahaException('A resposta do WAHA veio sem o ID da mensagem, que pode ter saído.', unconfirmed: true);
     }
 
     public static function shortId(string $id): string

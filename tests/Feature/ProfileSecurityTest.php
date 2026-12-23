@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappTemplate;
 use App\Services\Auth\EmailChanges;
+use App\Services\Auth\PasswordLinks;
 use App\Services\IntegrationConfigurator;
 use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
@@ -19,8 +20,9 @@ use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
- * Meu perfil: o e-mail de login e o celular confirmado são os canais da recuperação de senha e do código por SMS. Trocar
- * pede a senha atual, o e-mail novo só vale depois do código enviado a ele, e nada disso vale no "acessar como".
+ * O e-mail de login e o celular confirmado são os canais da recuperação de senha e do código por SMS. Em Meu perfil, trocar
+ * pede a senha atual, o e-mail novo só vale depois do código enviado a ele, e nada disso vale no "acessar como". Em
+ * Configurações › Usuários, ninguém troca os próprios, e o e-mail de outra pessoa só vale depois que ela confirma.
  */
 class ProfileSecurityTest extends TestCase
 {
@@ -89,6 +91,7 @@ class ProfileSecurityTest extends TestCase
         $fresh = $u->fresh();
         $this->assertSame('nova@empresa.com.br', $fresh->email);
         $this->assertNull($fresh->pending_email);
+        $this->assertNotNull($fresh->email_verified_at, 'o endereço novo entra confirmado');
         $this->assertTrue(ActivityLog::where('action', 'email_changed')->where('target_id', $u->id)->exists());
 
         // Uso único.
@@ -156,7 +159,8 @@ class ProfileSecurityTest extends TestCase
     {
         $u = $this->user();
         $u->forceFill(['pending_email' => 'antiga@empresa.com.br', 'pending_email_at' => now()])->save();
-        $this->get(EmailChanges::url($u))->assertRedirect(route('login', ['aviso' => 'email']));
+        $this->get(EmailChanges::url($u))->assertOk();
+        $this->post(EmailChanges::url($u))->assertRedirect(route('login', ['aviso' => 'email']));
         $this->assertSame('antiga@empresa.com.br', $u->fresh()->email);
     }
 
@@ -170,14 +174,152 @@ class ProfileSecurityTest extends TestCase
         $as()->post(route('settings.profile.email.request'), ['email' => 'invasor@exemplo.com', 'current_password' => 'senha-atual'])->assertForbidden();
         $as()->post(route('settings.profile.email.confirm'), ['code' => '123456'])->assertForbidden();
         $this->assertNull($u->fresh()->pending_email);
-        $as()->put(route('settings.profile.update'), $this->profile($u, ['name' => 'Ana Corrigida']))->assertSessionHasNoErrors();
-        $this->assertSame('Ana Corrigida', $u->fresh()->name, 'o nome e o fuso seguem editáveis');
+        $as()->put(route('settings.profile.update'), $this->profile($u, ['name' => 'Ana Corrigida']))->assertForbidden();
+        $this->assertSame($u->name, $u->fresh()->name, 'só consulta (ReadOnlyImpersonationTest)');
         $as()->delete(route('settings.profile.email.cancel'))->assertForbidden();
         $as()->put(route('settings.phone.update'), ['phone' => '(21) 99999-0000'])->assertForbidden();
         $as()->post(route('phone.send'), ['phone' => '(21) 99999-0000', 'current_password' => 'senha-atual'])->assertForbidden();
         $as()->post(route('phone.verify'), ['code' => '123456'])->assertForbidden();
         $this->assertSame('5511987654321', $u->fresh()->phone);
         Mail::assertNothingQueued();
+    }
+
+    /** Campos da gaveta Editar usuário, em Configurações › Usuários. */
+    protected function userFields(User $u, array $data = []): array
+    {
+        return $data + ['name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'role' => $u->role, 'status' => $u->status];
+    }
+
+    public function test_the_users_screen_sends_the_own_email_and_phone_to_the_profile(): void
+    {
+        $u = $this->user();
+        $this->actingAs($u);
+        $save = fn (array $data) => $this->put(route('settings.users.update', $u), $this->userFields($u, $data + ['name' => 'Ana Souza']));
+
+        $save(['email' => 'outra@empresa.com.br'])->assertSessionHasErrors(['email' => 'Troque o seu e-mail de login em Meu perfil.']);
+        $save(['phone' => '(21) 99999-0000'])->assertSessionHasErrors(['phone' => 'Troque o seu celular em Meu perfil.']);
+        $save(['phone' => ''])->assertSessionHasErrors('phone');
+        $fresh = $u->fresh();
+        $this->assertSame(['ana@empresa.com.br', '5511987654321', $u->name], [$fresh->email, $fresh->phone, $fresh->name], 'nada muda');
+        $this->assertNotNull($fresh->phone_verified_at);
+
+        // O mesmo e-mail e o mesmo celular, como a tela os mostra, não impedem salvar o resto.
+        $save(['email' => ' Ana@Empresa.com.br ', 'phone' => '(11) 98765-4321'])->assertSessionHasNoErrors()->assertSessionHas('success', 'Usuário atualizado.');
+        $this->assertSame('Ana Souza', $u->fresh()->name);
+        $this->assertNotNull($u->fresh()->phone_verified_at);
+    }
+
+    public function test_the_superadmin_changes_the_own_login_only_in_the_settings(): void
+    {
+        $sa = User::factory()->superadmin()->create(['email' => 'equipe@odsign.test', 'password' => 'senha-atual']);
+        $save = fn (array $data) => $this->actingAs($sa)->put(route('superadmin.users.update', $sa), $this->userFields($sa, $data + ['account_id' => $sa->account_id]));
+
+        foreach ([['email' => 'outro@odsign.test'], ['phone' => '(21) 99999-0000'], ['password' => 'nova-senha']] as $data) {
+            $save($data)->assertSessionHas('error');
+        }
+        $this->assertSame('equipe@odsign.test', $sa->fresh()->email);
+        $this->assertNull($sa->fresh()->phone);
+        $this->assertTrue(auth()->guard()->getProvider()->validateCredentials($sa->fresh(), ['password' => 'senha-atual']));
+        $save(['name' => 'Equipe ODSign'])->assertSessionHas('success');
+        $this->assertSame('Equipe ODSign', $sa->fresh()->name);
+    }
+
+    public function test_impersonation_changes_no_email_or_phone_in_the_users_screen(): void
+    {
+        $u = $this->user();
+        $colleague = $this->user(['email' => 'bia@empresa.com.br', 'phone' => '5511912345678', 'account_id' => $u->account_id]);
+        $sa = User::factory()->superadmin()->create();
+        $this->actingAs($u)->withSession(['impersonator_id' => $sa->id]);
+
+        foreach ([$u, $colleague] as $user) {
+            $this->put(route('settings.users.update', $user), $this->userFields($user, ['email' => 'outra@empresa.com.br']))->assertForbidden();
+            $this->put(route('settings.users.update', $user), $this->userFields($user, ['phone' => '(21) 99999-0000']))->assertForbidden();
+            $this->assertSame([$user->email, $user->phone, null], [$user->fresh()->email, $user->fresh()->phone, $user->fresh()->pending_email]);
+        }
+        $this->put(route('settings.users.update', $colleague), $this->userFields($colleague, ['name' => 'Bia Corrigida']))->assertForbidden();
+        $this->assertSame($colleague->name, $colleague->fresh()->name);
+        Mail::assertNothingSent();
+    }
+
+    public function test_the_email_of_another_user_only_changes_when_the_person_confirms_by_the_link(): void
+    {
+        $admin = User::factory()->create(['name' => 'Ana Admin']);
+        $bruno = User::factory()->role('sender')->create(['account_id' => $admin->account_id, 'email' => 'bruno@empresa.test', 'last_login_at' => now()]);
+        $save = fn (string $email, string $status = 'active') => $this->actingAs($admin)->put(route('settings.users.update', $bruno), $this->userFields($bruno, ['email' => $email, 'role' => 'viewer', 'status' => $status]));
+
+        $save('bruno@novo.test', 'blocked')->assertSessionHasErrors(['email' => 'Usuário bloqueado não confirma o e-mail novo. Desbloqueie antes de trocar.']);
+        $this->assertSame(['active', 'sender', null], [$bruno->fresh()->status, $bruno->fresh()->role, $bruno->fresh()->pending_email], 'nada muda');
+        $save('bruno@novo.test')->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Usuário atualizado. Enviamos um link para bruno@novo.test: o e-mail de login muda quando a pessoa confirmar.');
+        $this->assertSame(['bruno@empresa.test', 'viewer'], [$bruno->fresh()->email, $bruno->fresh()->role], 'o resto vale na hora');
+        $save('outro@novo.test')->assertSessionHasErrors('email');
+        $mail = Mail::sent(EnvelopeNotification::class)->sole();
+        $this->assertTrue($mail->hasTo('bruno@novo.test'));
+        $this->assertStringContainsString('Ana Admin, administrador da conta', implode(' ', $mail->lines));
+        $this->actingAs($bruno->fresh())->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('emailChange.pending', null));
+
+        // Abrir o link só mostra o endereço: quem troca é o botão, também sem ninguém conectado e uma vez só.
+        auth()->logout();
+        $link = (string) $mail->actionUrl;
+        $this->get($link)->assertOk()->assertInertia(fn ($p) => $p->component('Auth/ResetPassword')
+            ->where('newEmail', true)->where('email', 'bruno@novo.test')->where('action', fn (string $action) => str_ends_with($link, $action)));
+        $this->assertSame('bruno@empresa.test', $bruno->fresh()->email);
+        $this->post($link)->assertRedirect(route('login', ['aviso' => 'email']));
+        $this->assertSame('bruno@novo.test', $bruno->fresh()->email);
+        $this->assertNotNull($bruno->fresh()->email_verified_at);
+        $this->get($link)->assertRedirect(route('login', ['aviso' => 'email-invalido']));
+        $this->post($link)->assertRedirect(route('login', ['aviso' => 'email-invalido']));
+    }
+
+    public function test_the_link_of_the_new_email_returns_to_the_profile_and_only_the_last_request_is_valid(): void
+    {
+        $admin = User::factory()->create();
+        $bruno = User::factory()->role('sender')->create(['account_id' => $admin->account_id, 'email' => 'bruno@empresa.test', 'last_login_at' => now()]);
+        $request = function (string $email) use ($admin, $bruno): string {
+            $this->actingAs($admin)->put(route('settings.users.update', $bruno), $this->userFields($bruno, ['email' => $email]))->assertSessionHasNoErrors();
+
+            return (string) Mail::sent(EnvelopeNotification::class)->last()->actionUrl;
+        };
+        $first = $request('primeiro@novo.test');
+        $this->travel(2)->minutes();
+        $second = $request('segundo@novo.test');
+
+        // Conectada, a pessoa volta a Meu perfil.
+        $this->actingAs($bruno->fresh())->post($first)->assertRedirect(route('settings.profile'))->assertSessionHas('error');
+        $this->assertSame('bruno@empresa.test', $bruno->fresh()->email);
+        $this->post($second)->assertRedirect(route('settings.profile'))->assertSessionHas('success');
+        $this->assertSame('segundo@novo.test', $bruno->fresh()->email);
+        $this->post($second.'0')->assertRedirect(route('settings.profile'))->assertSessionHas('error');
+    }
+
+    public function test_an_address_nobody_confirmed_is_never_taken_as_confirmed(): void
+    {
+        // Convite com o e-mail errado, que ninguém aceitou: é corrigido na hora, e quem confirma é o link do convite.
+        $admin = User::factory()->create();
+        $invited = User::factory()->role('sender')->unverified()->create(['account_id' => $admin->account_id, 'email' => 'errado@empresa.test']);
+        $this->actingAs($admin)->put(route('settings.users.update', $invited), $this->userFields($invited, ['email' => 'certo@empresa.test']))
+            ->assertSessionHas('success', 'Usuário atualizado. Enviamos o convite para certo@empresa.test; o link do anterior não vale mais.');
+        $this->assertSame('certo@empresa.test', $invited->fresh()->email);
+        $this->assertNull($invited->fresh()->email_verified_at);
+        $this->assertFalse(PasswordLinks::valid($invited->fresh(), PasswordLinks::stamp($invited)), 'o convite do endereço errado deixa de valer');
+        $this->post(PasswordLinks::url($invited->fresh()), ['password' => 'segredo1', 'password_confirmation' => 'segredo1'])->assertRedirect();
+        $this->assertNotNull($invited->fresh()->email_verified_at);
+
+        // Trocado pelo Superadmin: vale na hora, à espera da confirmação da pessoa.
+        $u = $this->user();
+        $this->actingAs(User::factory()->superadmin()->create())
+            ->put(route('superadmin.users.update', $u), $this->userFields($u, ['email' => 'nova@empresa.com.br', 'account_id' => $u->account_id]))->assertSessionHas('success');
+        $this->assertSame('nova@empresa.com.br', $u->fresh()->email);
+        $this->assertNull($u->fresh()->email_verified_at);
+        $this->assertNotNull($u->fresh()->phone_verified_at, 'o celular não mudou');
+    }
+
+    /** A janela da assinatura mostra o que foi recusado e continua aberta. */
+    public function test_a_refused_signature_says_why(): void
+    {
+        $data = ['type' => 'draw', 'full_name' => 'Ana Souza', 'initials' => 'AS'];
+        $this->actingAs(User::factory()->create())->post(route('settings.signature.save'), $data + ['signature' => 'data:image/png;base64,'.base64_encode('texto')])
+            ->assertSessionHasErrors(['signature' => 'Não conseguimos ler a imagem da assinatura (até 3 MB). Tente de novo ou use outra.']);
     }
 
     public function test_changing_a_confirmed_phone_asks_the_password(): void

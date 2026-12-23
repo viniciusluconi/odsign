@@ -42,7 +42,7 @@ class SignupController extends Controller
     public function start(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'email' => ['nullable', 'required_without:identity', 'email', 'max:190'],
+            'email' => ['nullable', 'required_without:identity', 'email:filter', 'max:190'],
             'identity' => ['nullable', 'string', 'max:8192'],
         ], [], ['email' => 'e-mail']);
         if (! $this->signups->available()) {

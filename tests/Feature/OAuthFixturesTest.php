@@ -116,7 +116,7 @@ class OAuthFixturesTest extends TestCase
         $h = $this->bearer($tokens['access_token']);
         $this->response('account-corporate', $this->getJson('/api/v1/account', $h)->assertOk());
         $corporate->account->forceFill(['status' => 'suspended', 'settings' => [Account::AWAITING_PLAN => ['reason' => 'free']]])->save();
-        $this->response('api-403-awaiting-plan', $this->getJson('/api/v1/account', $h)->assertForbidden());
+        $this->response('account-awaiting-plan', $this->getJson('/api/v1/account', $h)->assertOk());
         $corporate->account->forceFill(['settings' => []])->save();
         $this->response('api-403-inactive', $this->getJson('/api/v1/account', $h)->assertForbidden());
         $corporate->account->forceFill(['status' => 'active'])->save();

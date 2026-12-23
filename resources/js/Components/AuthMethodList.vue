@@ -22,7 +22,8 @@ const groups = computed(() => [
     <div role="group" :aria-labelledby="labelledby" class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
         <div v-for="g in groups" :key="g.key" class="min-w-0" role="group" :aria-labelledby="`${name}-${g.key}`">
             <p :id="`${name}-${g.key}`" class="mb-2 text-sm font-medium text-on-surface">{{ g.title }}</p>
-            <ul class="space-y-3">
+            <!-- No toque, 44 px de uma linha à outra: cada opção com a área inteira dela. -->
+            <ul class="space-y-3 pointer-coarse:space-y-6">
                 <li v-for="o in g.items" :key="o.value">
                     <label class="ods-choice" :class="{ 'text-on-surface-variant': o.disabled }">
                         <input

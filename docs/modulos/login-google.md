@@ -39,7 +39,7 @@ no Google Cloud e a revisão de 14/11/2026: `docs/integracoes/google.md`; plano 
   no envio e na conferência do código; o código só confirma no celular que o recebeu (como `LoginController::verifyCode`).
   Depois dela, `GoogleLogin::confirm` confere tudo de novo antes de vincular.
 - **Recusas** (mensagem fixa na tela de entrada, nenhuma sessão): e-mail não confirmado pelo Google,
-  bloqueado, excluído, conta suspensa (na conta aguardando plano, só o administrador entra), `login.google` desligada
+  bloqueado, excluído, conta suspensa pela equipe, `login.google` desligada
   para o usuário (usuário > conta > global), outro Google já vinculado, e-mail sem conta sem cadastro público ou com a
   funcionalidade desligada no padrão global (`GoogleLogin::SIGNUP_OFF`).
 - **Botões**: no login, com a integração pronta e a funcionalidade ligada no padrão global ou em alguma conta ou usuário

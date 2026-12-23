@@ -10,7 +10,7 @@ public struct UploadFile: Hashable, Identifiable, Sendable {
 
     public init(id: UUID = UUID(), filename: String, mimeType: String, data: Data, pages: Int? = nil) {
         self.id = id
-        self.filename = filename
+        self.filename = PlainText.composed(filename)
         self.mimeType = mimeType
         self.data = data
         self.pages = pages
@@ -57,7 +57,22 @@ public struct DraftRecipient: Hashable, Identifiable, Sendable {
 
     public init(recent: RecentRecipient) {
         let channel = Channel(rawValue: recent.channel ?? "email") ?? .email
-        self.init(name: recent.name, email: recent.email ?? "", phone: PhoneNumber.typing(String((recent.phone ?? "").dropFirst((recent.phone ?? "").hasPrefix("55") ? 2 : 0))), channel: channel, authMethod: AuthMethod(rawValue: recent.authMethod ?? "link") ?? .link)
+        self.init(name: recent.name, email: recent.email ?? "", phone: PhoneNumber.editable(recent.phone), channel: channel, authMethod: AuthMethod(rawValue: recent.authMethod ?? "link") ?? .link)
+    }
+
+    /// O contato escolhido nas sugestões troca a pessoa toda. Com celular, o convite vai pelo WhatsApp ou SMS já escolhido ou
+    /// pelo disponível; sem celular, ou com o código por e-mail, pelo e-mail. O contato só com o nome não muda a forma de envio.
+    public mutating func fill(with contact: Contact, capabilities: Capabilities?) {
+        name = contact.name
+        email = contact.email ?? ""
+        phone = PhoneNumber.editable(contact.phone)
+        guard !email.isEmpty || !phone.isEmpty else { return }
+        let keepsEmail = !email.isEmpty && (authMethod == .email || (channel == .email && capabilities?.defaultChannel ?? .email == .email))
+        let byPhone = channel != .email ? channel : [Channel.whatsapp, .sms].first { capabilities?.isAvailable(channel: $0) ?? false }
+        channel = phone.isEmpty || keepsEmail ? .email : byPhone ?? .email
+        if channel != .email && authMethod == .email {
+            authMethod = .link
+        }
     }
 
     public var normalizedPhone: String? { PhoneNumber.normalize(phone) }
@@ -87,9 +102,11 @@ public struct DraftRecipient: Hashable, Identifiable, Sendable {
                 problems.append(channel == .email ? "Informe um e-mail válido para \(who)." : "Confira o e-mail de \(who).")
             }
         }
-        if channel.needsPhone || (kind.signs && (authMethod == .sms || authMethod == .whatsapp)) {
-            if normalizedPhone == nil {
+        if normalizedPhone == nil {
+            if channel.needsPhone || (kind.signs && (authMethod == .sms || authMethod == .whatsapp)) {
                 problems.append("Informe um celular válido com DDD para \(who).")
+            } else if !phone.trimmingCharacters(in: .whitespaces).isEmpty {
+                problems.append("Confira o celular de \(who), com o DDD.")
             }
         }
         if let capabilities, !capabilities.isAvailable(channel: channel) {
@@ -162,13 +179,16 @@ public struct EnvelopeDraft: Hashable, Sendable {
             for file in files where file.data.count > capabilities.maxFileBytes {
                 problems.append("\(file.filename) passa de \(capabilities.maxFileMb) MB.")
             }
+            if files.reduce(0, { $0 + $1.data.count }) > capabilities.maxTotalBytes {
+                problems.append("Os documentos somam mais de \(capabilities.totalMb) MB. Envie arquivos menores ou em envelopes separados.")
+            }
             for file in files where !capabilities.fileTypes.contains(file.fileExtension) {
                 problems.append("\(file.filename): formato não aceito (\(capabilities.fileTypes.map { $0.uppercased() }.joined(separator: ", "))).")
             }
         }
         if subject.trimmingCharacters(in: .whitespaces).isEmpty {
             problems.append("Dê um assunto ao envelope.")
-        } else if subject.count > 100 {
+        } else if PlainText.count(subject) > PlainText.subject {
             problems.append("O assunto pode ter até 100 caracteres.")
         }
         if recipients.isEmpty {
@@ -200,7 +220,7 @@ public struct EnvelopeDraft: Hashable, Sendable {
         }
         if subject.trimmingCharacters(in: .whitespaces).isEmpty {
             problems.append("Dê um assunto ao envelope.")
-        } else if subject.count > 100 {
+        } else if PlainText.count(subject) > PlainText.subject {
             problems.append("O assunto pode ter até 100 caracteres.")
         }
         if recipients.isEmpty {
@@ -236,8 +256,8 @@ public struct EnvelopeDraft: Hashable, Sendable {
             if !email.isEmpty {
                 form.add("\(prefix)[email]", email)
             }
-            if let phone = recipient.normalizedPhone {
-                form.add("\(prefix)[phone]", "+" + phone)
+            if let phone = PhoneNumber.sendable(recipient.phone) {
+                form.add("\(prefix)[phone]", phone)
             }
             if recipient.kind.signs {
                 form.add("\(prefix)[auth_method]", recipient.authMethod.rawValue)
@@ -266,8 +286,8 @@ public struct EnvelopeDraft: Hashable, Sendable {
             form.add("\(prefix)[type]", RecipientKind.signer.rawValue)
             form.add("\(prefix)[channel]", Channel.whatsapp.rawValue)
             form.add("\(prefix)[routing_order]", "1")
-            if let phone = recipient.normalizedPhone {
-                form.add("\(prefix)[phone]", "+" + phone)
+            if let phone = PhoneNumber.sendable(recipient.phone) {
+                form.add("\(prefix)[phone]", phone)
             }
             for method in whatsappAuthMethods {
                 form.add("\(prefix)[auth_methods][]", method)

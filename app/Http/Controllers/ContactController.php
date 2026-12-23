@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Contact;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Support\ListPage;
 use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\TaxId;
@@ -50,24 +51,25 @@ class ContactController extends Controller implements HasMiddleware
         $contacts = Contact::query()->whereIn('id', $data['ids'])->orderBy('id')->get();
         $contacts->each(fn (Contact $c) => $c->delete());
 
-        return back()->with('success', "{$contacts->count()} contato(s) excluído(s).");
+        return back()->with('success', $contacts->count() === 1 ? '1 contato excluído.' : "{$contacts->count()} contatos excluídos.");
     }
 
     public function index(Request $request): Response
     {
         $q = Contact::query();
         // Comparado com '' (e não pela verdade do texto): a pesquisa "0" também filtra.
-        if (($s = trim((string) $request->input('q'))) !== '') {
+        if (($s = NameSearch::typed($request)) !== '') {
             $q->search($s);
         }
         // Ordenação por coluna (A–Z por padrão); o id desempata para a paginação não repetir nem pular contatos.
         $sort = in_array($request->input('sort'), self::SORTS, true) ? $request->input('sort') : 'name';
         $dir = $request->input('dir') === 'desc' ? 'desc' : 'asc';
-        $page = $q->orderBy($sort, $dir)->orderBy('id')->paginate(25)->withQueryString();
+        // Sem o dado da coluna (empresa, por exemplo), o contato vai para o fim nas duas ordens.
+        $page = ListPage::of($q->orderByRaw("{$sort} is null")->orderBy($sort, $dir)->orderBy('id'));
 
         return Inertia::render('Contacts/Index', [
-            'contacts' => ['data' => collect($page->items())->map(fn (Contact $c) => $c->present())->all(), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()]],
-            'filters' => ['q' => $request->input('q', ''), 'sort' => $sort, 'dir' => $dir],
+            'contacts' => ['data' => collect($page->items())->map(fn (Contact $c) => $c->present())->all(), 'meta' => ListPage::meta($page)],
+            'filters' => ['q' => $s, 'sort' => $sort, 'dir' => $dir],
         ]);
     }
 
@@ -79,7 +81,7 @@ class ContactController extends Controller implements HasMiddleware
      */
     public function search(Request $request)
     {
-        $s = trim((string) $request->input('q'));
+        $s = NameSearch::typed($request);
         $typed = $s !== '';
         $byName = ! preg_match('/[\d@._]/', $s);
         $contacts = Contact::query()
@@ -165,17 +167,9 @@ class ContactController extends Controller implements HasMiddleware
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['nullable', 'email', 'max:190'],
+            'email' => ['nullable', 'email:filter', 'max:190'],
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
-            'tax_id' => ['nullable', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail) {
-                if (! TaxId::valid((string) $value)) {
-                    $fail(match (TaxId::kind((string) $value)) {
-                        'cpf' => 'CPF inválido. Confira os números.',
-                        'cnpj' => 'CNPJ inválido. Confira os números.',
-                        default => 'Informe o CPF com 11 números ou o CNPJ com 14 caracteres.',
-                    });
-                }
-            }],
+            'tax_id' => ['nullable', 'string', 'max:30', TaxId::rule()],
             'company' => ['nullable', 'string', 'max:150'],
         ], [], ['tax_id' => 'CPF ou CNPJ', 'phone' => 'celular']);
 

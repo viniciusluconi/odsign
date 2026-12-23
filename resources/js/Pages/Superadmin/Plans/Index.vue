@@ -6,6 +6,7 @@ import { Package, Plus } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -25,6 +26,7 @@ import { useConfirm } from '@/composables/useConfirm';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { money } from '@/lib/format';
 
+type LimitKey = 'max_users' | 'max_envelopes_month' | 'max_whatsapp_month' | 'max_sms_month';
 interface P {
     id: number;
     name: string;
@@ -35,6 +37,8 @@ interface P {
     trial_days: number;
     // Plano gratuito de entrada: por quantos dias vale para a conta (null nos pagos e no Interno).
     free_days: number | null;
+    // O Interno, da operação: só consulta.
+    protected: boolean;
     cycle: string;
     max_users: number | null;
     max_envelopes_month: number | null;
@@ -42,6 +46,8 @@ interface P {
     max_sms_month: number | null;
     active: boolean;
     accounts_count: number;
+    // Quantas contas cada limite alcança (fora as com limite próprio) e quantas delas já pagam; null sem contas.
+    reach: Record<LimitKey, { accounts: number; paying: number }> | null;
     features: Record<string, boolean>;
     is_public: boolean;
     purchasable: boolean;
@@ -55,7 +61,7 @@ interface P {
 const props = defineProps<{
     plans: P[];
     // base: em todos os planos (FeatureManager::BASE), fora dos ajustes por plano.
-    features: { key: string; name: string; default_enabled: boolean; base: boolean }[];
+    featureRows: { key: string; name: string; default_enabled: boolean; base: boolean }[];
     monthlyPlans: { id: number; name: string; price: string }[];
     siteUrl: string | null;
     view: string;
@@ -116,6 +122,17 @@ function open(p?: P) {
     form.clearErrors();
     drawer.value = true;
 }
+// Limite mudado com contas no plano: diz quantas mudam, antes de salvar. O menor, para quem já paga, só vale na renovação.
+const LIMIT_KEYS: LimitKey[] = ['max_users', 'max_envelopes_month', 'max_whatsapp_month', 'max_sms_month'];
+const limitImpact = computed(() => {
+    const p = editing.value;
+    if (!p?.reach) return null;
+    const value = (v: unknown) => (v === '' || v === null || v === undefined ? Infinity : Number(v));
+    const changed = LIMIT_KEYS.filter((k) => value(form[k]) !== value(p[k]));
+    if (!changed.length) return null;
+    const lower = changed.filter((k) => value(form[k]) < value(p[k]));
+    return { accounts: Math.max(...changed.map((k) => p.reach![k].accounts)), later: lower.length ? Math.max(...lower.map((k) => p.reach![k].paying)) : 0 };
+});
 function submit() {
     const o = { preserveScroll: true, onSuccess: () => (drawer.value = false) };
     form.transform((d) => ({
@@ -159,12 +176,13 @@ function remove(p: P) {
         run: (close) => router.delete(route('superadmin.plans.destroy', p.id), { preserveScroll: true, onFinish: close }),
     });
 }
+/** O Interno, da operação, é só para consulta (PlanController::update). */
 const menu = (p: P) => [
-    { label: 'Editar', action: () => open(p) },
+    { label: 'Editar', hidden: p.protected, action: () => open(p) },
     { label: 'Ver contas neste plano', hidden: !has('superadmin.accounts'), action: () => router.visit(route('superadmin.accounts.index', { plan: p.id })) },
-    { label: p.active ? 'Tirar de venda' : 'Colocar à venda', action: () => toggleActive(p) },
-    { divider: true, label: '' },
-    { label: 'Excluir', danger: true, action: () => remove(p) },
+    { label: p.active ? 'Tirar de venda' : 'Colocar à venda', hidden: p.protected, action: () => toggleActive(p) },
+    { divider: true, label: '', hidden: p.protected },
+    { label: 'Excluir', danger: true, hidden: p.protected, action: () => remove(p) },
 ];
 /** Preço com o desconto, como no servidor (Plan::effectivePrice): desconto arredondado em centavos. */
 const discounted = computed(() => {
@@ -184,16 +202,16 @@ const limits = (p: P) => [
     p.max_whatsapp_month === null ? 'WhatsApp ilimitado' : p.max_whatsapp_month === 0 ? 'Sem WhatsApp' : `${p.max_whatsapp_month.toLocaleString('pt-BR')} WhatsApp/mês`,
     p.max_sms_month === null ? 'SMS ilimitado' : p.max_sms_month === 0 ? 'Sem SMS' : `${p.max_sms_month.toLocaleString('pt-BR')} SMS/mês`,
 ];
-const included = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
-const excluded = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => !v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
+const included = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => v).map(([k]) => props.featureRows.find((f) => f.key === k)?.name ?? k);
+const excluded = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => !v).map(([k]) => props.featureRows.find((f) => f.key === k)?.name ?? k);
 const situation = (p: P) => (p.active ? { label: 'À venda', tone: 'success' as const } : { label: 'Fora de venda', tone: 'warning' as const });
 /** Textos do cartão só com "Exibir no site" (ou com erro num deles, para o erro não ficar escondido). */
 const showSite = computed(() => form.is_public || !!(form.errors.monthly_plan_id || form.errors.sort_order || form.errors.badge || form.errors.description || form.errors.benefits || form.errors.cta_label || form.errors.purchasable));
 /** Embaixo da situação: "No site", com o selo do cartão, quando o plano à venda aparece na página de planos. */
 const siteNote = (p: P) => (p.active && p.is_public ? ['No site', p.badge].filter(Boolean).join(' · ') : '');
 // Ajustáveis por plano; as de base (envio, contatos, autenticação por documento e selfie, formas de entrar) valem em todos.
-const planFeatures = computed(() => props.features.filter((f) => !f.base));
-const baseFeatures = computed(() => props.features.filter((f) => f.base).map((f) => f.name));
+const planFeatures = computed(() => props.featureRows.filter((f) => !f.base));
+const baseFeatures = computed(() => props.featureRows.filter((f) => f.base).map((f) => f.name));
 const FEATURE_OPTS = [
     { value: 'inherit', label: 'Padrão' },
     { value: 'on', label: 'Incluída' },
@@ -233,10 +251,10 @@ const FEATURE_OPTS = [
                 <div class="flex items-start gap-3">
                     <UiIconAvatar :icon="Package" :color-index="p.id" size="md" />
                     <div class="min-w-0 flex-1">
-                        <button type="button" class="block max-w-full truncate text-left font-medium after:absolute after:inset-0 after:rounded-[inherit] enabled:hover:underline" @click="open(p)">{{ p.name }}</button>
+                        <button type="button" class="block max-w-full truncate text-left font-medium after:absolute after:inset-0 after:rounded-[inherit] enabled:hover:underline" :disabled="p.protected" @click="open(p)">{{ p.name }}</button>
                         <p class="text-xs text-on-surface-variant">{{ p.cycle === 'yearly' ? 'Anual' : 'Mensal' }}</p>
                     </div>
-                    <div class="relative z-10 -mt-1 -mr-1"><UiRowMenu :items="menu(p)" :label="`Ações para ${p.name}`" /></div>
+                    <div v-if="menu(p).some((i) => !i.hidden)" class="relative z-10 -mt-1 -mr-1"><UiRowMenu :items="menu(p)" :label="`Ações para ${p.name}`" /></div>
                 </div>
                 <div>
                     <template v-if="p.free_days">
@@ -296,12 +314,12 @@ const FEATURE_OPTS = [
                             <UiInput id="plan-trial" v-model="form.trial_days" type="number" step="1" :min="paid ? 0 : 1" max="365" :label="paid ? 'Teste grátis (dias)' : 'Duração (dias)'" :error="form.errors.trial_days" />
                             <p v-if="!form.errors.trial_days" class="ods-help mt-1">
                                 <template v-if="!paid">Por quantos dias o plano gratuito vale para a conta, contando o dia do cadastro.</template>
-                                <template v-else>0 = sem teste. Sem cartão e um por conta: no fim, sem assinatura, a conta volta ao gratuito (se os dias grátis dela ainda valerem) ou é suspensa até contratar.</template>
+                                <template v-else>0 = sem teste. Sem cartão e um por conta: no fim, sem assinatura, a conta volta ao gratuito (se os dias grátis dela ainda valerem) ou para de enviar envelopes até contratar.</template>
                             </p>
                         </div>
                     </div>
                     <p v-if="!paid" class="ods-detail-summary text-xs text-on-surface-variant">
-                        Plano gratuito é o de entrada do cadastro (Experimente grátis): vale os dias acima, só no cadastro e uma vez por conta. No fim, sem um plano pago, a conta é suspensa e só volta contratando outro plano. O
+                        Plano gratuito é o de entrada do cadastro (Experimente grátis): vale os dias acima, só no cadastro e uma vez por conta. No fim, sem um plano pago, a conta para de enviar envelopes até contratar outro plano. O
                         plano Interno, da operação, e as contas com cortesia ficam de fora.
                     </p>
                 </section>
@@ -317,6 +335,12 @@ const FEATURE_OPTS = [
                         <UiInput id="plan-whatsapp" v-model.number="form.max_whatsapp_month" type="number" min="0" label="WhatsApp por mês" placeholder="Ilimitado" help="0 = não incluído." :error="form.errors.max_whatsapp_month" />
                         <UiInput id="plan-sms" v-model.number="form.max_sms_month" type="number" min="0" label="SMS por mês" placeholder="Ilimitado" help="0 = não incluído (a forma de envio SMS some)." :error="form.errors.max_sms_month" />
                     </div>
+                    <UiAlert v-if="limitImpact" :tone="limitImpact.accounts ? 'warning' : 'info'">
+                        <template v-if="!limitImpact.accounts">Nenhuma conta muda: as deste plano têm limite próprio.</template>
+                        <template v-else>
+                            Muda para <b>{{ count(limitImpact.accounts, 'conta', 'contas') }}</b>, ao salvar.<template v-if="limitImpact.later"> O limite menor, para {{ limitImpact.later === 1 ? 'a que já paga' : `as ${limitImpact.later.toLocaleString('pt-BR')} que já pagam` }}, só vale na renovação de cada uma.</template>
+                        </template>
+                    </UiAlert>
                     <p class="ods-help">
                         No WhatsApp e no SMS da plataforma contam convites, lembretes, avisos de envelope e o código de quem assina. Não contam a confirmação do celular, a recuperação de senha e os
                         lembretes de cobrança.

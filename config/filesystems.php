@@ -1,5 +1,7 @@
 <?php
 
+use App\Services\IntegrationConfigurator;
+
 return [
 
     /*
@@ -59,6 +61,8 @@ return [
             'url' => env('AWS_URL'),
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'http' => IntegrationConfigurator::S3_HTTP,
+            'retries' => IntegrationConfigurator::S3_RETRIES,
             'throw' => false,
             'report' => false,
         ],

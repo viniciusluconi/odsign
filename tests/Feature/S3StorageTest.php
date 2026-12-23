@@ -40,7 +40,7 @@ class S3StorageTest extends TestCase
     protected function sentEnvelope(User $sender, ?string $accessCode = null): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Contrato S3',
@@ -118,7 +118,7 @@ class S3StorageTest extends TestCase
     protected function sentWithAuth(User $sender, string $method = 'signature'): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Contrato S3',
@@ -314,7 +314,7 @@ class S3StorageTest extends TestCase
     {
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender);
-        $real = $this->failingDisk('local', ['/certificate\.pdf$/']);
+        $real = $this->failingDisk('local', ['/comprovante-[0-9a-f]{16}\.pdf$/']);
 
         $this->sign($env);
         $env->refresh();
@@ -336,7 +336,7 @@ class S3StorageTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         // O original grava; o PDF convertido (`{base}.pdf`) é recusado.
         $this->failingDisk('local', ['/\/[A-Za-z0-9]{12}\.pdf$/']);
 
@@ -399,8 +399,9 @@ class S3StorageTest extends TestCase
 
         // Nova sessão só com o link: precisa do código.
         $this->flushSession();
-        $this->get(route('signing.download', [$t, 'final']))->assertForbidden();
-        $this->get(route('signing.download', [$t, 'certificate']))->assertForbidden();
+        $this->get(route('signing.download', [$t, 'final']))->assertRedirect(route('signing.show', $t));
+        $this->get(route('signing.download', [$t, 'certificate']))->assertRedirect(route('signing.show', $t));
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('needsCode', true)->where('envelope.final_url', null));
         $this->post(route('signing.code', $t), ['code' => '4321']);
         $this->get(route('signing.download', [$t, 'certificate']))->assertOk();
 
@@ -460,7 +461,7 @@ class S3StorageTest extends TestCase
     {
         $owner = User::factory()->create();
         $this->actingAs($owner)->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $colleague = User::factory()->role('sender')->create(['account_id' => $owner->account_id]);
 
         $this->actingAs($colleague)->putJson(route('documents.reorder', $env), ['ids' => []])->assertForbidden();

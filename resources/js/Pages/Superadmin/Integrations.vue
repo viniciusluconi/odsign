@@ -10,7 +10,7 @@ import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import OAuthClients, { type OAuthClientRow } from '@/Components/Superadmin/OAuthClients.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import SealCertificatePanel, { type SealInfo } from '@/Components/Superadmin/Proofs/SealCertificatePanel.vue';
-import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { useTabUrl } from '@/composables/useTabUrl';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -51,17 +51,17 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'whatsapp', group: 'messages', name: 'WhatsApp', title: 'WhatsApp (Cloud API da Meta)', description: 'WhatsApp da plataforma: códigos, convites com link pessoal e lembretes. Credenciais em WhatsApp › Conexão.', icon: MessageCircle, page: 'superadmin.whatsapp.index' },
     { type: 'whatsapp_qr', group: 'messages', name: 'WhatsApp por QR Code', title: 'WhatsApp por QR Code (WAHA)', description: 'Número comum conectado pelo QR Code, no lugar da Cloud API (um por vez): as mesmas mensagens, como mensagens comuns. Configuração em WhatsApp › Conexão.', icon: QrCode, page: 'superadmin.whatsapp.index' },
     { type: 'smsmais', group: 'messages', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor do SMS da plataforma: convites, avisos, lembretes de cobrança e a reserva dos códigos do Firebase. Credenciais em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
-    { type: 'firebase_sms', group: 'messages', name: 'Firebase', title: 'Firebase (códigos por SMS)', description: 'Método principal dos códigos digitados no site (confirmação do celular e token do signatário), com a SMS Mais de reserva. Configuração em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
-    { type: 'asaas', group: 'platform', name: 'Asaas', title: 'Asaas (cobranças)', description: 'Assinaturas, cobranças avulsas, boleto/PIX e suspensão automática por inadimplência.', icon: CreditCard },
+    { type: 'firebase_sms', group: 'messages', name: 'Firebase', title: 'Firebase (códigos por SMS)', description: 'Método principal dos códigos digitados no site (confirmação do celular e código do signatário), com a SMS Mais de reserva. Configuração em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
+    { type: 'asaas', group: 'platform', name: 'Asaas', title: 'Asaas (cobranças)', description: 'Assinaturas, cobranças avulsas, boleto/PIX e a parada dos envios por inadimplência.', icon: CreditCard },
     { type: 's3', group: 'platform', name: 'Armazenamento S3', title: 'Armazenamento S3 / compatível', description: 'Documentos e PDFs assinados em AWS S3, MinIO, Cloudflare R2, Wasabi e similares.', icon: HardDrive },
     { type: 'google', group: 'platform', name: 'Google', title: 'Google (Continuar com o Google)', description: 'Entrar e criar conta com a conta Google, pelo OAuth com PKCE: só nome e e-mail, nenhum token guardado.', icon: LogIn },
     { type: 'apple', group: 'platform', name: 'Apple', title: 'Apple (Iniciar sessão com a Apple)', description: 'Entrar e criar conta com a Apple ID no app do iPhone: só nome e e-mail; o acesso é revogado na Apple quando a conta é excluída.', icon: LogIn },
     { type: 'freetsa', group: 'proofs', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
-    { type: 'digicert', group: 'proofs', name: 'DigiCert', title: 'Carimbo do tempo — DigiCert (reserva da FreeTSA)', description: 'Emite o carimbo do tempo quando a FreeTSA falha, com as mesmas conferências (só o SHA-256 sai do servidor).', icon: Clock },
+    { type: 'digicert', group: 'proofs', name: 'DigiCert', title: 'Carimbo do tempo — DigiCert (reserva da FreeTSA)', description: 'Emite o carimbo do tempo quando a FreeTSA falha ou está desligada, com as mesmas conferências (só o SHA-256 sai do servidor).', icon: Clock },
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
-    { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site. Desligado até a Política de privacidade 2.12.', icon: BarChart3 },
-    { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Envio com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Enviar com IA ou Preencher com IA. Desligada até o teste com documentos reais e o Acordo novo.', icon: Sparkles },
+    { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site.', icon: BarChart3 },
+    { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Preencher com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Preencher com IA.', icon: Sparkles },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Consulta do repositório no GitHub (commits a enviar e a receber) antes da troca de versão.', icon: GitBranch },
 ];
 
@@ -110,17 +110,23 @@ const testTo = ref('');
 const testUrl = ref(props.webhookTestUrl);
 const saving = ref(false);
 const testing = ref(false);
-const save = (t: string, done?: () => void) => {
+const save = (t: string, done?: (saved: boolean) => void) => {
     saving.value = true;
-    router.put(route('superadmin.integrations.update', t), forms[t] as Record<string, any>, { preserveScroll: true, preserveState: true, onFinish: () => ((saving.value = false), done?.()) });
+    let saved = false;
+    router.put(route('superadmin.integrations.update', t), forms[t] as Record<string, any>, { preserveScroll: true, preserveState: true, onSuccess: () => (saved = true), onFinish: () => ((saving.value = false), done?.(saved)) });
 };
 const test = (t: string) => {
     testing.value = true;
     router.post(route('superadmin.integrations.test', t), { to: testTo.value, url: testUrl.value }, { preserveScroll: true, preserveState: true, onFinish: () => (testing.value = false) });
 };
+/** O interruptor só fica na posição nova quando o servidor gravou: sem resposta ou com um campo recusado, ele volta. */
 const flip = (t: string, done?: () => void) => {
-    forms[t].active = !forms[t].active;
-    save(t, done);
+    const { active } = forms[t];
+    forms[t].active = !active;
+    save(t, (saved) => {
+        if (!saved) forms[t].active = active;
+        done?.();
+    });
 };
 // Desligar para a integração na hora (cobranças, arquivos, envios...): confirma com o que muda. Ligar não pede.
 const { request: confirmRequest, ask } = useConfirm();
@@ -139,19 +145,19 @@ const OFF_IMPACT: Record<string, string> = {
     mail: 'nenhum e-mail da plataforma sai: convites, lembretes, códigos, redefinição de senha e avisos.',
     whatsapp: 'nada mais sai pelo WhatsApp: códigos, convites, lembretes e avisos de todas as contas.',
     whatsapp_qr: 'as mensagens do WhatsApp voltam a sair pela Cloud API da Meta (o número do QR Code continua conectado).',
-    smsmais: 'nenhum SMS da plataforma sai: códigos do cadastro e de acesso, convites, lembretes e cobranças.',
-    firebase_sms: 'os códigos da confirmação do celular e do token do signatário passam a sair pela SMS Mais.',
-    asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência.',
+    smsmais: 'nenhum SMS da plataforma sai: códigos de acesso e de assinatura, convites, lembretes e cobranças.',
+    firebase_sms: 'os códigos da confirmação do celular e do signatário passam a sair pela SMS Mais.',
+    asaas: 'param as cobranças, os links de pagamento, a contratação online e a parada dos envios por inadimplência. O que já está no Asaas continua cobrando lá, e o que for cancelado aqui só sai de lá quando você ligar de novo.',
     s3: 'os documentos voltam para o disco deste servidor, e os que já estão no S3 ficam inacessíveis pelo ODSign.',
     google: 'o botão Continuar com o Google some do login e do cadastro; quem entrava por ele usa a senha (ou Esqueci minha senha) ou o código por SMS.',
     apple: 'o botão Iniciar sessão com a Apple some do app do iPhone; quem entrava por ele usa a senha (ou Esqueci minha senha).',
-    freetsa: 'os envelopes concluídos a partir de agora saem sem o carimbo do tempo, nem o da DigiCert (os já carimbados não mudam).',
-    digicert: 'com a FreeTSA fora do ar, o carimbo volta a ficar pendente até ela responder (os já carimbados não mudam).',
+    freetsa: 'o carimbo do tempo passa a sair pela DigiCert, se ela estiver ligada; com as duas desligadas, os envelopes concluídos a partir de agora saem sem ele (os já carimbados não mudam).',
+    digicert: 'com a FreeTSA fora do ar, o carimbo volta a ficar pendente até ela responder e, com ela desligada, os envelopes saem sem ele (os já carimbados não mudam).',
     icp_seal: 'os envelopes concluídos a partir de agora saem sem o selo ICP-Brasil da operadora e a trilha diz só "eletronicamente" (os já selados não mudam).',
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
     google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
-    anthropic: 'as opções Enviar com IA e Preencher com IA somem; o envio segue como sempre, sem IA.',
+    anthropic: 'a opção Preencher com IA some de Preparar; o envio segue como sempre, sem IA.',
 };
 /** Carimbo, selo e webhooks não têm segredos nem configuração no .env. */
 const NO_SECRETS = ['freetsa', 'digicert', 'icp_seal', 'webhooks'];
@@ -166,7 +172,7 @@ const stateOf = (i: I): IntegrationState => ({ active: i.active, env: !!props.en
 const source = (i: I) => (i.active ? 'Painel (banco)' : props.envFallback[i.type] ? 'Arquivo .env' : '—');
 const nameOf = (t: string) => CATALOG.find((c) => c.type === t)?.name ?? t;
 /** Último teste em poucas palavras (sob o nome, no celular). */
-const testedLabel = (i: I) => (i.last_tested_at ? `testada ${relativeTime(i.last_tested_at)}` : 'nunca testada');
+const testedLabel = (i: I) => (i.last_tested_at ? `testada ${relativeTime(i.last_tested_at)}` : 'ainda sem teste');
 
 const list = computed(() => CATALOG.map((c) => ({ ...c, i: props.integrations[c.type], s: integrationSituation(stateOf(props.integrations[c.type])) })));
 const groups = computed(() => GROUPS.map((g) => ({ ...g, items: list.value.filter((x) => x.group === g.key) })).filter((g) => g.items.length));
@@ -265,20 +271,20 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                 <UiCard :title="formTitle" class="xl:col-span-2">
                     <form id="integration-form" class="space-y-6" @submit.prevent="save(current.type)">
                         <template v-if="current.type === 'asaas'">
-                            <UiInput v-model="forms.asaas.credentials.api_key" label="API key" autocomplete="off" />
+                            <UiInput v-model="forms.asaas.credentials.api_key" label="API key" autocomplete="off" :error="credError('api_key')" />
                             <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
-                                <UiSelect v-model="forms.asaas.credentials.environment" label="Ambiente" :options="[{ value: 'sandbox', label: 'Sandbox' }, { value: 'production', label: 'Produção' }]" :error="credError('environment')" />
-                                <UiInput v-model="forms.asaas.credentials.overdue_days" type="number" min="0" max="120" label="Suspender após (dias vencidos)" help="0 desliga a suspensão automática." :error="credError('overdue_days')" />
+                                <UiSelect v-model="forms.asaas.credentials.environment" label="Ambiente" placeholder="Selecione" :options="[{ value: 'sandbox', label: 'Sandbox' }, { value: 'production', label: 'Produção' }]" :error="credError('environment')" />
+                                <UiInput v-model="forms.asaas.credentials.overdue_days" type="number" min="0" max="120" label="Parar os envios após (dias vencidos)" help="0 desliga." :error="credError('overdue_days')" />
                             </div>
-                            <UiInput v-model="forms.asaas.credentials.webhook_token" label="Token do webhook" help="Configure o mesmo token no painel do Asaas." autocomplete="off" />
+                            <UiInput v-model="forms.asaas.credentials.webhook_token" label="Token do webhook" help="Configure o mesmo token no painel do Asaas." autocomplete="off" :error="credError('webhook_token')" />
                         </template>
                         <template v-else-if="current.type === 's3'">
-                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.key" label="Access key" autocomplete="off" /><UiInput v-model="forms.s3.credentials.secret" label="Secret" autocomplete="off" /></div>
+                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.key" label="Access key" autocomplete="off" :error="credError('key')" /><UiInput v-model="forms.s3.credentials.secret" label="Secret" autocomplete="off" :error="credError('secret')" /></div>
                             <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.region" label="Região" placeholder="us-east-1" :error="credError('region')" /><UiInput v-model="forms.s3.credentials.bucket" label="Bucket" :error="credError('bucket')" /></div>
                             <UiInput v-model="forms.s3.credentials.endpoint" label="Endpoint (opcional)" placeholder="Para MinIO, R2, Wasabi etc." :error="credError('endpoint')" />
                         </template>
                         <template v-else-if="current.type === 'mail'">
-                            <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" class="sm:max-w-xs" :options="[{ value: 'hostinger', label: 'Hostinger (Mail API)' }, { value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" :error="credError('driver')" />
+                            <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" placeholder="Selecione" class="sm:max-w-xs" :options="[{ value: 'hostinger', label: 'Hostinger (Mail API)' }, { value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" :error="credError('driver')" />
                             <template v-if="forms.mail.credentials.driver === 'hostinger'">
                                 <UiInput v-model="forms.mail.credentials.api_token" label="Token da Mail API" autocomplete="off" :error="credError('api_token')" help="No hPanel, em E-mails › Agentic mail › API, gere o token da caixa que envia." />
                                 <p class="text-sm text-on-surface-variant"><template v-if="mailAddress">Os e-mails saem por <b class="break-all">{{ mailAddress }}</b>. </template>O SMTP abaixo, quando preenchido, fica de reserva.</p>
@@ -290,16 +296,16 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 </div>
                                 <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3">
                                     <UiInput v-model="forms.mail.credentials.username" label="Usuário" />
-                                    <UiInput v-model="forms.mail.credentials.password" label="Senha" autocomplete="off" />
-                                    <UiSelect v-model="forms.mail.credentials.encryption" label="Segurança" :options="[{ value: 'tls', label: 'TLS' }, { value: 'ssl', label: 'SSL' }, { value: 'none', label: 'Nenhuma' }]" :error="credError('encryption')" />
+                                    <UiInput v-model="forms.mail.credentials.password" label="Senha" autocomplete="off" :error="credError('password')" />
+                                    <UiSelect v-model="forms.mail.credentials.encryption" label="Segurança" placeholder="Selecione" :options="[{ value: 'tls', label: 'TLS' }, { value: 'ssl', label: 'SSL' }, { value: 'none', label: 'Nenhuma' }]" :error="credError('encryption')" />
                                 </div>
                             </template>
-                            <div v-else class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
+                            <div v-else class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" :error="credError('key')" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" :error="credError('secret')" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
                             <div class="grid grid-cols-1 gap-x-4 gap-y-6 border-t border-outline-variant pt-6 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
                             <p class="text-xs text-on-surface-variant">O remetente definido em Configurações gerais › E-mails, quando preenchido, tem prioridade sobre este.</p>
                         </template>
                         <template v-else-if="current.type === 'github'">
-                            <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read-only no repositório (o painel só consulta). Só é enviado para o github.com (origin por HTTPS)." />
+                            <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" :error="credError('token')" help="Token fine-grained com permissão Contents: Read-only no repositório (o painel só consulta). Só é enviado para o github.com (origin por HTTPS)." />
                             <dl class="ods-detail-summary grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                                 <UiDetail stacked label="Repositório (origin)"><span class="text-xs font-medium break-all">{{ gitRemote?.url ?? 'sem remote origin' }}</span></UiDetail>
                                 <UiDetail stacked label="Branch atual"><span class="text-xs font-medium">{{ gitRemote?.branch ?? '—' }}</span></UiDetail>
@@ -319,11 +325,11 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <UiDetail stacked label="Custo estimado no mês">US$ {{ Number(ai.month.cost_usd).toFixed(2) }}</UiDetail>
                                 <UiDetail stacked label="Tempo médio">{{ (Number(ai.month.avg_ms) / 1000).toFixed(1) }} s</UiDetail>
                             </dl>
-                            <p class="text-xs text-on-surface-variant">A IA também depende da funcionalidade Envio com IA, ligada em Planos › Funcionalidades (vale em todos os planos), e cada conta pode desligá-la em Configurações › Dados da empresa.</p>
+                            <p class="text-xs text-on-surface-variant">A IA também depende da funcionalidade Preencher com IA, ligada em Planos › Funcionalidades (vale em todos os planos), e cada conta pode desligá-la em Configurações › Dados da empresa.</p>
                         </template>
                         <template v-else-if="current.type === 'google_ads'">
                             <p class="text-sm text-on-surface-variant">
-                                Só os marcos de quem chegou por um clique do Google Ads (gclid), até 90 dias depois do clique, com o identificador guardado (Cobranças › Origem dos clientes, Identificadores de clique). Sai só o código do
+                                Só os marcos de quem chegou por um clique do Google Ads (gclid), até 90 dias depois do clique, com o identificador guardado (Aquisição › Identificadores de clique). Sai só o código do
                                 clique, o nome da conversão, a hora e o valor: nada de nome, e-mail ou celular. Deixe em branco o que não deve ir.
                             </p>
                             <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
@@ -362,7 +368,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <UiDetail stacked class="sm:col-span-2" :label="`Raiz da ${current.name} (SHA-256)`"><span class="text-xs font-medium break-all">{{ tsaInfo.ca_fingerprint ?? 'ausente' }}</span></UiDetail>
                                 <UiDetail v-if="current.type === 'freetsa'" stacked class="sm:col-span-2" label="Certificado da TSA (SHA-256)"><span class="text-xs font-medium break-all">{{ tsaInfo.tsa_fingerprint ?? 'ausente' }}</span></UiDetail>
                             </dl>
-                            <p v-if="current.type === 'digicert'" class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. A reserva só age com a FreeTSA ligada; o envelope, a trilha completa e a verificação pública mostram qual das duas emitiu o carimbo.</p>
+                            <p v-if="current.type === 'digicert'" class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. A reserva age quando a FreeTSA falha ou está desligada; o envelope, a trilha completa e a verificação pública mostram qual das duas emitiu o carimbo.</p>
                             <p v-else class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. Se a FreeTSA estiver fora do ar, o envelope conclui normalmente e o carimbo sai pela DigiCert, quando ligada, ou fica pendente até a emissão (com a hora real informada pela autoridade).</p>
                         </template>
                         <template v-else-if="current.type === 'icp_seal'">
@@ -400,7 +406,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <p class="text-xs text-on-surface-variant">Só nome e e-mail (às vezes o de retransmissão da Apple). Com a integração ligada, o botão Iniciar sessão com a Apple aparece no login e no cadastro do app do iPhone.</p>
                         </template>
                         <template v-else>
-                            <p class="text-sm text-on-surface-variant">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › API, na aba Webhooks. Aqui fica apenas o tempo limite global.</p>
+                            <p class="text-sm text-on-surface-variant">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › API e automações, na aba Webhooks. Aqui fica apenas o tempo limite global.</p>
                             <div class="max-w-xs">
                                 <UiInput v-model="forms.webhooks.credentials.timeout" type="number" min="1" max="60" label="Tempo limite (s)" help="De 1 a 60 segundos." :error="credError('timeout')" />
                             </div>

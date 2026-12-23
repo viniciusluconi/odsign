@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use Database\Seeders\PlanCatalogSeeder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,7 +11,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Plan extends Model
 {
-    use HasFactory, LogsActivity;
+    use HasFactory, HasNumericKey, LogsActivity;
+
+    /** Maior valor em reais (planos, descontos e cobranças) e maior limite mensal que as telas aceitam: cabem nas colunas. */
+    public const MAX_PRICE = 99999999.99;
+
+    public const MAX_LIMIT = 1000000;
+
+    /** Os limites do plano e da conta (custom_limits), com o nome que têm nas telas. */
+    public const LIMITS = ['max_users' => 'usuários', 'max_envelopes_month' => 'envelopes por mês', 'max_whatsapp_month' => 'WhatsApp por mês', 'max_sms_month' => 'SMS por mês'];
 
     protected $fillable = [
         'name', 'price', 'discount_pct', 'trial_days', 'cycle', 'max_users', 'max_envelopes_month', 'max_whatsapp_month', 'max_sms_month', 'active',

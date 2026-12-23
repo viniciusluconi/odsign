@@ -76,14 +76,14 @@ Route::prefix('assinar/{token}')->middleware('throttle:signing')->name('signing.
     Route::post('/assinatura', [SigningController::class, 'adopt'])->name('adopt');
     Route::post('/concluir', [SigningController::class, 'finish'])->name('finish');
     // CPF ou CNPJ antes de assinar (quando o remetente pediu).
-    Route::post('/cpf', [SigningController::class, 'taxId'])->middleware('throttle:20,1')->name('tax-id');
+    Route::post('/cpf', [SigningController::class, 'taxId'])->middleware('throttle:signing-proof')->name('tax-id');
     // Forma de autenticação: token por SMS/WhatsApp, documento pessoal e selfie com documento pela câmera do navegador.
     Route::post('/token/enviar', [SigningController::class, 'tokenSend'])->name('token.send');
-    Route::post('/documento-pessoal', [SigningController::class, 'identityCapture'])->middleware('throttle:20,1')->name('identity.store');
+    Route::post('/documento-pessoal', [SigningController::class, 'identityCapture'])->middleware('throttle:signing-proof')->name('identity.store');
     Route::get('/qrcode', [SigningController::class, 'qrCode'])->name('qrcode');
     // Documentos pedidos pelo remetente, enviados antes de assinar (a rubrica vai junto com a assinatura, em finish).
-    Route::post('/documentos-pedidos', [SigningController::class, 'attachmentStore'])->middleware('throttle:30,1')->name('attachments.store');
-    Route::delete('/documentos-pedidos/{attachment}', [SigningController::class, 'attachmentDestroy'])->whereNumber('attachment')->name('attachments.destroy');
+    Route::post('/documentos-pedidos', [SigningController::class, 'attachmentStore'])->middleware('throttle:signing-proof')->name('attachments.store');
+    Route::delete('/documentos-pedidos/{attachment}', [SigningController::class, 'attachmentDestroy'])->where('attachment', '[0-9]{1,18}')->name('attachments.destroy');
     Route::post('/recusar', [SigningController::class, 'decline'])->name('decline');
     // Começar de novo: só nos links de teste (SigningTestLinks); nos demais, 404.
     Route::post('/recomecar', [SigningController::class, 'restart'])->name('restart');
@@ -126,8 +126,11 @@ Route::post('/webhooks/smsmais/{token}', [SmsWebhookController::class, 'smsMais'
 // Código por SMS pelo Firebase que o navegador não conseguiu pedir: sai pela SMS Mais (celular e signatário).
 Route::post('/codigo/sms/reserva', SmsFallbackController::class)->middleware('throttle:10,1')->name('sms.firebase.fallback');
 
-// Link de confirmação do e-mail novo (Meu perfil › E-mail): vale sem estar logado; assinado, 24 h e de uso único.
-Route::get('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'confirm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->middleware('throttle:20,1')->name('email.confirm');
+// Link de confirmação do e-mail novo (Configurações › Usuários): vale sem estar logado; assinado, 24 h e de uso único.
+Route::middleware('throttle:20,1')->group(function () {
+    Route::get('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'show'])->where(['user' => '[0-9]{1,18}', 'stamp' => '[a-f0-9]{32}'])->name('email.confirm');
+    Route::post('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'confirm'])->where(['user' => '[0-9]{1,18}', 'stamp' => '[a-f0-9]{32}'])->name('email.confirm.store');
+});
 
 // ---------------------------------------------------------------- confirmação do celular (antes de liberar o app)
 Route::middleware('auth')->group(function () {
@@ -165,11 +168,12 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('/envelopes/{envelope}', [EnvelopeController::class, 'show'])->name('envelopes.show');
     Route::post('/envelopes/{envelope}/assinar-agora', [EnvelopeController::class, 'signNow'])->name('envelopes.sign-now');
     Route::get('/envelopes/{envelope}/preparar', [EnvelopeController::class, 'prepare'])->name('envelopes.prepare');
-    // Envio com IA (docs/integracoes/anthropic.md): começar a leitura, consultar e descartar.
+    // Preencher com IA (docs/integracoes/anthropic.md): começar a leitura, consultar e descartar.
     Route::post('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiStart'])->middleware(['can:send', 'throttle:10,1'])->name('envelopes.ai.start');
     Route::get('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiStatus'])->middleware('throttle:120,1')->name('envelopes.ai.status');
     Route::delete('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiDiscard'])->name('envelopes.ai.discard');
     Route::put('/envelopes/{envelope}', [EnvelopeController::class, 'update'])->name('envelopes.update');
+    Route::put('/envelopes/{envelope}/rascunho', [EnvelopeController::class, 'autosave'])->middleware('throttle:120,1')->name('envelopes.autosave');
     Route::get('/envelopes/{envelope}/campos', [EnvelopeController::class, 'editor'])->name('envelopes.editor');
     Route::post('/envelopes/{envelope}/enviar', [EnvelopeController::class, 'send'])->middleware('can:send')->name('envelopes.send');
     Route::post('/envelopes/{envelope}/reenviar', [EnvelopeController::class, 'resend'])->name('envelopes.resend');
@@ -193,6 +197,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/envelopes/{envelope}/documentos', [DocumentController::class, 'store'])->name('documents.store');
     Route::put('/envelopes/{envelope}/documentos/ordem', [DocumentController::class, 'reorder'])->name('documents.reorder');
     Route::get('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'show'])->name('documents.show');
+    Route::get('/envelopes/{envelope}/documentos/{document}/enviado', [DocumentController::class, 'uploaded'])->name('documents.uploaded');
+    Route::get('/envelopes/{envelope}/documentos/{document}/espaco', [DocumentController::class, 'room'])->middleware('throttle:60,1')->name('documents.room');
     Route::delete('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 
     // Modelos. Criar, duplicar e usar pedem o portão send (o Visualizador só consulta, como em "Salvar como modelo");
@@ -204,13 +210,15 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::post('/modelos/{template}/copiar', [TemplateController::class, 'duplicate'])->middleware('can:send')->name('templates.duplicate');
         Route::delete('/modelos/{template}', [TemplateController::class, 'destroy'])->name('templates.destroy');
     });
-    // Envio em massa por planilha, a partir de um modelo (um envelope por linha, pela fila).
+    // Envio em massa por planilha, a partir de um modelo (um envelope por linha, pela fila). O que já começou segue ao alcance de
+    // quem iniciou e dos administradores (BatchController::authorizeBatch), também depois de mudar de plano.
+    Route::get('/envios-em-massa', [BatchController::class, 'index'])->name('batches.index');
+    Route::get('/envios-em-massa/{batch}', [BatchController::class, 'show'])->whereNumber('batch')->name('batches.show');
+    Route::post('/envios-em-massa/{batch}/cancelar', [BatchController::class, 'cancel'])->whereNumber('batch')->name('batches.cancel');
+    Route::post('/envios-em-massa/{batch}/anular', [BatchController::class, 'void'])->whereNumber('batch')->name('batches.void');
+    Route::get('/envios-em-massa/{batch}/relatorio', [BatchController::class, 'report'])->whereNumber('batch')->name('batches.report');
     Route::middleware(['feature:templates', 'feature:bulk_send', 'can:send'])->group(function () {
-        Route::get('/envios-em-massa', [BatchController::class, 'index'])->name('batches.index');
-        Route::get('/envios-em-massa/{batch}', [BatchController::class, 'show'])->whereNumber('batch')->name('batches.show');
-        Route::post('/envios-em-massa/{batch}/cancelar', [BatchController::class, 'cancel'])->whereNumber('batch')->name('batches.cancel');
-        Route::post('/envios-em-massa/{batch}/anular', [BatchController::class, 'void'])->whereNumber('batch')->name('batches.void');
-        Route::get('/envios-em-massa/{batch}/relatorio', [BatchController::class, 'report'])->whereNumber('batch')->name('batches.report');
+        Route::get('/envios-em-massa/modelos', [BatchController::class, 'templates'])->middleware('throttle:120,1')->name('batches.templates');
         Route::get('/modelos/{template}/envio-em-massa', [BatchController::class, 'create'])->name('batches.create');
         Route::get('/modelos/{template}/envio-em-massa/planilha', [BatchController::class, 'sample'])->name('batches.sample');
         Route::post('/modelos/{template}/envio-em-massa/conferir', [BatchController::class, 'preview'])->middleware('throttle:20,1')->name('batches.preview');
@@ -278,6 +286,11 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/plano/cancelar-plano', [CheckoutController::class, 'cancelPlan'])->middleware('throttle:10,1')->name('plan.cancel-subscription');
             // Desfazer o cancelamento até o último dia: a renovação volta como antes.
             Route::post('/plano/desfazer-cancelamento', [CheckoutController::class, 'resumePlan'])->middleware('throttle:10,1')->name('plan.resume');
+            // Plano menor: começa no próximo vencimento, sem pagar agora, e dá para desistir até lá.
+            Route::post('/plano/mudar', [CheckoutController::class, 'change'])->middleware('throttle:10,1')->name('plan.change');
+            Route::post('/plano/mudar/desfazer', [CheckoutController::class, 'keep'])->middleware('throttle:10,1')->name('plan.keep');
+            // Trocar o cartão ou a forma de pagamento, sem mudar de plano: o cartão se informa na página do Asaas.
+            Route::post('/plano/forma-de-pagamento', [CheckoutController::class, 'changeMethod'])->middleware('throttle:10,1')->name('plan.method');
             // Teste grátis do plano (Superadmin › Planos, dias de teste): sem cartão, um por conta.
             Route::post('/plano/teste', [CheckoutController::class, 'trial'])->middleware('throttle:10,1')->name('plan.trial');
             // Indique e ganhe: o link de indicação da conta e as recompensas (1 mês grátis para os dois lados).
@@ -309,28 +322,32 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     // ---------------------------------------------------------------- Superadmin
     Route::prefix('superadmin')->name('superadmin.')->middleware('superadmin')->group(function () {
         Route::get('/', Superadmin\DashboardController::class)->name('dashboard');
-        Route::get('/recursos', [Superadmin\DashboardController::class, 'resources'])->name('resources');
-        Route::post('/acessar-como/{user}', [ImpersonationController::class, 'start'])->name('impersonate');
+        Route::get('/recursos', [Superadmin\DashboardController::class, 'resources'])->middleware('superadmin:system')->name('resources');
+        // O módulo da tela onde o botão está: Contas (Acessar como admin) ou Usuários.
+        Route::post('/acessar-como/{user}', [ImpersonationController::class, 'start'])->middleware('superadmin:accounts,users')->name('impersonate');
 
         Route::middleware('superadmin:accounts')->group(function () {
             Route::get('/contas', [Superadmin\AccountController::class, 'index'])->name('accounts.index');
             Route::post('/contas', [Superadmin\AccountController::class, 'store'])->name('accounts.store');
             Route::get('/contas/{account}', [Superadmin\AccountController::class, 'show'])->name('accounts.show');
             Route::put('/contas/{account}', [Superadmin\AccountController::class, 'update'])->name('accounts.update');
-            Route::post('/contas/{account}/status', [Superadmin\AccountController::class, 'toggleStatus'])->name('accounts.status');
+            Route::post('/contas/{account}/status', [Superadmin\AccountController::class, 'setStatus'])->name('accounts.status');
             Route::delete('/contas/{account}', [Superadmin\AccountController::class, 'destroy'])->name('accounts.destroy');
             Route::post('/contas/lote', [Superadmin\AccountController::class, 'bulk'])->name('accounts.bulk');
         });
         Route::middleware('superadmin:users')->group(function () {
             Route::get('/usuarios', [Superadmin\UserController::class, 'index'])->name('users.index');
             Route::post('/usuarios', [Superadmin\UserController::class, 'store'])->name('users.store');
-            Route::put('/usuarios/{user}', [Superadmin\UserController::class, 'update'])->name('users.update');
-            Route::post('/usuarios/{user}/senha-link', [Superadmin\UserController::class, 'sendReset'])->name('users.reset-link');
-            Route::post('/usuarios/{user}/encerrar-sessoes', [Superadmin\UserController::class, 'logoutSessions'])->name('users.sessions');
-            Route::delete('/usuarios/{user}', [Superadmin\UserController::class, 'destroy'])->name('users.destroy');
             Route::post('/usuarios/lote', [Superadmin\UserController::class, 'bulk'])->name('users.bulk');
-            Route::get('/usuarios/{user}', [Superadmin\UserController::class, 'show'])->name('users.show');
-            Route::put('/usuarios/{user}/funcionalidades', [Superadmin\UserController::class, 'features'])->name('users.features');
+            // Um usuário: quem é da equipe só com o módulo Equipe (gate manage-user).
+            Route::middleware('can:manage-user,user')->group(function () {
+                Route::get('/usuarios/{user}', [Superadmin\UserController::class, 'show'])->name('users.show');
+                Route::put('/usuarios/{user}', [Superadmin\UserController::class, 'update'])->name('users.update');
+                Route::post('/usuarios/{user}/senha-link', [Superadmin\UserController::class, 'sendReset'])->name('users.reset-link');
+                Route::post('/usuarios/{user}/encerrar-sessoes', [Superadmin\UserController::class, 'logoutSessions'])->name('users.sessions');
+                Route::delete('/usuarios/{user}', [Superadmin\UserController::class, 'destroy'])->name('users.destroy');
+                Route::put('/usuarios/{user}/funcionalidades', [Superadmin\UserController::class, 'features'])->name('users.features');
+            });
         });
         Route::middleware('superadmin:team')->group(function () {
             Route::get('/equipe', [Superadmin\TeamController::class, 'index'])->name('team.index');
@@ -454,13 +471,13 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/planos/cupons/{coupon}/usos', [Superadmin\CouponController::class, 'redemptions'])->name('coupons.redemptions');
         });
         Route::middleware('superadmin:system')->group(function () {
-            // Dashboard (item próprio do menu, antes a aba Configurações › Sistema): uso da VPS, saúde, versões e a saúde da
+            // Painel (item próprio do menu, antes a aba Configurações › Sistema): uso da VPS, saúde, versões e a saúde da
             // plataforma (jobs com falha e provas). O endereço antigo da aba segue levando para lá.
             Route::get('/dashboard', [Superadmin\SystemController::class, 'dashboard'])->name('system.dashboard');
             Route::redirect('/configuracoes/sistema', '/superadmin/dashboard');
             Route::post('/sistema/jobs/{uuid}/reprocessar', [Superadmin\HealthController::class, 'retryJob'])->name('system.jobs.retry');
             Route::delete('/sistema/jobs/{uuid}', [Superadmin\HealthController::class, 'forgetJob'])->name('system.jobs.forget');
-            Route::post('/sistema/provas/{proof}/reemitir', [Superadmin\HealthController::class, 'retryProof'])->whereNumber('proof')->middleware('throttle:30,1')->name('system.proofs.retry');
+            Route::post('/sistema/provas/{proof}/reemitir', [Superadmin\HealthController::class, 'retryProof'])->where('proof', '[0-9]{1,18}')->middleware('throttle:30,1')->name('system.proofs.retry');
         });
         Route::get('/atividades', [Superadmin\DashboardController::class, 'activity'])->name('activity');
     });

@@ -41,6 +41,20 @@ final class TaxId
         };
     }
 
+    /** Regra de validação para formulários (aceita vazio; use "required" junto quando obrigatório). */
+    public static function rule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) {
+            if (is_string($value) && trim($value) !== '' && ! self::valid($value)) {
+                $fail(match (self::kind($value)) {
+                    'cpf' => 'CPF inválido. Confira os números.',
+                    'cnpj' => 'CNPJ inválido. Confira os números.',
+                    default => 'Informe o CPF com 11 números ou o CNPJ com 14 caracteres.',
+                });
+            }
+        };
+    }
+
     /** "CPF" ou "CNPJ". */
     public static function label(?string $value): string
     {

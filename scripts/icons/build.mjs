@@ -6,7 +6,7 @@ import { body, bootstrapSource, map, root, source, symbol, writeComponents } fro
 // Telas web (resources/js/icons/index.ts).
 writeComponents();
 
-// iPhone: SF Symbols desde 05/12/2026 (Liquid Glass); do gerador, só o glifo do WhatsApp (marca de terceiro, template).
+// iPhone: SF Symbols; do gerador, só o glifo do WhatsApp (marca de terceiro, template).
 const catalog = fileURLToPath(new URL('ios/ODSign/Resources/Assets.xcassets/Icons/', root));
 rmSync(catalog, { recursive: true, force: true });
 mkdirSync(catalog, { recursive: true });
@@ -83,7 +83,7 @@ writeFileSync(join(android, 'kotlin/br/com/odsign/app/design/IconCatalog.kt'), [
 // TCPDF (trilha e comprovante, fora do redesenho do app) carrega estes vetores locais mesmo numa instalação sem Node.
 const pdf = new URL('resources/pdf/icons/', root);
 mkdirSync(pdf, { recursive: true });
-for (const slug of [map.bootstrap.Check, 'record-fill']) {
+for (const slug of ['check-lg', 'record-fill']) {
     const paths = body(slug).replaceAll('<path ', '<path fill="currentColor" ');
     writeFileSync(new URL(`${slug}.svg`, pdf), `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">${paths}</svg>\n`);
 }

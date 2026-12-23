@@ -15,15 +15,18 @@ use App\Models\WhatsappMessage;
 use App\Services\Auth\PasswordLinks;
 use App\Services\Billing\AccountUsage;
 use App\Services\Billing\AsaasClient;
+use App\Services\Billing\AsaasUncertainException;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\CouponException;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanCatalog;
+use App\Services\Billing\PlanChange;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Services\Proofs\ProofManager;
 use App\Support\Dates;
 use App\Support\Phone;
+use App\Support\TaxId;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
@@ -52,7 +55,7 @@ class SupportTools
     /** Ferramentas com dados de envelopes (Dados do Cliente no Acordo): só a partir da data do fim do aviso aos clientes. */
     public const ENVELOPE_TOOLS = ['odsign_buscar_envelopes', 'odsign_ver_envelope', 'odsign_reenviar_convite', 'odsign_reprocessar_prova'];
 
-    /** Intervalo mínimo entre dois reenvios do mesmo envelope, em segundos: cada um troca o link e pode gastar cota. */
+    /** Intervalo mínimo entre dois reenvios do mesmo envelope, em segundos: cada um pode gastar cota. */
     public const RESEND_COOLDOWN = 600;
 
     /** Validade da prévia de uma ação em duas etapas. */
@@ -115,7 +118,7 @@ class SupportTools
                 'Diagnóstico de um envelope: situação, prazo, cada destinatário (forma de envio, autenticação, quando recebeu, viu e assinou), entrega por WhatsApp e SMS com o erro, o que impede o envio de um rascunho, provas e os últimos eventos. Use antes de qualquer ação no envelope.',
                 true, $envelope, ['envelope_id']),
             $tool('odsign_reenviar_convite', 'Reenviar convite',
-                'Reenvia o convite a quem falta assinar na vez atual. O link anterior deixa de valer e o envio pode contar na cota de WhatsApp ou SMS. Só para quem enviou o envelope ou administra a conta. Peça a confirmação da pessoa antes.',
+                'Reenvia o convite a quem falta assinar na vez atual. O link que a pessoa já tem continua valendo, e o envio pode contar na cota de WhatsApp ou SMS. Só para quem enviou o envelope ou administra a conta. Peça a confirmação da pessoa antes.',
                 false, $envelope, ['envelope_id']),
             $tool('odsign_reprocessar_prova', 'Reprocessar prova',
                 'Manda de novo para a fila o carimbo do tempo ou o selo eletrônico, parado ou com falha, de um envelope concluído. Só para quem enviou o envelope ou administra a conta.',
@@ -315,6 +318,12 @@ class SupportTools
         if ($current?->canceledButActive()) {
             throw new SupportToolDenied('O plano atual está cancelado e ainda em vigor. Para mudar de plano, desfaça o cancelamento antes (odsign_desfazer_cancelamento) ou espere o fim do período.');
         }
+        if (app(PlanChange::class)->available($account, $plan)) {
+            return [
+                'link_para_confirmar' => route('settings.plan', ['plano' => $plan->id, 'mudar' => 1]),
+                'orientacao' => 'O plano '.$plan->name.' é menor que o atual: ele começa no próximo vencimento, sem pagar nada agora. A pessoa confirma nesse link.',
+            ];
+        }
         if ($method === 'cartao') {
             return [
                 'link_para_pagar' => route('settings.plan.payment', ['plano' => $plan->id]),
@@ -324,23 +333,26 @@ class SupportTools
         if (! isset(self::METHODS[$method])) {
             throw new SupportToolDenied('Escolha pix, boleto ou cartao.');
         }
-        if (! preg_replace('/\D/', '', (string) $account->document)) {
-            throw new SupportToolDenied('A conta ainda não tem CPF ou CNPJ, que o Pix e o boleto exigem. Passe o link '.route('settings.plan.payment', ['plano' => $plan->id]).': a pessoa informa o documento e paga por lá.');
+        if (! TaxId::valid($account->document)) {
+            throw new SupportToolDenied('A conta ainda não tem um CPF ou CNPJ válido, que o Pix e o boleto exigem. Passe o link '.route('settings.plan.payment', ['plano' => $plan->id]).': a pessoa informa o documento e paga por lá.');
         }
-        $data = ['plano' => $plan->id, 'forma' => $method];
+        $data = ['plano' => $plan->id, 'forma' => $method, 'valor' => $plan->effectivePrice()];
         if ($preview === '') {
             return $this->preview($conversation, 'odsign_alterar_plano', $user, $data, [
                 'plano_atual' => $account->plan?->name,
                 'plano_novo' => $plan->name,
                 'valor' => PlanCatalog::money($plan->effectivePrice()).($plan->cycle === 'yearly' ? ' por ano' : ' por mês'),
                 'forma_de_pagamento' => $method === 'pix' ? 'Pix' : 'boleto',
-                'quando_muda' => 'O plano novo vale assim que a primeira cobrança for paga. Até lá, o plano atual continua.',
+                'quando_muda' => 'O plano novo vale assim que a primeira cobrança for paga. Até lá, o plano atual continua. Os dias já pagos do plano atual não são descontados.',
                 'pedido_anterior' => $account->pendingSubscription ? 'O pedido que aguarda pagamento ('.$account->pendingSubscription->plan?->name.') será substituído por este.' : null,
             ]);
         }
         $this->consume($conversation, 'odsign_alterar_plano', $user, $data, $preview);
         try {
             [$sub] = app(BillingService::class)->checkout($account, $plan, self::METHODS[$method]);
+        } catch (AsaasUncertainException) {
+            // Sem resposta do Asaas: o pedido fica, e a cobrança aparece em Plano e cobrança assim que ele responder.
+            $sub = Subscription::where('account_id', $account->id)->latest('id')->firstOrFail();
         } catch (CouponException|RuntimeException $e) {
             throw new SupportToolDenied($e->getMessage());
         }
@@ -356,7 +368,7 @@ class SupportTools
             'pix_copia_e_cola' => $payment && $method === 'pix' ? rescue(fn () => $billing->pixFor($payment)['payload'] ?? null, null, false) : null,
             'linha_digitavel_do_boleto' => $payment && $method === 'boleto' ? rescue(fn () => $billing->boletoFor($payment)['line'] ?? null, null, false) : null,
             'acompanhar_no_app' => route('settings.plan'),
-            'orientacao' => $payment ? 'Passe o link, o Pix ou a linha digitável exatamente como estão aqui. O plano muda sozinho quando o pagamento for confirmado.' : 'O pedido foi criado e a cobrança chega em instantes em '.route('settings.plan').'.',
+            'orientacao' => $payment ? 'Passe o link, o Pix ou a linha digitável exatamente como estão aqui. O plano muda sozinho quando o pagamento for confirmado.' : 'O pedido foi criado e a cobrança aparece em instantes em '.route('settings.plan').'. Não faça outro pedido.',
         ];
     }
 
@@ -373,7 +385,7 @@ class SupportTools
                 'plano' => $sub->plan?->name,
                 'vale_ate' => Dates::date($ends),
                 'mensalidade_em_aberto' => PlanCancellation::unpaid($sub) ? 'Há mensalidade vencida: o plano vale só até hoje.' : null,
-                'depois' => 'A cobrança recorrente para agora e nada mais é cobrado. Depois do último dia, a conta vai para o plano gratuito, se ainda tiver direito, ou fica suspensa até contratar outro plano. Dá para desfazer até o último dia.',
+                'depois' => 'A cobrança recorrente para agora e nada mais é cobrado. Depois do último dia, a conta vai para o plano gratuito, se ainda tiver direito, ou para de enviar envelopes até contratar outro plano. Dá para desfazer até o último dia.',
             ]);
         }
         $this->consume($conversation, 'odsign_cancelar_plano', $user, ['sub' => $sub->id], $preview);
@@ -384,7 +396,7 @@ class SupportTools
         }
         Log::info('Plano cancelado pelo atendimento.', ['account' => $account->id, 'user' => $user->id]);
 
-        return ['feito' => true, 'plano' => $sub->plan?->name, 'vale_ate' => Dates::date($sub->ends_at?->toDateString()), 'depois' => $cancellation->fallbackPlan($sub)?->name ?? 'conta suspensa até contratar um plano'];
+        return ['feito' => true, 'plano' => $sub->plan?->name, 'vale_ate' => Dates::date($sub->ends_at?->toDateString()), 'depois' => $cancellation->fallbackPlan($sub)?->name ?? 'envios parados até contratar um plano'];
     }
 
     /** @return array<string, mixed> */
@@ -415,11 +427,9 @@ class SupportTools
     /** @return array<string, mixed> */
     protected function search(User $user, string $search, string $status): array
     {
-        $like = '%'.addcslashes($search, '%_\\').'%';
         $list = $this->visible($user)->with('recipients')
             ->when(isset(self::STATUSES[$status]), fn (Builder $q) => $q->whereIn('status', self::STATUSES[$status]))
-            ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $w) => $w->whereLike('subject', $like)
-                ->orWhereHas('recipients', fn (Builder $r) => $r->where(fn (Builder $p) => $p->whereLike('name', $like)->orWhereLike('email', $like)))))
+            ->when($search !== '', fn (Builder $q) => $q->matching($search))
             ->latest('updated_at')->limit(10)->get();
 
         return ['envelopes' => $list->map(fn (Envelope $e) => [
@@ -483,11 +493,11 @@ class SupportTools
         if (RateLimiter::tooManyAttempts($key, 1)) {
             throw new SupportToolDenied('O convite deste envelope acabou de ser reenviado. Espere '.(int) ceil(RateLimiter::availableIn($key) / 60).' min para reenviar de novo.');
         }
-        app(EnvelopeService::class)->resend($e);
+        $held = app(EnvelopeService::class)->resend($e)['held'];
         RateLimiter::hit($key, self::RESEND_COOLDOWN);
         Log::info('Convite reenviado pelo atendimento.', ['envelope' => $e->id, 'user' => $user->id]);
 
-        return ['feito' => true, 'orientacao' => 'Convite reenviado a quem falta assinar na vez atual. Os links anteriores deixaram de valer.'];
+        return ['feito' => true, 'orientacao' => ($held ?? 'Convite reenviado a quem falta assinar na vez atual.').' O link do convite anterior continua valendo.'];
     }
 
     /** @return array<string, mixed> */

@@ -5,7 +5,7 @@ funções e regras, mudando o que é próprio da plataforma. Desde 16/12/2026 (v
 app web**, com a gaveta lateral no estilo do app do Claude (`docs/design-system.md` › Apps do celular), cada um na
 composição nativa: o Android em Compose com o Material 3. Usa a mesma API do app
 (`/api/app/*`), entra, cria a conta e recupera a senha nas próprias telas, sem navegador ([`app-login.md`](app-login.md),
-§ 5), e segue as mesmas regras das lojas (nada de plano, preço, teste grátis ou compra; exclusão da conta pelo app).
+§ 5), e segue as mesmas regras das lojas (nenhuma tela de plano, preço, teste grátis ou compra: Plano e cobrança abre a página do site, só para o administrador; exclusão da conta pelo app).
 Base: [`docs/modulos/app-ios.md`](app-ios.md) e [`docs/estrategia-app-ios.md`](../estrategia-app-ios.md).
 Comandos: [`android/README.md`](../../android/README.md).
 
@@ -27,7 +27,8 @@ Comandos: [`android/README.md`](../../android/README.md).
   suspenso e bloqueio.
 - Núcleo `android/core` (Kotlin puro), espelho do `ios/ODSignCore`: os mesmos modelos, mensagens de erro, regras do
   envelope e do destinatário, telefone igual ao `App\Support\Phone`, datas em pt-BR, dados de exemplo e servidor falso.
-  Os testes portam os do iPhone e decodificam as mesmas fixtures do `MobileAppFixturesTest`.
+  Os testes portam os do iPhone e decodificam as mesmas fixtures do `MobileAppFixturesTest`. O que vale igual nos dois apps
+  (celular, envio, o que chega de fora, conta e sessão) está em [`app-ios.md`](app-ios.md) › Regras comuns aos dois apps.
 - Cores: os papéis do M3 de `resources/css/palette.css`, os mesmos do app web, claro e escuro (16/12/2026).
 
 ### 1.1 Design (layout do app web, desde 16/12/2026)
@@ -67,8 +68,8 @@ mesmo `AppModel`, o mesmo núcleo e a mesma sessão do Firebase:
 
 | iPhone | Android | Por quê |
 |---|---|---|
-| SwiftUI, a gaveta própria que empurra a página, SF Symbols | Compose com a `ModalNavigationDrawer` do M3 por cima da página, Material Symbols | O mesmo layout do web, cada um no padrão da plataforma (16/12/2026) |
-| SF Pro com o Dynamic Type | Google Sans Flex (a mesma fonte variável do web), em `sp`, na escala do M3 | `sp` segue o tamanho de fonte escolhido no Android |
+| SwiftUI, a gaveta própria que empurra a página, SF Symbols | Compose com a `PushDrawer` própria, que também empurra a página, Material Symbols | O mesmo layout do web, cada um no padrão da plataforma (16/12/2026) |
+| SF Pro com o Dynamic Type | Google Sans Flex (a TTF oficial; o web usa a HubSpot Sans desde 16/12/2026), em `sp`, na escala do M3 | `sp` segue o tamanho de fonte escolhido no Android |
 | Login, cadastro e senha nas telas do app; Google pelo OAuth com PKCE no ASWebAuthenticationSession e a Apple (regra 4.8 da App Store) | As mesmas telas, com e-mail e senha ou **Continuar com o Google** pelo Credential Manager, sem a Apple nem o código por SMS (decisões de 30/11/2026) | O Credential Manager mostra a conta Google do aparelho, sem navegador; a Play Store não pede um login equivalente ao do Google |
 | Keychain | Token cifrado com AES-GCM por uma chave do Android Keystore, sem backup (`allowBackup=false`) | O token é deste aparelho |
 | Face ID / Touch ID / código | BiometricPrompt: biometria ou o bloqueio de tela | "Bloquear com a biometria" |
@@ -77,12 +78,12 @@ mesmo `AppModel`, o mesmo núcleo e a mesma sessão do Firebase:
 | VisionKit | Digitalização do Google (ML Kit), entregue como PDF, sem pedir a câmera | Roda no Google Play Services |
 | PhotosPicker / fileImporter | Seletor de fotos e seletor de documentos do sistema | Sem permissão de armazenamento |
 | CNContactPicker | Seletor de contatos do sistema, que entrega o e-mail (envio por e-mail) ou o celular (WhatsApp e SMS) escolhido | Sem a permissão de contatos |
-| Quick Look | Prévia do PDF no app (PdfRenderer), com zoom e compartilhar | |
+| Quick Look | Prévia do PDF no app (PdfRenderer), com zoom e compartilhar | Todas as páginas, desenhadas conforme a pessoa rola, com o número da página (22/12/2026) |
 | SFSafariViewController (Assinar agora, ajuda, termos) | Guia do navegador; ao voltar, o envelope e os contadores atualizam | |
 | Folha de compartilhar | Seletor de compartilhamento do Android (FileProvider) | |
 | Avaliação da App Store | Avaliação da Play Store (In-App Review), nas mesmas condições | |
 | Arrastar para reordenar, deslizar para apagar | Setas para subir e descer e a lixeira em cada linha; nas notificações, deslizar e o toque longo | Acessível e sem gesto escondido |
-| Folhas ("sheets"), confirmações e menus | Telas cheias por cima com a barra de foco (X), `AlertDialog`, `ModalBottomSheet` e menus suspensos | |
+| Folhas ("sheets"), confirmações e menus | Telas cheias por cima com a barra de foco (X), `AlertDialog` e menus suspensos | |
 | Número no ícone do app | O Android mostra o ponto/número pelas notificações | Não há API de número do ícone |
 
 Claro e escuro pelo tema do aparelho (16/12/2026; antes, só o claro) e só retrato, como o iPhone. Android 9 (API 28) ou mais novo; alvo API 36 (o exigido pela Play Store),
@@ -105,7 +106,8 @@ Integração externa nova: nasce desligada dos dois lados.
   50 minutos). Credenciais lidas na hora do envio: integração `fcm` (Superadmin, quando existir a tela) ou
   `config/mobile.php` (`FCM_SERVICE_ACCOUNT` com o JSON colado ou em base64, ou `FCM_SERVICE_ACCOUNT_PATH`, e
   `FCM_PROJECT_ID` opcional). `PushNotifications::deliver` escolhe pelo `user_devices.platform`; respostas
-  `UNREGISTERED` e `SENDER_ID_MISMATCH` tiram o token do aparelho. A falha de um aparelho (credencial recusada, rede) não impede os outros, iPhone incluído.
+  `UNREGISTERED` e `SENDER_ID_MISMATCH` tiram o token do aparelho. A falha de um aparelho (credencial recusada, rede) não impede os outros, iPhone incluído; a
+  passageira é tentada de novo só para ele, como no iPhone ([`docs/modulos/app-ios.md`](app-ios.md) § 3).
 - O texto passa pelo Google, que não está no Acordo de tratamento de dados: o push do Android leva sempre só o tipo do
   aviso ("Destinatário assinou", "Toque para ver no ODSign."), sem assunto nem nomes
   (`PushNotifications::androidMessage`). Mandar o texto completo pede o Google como suboperador nos documentos legais.
@@ -116,11 +118,11 @@ Integração externa nova: nasce desligada dos dois lados.
 (`ANDROID_PACKAGE`, padrão `br.com.odsign.app`) com os certificados de `ANDROID_CERT_SHA256` (SHA-256 no formato
 `AA:BB:…`, separados por vírgula: o da assinatura de apps da Play Store e o de upload); sem certificado, 404. O manifesto
 declara `https://app.odsign.com.br/envelopes/…` e `/notificacoes` com `autoVerify`; os endereços de download e de
-documento que chegarem ao app seguem para o navegador. Os links de assinatura (`/assinar`, `/s/`) não abrem no app.
+documento que chegarem ao app seguem para o navegador, dito por nome no pedido (`WebPages`), senão o sistema os devolveria ao app. Os links de assinatura (`/assinar`, `/s/`) não abrem no app.
 
 ## 5. Login, cadastro e aparelho
 
-- Telas nativas (`features/auth`, desde 30/11/2026), com a API de [`app-login.md`](app-login.md): ao abrir o login, o
+- Telas nativas (`ui/auth`, desde 30/11/2026), com a API de [`app-login.md`](app-login.md): ao abrir o login, o
   app lê `GET /api/app/auth/options?platform=android` (se falhar, mostra só o e-mail e a senha, sem o Google nem o
   Criar conta); Entrar (`auth/login`); Esqueci minha senha (código de 6 dígitos por e-mail e a senha nova, com a
   contagem do Reenviar código pelo `resend_in`); Criar conta em três etapas (e-mail; nome, sobrenome, empresa
@@ -131,12 +133,12 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
 - Layout da entrada (30/11/2026, `docs/identidade-visual/10-app-boas-vindas`; no M3 desde 04/12/2026): a tela inicial
   sem sessão é a de boas-vindas, com o fundo do topo do site (nanquim com os brilhos de ultramar e luz), o logotipo
   negativo (`brand_logo_negativo`), "Do combinado / ao assinado.", a arte `welcome_art` e os botões **Primeiros passos**
-  (preenchido em branco) e **Já tenho uma conta** (contornado). Cada um abre a folha inferior do M3 (Continuar com
+  (preenchido em branco) e **Já tenho uma conta** (contornado). Cada um abre as opções num painel embutido no pé da tela, sem folha desde 16/12/2026 (Continuar com
   Google; Continuar com um e-mail ou Usar e-mail e senha; os Termos
   de uso e a Política de privacidade; Cancelar). As telas de entrada (e-mail do cadastro, Entrar, etapas 2 e 3 e senha
   nova) seguem a entrada das contas do Google: botão de ícone no alto (X volta às boas-vindas, a seta à etapa
   anterior), o símbolo, o título 24/32 centrado, campos contornados do M3 e o botão preenchido, desligado até os campos
-  estarem preenchidos; as de código seguem as telas de verificação do Google (§ 1.1). Pela folha, o Google sem conta já começa o cadastro com o `identity` e abre na etapa 2.
+  estarem preenchidos; as de código seguem as telas de verificação do Google (§ 1.1). Pelo painel, o Google sem conta já começa o cadastro com o `identity` e abre na etapa 2.
 - Continuar com o Google: o Credential Manager (`androidx.credentials` com o `GetSignInWithGoogleOption`, em
   `CredentialManagerGoogleSignIn`) usa como `serverClientId` o `google.client_id` das opções e devolve o ID token, que
   vai para `POST /api/app/auth/google`. `confirm` abre por cima (com o X) a tela da senha da conta e repete a chamada com `password`;
@@ -161,7 +163,7 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
 | Pasta | Conteúdo |
 |---|---|
 | `core/` | Núcleo Kotlin (kotlinx.serialization e coroutines): `models` (com `Auth.kt`: opções, `AuthResult` de `signed_in`, `confirm` e `signup`, código enviado, cadastro), `api` (cliente com o login, o cadastro e a senha nova, erros em português com o `code`, multipart, HttpURLConnection), `auth` (textos das recusas, links), `domain`, `mock` (o servidor falso responde também à entrada). |
-| `app/src/main/kotlin/.../app` | `AppModel` (sessão, a página da gaveta e a pilha de telas, links, push, bloqueio; o `GoogleSignIn` em interface), `MainActivity` (intents: App Links, Compartilhar/Abrir com, toque no push, biometria), `ODSignApplication`, `AndroidServices` (Keystore, preferências, plataforma, Credential Manager do Google), `push/PushService`, `auth/AuthModel` (estado da entrada, sem nada do Android). |
+| `app/src/main/kotlin/.../app` | `AppModel` (sessão, a página da gaveta e a pilha de telas, links, push, bloqueio; o `GoogleSignIn` em interface), `MainActivity` (intents: App Links, Compartilhar/Abrir com, toque no push, biometria), `ODSignApplication`, `AndroidServices` (Keystore, preferências, plataforma, Credential Manager do Google), `push/PushService`, `auth/AuthModel` (estado da entrada, sem nada do Android), `PrepareModel` (o envelope em montagem). |
 | `.../app/design` | `Icon` e `IconCatalog` (gerado) e `System` (guia do navegador, arquivos, compartilhar, PDF, avaliação). |
 | `.../app/ui` | A camada de telas de 16/12/2026: `theme`, `components`, `shell` (gaveta, cabeçalho e a barra de foco), `root` (abertura, acesso suspenso, bloqueio, prévia do PDF), `auth`, `home`, `envelopes`, `send`, `notifications`, `search` e `settings`. |
 | `app/src/main/res` | Vetores dos ícones (Material Symbols) e da marca (gerados), ícone adaptativo com o monocromático, Google Sans Flex (OFL) e o tema. |
@@ -229,13 +231,15 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
   do `android.yml` (`interno`) e, no mesmo dia, levada à Produção pelo `promover`: lançamento completo enviado à
   análise do Google, sem publicação gerenciada (sai sozinha quando aprovada). A versão 6 (1.4.0, layout do app web,
   menu do site e Configurações editáveis) seguiu o mesmo caminho em 17/12/2026: `interno` e, depois, `promover`.
+  A versão 7 (1.4.1, correções da revisão de 23/12/2026) **ainda não foi enviada**: rode `interno` antes de `promover`, que leva a
+  mais nova dos testes internos, hoje a 6.
 
 ## Resumo das regras
 
 App do Android (`android/`, desde 30/11/2026; técnica aqui, comandos em `android/README.md`): Kotlin + Compose, Android
 9+, só celular, retrato, claro e escuro, mesmas telas e regras do iPhone, no layout do app web com a gaveta lateral no
 estilo do app do Claude desde 16/12/2026 (1.4.0; os papéis de `palette.css`, Google Sans Flex, Material Symbols do gerador do app web); login, cadastro e senha nova nas telas do app, com o Google pelo
-Credential Manager (cliente Web no Superadmin e cliente Android com o SHA-1 no Google Cloud), sem plano nem preço; núcleo `android/core` espelho do `ODSignCore`, com as mesmas fixtures;
+Credential Manager (cliente Web no Superadmin e cliente Android com o SHA-1 no Google Cloud), com Plano e cobrança só como a página do site; núcleo `android/core` espelho do `ODSignCore`, com as mesmas fixtures;
 tudo compila, testa e assina no Linux (`android/scripts/docker-gradle.sh`) e, desde 16/12/2026, também no GitHub
 Actions (`android.yml`: testes a cada push e, no disparo manual, AAB assinado enviado ao Play); chave de upload em
 `android/signing/` (fora do git) e no secret do ambiente `google-play` do GitHub. Push pelo Firebase desligado até a configuração (app e servidor), sempre só com o tipo

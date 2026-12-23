@@ -70,57 +70,58 @@ class PadesSigner
             }
         }
 
-        // Atualização incremental
-        $out = $pdf;
-        if (! str_ends_with($out, "\n")) {
-            $out .= "\n";
-        }
+        // Atualização incremental montada à parte: o arquivo, que pode ter dezenas de MB, só é copiado uma vez, no fim.
+        $length = strlen($pdf);
+        $tail = str_ends_with($pdf, "\n") ? '' : "\n";
         ksort($objects);
         $offsets = [];
         foreach ($objects as $num => $body) {
-            $offsets[$num] = strlen($out);
+            $offsets[$num] = $length + strlen($tail);
             $gen = $num === $root[0] ? $root[1] : 0;
-            $out .= "{$num} {$gen} obj\n{$body}\nendobj\n";
+            $tail .= "{$num} {$gen} obj\n{$body}\nendobj\n";
         }
-        $xref = strlen($out);
-        $out .= "xref\n";
+        $xref = $length + strlen($tail);
+        $tail .= "xref\n";
         $nums = array_keys($offsets);
         for ($i = 0, $n = count($nums); $i < $n;) {
             $j = $i;
             while ($j + 1 < $n && $nums[$j + 1] === $nums[$j] + 1) {
                 $j++;
             }
-            $out .= $nums[$i].' '.($j - $i + 1)."\n";
+            $tail .= $nums[$i].' '.($j - $i + 1)."\n";
             for ($k = $i; $k <= $j; $k++) {
                 $gen = $nums[$k] === $root[0] ? $root[1] : 0;
-                $out .= sprintf("%010d %05d n\r\n", $offsets[$nums[$k]], $gen);
+                $tail .= sprintf("%010d %05d n\r\n", $offsets[$nums[$k]], $gen);
             }
             $i = $j + 1;
         }
         $id = PdfStructure::topLevelValue($doc->trailer, 'ID');
         $infoRef = $doc->trailerRef('Info');
-        $out .= "trailer\n<< /Size {$newSize} /Root {$root[0]} {$root[1]} R"
+        $tail .= "trailer\n<< /Size {$newSize} /Root {$root[0]} {$root[1]} R"
             .($infoRef ? " /Info {$infoRef[0]} {$infoRef[1]} R" : '')
             .($id ? ' /ID '.substr($doc->trailer, $id[0], $id[1] - $id[0]) : '')
             ." /Prev {$doc->startxref} >>\nstartxref\n{$xref}\n%%EOF\n";
 
         // ByteRange: tudo menos o valor hexadecimal de /Contents (incluindo os delimitadores < >).
-        $contentsPos = strpos($out, '/Contents <', $offsets[$sigNum]) + strlen('/Contents ');
-        $a = $contentsPos;
-        $b = $contentsPos + $hexLen + 2;
-        $c = strlen($out) - $b;
+        $sig = $offsets[$sigNum] - $length;
+        $contents = strpos($tail, '/Contents <', $sig) + strlen('/Contents ');
+        $a = $length + $contents;
+        $b = $a + $hexLen + 2;
+        $c = $length + strlen($tail) - $b;
         $range = str_pad("[0 {$a} {$b} {$c}]", strlen($byteRangePlaceholder));
-        $rangePos = strpos($out, $byteRangePlaceholder, $offsets[$sigNum]);
-        $out = substr_replace($out, $range, $rangePos, strlen($byteRangePlaceholder));
+        $tail = substr_replace($tail, $range, strpos($tail, $byteRangePlaceholder, $sig), strlen($byteRangePlaceholder));
 
-        $signed = substr($out, 0, $a).substr($out, $b);
-        $cms = $this->cms(hash('sha256', $signed, true), $credential, $extraSignedAttributes);
+        $digest = hash_init('sha256');
+        hash_update($digest, $pdf);
+        hash_update($digest, substr($tail, 0, $contents));
+        hash_update($digest, substr($tail, $contents + $hexLen + 2));
+        $cms = $this->cms(hash_final($digest, true), $credential, $extraSignedAttributes);
         $hex = bin2hex($cms);
         if (strlen($hex) > $hexLen) {
             throw new \RuntimeException('A assinatura não coube no espaço reservado do PDF.');
         }
 
-        return substr_replace($out, str_pad($hex, $hexLen, '0'), $a + 1, $hexLen);
+        return $pdf.substr_replace($tail, str_pad($hex, $hexLen, '0'), $contents + 1, $hexLen);
     }
 
     /** CMS SignedData destacado (CAdES-BES / PAdES B-B). */

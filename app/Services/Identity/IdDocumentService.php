@@ -5,8 +5,11 @@ namespace App\Services\Identity;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Services\AuditLogger;
+use App\Services\SigningService;
 use App\Services\Storage\DocumentStorage;
+use App\Support\Raster;
 use GdImage;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -19,9 +22,9 @@ use Illuminate\Support\Str;
  * Autenticação por documento pessoal: recebe a foto da frente ou do verso tirada pela câmera do navegador (sem
  * galeria nem aplicativo de câmera: a página só envia quadros do vídeo ao vivo, recortados pela moldura), confere o
  * mínimo e a guarda cifrada, sem os metadados do arquivo. O mínimo (decisão de 02/12/2026): luz, a forma de um
- * documento na moldura e a nitidez, com limites tolerantes. O texto não é lido (desde 16/11/2026: o reconhecimento pelo
- * texto impresso recusava documentos reais, como o verso da CNH), nem o lado, o tipo ou a foto repetida. Não verifica a
- * identidade da pessoa.
+ * documento na moldura e a nitidez, com limites tolerantes, que afrouxam depois de duas recusas pelo mesmo motivo. O
+ * texto não é lido (desde 16/11/2026: o reconhecimento pelo texto impresso recusava documentos reais, como o verso da
+ * CNH), nem o lado, o tipo ou a foto repetida. Não verifica a identidade da pessoa.
  *
  * Selfie com documento (captureSelfie): a mesma ideia com a câmera frontal. A foto tem o rosto na moldura oval e o
  * documento na moldura ao lado; o servidor acha o rosto (FaceDetector) e o documento junto dele (CardFinder: o
@@ -34,14 +37,21 @@ class IdDocumentService
     /** Tentativas por signatário e hora (aceitas ou recusadas). */
     public const MAX_ATTEMPTS = 30;
 
+    /** Dias até sair a foto de quem não assinou, contados do fim do envelope (forgetUnsigned). */
+    public const UNSIGNED_DAYS = 30;
+
     /** Largura máxima guardada (o recorte do navegador já vem perto disso). */
     public const MAX_WIDTH = 1600;
 
     /** Largura usada no OCR (texto pequeno dos documentos precisa de ~10 px por letra). */
     public const OCR_WIDTH = 1800;
 
-    /** Documento: luminosidade média da área interna abaixo disso é foto escura (lente tapada, quarto apagado). */
-    public const DARK_BELOW = 40;
+    /**
+     * Foto escura (lente tapada, quarto apagado): o ponto claro dela (ImageAnalyzer: `light`, percentil 97) abaixo disso.
+     * Documento claro num quarto escuro fica até 44; documento preto com pouca luz, a partir de 61. Não é a média: a capa
+     * do passaporte e a carteira preta são escuras com qualquer luz.
+     */
+    public const LIGHT_MIN = 48;
 
     /**
      * Documento: desfoque máximo (ImageAnalyzer::blur, 0 a 1). Calibrado com documentos fictícios do conjunto público
@@ -51,12 +61,13 @@ class IdDocumentService
     public const BLUR_MAX = 0.48;
 
     /**
-     * Documento: desfoque máximo depois de BLUR_STRIKES recusas por desfoque do mesmo lado na mesma hora (câmera que
-     * não foca de perto): passa a foto um pouco borrada, com o texto grande legível, e só recusa a que não mostra nada.
+     * Documento: desfoque máximo depois de STRIKES recusas por desfoque do mesmo lado (câmera que não foca de perto):
+     * passa a foto um pouco borrada, com o texto grande legível, e só recusa a que não mostra nada.
      */
     public const BLUR_MAX_RELAXED = 0.56;
 
-    public const BLUR_STRIKES = 2;
+    /** Recusas pelo mesmo motivo (e do mesmo lado) na mesma hora antes de o limite afrouxar: ninguém fica preso na câmera. */
+    public const STRIKES = 2;
 
     /**
      * Documento maior que a moldura (bordas do cartão por fora): partes da moldura com conteúdo (de 12) e bordas fortes.
@@ -67,8 +78,28 @@ class IdDocumentService
 
     public const FILL_DENSITY = 0.04;
 
-    /** Selfie: nitidez mínima da foto inteira (rosto e parede lisa têm bem menos detalhe que um documento). */
+    /** Documento procurado no meio da foto (hasCard): proporção da moldura da página e os tamanhos dela, em partes da foto. */
+    public const FRAME_RATIO = 1.586;
+
+    public const FRAME_PARTS = [1.0, 0.7, 0.5];
+
+    /**
+     * Selfie: a foto é borrada com pouca nitidez (variância do laplaciano) e, ao mesmo tempo, muito desfoque
+     * (ImageAnalyzer::blur). Só a nitidez depende do que há na foto: um rosto diante da parede lisa, com o foco suave da
+     * câmera da frente, tem pouca. Depois de STRIKES recusas, bastam o rosto e o documento identificados.
+     */
     public const SELFIE_SHARPNESS_MIN = 12;
+
+    public const SELFIE_BLUR_MAX = 0.75;
+
+    /**
+     * Selfie: luz do rosto (0 a 255) abaixo disso é rosto no escuro. Bem baixa de propósito: a pele escura com luz normal
+     * mede de 35 a 65, menos que a clara contra a luz, e a mesma luz vale para todos.
+     */
+    public const SELFIE_FACE_LIGHT_MIN = 12;
+
+    /** Selfie: menor lado da foto, em pixels. A página envia mais (MIN_SIDE em selfieCapture.ts). */
+    public const SELFIE_MIN_SIDE = 360;
 
     /** Selfie: menor rosto aceito, em fração da largura da foto (mais longe, o documento ao lado fica ilegível). */
     public const SELFIE_FACE_MIN = 0.18;
@@ -79,16 +110,14 @@ class IdDocumentService
      */
     public const SELFIE_FACE_IN_CARD = 0.25;
 
-    /** Selfie: pontuação mínima do retângulo do documento (CardFinder), calibrada em docs/modulos/auth-selfie.md. */
+    /** Pontuação mínima do retângulo do documento (CardFinder), calibrada em docs/modulos/auth-selfie.md. */
     public const CARD_MIN_SCORE = 0.0;
 
     /**
-     * Selfie: pontuação mínima depois de CARD_STRIKES recusas por falta do documento na mesma hora, para um documento
-     * difícil (gasto, plastificado, da cor do fundo) não travar a assinatura.
+     * Selfie: pontuação mínima depois de STRIKES recusas por falta do documento, para um documento difícil (gasto,
+     * plastificado, da cor do fundo) não travar a assinatura.
      */
     public const CARD_MIN_SCORE_RELAXED = -1.5;
-
-    public const CARD_STRIKES = 2;
 
     public function __construct(
         protected ImageAnalyzer $analyzer,
@@ -108,16 +137,18 @@ class IdDocumentService
 
     /**
      * Confere o mínimo e guarda a foto do lado informado (substitui a anterior do mesmo lado). Volta a foto escura, a
-     * que não tem a forma de um documento (looksLikeDocument) e a borrada; o texto, o lado e a foto repetida não são
-     * conferidos. O limite de desfoque afrouxa depois de BLUR_STRIKES recusas por desfoque do mesmo lado, para a câmera
-     * que não foca de perto não travar a assinatura. O limite de tentativas continua, contra abuso.
+     * que não tem a forma de um documento (hasDocument) e a borrada; o texto, o lado e a foto repetida não são
+     * conferidos. A forma e o desfoque afrouxam depois de STRIKES recusas pelo mesmo motivo no mesmo lado, para a câmera
+     * que não foca de perto e o documento gasto na mesa clara não travarem a assinatura. O limite de tentativas continua,
+     * contra abuso.
      *
      * @param  array<string, mixed>  $client  dados da captura informados pelo navegador (câmera, resolução, medidas)
      * @return array{accepted: bool, side: string, message: string, reason?: string, recognized?: string, captured_at?: string}
      */
     public function capture(Recipient $r, string $side, string $type, UploadedFile $file, array $client = []): array
     {
-        return $this->captureBytes($r, $side, $type, (string) @file_get_contents($file->getRealPath()), $client);
+        // A origem é a do canal, e não o que o navegador informa: a trilha diz de qual câmera a foto veio.
+        return $this->captureBytes($r, $side, $type, (string) @file_get_contents($file->getRealPath()), ['source' => 'camera'] + $client);
     }
 
     /**
@@ -137,48 +168,109 @@ class IdDocumentService
         }
         RateLimiter::hit($key, 3600);
 
-        $img = $raw !== '' ? @imagecreatefromstring($raw) : false;
-        if (! $img instanceof GdImage) {
+        $img = Raster::open($raw);
+        if (! $img) {
             return $this->reject($r, $side, 'Não conseguimos ler a foto. Tente de novo.', 'unreadable');
         }
         if (imagesx($img) > self::MAX_WIDTH) {
             $img = imagescale($img, self::MAX_WIDTH, -1, IMG_BICUBIC) ?: $img;
         }
+        $img = $this->upright($img, $raw);
 
-        $strikes = "identity-blur:{$r->id}:{$side}";
+        [$blurred, $shapeless] = ["identity-blur:{$r->id}:{$side}", "identity-shape:{$r->id}:{$side}"];
         $quality = $this->analyzer->analyze($img, tolerant: true) + [
             'blur' => $this->analyzer->blur($img),
-            'blur_max' => (int) Cache::get($strikes, 0) >= self::BLUR_STRIKES ? self::BLUR_MAX_RELAXED : self::BLUR_MAX,
+            'blur_max' => $this->insisted($blurred) ? self::BLUR_MAX_RELAXED : self::BLUR_MAX,
         ];
         $problem = match (true) {
-            $quality['brightness'] < self::DARK_BELOW => ['A foto ficou escura. Procure um lugar mais iluminado e tente de novo.', 'dark'],
-            ! $this->looksLikeDocument($quality) => ['Não encontramos um documento na foto. Encaixe o documento inteiro na moldura e tente de novo.', 'no_document'],
-            $quality['blur'] > $quality['blur_max'] => ['A foto ficou tremida ou fora de foco. Segure firme, espere a imagem ficar nítida e tente de novo.', 'blur'],
+            $quality['light'] < self::LIGHT_MIN => ['A foto ficou escura. Procure um lugar mais iluminado e tente de novo.', 'dark'],
+            ! $this->hasDocument($img, $quality, ($client['source'] ?? null) === 'whatsapp', $this->insisted($shapeless)) => ['Não encontramos um documento na foto. Encaixe o documento inteiro na moldura e tente de novo.', 'no_document', $shapeless],
+            $quality['blur'] > $quality['blur_max'] => ['A foto ficou tremida ou fora de foco. Segure firme, espere a imagem ficar nítida e tente de novo.', 'blur', $blurred],
             default => null,
         };
         if ($problem) {
-            if ($problem[1] === 'blur') {
-                Cache::put($strikes, (int) Cache::get($strikes, 0) + 1, now()->addHour());
-            }
-
-            return $this->reject($r, $side, $problem[0], $problem[1], $quality);
+            return $this->reject($r, $side, $problem[0], $problem[1], $quality, strikes: $problem[2] ?? null);
         }
-        Cache::forget($strikes);
 
-        return $this->store($r, $side, $type, $img, $quality, $this->emptyVerdict(), $client, origin: $origin);
+        $result = $this->store($r, $side, $type, $img, $quality, $this->emptyVerdict(), $client, origin: $origin);
+        Cache::forget($blurred);
+        Cache::forget($shapeless);
+
+        return $result;
+    }
+
+    /**
+     * A foto em pé. A câmera do celular pode gravar a imagem deitada, com o giro só nos metadados, que não são guardados: a
+     * foto do WhatsApp ficaria de lado na trilha. A da página sai do vídeo, sem metadados.
+     */
+    protected function upright(GdImage $img, string $raw): GdImage
+    {
+        if (! str_starts_with($raw, "\xFF\xD8") || ! function_exists('exif_read_data')) {
+            return $img;
+        }
+        $file = fopen('php://memory', 'r+b');
+        fwrite($file, $raw);
+        rewind($file);
+        $angle = [3 => 180, 6 => -90, 8 => 90][(int) (@exif_read_data($file)['Orientation'] ?? 1)] ?? 0;
+        fclose($file);
+
+        return $angle ? (imagerotate($img, $angle, 0) ?: $img) : $img;
+    }
+
+    /**
+     * Já foram STRIKES recusas por este motivo na última hora? O limite dele afrouxa. A conta zera com a foto aceita.
+     */
+    protected function insisted(string $strikes): bool
+    {
+        return (int) Cache::get($strikes, 0) >= self::STRIKES;
+    }
+
+    /**
+     * Há um documento na foto? No recorte da página, a forma dele na moldura (looksLikeDocument). $whole: a foto inteira da
+     * câmera do WhatsApp, sem a moldura, onde ele pode estar no meio. $relaxed: depois de STRIKES recusas, vale também o
+     * documento no meio da moldura (longe), o que mostra só duas bordas fracas (gasto ou da cor da mesa) e, do mesmo jeito, o que
+     * está em pé (aberto).
+     *
+     * @param  array{sides: int, coverage: int, density: float}  $quality
+     */
+    protected function hasDocument(GdImage $img, array $quality, bool $whole, bool $relaxed): bool
+    {
+        return $this->looksLikeDocument($quality)
+            || (($whole || $relaxed) && $this->hasCard($img))
+            || ($relaxed && ($this->analyzer->faintSides($img) >= 2 || $this->analyzer->standing($img)));
     }
 
     /**
      * A forma de um documento na moldura: ao menos 2 bordas retas do cartão junto às linhas dela (um canto ou dois
      * lados paralelos) ou, com o documento maior que a moldura (bordas por fora), conteúdo forte em quase toda ela. Não
      * lê o documento: outro objeto retangular também passa (decisão de 02/12/2026); tela preta, parede, teto, rosto, dedo
-     * na lente ou mesa vazia, não.
+     * na lente ou mesa vazia, não. A moldura da página só fica verde com esta mesma conta (documentShape em idCapture.ts).
      *
      * @param  array{sides: int, coverage: int, density: float}  $q
      */
     protected function looksLikeDocument(array $q): bool
     {
         return $q['sides'] >= 2 || ($q['coverage'] >= self::FILL_COVERAGE && $q['density'] >= self::FILL_DENSITY);
+    }
+
+    /**
+     * Um cartão no meio da foto: ao menos 3 lados dele e algo escrito dentro, num recorte com a proporção da moldura, em três
+     * tamanhos. Rosto, mão e canto de mesa mostram no máximo dois lados; mancha de luz e papel em branco não têm nada dentro.
+     */
+    protected function hasCard(GdImage $img): bool
+    {
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        foreach (self::FRAME_PARTS as $part) {
+            $fw = (int) ($part * min($w, self::FRAME_RATIO * $h));
+            $fh = (int) ($fw / self::FRAME_RATIO);
+            $crop = imagecrop($img, ['x' => intdiv($w - $fw, 2), 'y' => intdiv($h - $fh, 2), 'width' => $fw, 'height' => $fh]);
+            $inside = $crop ? $this->analyzer->analyze($crop, tolerant: true) : null;
+            if ($inside && $inside['sides'] >= 3 && $inside['coverage'] > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -203,12 +295,12 @@ class IdDocumentService
         }
 
         $raw = (string) @file_get_contents($file->getRealPath());
-        $img = $raw !== '' ? @imagecreatefromstring($raw) : false;
-        if (! $img instanceof GdImage) {
+        $img = Raster::open($raw);
+        if (! $img) {
             return $this->reject($r, $side, 'Não conseguimos ler a foto. Tente de novo.', 'unreadable');
         }
         [$w, $h] = [imagesx($img), imagesy($img)];
-        if (min($w, $h) < 360) {
+        if (min($w, $h) < self::SELFIE_MIN_SIDE) {
             return $this->reject($r, $side, 'A foto ficou pequena. Tire a selfie de novo pela câmera desta página.', 'small');
         }
         if ($w / $h < 0.45 || $w / $h > 2.4) {
@@ -219,19 +311,16 @@ class IdDocumentService
             [$w, $h] = [imagesx($img), imagesy($img)];
         }
 
-        $quality = $this->analyzer->analyze($img);
-        if ($quality['brightness'] < 40) {
+        $quality = $this->analyzer->analyze($img) + ['blur' => $this->analyzer->blur($img)];
+        if ($quality['light'] < self::LIGHT_MIN) {
             return $this->reject($r, $side, 'A foto ficou escura. Fique de frente para uma janela ou lâmpada e tente de novo.', 'dark', $quality);
         }
-        $found = collect($this->faces->detect($img));
         $hint = $this->hintRect($client['guides']['card'] ?? null, $w, $h);
-        // A foto do titular impressa no documento também é um rosto: o da pessoa é o maior fora da moldura do documento.
-        $face = $found->first(fn ($f) => ! $hint || ! $this->within($f['x'], $f['y'], $hint));
-        if (! $face || $face['size'] < $w * self::SELFIE_FACE_MIN) {
-            // Rosto e documento em lados trocados: um rosto deste tamanho na moldura do documento é o da pessoa. A
-            // moldura deixa de valer e o documento é procurado dos dois lados do rosto.
-            if ($swapped = $found->first(fn ($f) => $f['size'] >= $w * self::SELFIE_FACE_IN_CARD)) {
-                [$face, $hint] = [$swapped, null];
+        [$face, $frame] = [null, $hint];
+        foreach ($this->faceSearches($img, $quality['light']) as $found) {
+            [$face, $frame] = $this->person($found, $hint, $w);
+            if ($face) {
+                break;
             }
         }
         if (! $face) {
@@ -247,18 +336,15 @@ class IdDocumentService
         if ($face['size'] < $w * self::SELFIE_FACE_MIN) {
             return $this->reject($r, $side, 'Seu rosto ficou pequeno na foto. Aproxime o celular até o rosto preencher a moldura oval e tente de novo.', 'face_small', $quality + ['face' => $faceInfo]);
         }
-        if ($faceInfo['brightness'] < 70 && $quality['brightness'] - $faceInfo['brightness'] > 60) {
-            return $this->reject($r, $side, 'Há uma luz forte atrás de você e o rosto ficou escuro. Vire-se de frente para a luz e tente de novo.', 'backlight', $quality + ['face' => $faceInfo]);
-        }
-        if ($faceInfo['brightness'] < 45) {
+        if ($faceInfo['brightness'] < self::SELFIE_FACE_LIGHT_MIN) {
             return $this->reject($r, $side, 'Seu rosto ficou escuro na foto. Procure um lugar mais iluminado, com a luz à sua frente, e tente de novo.', 'face_dark', $quality + ['face' => $faceInfo]);
         }
-        if ($quality['sharpness'] < self::SELFIE_SHARPNESS_MIN) {
-            return $this->reject($r, $side, 'A foto ficou tremida ou fora de foco. Segure o celular firme e tente de novo.', 'blur', $quality + ['face' => $faceInfo]);
+        [$blurred, $missing] = ["identity-blur:{$r->id}:{$side}", "identity-selfie-card:{$r->id}"];
+        if ($quality['sharpness'] < self::SELFIE_SHARPNESS_MIN && $quality['blur'] > self::SELFIE_BLUR_MAX && ! $this->insisted($blurred)) {
+            return $this->reject($r, $side, 'A foto ficou tremida ou fora de foco. Segure o celular firme e tente de novo.', 'blur', $quality + ['face' => $faceInfo], strikes: $blurred);
         }
 
-        $strikes = "identity-selfie-card:{$r->id}";
-        $card = $this->findCard($img, $face, $hint, (int) Cache::get($strikes, 0) >= self::CARD_STRIKES ? self::CARD_MIN_SCORE_RELAXED : self::CARD_MIN_SCORE);
+        $card = $this->findCard($img, $face, $frame, $this->insisted($missing) ? self::CARD_MIN_SCORE_RELAXED : self::CARD_MIN_SCORE);
         $verdict = $this->emptyVerdict();
         if ($this->ocr->available()) {
             // O texto do documento numa selfie é pequeno: quando o OCR lê os marcadores oficiais, o tipo fica registrado
@@ -270,13 +356,53 @@ class IdDocumentService
         }
         $summary = ['score' => $verdict['score'], 'type' => $verdict['type']];
         if (! $card['present'] && ! $verdict['document']) {
-            Cache::put($strikes, (int) Cache::get($strikes, 0) + 1, now()->addHour());
-
-            return $this->reject($r, $side, 'Não identificamos o documento: a foto não ficou boa. Segure-o inteiro na moldura ao lado do rosto e tente de novo.', 'no_document', $quality + ['face' => $faceInfo, 'card' => $card, 'ocr' => $summary]);
+            return $this->reject($r, $side, 'Não identificamos o documento: a foto não ficou boa. Segure-o inteiro na moldura ao lado do rosto e tente de novo.', 'no_document', $quality + ['face' => $faceInfo, 'card' => $card, 'ocr' => $summary], strikes: $missing);
         }
-        Cache::forget($strikes);
 
-        return $this->store($r, $side, $type, $img, $quality, $verdict, $client, ['face' => $faceInfo, 'card' => $card]);
+        $result = $this->store($r, $side, $type, $img, $quality, $verdict, ['source' => 'camera'] + $client, ['face' => $faceInfo, 'card' => $card]);
+        Cache::forget($blurred);
+        Cache::forget($missing);
+
+        return $result;
+    }
+
+    /**
+     * Rostos achados na foto, uma busca de cada vez, até uma servir. Depois da comum, a foto como a página a vê (espelhada e
+     * menor), para o rosto que deixou a moldura verde não sumir aqui; e, com pouca luz, clareada até a luz normal: a pele
+     * escura some para o detector antes da clara.
+     *
+     * @return iterable<list<array{x: float, y: float, size: float, score: float}>>
+     */
+    protected function faceSearches(GdImage $img, int $light): iterable
+    {
+        yield $this->faces->detect($img);
+        imageflip($img, IMG_FLIP_HORIZONTAL);
+        $mirrored = $this->faces->detect($img, FaceDetector::PAGE_WIDTH);
+        imageflip($img, IMG_FLIP_HORIZONTAL);
+        yield array_map(fn (array $f) => array_replace($f, ['x' => imagesx($img) - $f['x']]), $mirrored);
+        if ($light < 200) {
+            yield $this->faces->detect($img, gain: 230 / $light);
+        }
+    }
+
+    /**
+     * O rosto da pessoa, entre os achados, e a moldura do documento que vale para ele. A foto do titular impressa no
+     * documento também é um rosto: o da pessoa é o maior fora da moldura. Com rosto e documento em lados trocados, um rosto
+     * grande dentro dela é o da pessoa; a moldura deixa de valer e o documento é procurado dos dois lados do rosto.
+     *
+     * @param  list<array{x: float, y: float, size: float, score: float}>  $found
+     * @param  array{x: float, y: float, w: float, h: float}|null  $hint
+     * @return array{0: array{x: float, y: float, size: float, score: float}|null, 1: array{x: float, y: float, w: float, h: float}|null}
+     */
+    protected function person(array $found, ?array $hint, int $w): array
+    {
+        $found = collect($found);
+        $face = $found->first(fn ($f) => ! $hint || ! $this->within($f['x'], $f['y'], $hint));
+        if ((! $face || $face['size'] < $w * self::SELFIE_FACE_MIN) && ($swapped = $found->first(fn ($f) => $f['size'] >= $w * self::SELFIE_FACE_IN_CARD))) {
+            return [$swapped, null];
+        }
+
+        return [$face, $hint];
     }
 
     /**
@@ -325,7 +451,8 @@ class IdDocumentService
         }
         $best = null;
         foreach ($frames as $source => $frame) {
-            $zone = $this->clampRect(['x' => $frame['x'] - $frame['w'] * 0.12, 'y' => $frame['y'] - $frame['h'] * 0.12, 'w' => $frame['w'] * 1.24, 'h' => $frame['h'] * 1.24], $w, $h);
+            // A moldura com folga de 12% e, para a foto do titular, também com os 6% em que a página a procura.
+            [$zone, $tight] = array_map(fn (float $m) => $this->clampRect(['x' => $frame['x'] - $frame['w'] * $m, 'y' => $frame['y'] - $frame['h'] * $m, 'w' => $frame['w'] * (1 + 2 * $m), 'h' => $frame['h'] * (1 + 2 * $m)], $w, $h), [0.12, 0.06]);
             if ($zone['width'] < 60 || $zone['height'] < 40) {
                 continue;
             }
@@ -334,11 +461,14 @@ class IdDocumentService
                 'present' => $found && $found['score'] >= $minScore,
                 'zone' => $zone, 'score' => $found['score'] ?? null, 'sides' => $found['sides'] ?? [], 'angle' => $found['angle'] ?? null, 'photo' => false, 'source' => $source,
             ];
-            if (! $candidate['present'] && ($crop = imagecrop($img, $zone))) {
+            foreach ($candidate['present'] ? [] : [$zone, $tight] as $area) {
                 // A foto do titular impressa no documento é um rosto pequeno, fora do rosto da pessoa.
                 $limit = 0.7 * ($face['size'] ?? $frame['w']);
-                $candidate['photo'] = $candidate['present'] = collect($this->faces->detect($crop))
-                    ->contains(fn ($f) => $f['size'] < $limit && ! ($face && $this->inside($f['x'] + $zone['x'], $f['y'] + $zone['y'], $face)));
+                $candidate['photo'] = $candidate['present'] = ($crop = imagecrop($img, $area)) && collect($this->faces->detect($crop))
+                    ->contains(fn ($f) => $f['size'] < $limit && ! ($face && $this->inside($f['x'] + $area['x'], $f['y'] + $area['y'], $face)));
+                if ($candidate['present']) {
+                    break;
+                }
             }
             if ($candidate['present']) {
                 return $candidate;
@@ -421,6 +551,30 @@ class IdDocumentService
         }
     }
 
+    /**
+     * Fotos de quem não assinou, depois de UNSIGNED_DAYS da recusa, da anulação ou do vencimento do envelope (23/12/2026). As de quem
+     * assinou nunca saem, nem num envelope que não concluiu. O arquivo sai antes do registro: com o armazenamento fora do ar, a foto
+     * continua no envelope e a rotina tenta na noite seguinte. A trilha não muda.
+     *
+     * @return array{erased: int, left: int} quantas saíram agora e quantas ainda faltam
+     */
+    public function forgetUnsigned(int $limit): array
+    {
+        $due = fn () => IdentityDocument::query()
+            ->whereHas('recipient', fn (Builder $r) => $r->whereNull('signed_at')->whereNotIn('status', ['signed', 'completed']))
+            ->whereHas('envelope', fn (Builder $e) => $e->withoutGlobalScopes()->whereIn('status', ['declined', 'voided', 'expired'])
+                ->whereRaw('coalesce(status_changed_at, updated_at) < ?', [now()->subDays(self::UNSIGNED_DAYS)->toDateTimeString()]));
+        $erased = 0;
+        foreach ($due()->orderBy('id')->limit($limit)->get(['id', 'path']) as $doc) {
+            if (! $this->storage->delete($doc->path)) {
+                break;
+            }
+            $erased += (int) $doc->delete();
+        }
+
+        return ['erased' => $erased, 'left' => $due()->count()];
+    }
+
     /** Links de teste (SigningTestLinks): sem as fotos, as tentativas e as recusas já contadas, como na primeira visita. */
     public function restart(Recipient $r): void
     {
@@ -429,6 +583,7 @@ class IdDocumentService
         Cache::forget("identity-selfie-card:{$r->id}");
         foreach (array_keys(IdentityDocument::SIDES) as $side) {
             Cache::forget("identity-blur:{$r->id}:{$side}");
+            Cache::forget("identity-shape:{$r->id}:{$side}");
         }
     }
 
@@ -483,8 +638,7 @@ class IdDocumentService
         imagejpeg($img, null, 90);
         $jpeg = (string) ob_get_clean();
         $sha = hash('sha256', $jpeg);
-        $e = $r->envelope;
-        $path = "envelopes/{$e->account_id}/{$e->id}/identity/{$r->id}-{$side}-".Str::random(12).'.jpg.enc';
+        $path = "envelopes/{$r->envelope->account_id}/{$r->envelope_id}/identity/{$r->id}-{$side}-".Str::random(12).'.jpg.enc';
         $this->storage->put($path, Crypt::encryptString($jpeg));
         $request = request();
         $analysis = [
@@ -493,17 +647,14 @@ class IdDocumentService
             'capture' => collect($client)->only(['source', 'auto', 'camera', 'facing', 'video', 'crop', 'metrics', 'attempt', 'device', 'guides', 'mirrored', 'layout'])->all(),
         ] + $extra;
 
-        $old = null;
         try {
-            $doc = DB::transaction(function () use ($r, &$old, $side, $type, $verdict, $path, $sha, $img, $jpeg, $analysis, $request, $origin) {
-                // Uma gravação por signatário de cada vez: duas fotos do mesmo lado ao mesmo tempo (o computador e o
-                // celular do "Continuar no celular", ou dois toques) esbarrariam no unique(recipient_id, side) e a
-                // segunda daria erro 500; com a trava, a segunda substitui a primeira, como uma foto nova.
-                Recipient::whereKey($r->id)->lockForUpdate()->first();
+            // Com o envelope travado e a pessoa ainda na vez dela: a foto que estava em conferência quando ela assinou em outro
+            // aparelho não troca a da assinatura. Duas fotos do mesmo lado ao mesmo tempo (computador e celular, ou dois
+            // toques) entram uma depois da outra, e a segunda substitui a primeira.
+            [$doc, $old] = app(SigningService::class)->whileSigning($r, function () use ($r, $side, $type, $verdict, $path, $sha, $img, $jpeg, $analysis, $request, $origin) {
                 $old = $r->identityDocuments()->where('side', $side)->first();
                 $old?->delete();
-
-                return $r->identityDocuments()->create([
+                $doc = $r->identityDocuments()->create([
                     'envelope_id' => $r->envelope_id,
                     'side' => $side,
                     'document_type' => $type,
@@ -517,6 +668,16 @@ class IdDocumentService
                     'ip' => $origin ? ($origin['ip'] ?? null) : $request?->ip(),
                     'user_agent' => substr((string) ($origin ? ($origin['user_agent'] ?? '') : $request?->userAgent()), 0, 1000),
                 ]);
+                $what = match ($side) {
+                    'back' => "Verso do documento pessoal de {$r->name} fotografado",
+                    'selfie' => "Selfie de {$r->name} com o documento pessoal tirada",
+                    default => "Frente do documento pessoal de {$r->name} fotografada",
+                };
+                $this->audit->log($r->envelope, 'identity_document_captured', "{$what} pela {$doc->cameraLabel()}".($side === 'selfie' ? ', com o rosto detectado e o documento ao lado' : '')." ({$doc->declaredLabel()})", $r, [
+                    'side' => $side, 'document_type' => $type, 'recognized_type' => $doc->recognized_type, 'score' => $verdict['score'],
+                ], $sha);
+
+                return [$doc, $old];
             });
         } catch (\Throwable $ex) {
             $this->storage->delete($path);
@@ -526,16 +687,6 @@ class IdDocumentService
         if ($old) {
             $this->storage->delete($old->path);
         }
-
-        $camera = ($client['source'] ?? null) === 'whatsapp' ? 'pela câmera do WhatsApp' : 'pela câmera do navegador';
-        $what = match ($side) {
-            'back' => 'Verso do documento pessoal de '.$r->name.' fotografado '.$camera,
-            'selfie' => 'Selfie de '.$r->name.' com o documento pessoal tirada pela câmera frontal, com o rosto detectado e o documento ao lado',
-            default => 'Frente do documento pessoal de '.$r->name.' fotografada '.$camera,
-        };
-        $this->audit->log($e, 'identity_document_captured', "{$what} ({$doc->typeLabel()})", $r, [
-            'side' => $side, 'document_type' => $type, 'recognized_type' => $doc->recognized_type, 'score' => $verdict['score'],
-        ], $sha);
 
         return [
             'accepted' => true,
@@ -550,15 +701,19 @@ class IdDocumentService
 
     /**
      * Foto recusada: nada é guardado e a trilha do envelope não muda (as tentativas não são prova de nada). O log do
-     * app registra só as medidas, sem imagem nem texto lido, para ajustar os limites com fotos reais.
+     * app registra só as medidas, sem imagem nem texto lido, para ajustar os limites com fotos reais. $strikes: a conta de
+     * recusas deste motivo (insisted).
      *
      * @param  array<string, mixed>  $details
      */
-    protected function reject(Recipient $r, string $side, string $message, string $reason, array $details = [], bool $log = true): array
+    protected function reject(Recipient $r, string $side, string $message, string $reason, array $details = [], bool $log = true, ?string $strikes = null): array
     {
+        if ($strikes) {
+            Cache::put($strikes, (int) Cache::get($strikes, 0) + 1, now()->addHour());
+        }
         if ($log) {
             Log::warning('Documento pessoal recusado na assinatura.', ['recipient' => $r->id, 'side' => $side, 'reason' => $reason]
-                + collect($details)->only(['brightness', 'contrast', 'sharpness', 'glare', 'density', 'sides', 'coverage', 'blur', 'blur_max', 'ocr', 'face', 'card'])->all());
+                + collect($details)->only(['light', 'brightness', 'contrast', 'sharpness', 'glare', 'density', 'sides', 'coverage', 'blur', 'blur_max', 'ocr', 'face', 'card'])->all());
         }
 
         return ['accepted' => false, 'side' => $side, 'message' => $message, 'reason' => $reason];

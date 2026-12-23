@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Models\UserIdentity;
 use App\Services\FeatureManager;
 use App\Services\Firebase\FirebaseMirror;
-use App\Services\Firebase\FirebaseSessions;
 use App\Services\SignupService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -181,7 +180,7 @@ class GoogleLogin
     {
         return match (true) {
             $user->status === 'blocked' => 'Usuário bloqueado.',
-            ! $user->canSignIn() => LoginController::NOTICES[$user->signInRefusal() ?? 'suspensa'] ?? LoginController::NOTICES['suspensa'],
+            ! $user->isActive() => LoginController::NOTICES[$user->signInRefusal() ?? 'suspensa'] ?? LoginController::NOTICES['suspensa'],
             ! feature($this->feature(), $user) => $this->message('feature_off'),
             default => null,
         };
@@ -217,14 +216,13 @@ class GoogleLogin
             ]);
             $changes = ['email_verified_at' => $user->email_verified_at ?? now()];
             if ($fresh) {
-                $changes += ['password' => Str::random(40), 'remember_token' => Str::random(60)];
-                DB::table('sessions')->where('user_id', $user->id)->delete();
+                $changes += ['password' => Str::random(40)];
             }
             $user->forceFill($changes)->saveQuietly();
             // Senha trocada sem eventos: a cópia no Firebase é regravada e, no vínculo do convite, as sessões caem.
             app(FirebaseMirror::class)->queue($user);
             if ($fresh) {
-                app(FirebaseSessions::class)->revoke($user);
+                app(UserSessions::class)->end($user);
             }
             $label = $user->activityLabel().' ('.$profile->email.')';
             if ($this->provider() === UserIdentity::APPLE) {

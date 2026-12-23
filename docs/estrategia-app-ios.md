@@ -4,16 +4,16 @@ Plano do aplicativo iOS do ODSign: o que ele faz, por que é nativo, como passa 
 construído, testado e publicado **sem um Mac** (GitHub Actions). A parte técnica (endpoints, login, push, código) fica
 em [`docs/modulos/app-ios.md`](modulos/app-ios.md); os comandos, em [`ios/README.md`](../ios/README.md).
 
-Situação em 14/11/2026: backend e app implementados; o app **compila e passa nos testes no macOS** pelo GitHub Actions
-(Xcode 26.6, testes de unidade e de interface, capturas da loja). Falta tudo o que depende da conta de desenvolvedor da
-Apple (assinatura, TestFlight e envio para revisão).
+Plano de 14/11/2026, mantido como histórico. O app está na App Store e, desde 16/12/2026, segue o layout e os itens de menu do
+app web (com pastas, modelos, contatos, relatórios e Plano e cobrança pela página do site): o que vale hoje está em
+[`modulos/app-ios.md`](modulos/app-ios.md) e [`modulos/app-menu-e-configuracoes.md`](modulos/app-menu-e-configuracoes.md).
 
 ## 1. O que o app é
 
 App **de quem envia**, complemento gratuito do serviço web. O signatário continua assinando pelo link (e-mail, WhatsApp
 ou SMS), no navegador, sem instalar nada: é assim em todo o mercado brasileiro.
 
-| No app (v1) | Fica no site |
+| No app (v1, 14/11/2026) | Ficava no site |
 |---|---|
 | Início com o que aguarda a sua assinatura e os números do momento (cada um abre a lista filtrada) | Contratação, plano, cobrança e teste grátis |
 | Envelopes: filtros, busca por assunto, nome ou e-mail, páginas sob demanda | Modelos (criar e editar), pastas, lote, CSV |
@@ -63,7 +63,7 @@ nativas do signatário, ver fotos de documento, IA, widgets e iPad.
 |---|---|---|
 | **3.1.1 / 3.1.3** compra no app | O ODSign vende planos pelo Asaas. A 3.1.3(f) ("app grátis complemento de serviço web") foi reescrita em 2025 com **"i.e. VoIP, armazenamento, e-mail ou hospedagem"** e **não cobre mais assinatura eletrônica** ([diretrizes atuais](https://developer.apple.com/app-store/review/guidelines/), [caso de abr/2025](https://developer.apple.com/forums/thread/781935)). Sobra a **3.1.3(c)** (serviço vendido a empresas). | Nenhuma compra, preço, nome de plano ou teste grátis no app (o cadastro nas telas do app, desde 30/11/2026, cria a conta no plano do cadastro sem dizer qual é; [`modulos/app-login.md`](modulos/app-login.md)); mensagens de limite e de conta suspensa sem caminho de contratação ("fale com o administrador"; `MobileApp::neutral`); o app é igual para todos os planos. Nas notas para a revisão, a justificativa da 3.1.3(c) (`ios/metadata/revisao.md`). |
 | **4.8** login de terceiros | Com "Continuar com o Google" no app, a Apple exige uma opção equivalente com privacidade (na prática **Iniciar sessão com a Apple**). | Desde 30/11/2026 o login é nas telas do app, com **Iniciar sessão com a Apple** junto do Continuar com o Google ([`modulos/app-login.md`](modulos/app-login.md)). O login antigo pelo navegador (versões já publicadas) segue escondendo o Google no iPhone. |
-| **5.1.1(v)** excluir a conta | Exigida até de app sem cadastro ([caso](https://developer.apple.com/forums/thread/801768)); pode ser um pedido atendido pela equipe ([Apple](https://developer.apple.com/support/offering-account-deletion-in-your-app/)). | **Conta › Excluir minha conta**: o pedido avisa a equipe no sino (`platform.account_deletion`), confirma por e-mail e diz o prazo (até 15 dias). |
+| **5.1.1(v)** excluir a conta | Exigida até de app sem cadastro ([caso](https://developer.apple.com/forums/thread/801768)); pode ser um pedido atendido pela equipe ([Apple](https://developer.apple.com/support/offering-account-deletion-in-your-app/)). | **Configurações › Excluir minha conta**: o pedido avisa a equipe no sino (`platform.account_deletion`), confirma por e-mail e diz o prazo (até 15 dias). |
 | **4.2** funcionalidade mínima | Recusa de "site embrulhado". | App nativo com câmera, Face ID, push, compartilhar, "Abrir com" e telas próprias. |
 | **5.1.1(ix)** setores regulados | Assinatura eletrônica com documento de identidade. | Publicar pela **conta de organização** (a empresa que opera o ODSign, com D-U-N-S), não pessoa física. |
 | **2.1** conta de demonstração | O revisor não recebe SMS. | Conta de demonstração com senha, celular já confirmado e envelopes de exemplo (roteiro em `ios/metadata/revisao.md`). |
@@ -90,8 +90,8 @@ precisar.
 | Testar no aparelho | TestFlight no iPhone (testador interno não passa por revisão). |
 | Página do app, privacidade, envio para revisão | App Store Connect, no navegador. |
 
-Custo estimado: US$ 99/ano da Apple. No GitHub (repositório privado), o minuto de macOS sai por ~US$ 0,06; um
-ciclo completo (testes + capturas + TestFlight) leva ~25–35 minutos, ou ~US$ 2. O Codemagic (500 min/mês grátis em
+Custo estimado: US$ 99/ano da Apple. No GitHub, o repositório é público e o minuto de macOS dos executores comuns não é cobrado
+(privado, sairia por ~US$ 0,06; um ciclo completo, com testes, capturas e TestFlight, leva ~25–35 minutos). O Codemagic (500 min/mês grátis em
 conta pessoal) é a alternativa se o volume crescer. Para um problema que só o Xcode mostre, aluga-se um Mac na nuvem por
 um dia (AWS e Scaleway cobram no mínimo 24 h).
 
@@ -111,12 +111,11 @@ do iOS 17. **Nada de macOS virtualizado em PC ou VPS** (fora da licença da Appl
 
 ## 7. Decisões tomadas e as que ficam com o produto
 
-Tomadas nesta implementação (revisar se discordar):
+Tomadas em 14/11/2026 (as que mudaram depois dizem o que vale):
 
-1. App nativo, só iPhone, iOS 17+, português; claro e escuro pela escolha do iPhone e o Liquid Glass do iOS 26 desde
-   05/12/2026 ([`modulos/app-ios.md`](modulos/app-ios.md) › Design).
-2. Login pelo navegador do sistema com PKCE e token por aparelho (não a senha dentro do app): reaproveita o secure.,
-   o código por SMS e a recuperação de senha, e o 2FA futuro vale para o app sem mudar nada.
+1. App nativo, só iPhone, iOS 17+, português; claro e escuro pela escolha do iPhone; o Liquid Glass de 05/12/2026 deu
+   lugar ao layout do app web em 16/12/2026 ([`modulos/app-ios.md`](modulos/app-ios.md) › Design).
+2. Login pelo navegador do sistema com PKCE e token por aparelho, até 30/11/2026: hoje o login é nas telas do app (item 3).
 3. Sem compra no app (3.1.3(c)). Desde 30/11/2026, login, cadastro e nova senha nas telas do app, com Google e Apple
    (decisão do dono; [`modulos/app-login.md`](modulos/app-login.md)).
 4. **Push = o mesmo aviso do sino**, só os de envelopes, para o aparelho com o push permitido, seguindo a preferência

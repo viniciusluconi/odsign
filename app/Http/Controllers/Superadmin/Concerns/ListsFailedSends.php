@@ -30,7 +30,7 @@ trait ListsFailedSends
         return match ($period) {
             'today' => now(Dates::tz())->startOfDay()->utc(),
             '7d' => now()->subDays(7),
-            'month' => now()->startOfMonth(),
+            'month' => Dates::monthStart(),
             'all' => null,
             default => now()->subDays(30),
         };

@@ -1,5 +1,6 @@
 package br.com.odsign.app.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -28,17 +29,36 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import br.com.odsign.app.design.Icon
 import br.com.odsign.app.ui.theme.Ods
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/**
+ * O app está bloqueado pela biometria. As janelas do Android ficam acima da tela, e portanto acima do bloqueio: enquanto ele
+ * durar, confirmações, menus e telas em janela saem de cena, e o que a pessoa digitou nelas fica guardado.
+ */
+val LocalAppLocked = staticCompositionLocalOf { false }
+
+/** Tela em janela própria, por cima do app inteiro (o contato, anular): o voltar fecha. */
+@Composable
+fun FullScreenDialog(onClose: () -> Unit, content: @Composable () -> Unit) {
+    if (LocalAppLocked.current) return
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        BackHandler(onBack = onClose)
+        content()
+    }
+}
 
 /** Confirmação (ConfirmDialog do web, na janela do M3 de raio 28): o título, a frase e as ações de texto à direita. */
 @Composable
@@ -51,6 +71,7 @@ fun ConfirmDialog(
     destructive: Boolean = false,
     cancel: String = "Cancelar",
 ) {
+    if (LocalAppLocked.current) return
     val c = Ods.colors
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -88,6 +109,7 @@ data class MenuItem(
  */
 @Composable
 fun OdsMenu(expanded: Boolean, onDismiss: () -> Unit, items: List<MenuItem>, header: (@Composable () -> Unit)? = null) {
+    if (LocalAppLocked.current) return
     val c = Ods.colors
     DropdownMenu(
         expanded = expanded, onDismissRequest = onDismiss,

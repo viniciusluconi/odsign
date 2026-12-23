@@ -66,7 +66,7 @@ class PlanPresentationTest extends TestCase
 
         // Plano e cobrança recebe o mesmo catálogo.
         $this->getJson('/api/public/plans')->assertOk()
-            ->assertJsonPath('included.highlights.0.label', 'Envio com IA')
+            ->assertJsonPath('included.highlights.0.label', 'Preencher com IA')
             ->assertJsonPath('included.highlights.1.label', 'Armazenamento ilimitado')
             ->assertJsonPath('offers.0.extras', []);
     }
@@ -80,7 +80,7 @@ class PlanPresentationTest extends TestCase
 
         $this->assertSame(['envelopes' => false, 'users' => true, 'whatsapp' => true, 'sms' => false], $catalog->unlimited($offers));
         $this->assertSame('Usuários e WhatsApp ilimitados', PlanCatalog::unlimitedPhrase($catalog->unlimited($offers)));
-        $this->assertSame(['Envio com IA', 'Usuários ilimitados', 'WhatsApp ilimitado', 'Armazenamento ilimitado'], array_column($catalog->included($offers)['highlights'], 'label'));
+        $this->assertSame(['Preencher com IA', 'Usuários ilimitados', 'WhatsApp ilimitado', 'Armazenamento ilimitado'], array_column($catalog->included($offers)['highlights'], 'label'));
         // Cada cartão: o número de envelopes e a caixa de destaque com usuários e WhatsApp.
         $firma = collect($offers)->firstWhere('name', 'Team');
         $this->assertSame([['envelopes', '40', false], ['users', null, true], ['whatsapp', null, true]], array_map(fn ($q) => [$q['key'], $q['value'], $q['unlimited']], $firma['quotas']));
@@ -104,7 +104,7 @@ class PlanPresentationTest extends TestCase
         $this->actingAs(User::factory()->superadmin()->create());
 
         $this->get(route('superadmin.plans.index'))->assertInertia(fn (Assert $p) => $p
-            ->where('features', fn ($features) => collect($features)->firstWhere('key', 'contacts')['base'] === true && collect($features)->firstWhere('key', 'reports')['base'] === false)
+            ->where('featureRows', fn ($features) => collect($features)->firstWhere('key', 'contacts')['base'] === true && collect($features)->firstWhere('key', 'reports')['base'] === false)
             ->where('plans', fn ($plans) => ! array_key_exists('login.google', (array) collect($plans)->firstWhere('id', $firma->id)['features'])));
 
         $this->put(route('superadmin.plans.update', $firma), ['name' => 'Team', 'price' => 29.90, 'cycle' => 'monthly', 'active' => true, 'features' => ['contacts' => false, 'reports' => false]])->assertSessionHasNoErrors();

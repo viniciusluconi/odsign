@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, type Component } from 'vue';
+import { computed, onMounted, ref, watch, type Component } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     BarChart3,
@@ -53,11 +53,13 @@ interface NavItem {
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
+/** Envelopes, modelos, contatos, relatórios e plano são de uma conta: sem ela (Superadmin da plataforma), ficam fora do menu. */
+const hasAccount = computed(() => !!user.value?.account);
 const imp = computed(() => page.props.auth.impersonating);
 // Recurso fora do plano (openLocked): o administrador vai a Plano e cobrança; os outros, um aviso de quem pode contratar.
 const { has, locked, openLocked } = useFeature();
 // "Enviar documento" no topo do menu lateral (01/12/2026; sem carregamento em 02/12/2026; o ícone Send preenchido antes do texto desde 12/12/2026, sozinho no menu recolhido): cria o envelope, como o botão do Início e de Envelopes. O clique duplo já é ignorado pelo useBusyAction.
-const canSend = computed(() => has('envelopes.send') && user.value?.role !== 'viewer');
+const canSend = computed(() => hasAccount.value && has('envelopes.send') && user.value?.role !== 'viewer');
 const { run } = useBusyAction();
 const start = () => run('start', route('envelopes.store'));
 // Aceite via WhatsApp (12/12/2026): item próprio do menu lateral, que abre a página da forma (apresentação, área de envio e
@@ -76,7 +78,7 @@ const onPlan = computed(() => pathname.value.startsWith(new URL(route('settings.
 // Contadores do menu (aguardando você e rascunhos), em todas as páginas.
 const counts = computed(() => page.props.envelopeCounts);
 const folders = computed(() => page.props.nav?.folders ?? []);
-const admin = computed(() => user.value?.role === 'admin');
+const admin = computed(() => hasAccount.value && user.value?.role === 'admin');
 
 const items = computed<NavItem[]>(() => {
     const onEnvelopes = isRoute('envelopes.index');
@@ -110,6 +112,7 @@ const items = computed<NavItem[]>(() => {
                 active: pathname.value.startsWith('/envelopes') && !pathname.value.endsWith('/envio-em-massa') && !onWhatsAppPrepare.value,
                 count: counts.value?.action || undefined,
                 children: envelopeItems,
+                hidden: !hasAccount.value,
             },
             {
                 key: 'whatsapp_signing',
@@ -130,11 +133,11 @@ const items = computed<NavItem[]>(() => {
                 icon: LayoutTemplate,
                 href: route('templates.index'),
                 active: pathname.value.startsWith('/modelos') || pathname.value.startsWith('/envios-em-massa') || pathname.value.endsWith('/envio-em-massa'),
-                hidden: !has('templates') && !lock('templates'),
+                hidden: !hasAccount.value || (!has('templates') && !lock('templates')),
                 locked: lock('templates'),
             },
-            { key: 'contacts', label: 'Contatos', icon: UserRound, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !has('contacts') || !user.value?.account },
-            { key: 'reports', label: 'Relatórios', icon: BarChart3, href: route('reports.index'), active: pathname.value.startsWith('/relatorios'), hidden: !has('reports') && !lock('reports'), locked: lock('reports') },
+            { key: 'contacts', label: 'Contatos', icon: UserRound, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !hasAccount.value || !has('contacts') },
+            { key: 'reports', label: 'Relatórios', icon: BarChart3, href: route('reports.index'), active: pathname.value.startsWith('/relatorios'), hidden: !hasAccount.value || (!has('reports') && !lock('reports')), locked: lock('reports') },
         ] as NavItem[]
     ).filter((i) => !i.hidden);
 });
@@ -174,6 +177,12 @@ watch([() => page.url, desktop, sidebar.mini], () => {
     navOpen.value = activeGroup();
 });
 const folderActive = computed(() => pathname.value === '/envelopes' && /^f\d+$/.test(query.value.get('folder') ?? ''));
+// Com muitas pastas, a lista delas rola: a aberta já aparece.
+onMounted(() => {
+    const open = document.querySelector<HTMLElement>('.ods-nav-folders [aria-current]');
+    const list = open?.parentElement;
+    if (list) list.scrollTop += open.getBoundingClientRect().top - list.getBoundingClientRect().top - (list.clientHeight - open.offsetHeight) / 2;
+});
 /** O nome com o contador, para o leitor de tela no menu recolhido (só o ícone e um ponto). */
 const named = (i: NavItem) => (i.count ? `${i.label} (${i.count} aguardando você)` : i.label);
 
@@ -181,6 +190,7 @@ const named = (i: NavItem) => (i.count ? `${i.label} (${i.count} aguardando voc�
 const plan = computed(() => page.props.nav?.plan ?? null);
 const planDetail = computed(() => {
     const n = plan.value?.envelopes;
+    if (n === 0) return 'Envios parados'; // sem plano em dia (Account::sendingPaused)
     return n === null || n === undefined ? 'Envelopes sem limite' : `${n.toLocaleString('pt-BR')} ${n === 1 ? 'envelope' : 'envelopes'} por mês`;
 });
 
@@ -191,7 +201,7 @@ const folderModal = ref(false);
     <WorkspaceLayout :home="route('home')">
         <template #notice>
             <div v-if="imp" class="ods-impersonation">
-                <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }})<template v-if="imp.since"> desde {{ formatTime(imp.since) }}; termina sozinho às {{ formatTime(imp.until ?? imp.since) }}</template>.</span>
+                <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }}), só para consulta<template v-if="imp.since"> desde {{ formatTime(imp.since) }}; termina sozinho às {{ formatTime(imp.until ?? imp.since) }}</template>.</span>
                 <UiButton variant="ghost" size="sm" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</UiButton>
             </div>
         </template>
@@ -224,8 +234,10 @@ const folderModal = ref(false);
                         /></Link>
                         <!-- Pastas direto sob Envelopes (30/11/2026), abaixo das situações, sem linha entre elas (12/12/2026), com Nova pasta, sem o grupo Pastas. -->
                         <template v-if="i.key === 'envelopes' && has('folders')">
-                            <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item"
-                                :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="truncate">{{ f.name }}</span></Link>
+                            <div v-if="folders.length" class="ods-nav-folders">
+                                <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item"
+                                    :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="truncate">{{ f.name }}</span></Link>
+                            </div>
                             <button type="button" class="ods-nav-item ods-subnav-action" @click="folderModal = true"><FolderPlus :size="20" />Nova pasta</button>
                         </template>
                     </UiNavGroup>

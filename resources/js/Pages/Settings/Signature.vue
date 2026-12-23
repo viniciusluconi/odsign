@@ -16,11 +16,23 @@ const props = defineProps<{
 const sigOpen = ref(false);
 const adopter = ref<InstanceType<typeof SignatureAdopt> | null>(null);
 const saving = ref(false);
+/** O que o servidor recusou, embaixo do quadro: a janela continua aberta. */
+const refused = ref<string | null>(null);
+function open() {
+    refused.value = null;
+    sigOpen.value = true;
+}
 async function saveSignature() {
+    refused.value = null;
     const s = await adopter.value?.produce();
     if (!s) return;
     saving.value = true;
-    router.post(route('settings.signature.save'), { ...s } as Record<string, any>, { preserveScroll: true, onSuccess: () => (sigOpen.value = false), onFinish: () => (saving.value = false) });
+    router.post(route('settings.signature.save'), { ...s } as Record<string, any>, {
+        preserveScroll: true,
+        onSuccess: () => (sigOpen.value = false),
+        onError: (e) => (refused.value = e.signature ?? e.full_name ?? e.initials ?? 'Não foi possível salvar a assinatura. Tente de novo.'),
+        onFinish: () => (saving.value = false),
+    });
 }
 </script>
 
@@ -34,12 +46,13 @@ async function saveSignature() {
                     <img :src="signature.image" alt="Sua assinatura" class="max-h-20 max-w-full object-contain object-left" />
                 </div>
                 <p v-else class="text-sm text-on-surface-variant">Nenhuma assinatura salva. Ela é criada na primeira vez que você assina.</p>
-                <UiButton @click="sigOpen = true">{{ signature ? 'Alterar assinatura' : 'Criar assinatura' }}</UiButton>
+                <UiButton @click="open">{{ signature ? 'Alterar assinatura' : 'Criar assinatura' }}</UiButton>
             </div>
         </UiCard>
 
         <UiModal v-model:open="sigOpen" title="Sua assinatura" size="lg">
             <SignatureAdopt ref="adopter" :name="props.signature?.full_name || name" :initials="signature?.initials" />
+            <p v-if="refused" class="ods-error" role="alert">{{ refused }}</p>
             <template #footer><UiButton variant="ghost" @click="sigOpen = false">Cancelar</UiButton><UiButton variant="primary" :loading="saving" @click="saveSignature">Salvar assinatura</UiButton></template>
         </UiModal>
     </SettingsLayout>

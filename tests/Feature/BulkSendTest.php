@@ -31,7 +31,7 @@ class BulkSendTest extends TestCase
     protected function template(User $sender): Envelope
     {
         $this->actingAs($sender)->post(route('templates.store'))->assertRedirect();
-        $tpl = Envelope::templates()->latest()->first();
+        $tpl = Envelope::templates()->latest()->latest('id')->first();
         $this->postJson(route('documents.store', $tpl), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $tpl), ['template_name' => 'Prestação de serviços', 'subject' => 'Contrato de prestação de serviços', 'recipients' => [
             ['type' => 'signer', 'role_name' => 'Cliente', 'name' => null, 'email' => null, 'routing_order' => 1, 'channel' => 'email', 'auth_method' => 'link', 'require_tax_id' => false, 'sign_as' => ['contractor']],
@@ -56,11 +56,49 @@ class BulkSendTest extends TestCase
         $other = User::factory()->create();
 
         // Novo envio em massa: a janela lista os modelos da conta com documento (também os de outra pessoa da conta).
-        $this->actingAs($colleague)->get(route('batches.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Batches/Index')
-            ->where('templates', [['id' => $tpl->id, 'name' => 'Prestação de serviços']]));
-        $this->actingAs($other)->get(route('batches.index'))->assertInertia(fn ($p) => $p->where('templates', []));
+        $this->actingAs($colleague)->get(route('batches.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Batches/Index')->where('canCreate', true));
+        $this->getJson(route('batches.templates'))->assertExactJson(['items' => [['id' => $tpl->id, 'name' => 'Prestação de serviços']], 'more' => false]);
+        $this->actingAs($other)->getJson(route('batches.templates'))->assertExactJson(['items' => [], 'more' => false]);
         $tpl->delete();
-        $this->actingAs($sender)->get(route('batches.index'))->assertInertia(fn ($p) => $p->where('templates', []));
+        $this->actingAs($sender)->getJson(route('batches.templates'))->assertExactJson(['items' => [], 'more' => false]);
+    }
+
+    /** A janela pede os modelos ao abrir, uma parte por vez: com milhares, a página de envios em massa não os leva. */
+    public function test_the_templates_window_searches_among_many(): void
+    {
+        $sender = User::factory()->create();
+        $tpl = $this->template($sender);
+        foreach (range(1, 30) as $i) {
+            $copy = $tpl->replicate(['id'])->forceFill(['template_name' => sprintf('Contrato %02d', $i)]);
+            $copy->save();
+            $tpl->documents()->first()->replicate()->forceFill(['envelope_id' => $copy->id])->save();
+        }
+        $all = $this->actingAs($sender)->getJson(route('batches.templates'))->assertOk()->json();
+        $this->assertSame([25, 'Contrato 01', true], [count($all['items']), $all['items'][0]['name'], $all['more']]);
+        // Como em Contatos: sem acento e com as palavras em qualquer ordem.
+        $this->assertSame([['Prestação de serviços'], false], [array_column(($found = $this->getJson(route('batches.templates', ['q' => 'servicos prestacao']))->json())['items'], 'name'), $found['more']]);
+        $this->actingAs(User::factory()->role('viewer')->create(['account_id' => $sender->account_id]))->getJson(route('batches.templates'))->assertForbidden();
+    }
+
+    public function test_a_big_batch_shows_its_rows_in_pages(): void
+    {
+        $sender = User::factory()->create();
+        $batch = EnvelopeBatch::withoutGlobalScopes()->forceCreate(['account_id' => $sender->account_id, 'user_id' => $sender->id, 'name' => 'Contratos', 'status' => 'processing', 'total' => 60, 'sent' => 20, 'failed' => 10]);
+        $envelope = Envelope::withoutGlobalScopes()->forceCreate(['account_id' => $sender->account_id, 'sender_id' => $sender->id, 'subject' => 'Contrato', 'status' => 'sent', 'batch_id' => $batch->id]);
+        foreach (range(1, 60) as $i) {
+            $batch->rows()->create(['line' => $i + 1, 'data' => ['people' => []], 'status' => match (true) {
+                $i <= 20 => 'sent', $i <= 30 => 'failed', $i <= 35 => 'canceled', default => 'pending'
+            }, 'envelope_id' => $i === 1 ? $envelope->id : null]);
+        }
+        $page = fn (array $query = []) => $this->actingAs($sender)->get(route('batches.show', [$batch] + $query))->assertOk()->viewData('page')['props'];
+
+        $first = $page();
+        $this->assertSame([25, 2, 60, 'all'], [count($first['rows']['data']), $first['rows']['data'][0]['line'], $first['rows']['meta']['total'], $first['filter']]);
+        // Os números são do envio inteiro, e não da página à vista.
+        $this->assertSame([25, 5, 1, 0], [$first['batch']['pending'], $first['batch']['canceled'], $first['batch']['in_progress'], $first['batch']['completed']]);
+        $failed = $page(['linhas' => 'nao-enviadas']);
+        $this->assertSame([15, 22, 'failed'], [$failed['rows']['meta']['total'], $failed['rows']['data'][0]['line'], $failed['filter']]);
+        $this->assertSame([10, 52], [count($page(['page' => 3])['rows']['data']), $page(['page' => 3])['rows']['data'][0]['line']]);
     }
 
     public function test_sample_sheet_has_the_columns_of_each_template_role(): void
@@ -108,7 +146,7 @@ class BulkSendTest extends TestCase
         $this->assertTrue(UserNotification::where('user_id', $sender->id)->where('type', 'envelope.batch_done')->exists());
 
         $this->assertSame($sender->id, auth()->id(), 'quem enviou continua logado depois da fila síncrona');
-        $this->get(route('batches.show', $batch))->assertInertia(fn ($p) => $p->where('batch.sent', 2)->where('batch.in_progress', 2)->has('rows', 2));
+        $this->get(route('batches.show', $batch))->assertInertia(fn ($p) => $p->where('batch.sent', 2)->where('batch.in_progress', 2)->has('rows.data', 2));
         $this->get(route('envelopes.index', ['lote' => $batch->id, 'date' => 'all']))->assertInertia(fn ($p) => $p->where('envelopes.meta.total', 2)->where('batch', $batch->name));
         $report = $this->get(route('batches.report', $batch))->assertOk()->streamedContent();
         $this->assertStringContainsString('João Ávila', $report);
@@ -262,7 +300,7 @@ class BulkSendTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('templates.store'))->assertRedirect();
-        $tpl = Envelope::templates()->latest()->first();
+        $tpl = Envelope::templates()->latest()->latest('id')->first();
         $this->post(route('batches.preview', $tpl), ['file' => $this->csv("Nome;E-mail\nAna;ana@teste.test\n")], ['Accept' => 'application/json'])
             ->assertStatus(422)->assertJsonPath('errors.file.0', 'Este modelo não tem documento. Edite o modelo e adicione o documento antes de enviar em massa.');
     }

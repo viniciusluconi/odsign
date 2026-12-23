@@ -136,6 +136,18 @@ class FirebaseWebSessionTest extends TestCase
         $this->assertGuest();
     }
 
+    /** Salvar ou enviar em Preparar: a tela continua com o que a pessoa digitou, e ela entra de novo em outra aba. */
+    public function test_an_ended_session_does_not_take_the_person_out_of_preparar(): void
+    {
+        $user = $this->person();
+
+        $this->actingAs($user)->withSession([FirebaseSessions::SESSION_KEY => $user->firebase_uid])
+            ->put(route('envelopes.update', '0199f3a2-0000-7000-8000-000000000000'), [], ['X-Inertia' => 'true'])
+            ->assertUnauthorized()->assertHeaderMissing('X-Inertia-Location')->assertJsonPath('message', 'Sua sessão expirou. Entre de novo para continuar.');
+
+        $this->assertGuest();
+    }
+
     public function test_valid_cookie_keeps_the_session(): void
     {
         $user = $this->person();

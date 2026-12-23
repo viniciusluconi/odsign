@@ -20,19 +20,19 @@ struct SearchView: View {
                     ContentCard {
                         EmptyState(symbol: "magnifyingglass", title: "Pesquise os seus envelopes", message: "Digite o assunto ou o nome ou o e-mail de um destinatário.")
                     }
-                } else if model.loading && model.items.isEmpty {
-                    LoadingView()
+                } else if model.list.isEmpty {
+                    ContentCard {
+                        EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(query)”", message: "Confira a grafia ou busque por outro nome.")
+                    }
                 } else if model.items.isEmpty {
-                    if model.error == nil {
-                        ContentCard {
-                            EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(query)”", message: "Confira a grafia ou busque por outro nome.")
-                        }
+                    if model.loading {
+                        LoadingView()
                     }
                 } else {
                     ContentCard("Envelopes", padded: false) {
                         EnvelopeList(rows: model.items) { row in
                             if row.id == model.items.last?.id {
-                                Task { await model.loadMore(app, scope: .situation(.all)) }
+                                Task { await model.loadMore(app) }
                             }
                         }
                     }
@@ -45,7 +45,7 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.interactively)
         .task(id: query) {
             guard query.count >= 2 else {
-                model.items = []
+                model.clear()
                 return
             }
             try? await Task.sleep(nanoseconds: 350_000_000)

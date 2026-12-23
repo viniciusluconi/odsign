@@ -14,7 +14,8 @@ use Tests\TestCase;
 
 /**
  * Plano gratuito de 30/11/2026 (migration 2026_11_30_120000_free_plan_one_year e PlanCatalogSeeder): grátis por um ano,
- * 10 envelopes por mês (5 desde 11/12/2026, migration 2026_12_11_140000_go_live_ai_whatsapp_signing), só envio por e-mail e autenticação só por link pessoal, assinatura na tela e código por
+ * 10 envelopes por mês (5 desde 11/12/2026, migration 2026_12_11_140000_go_live_ai_whatsapp_signing), envio por e-mail e até 30 WhatsApp e 30 SMS
+ * por mês (23/12/2026; aqui, sem provedor ligado, só o e-mail) e autenticação só por link pessoal, assinatura na tela e código por
  * e-mail. Usa o catálogo semeado pelas migrations (não o TestPlans), que é o que a migration ajusta.
  */
 class FreePlanEmailOnlyTest extends TestCase
@@ -24,14 +25,13 @@ class FreePlanEmailOnlyTest extends TestCase
         return Plan::where('name', 'Starter')->firstOrFail();
     }
 
-    public function test_starter_is_free_for_a_year_with_five_envelopes_and_email_only(): void
+    public function test_starter_is_free_for_a_year_with_five_envelopes_and_a_ceiling_of_messages(): void
     {
         $plan = $this->starter();
         $this->assertTrue($plan->freeLimited());
         $this->assertSame(365, $plan->freeDays());
         $this->assertSame(5, $plan->max_envelopes_month, 'decisão de 11/12/2026 (eram 10)');
-        $this->assertSame(0, $plan->max_whatsapp_month);
-        $this->assertSame(0, $plan->max_sms_month);
+        $this->assertSame([30, 30], [$plan->max_whatsapp_month, $plan->max_sms_month], 'teto mensal, decisão de 23/12/2026 (eram 0)');
 
         $features = app(FeatureManager::class)->forPlan($plan->id);
         $this->assertFalse($features['auth_document']);

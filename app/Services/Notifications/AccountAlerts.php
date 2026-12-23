@@ -8,6 +8,9 @@ use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Models\Webhook;
+use App\Models\WebhookDelivery;
+use App\Services\Billing\BillingService;
 use App\Services\Notifier;
 use App\Support\Dates;
 use App\Support\EnvelopeQuota;
@@ -32,7 +35,7 @@ class AccountAlerts
             if (! $account || ! $limit || $limit <= 0) {
                 return;
             }
-            $month = now()->startOfMonth();
+            $month = Dates::monthStart();
             $used = EnvelopeQuota::sentSince($account->id, $month);
             $ym = $month->format('Y-m');
             $data = ['used' => $used, 'limit' => $limit, 'month' => $ym];
@@ -44,20 +47,33 @@ class AccountAlerts
         });
     }
 
+    /** Um evento não chegou ao webhook da conta, depois de todas as tentativas (DeliverWebhook): um aviso por webhook e dia. */
+    public function webhookFailed(Webhook $webhook, WebhookDelivery $delivery): void
+    {
+        NotificationCenter::safely(function () use ($webhook, $delivery) {
+            if ($account = Account::find($webhook->account_id)) {
+                $this->center->send($this->admins($account), 'account.webhook_failed', [
+                    'host' => (string) parse_url($webhook->url, PHP_URL_HOST), 'event' => $delivery->event, 'error' => $delivery->error,
+                ], 'webhook', $webhook->id, "webhook:{$webhook->id}:".Dates::today(), once: true);
+            }
+        });
+    }
+
     /** Convites pelo celular deixaram de sair porque a cota do plano acabou (uma vez por mês e canal). */
     public function channelQuota(Account $account, string $channel): void
     {
         NotificationCenter::safely(function () use ($account, $channel) {
-            $ym = now()->format('Y-m');
+            $ym = Dates::monthStart()->format('Y-m');
             $limit = $account->limit($channel === 'sms' ? 'max_sms_month' : 'max_whatsapp_month');
             $this->center->send($this->admins($account), 'plan.channel_quota', ['channel' => $channel, 'limit' => $limit, 'month' => $ym], 'account', $account->id, "quota:{$channel}:{$ym}", once: true);
         });
     }
 
-    public function planActivated(Account $account, ?Plan $plan, int|string $subscriptionId): void
+    /** $until: o pagamento de um pedido já cancelado vale só até esse dia, sem renovação. $scheduled: a mudança marcada começou (PlanChange). */
+    public function planActivated(Account $account, ?Plan $plan, int|string $subscriptionId, ?string $until = null, bool $scheduled = false): void
     {
-        NotificationCenter::safely(function () use ($account, $plan, $subscriptionId) {
-            $this->center->send($this->admins($account), 'billing.plan_activated', ['plan' => $plan?->name], 'subscription', $subscriptionId, "plan:{$subscriptionId}", once: true);
+        NotificationCenter::safely(function () use ($account, $plan, $subscriptionId, $until, $scheduled) {
+            $this->center->send($this->admins($account), 'billing.plan_activated', ['plan' => $plan?->name] + ($until ? ['until' => $until] : []) + ($scheduled ? ['scheduled' => true] : []), 'subscription', $subscriptionId, "plan:{$subscriptionId}", once: true);
         });
     }
 
@@ -70,15 +86,49 @@ class AccountAlerts
         });
     }
 
-    /** Cobrança vencida que conta como inadimplência (a de um pedido não pago não suspende a conta: fica de fora). */
+    /** Cobrança vencida que a conta deve (Payment::owed): a mesma que pode suspendê-la. */
     public function paymentOverdue(Payment $payment): void
     {
         NotificationCenter::safely(function () use ($payment) {
-            $sub = $payment->subscription_id ? $payment->subscription()->first() : null;
-            if (! ($account = $payment->account) || in_array($sub?->status, ['pending', 'canceled'], true)) {
+            if (! ($account = $payment->account) || ! $payment->isOwed()) {
                 return;
             }
             $this->center->send($this->admins($account), 'billing.payment_overdue', ['value' => (float) $payment->value, 'due_date' => $payment->due_date?->toDateString()], 'payment', $payment->id, "overdue:{$payment->id}", once: true);
+        });
+    }
+
+    /**
+     * Cobrança vencida perto de parar os envios da conta, ou que já os parou (SendOverdueNotice): sino e e-mail, uma vez para cada.
+     */
+    public function overdueLimit(Payment $payment): void
+    {
+        NotificationCenter::safely(function () use ($payment) {
+            $account = $payment->account;
+            $paused = $account->pausedForDebt();
+            $until = $paused ? null : BillingService::lastDayToPay($payment);
+            if (! $paused && ! $until) {
+                return;
+            }
+            $admins = $this->admins($account);
+            [$value, $due] = [self::money((float) $payment->value), Dates::date($payment->due_date?->toDateString())];
+            $count = $account->payments()->where('status', 'overdue')->owed()->count();
+            $this->center->send($admins, 'billing.payment_overdue', ['value' => (float) $payment->value, 'due_date' => $payment->due_date?->toDateString(), 'until' => $until, 'paused' => $paused],
+                'payment', $payment->id, $paused ? "overdue-paused:{$account->id}:{$account->suspended_at->getTimestamp()}" : "overdue-limit:{$payment->id}:{$payment->overdue_warned_at?->getTimestamp()}", once: true);
+            $kept = 'Os documentos continuam disponíveis para ver e baixar, e quem já recebeu um envelope ainda pode assinar.';
+            $this->mail($admins, 'billing.payment_overdue', $paused ? 'Os envios da sua conta no '.config('app.name').' estão parados' : 'Pague até '.Dates::date($until).' para continuar enviando no '.config('app.name'),
+                $paused ? 'Os envios estão parados' : ($count > 1 ? 'Há cobranças vencidas' : 'Há uma cobrança vencida'), [
+                    'icon' => 'lembrete',
+                    'lead' => ($count > 1 ? "A conta {$account->name} tem {$count} cobranças vencidas. A mais antiga, de {$value}, venceu em {$due}. " : "A cobrança de {$value} da conta {$account->name} venceu em {$due}. ").($paused
+                        ? 'Por isso, o envio de envelopes está parado. Ele volta sozinho assim que você pagar'.($count > 1 ? ' todas' : '').'. '
+                        : 'Se você não pagar até '.Dates::date($until).', o envio de envelopes para no dia seguinte. ').$kept,
+                    'details' => array_values(array_filter([
+                        ['label' => 'Valor', 'value' => $value],
+                        ['label' => 'Vencimento', 'value' => (string) $due],
+                        $until ? ['label' => 'Pague até', 'value' => (string) Dates::date($until)] : null,
+                    ])),
+                    'note' => 'Se você já pagou, desconsidere este aviso: o boleto leva até 3 dias úteis para ser confirmado.',
+                    'button' => 'Ver a cobrança',
+                ]);
         });
     }
 
@@ -90,7 +140,7 @@ class AccountAlerts
             $until = $sub->trial_ends_at?->toDateString();
             $admins = $this->admins($account);
             $this->center->send($admins, 'billing.trial_ending', ['plan' => $plan?->name, 'until' => $until, 'fallback' => $fallback?->name], 'subscription', $sub->id, "trial-ending:{$sub->id}", once: true);
-            $after = $fallback ? 'Sem assinatura, a conta volta ao plano '.$fallback->name.' no dia seguinte.' : 'Sem assinatura, a conta é suspensa no dia seguinte e só volta contratando um plano.';
+            $after = $fallback ? 'Sem assinatura, a conta volta ao plano '.$fallback->name.' no dia seguinte.' : 'Sem assinatura, a conta para de enviar envelopes no dia seguinte, até contratar um plano; os documentos continuam disponíveis.';
             $this->mail($admins, 'billing.trial_ending', 'Seu teste grátis do '.config('app.name').' vai até '.Dates::date($until), 'Seu teste grátis está acabando', [
                 'icon' => 'lembrete',
                 'lead' => 'O teste grátis do plano '.$plan?->name.' da conta '.$account->name.' vai até '.Dates::date($until).'. Assine para continuar com os recursos do plano sem interrupção. '.$after,
@@ -114,7 +164,7 @@ class AccountAlerts
                 'icon' => 'lembrete',
                 'lead' => 'O teste grátis do plano '.$plan?->name.' da conta '.$account->name.' terminou. '.($fallback
                     ? 'A conta voltou ao plano '.$fallback->name.'. Para continuar com os recursos do '.$plan?->name.', assine em Plano e cobrança.'
-                    : 'A conta foi suspensa até contratar um plano: entre e contrate em Plano e cobrança. Seus envelopes, documentos e modelos continuam guardados.'),
+                    : 'O envio de envelopes está parado até você contratar um plano em Plano e cobrança. Seus envelopes, documentos e modelos continuam disponíveis.'),
                 'details' => $plan ? [['label' => 'Plano '.$plan->name, 'value' => self::price($plan)]] : [],
             ]);
         });
@@ -129,7 +179,7 @@ class AccountAlerts
             $this->center->send($admins, 'billing.free_ending', ['plan' => $account->plan?->name, 'until' => $until], 'account', $account->id, "free-ending:{$account->id}", once: true);
             $this->mail($admins, 'billing.free_ending', 'Seu período grátis no '.config('app.name').' vai até '.Dates::date($until), 'Seus dias grátis estão acabando', [
                 'icon' => 'lembrete',
-                'lead' => 'O plano '.$account->plan?->name.' da conta '.$account->name.' é grátis até '.Dates::date($until).' e não é renovado. Contrate um plano para continuar: sem um plano pago, a conta é suspensa no dia seguinte e só volta contratando um plano.',
+                'lead' => 'O plano '.$account->plan?->name.' da conta '.$account->name.' é grátis até '.Dates::date($until).' e não é renovado. Contrate um plano para continuar: sem um plano pago, o envio de envelopes para no dia seguinte. Seus documentos continuam disponíveis.',
                 'details' => [
                     ['label' => 'Plano', 'value' => (string) $account->plan?->name],
                     ['label' => 'Último dia grátis', 'value' => (string) Dates::date($until)],
@@ -138,15 +188,15 @@ class AccountAlerts
         });
     }
 
-    /** Período grátis encerrado e conta suspensa até contratar (FreePlanService::sweep): sino e e-mail. */
+    /** Período grátis encerrado e envios parados até contratar (FreePlanService::sweep): sino e e-mail. */
     public function freeEnded(Account $account): void
     {
         NotificationCenter::safely(function () use ($account) {
             $admins = $this->admins($account);
             $this->center->send($admins, 'billing.free_ended', ['plan' => $account->plan?->name], 'account', $account->id, "free-ended:{$account->id}", once: true);
-            $this->mail($admins, 'billing.free_ended', 'Sua conta no '.config('app.name').' foi suspensa', 'O período grátis terminou', [
+            $this->mail($admins, 'billing.free_ended', 'Os envios da sua conta no '.config('app.name').' estão parados', 'O período grátis terminou', [
                 'icon' => 'lembrete',
-                'lead' => 'Os dias grátis do plano '.$account->plan?->name.' da conta '.$account->name.' terminaram sem um plano pago, e a conta foi suspensa. Para reativá-la, entre e contrate um plano em Plano e cobrança: seus envelopes, documentos e modelos continuam guardados.',
+                'lead' => 'Os dias grátis do plano '.$account->plan?->name.' da conta '.$account->name.' terminaram sem um plano pago, e o envio de envelopes está parado. Para voltar a enviar, contrate um plano em Plano e cobrança. Seus envelopes, documentos e modelos continuam disponíveis.',
             ]);
         });
     }
@@ -165,7 +215,7 @@ class AccountAlerts
             $this->center->send($others, 'billing.plan_canceled', ['plan' => $plan?->name, 'until' => $until, 'by' => $by->name], 'subscription', $sub->id, 'plan-canceled:'.$sub->id.':'.$sub->canceled_at?->getTimestamp(), once: true);
             $after = $fallback
                 ? 'Depois dessa data, a conta vai para o plano '.$fallback->name.'.'
-                : 'Depois dessa data, a conta fica suspensa até contratar um plano. Seus envelopes, documentos e modelos continuam guardados.';
+                : 'Depois dessa data, o envio de envelopes para até você contratar um plano. Seus envelopes, documentos e modelos continuam disponíveis.';
             $this->mail($admins, 'billing.plan_canceled', 'Plano '.$plan?->name.' cancelado: acesso até '.Dates::date($until), 'Seu plano foi cancelado', [
                 'icon' => 'cancelado',
                 'lead' => $by->name.' cancelou o plano '.$plan?->name.' da conta '.$account->name.'. A cobrança recorrente já foi cancelada: nenhuma nova cobrança será feita. Você continua com o plano, com todos os recursos, até '.Dates::date($until).'. '.$after,
@@ -211,7 +261,7 @@ class AccountAlerts
             $until = $sub->ends_at?->toDateString();
             $admins = $this->admins($account);
             $this->center->send($admins, 'billing.plan_ending', ['plan' => $plan?->name, 'until' => $until, 'fallback' => $fallback?->name], 'subscription', $sub->id, 'plan-ending:'.$sub->id.':'.$sub->canceled_at?->getTimestamp(), once: true);
-            $after = $fallback ? 'Depois, a conta vai para o plano '.$fallback->name.'.' : 'Depois, a conta fica suspensa até contratar um plano.';
+            $after = $fallback ? 'Depois, a conta vai para o plano '.$fallback->name.'.' : 'Depois, o envio de envelopes para até você contratar um plano; os documentos continuam disponíveis.';
             $this->mail($admins, 'billing.plan_ending', 'Seu plano no '.config('app.name').' vai até '.Dates::date($until), 'Seu plano está acabando', [
                 'icon' => 'lembrete',
                 'lead' => 'O plano '.$plan?->name.' da conta '.$account->name.' foi cancelado e vai até '.Dates::date($until).', sem renovação. '.$after.' Para continuar com ele, clique em Desfazer cancelamento em Plano e cobrança: a renovação volta como antes.',
@@ -223,18 +273,18 @@ class AccountAlerts
         });
     }
 
-    /** Plano cancelado encerrado no fim do período pago (PlanCancellation::end): sino e e-mail. */
-    public function planEnded(Account $account, Subscription $sub, ?Plan $fallback): void
+    /** Plano cancelado encerrado no fim do período pago (PlanCancellation::end) ou pelo estorno (BillingService::endRefunded): sino e e-mail. */
+    public function planEnded(Account $account, Subscription $sub, ?Plan $fallback, bool $refunded = false): void
     {
-        NotificationCenter::safely(function () use ($account, $sub, $fallback) {
+        NotificationCenter::safely(function () use ($account, $sub, $fallback, $refunded) {
             $plan = $sub->plan;
             $admins = $this->admins($account);
-            $this->center->send($admins, 'billing.plan_ended', ['plan' => $plan?->name, 'fallback' => $fallback?->name], 'subscription', $sub->id, "plan-ended:{$sub->id}", once: true);
+            $this->center->send($admins, 'billing.plan_ended', ['plan' => $plan?->name, 'fallback' => $fallback?->name] + ($refunded ? ['refunded' => true] : []), 'subscription', $sub->id, "plan-ended:{$sub->id}", once: true);
             $this->mail($admins, 'billing.plan_ended', 'Seu plano no '.config('app.name').' terminou', 'Seu plano terminou', [
                 'icon' => 'lembrete',
-                'lead' => 'O período pago do plano cancelado '.$plan?->name.' da conta '.$account->name.' terminou. '.($fallback
+                'lead' => ($refunded ? 'O pagamento do plano '.$plan?->name.' da conta '.$account->name.' foi estornado, e o plano terminou. Nenhuma nova cobrança será feita. ' : 'O período pago do plano cancelado '.$plan?->name.' da conta '.$account->name.' terminou. ').($fallback
                     ? 'A conta foi para o plano '.$fallback->name.'. Para voltar aos recursos do '.$plan?->name.', contrate em Plano e cobrança.'
-                    : 'A conta foi suspensa até contratar um plano: entre e contrate em Plano e cobrança. Seus envelopes, documentos e modelos continuam guardados.'),
+                    : 'O envio de envelopes está parado até você contratar um plano em Plano e cobrança. Seus envelopes, documentos e modelos continuam disponíveis.'),
             ]);
         });
     }
@@ -257,14 +307,14 @@ class AccountAlerts
      */
     protected function mail(Collection $users, string $type, string $subject, string $heading, array $options): void
     {
-        $note = $options['note'] ?? null;
-        unset($options['note']);
+        [$note, $button] = [$options['note'] ?? null, $options['button'] ?? 'Ver planos'];
+        unset($options['note'], $options['button']);
         foreach ($users as $user) {
             if (! $user->email || ! NotificationCatalog::wants($user, $type, 'email')) {
                 continue;
             }
             try {
-                app(Notifier::class)->plain($user->email, $subject, $heading, [], 'Ver planos', route('settings.plan'), $note, $options);
+                app(Notifier::class)->plain($user->email, $subject, $heading, [], $button, route('settings.plan'), $note, $options);
             } catch (\Throwable $e) {
                 Log::warning('Falha ao mandar o e-mail do aviso da conta', ['type' => $type, 'user_id' => $user->id, 'error' => $e->getMessage()]);
             }

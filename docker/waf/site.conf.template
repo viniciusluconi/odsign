@@ -1,8 +1,28 @@
+# Entrar e criar nova senha, no site e nos apps, por endereço de quem acessa. É só contra rajada, com folga para um escritório
+# inteiro entrar de uma vez: as senhas e os códigos errados o app conta por rede e por pessoa (LoginAttempts, TwoFactor).
 map "$request_method:$uri" $login_client {
     default "";
-    ~^POST:/(login(/(codigo|sms))?|esqueci-senha(/whatsapp)?)/?$ $http_x_odsign_client;
+    ~^POST:/(login(/(codigo|sms|verificacao(/whatsapp)?))?|esqueci-senha(/(whatsapp|sms|codigo))?|google/vincular/(senha|sms|codigo))/?$ $http_x_odsign_client;
+    ~^POST:/api/app/auth/(login|google|apple|password/(code|reset)|two-factor(/whatsapp)?)/?$ $http_x_odsign_client;
 }
-limit_req_zone $login_client zone=login:1m rate=10r/m;
+limit_req_zone $login_client zone=login:1m rate=60r/m;
+map $uri $odsign_429_type {
+    default "text/html; charset=utf-8";
+    ~^/api/ "application/json";
+}
+map $uri $odsign_429_body {
+    default '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Muitas tentativas</title><h1>Muitas tentativas</h1><p>Espere um minuto e tente de novo.</p>';
+    ~^/api/ '{"message":"Muitas tentativas. Espere um minuto e tente de novo."}';
+}
+# Envio acima de client_max_body_size (413), como no nginx do host (docker/nginx/odsign-app.conf).
+map $uri $odsign_413_type {
+    default "text/html; charset=utf-8";
+    ~^/api/ "application/json";
+}
+map $uri $odsign_413_body {
+    default '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Arquivo grande demais</title><h1>Arquivo grande demais</h1><p>O envio passa de 30 MB. Escolha arquivos menores ou envie menos arquivos por vez.</p>';
+    ~^/api/ '{"message":"O envio passa de 30 MB. Escolha arquivos menores ou envie menos arquivos por vez."}';
+}
 log_format waf_safe '$time_iso8601 method=$request_method status=$status limit=$limit_req_status';
 server {
     listen 8080 default_server;
@@ -11,8 +31,21 @@ server {
     # O log de erro detalhado do ModSecurity pode incluir dados de formulários e links de assinatura.
     error_log /dev/stderr crit;
     client_max_body_size 30m;
+    error_page 413 @odsign_413;
+    location @odsign_413 {
+        default_type "";
+        add_header Content-Type $odsign_413_type always;
+        return 413 $odsign_413_body;
+    }
     limit_req_status 429;
-    limit_req zone=login burst=15 nodelay;
+    limit_req zone=login burst=120 nodelay;
+    error_page 429 @odsign_429;
+    location @odsign_429 {
+        default_type "";
+        add_header Content-Type $odsign_429_type always;
+        add_header Retry-After 60 always;
+        return 429 $odsign_429_body;
+    }
     modsecurity_rules 'SecRule REQUEST_HEADERS:X-ODSign-WAF-Check "@streq verify-block" "id:11001,phase:1,deny,status:403,nolog"';
 
     location / {
@@ -28,10 +61,13 @@ server {
         proxy_set_header X-ODSign-Client "";
         # Porta de origem posta pela borda (nginx do host ou Caddy), repassada ao app (RecordAccess).
         proxy_set_header X-ODSign-Client-Port $http_x_odsign_client_port;
+        # O que o app não usa não passa (bootstrap/app.php, trustProxies).
+        proxy_set_header X-Forwarded-Prefix "";
         proxy_set_header Forwarded "";
         proxy_set_header Proxy "";
         proxy_set_header Connection "";
-        proxy_buffering off;
+        # O processo do PHP entrega a resposta e segue para o próximo pedido; quem baixa numa internet lenta espera pelo nginx.
+        proxy_buffering on;
         proxy_read_timeout 300s;
     }
 }

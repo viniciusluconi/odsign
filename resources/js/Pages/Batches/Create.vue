@@ -9,6 +9,7 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import BatchPeople from '@/Components/Batches/BatchPeople.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -34,6 +35,8 @@ interface Preview {
     token: string;
     valid: number;
     invalid: number;
+    /** Linhas com aviso (iguais a outra da planilha). */
+    flagged: number;
     warnings: string[];
     remaining: number | null;
     rows: PreviewRow[];
@@ -53,14 +56,19 @@ const checking = ref(false);
 const sending = ref(false);
 const fileName = ref<string | null>(null);
 const preview = ref<Preview | null>(null);
-const onlyErrors = ref(false);
+const onlyIssues = ref(false);
 const saveContacts = ref(true);
 const SHOWN = 100;
 const TYPE_LABELS: Record<string, string> = { signer: 'Assina', in_person_signer: 'Assina presencialmente', cc: 'Recebe uma cópia', viewer: 'Só visualiza' };
 const CHANNEL: Record<string, string> = { email: 'e-mail', whatsapp: 'WhatsApp', sms: 'SMS' };
 
-const shownRows = computed(() => (preview.value?.rows ?? []).filter((r) => !onlyErrors.value || r.errors.length).slice(0, SHOWN));
-const hiddenRows = computed(() => Math.max(0, (preview.value?.rows ?? []).filter((r) => !onlyErrors.value || r.errors.length).length - SHOWN));
+const issues = (r: PreviewRow) => r.errors.length + r.warnings.length > 0;
+const filteredRows = computed(() => (preview.value?.rows ?? []).filter((r) => !onlyIssues.value || issues(r)));
+const shownRows = computed(() => filteredRows.value.slice(0, SHOWN));
+const hiddenRows = computed(() => Math.max(0, filteredRows.value.length - SHOWN));
+/** O filtro só aparece quando separa: há linhas com erro ou aviso e há linhas sem nada. */
+const canFilter = computed(() => !!preview.value && preview.value.rows.some(issues) && !preview.value.rows.every(issues));
+const issuesLabel = computed(() => ['Só as linhas com', [preview.value?.invalid && 'erro', preview.value?.flagged && 'aviso'].filter(Boolean).join(' ou ')].join(' '));
 const remainingNow = computed(() => preview.value?.remaining ?? props.remaining);
 const overLimit = computed(() => !!preview.value && remainingNow.value !== null && preview.value.valid > remainingNow.value);
 /** Acima do limite: o administrador vai a Plano e cobrança; os outros falam com ele. */
@@ -82,7 +90,7 @@ async function check(list: FileList | null) {
     fd.append('file', file);
     try {
         preview.value = await http<Preview>(route('batches.preview', props.template.id), 'POST', fd);
-        onlyErrors.value = preview.value.invalid > 0 && preview.value.valid === 0;
+        onlyIssues.value = false;
     } catch (e) {
         toast((e as Error).message, 'error');
         fileName.value = null;
@@ -119,7 +127,7 @@ function send() {
                 <!-- 1. Planilha do modelo -->
                 <UiCard title="1. Baixe a planilha do modelo" class="min-w-0">
                     <p class="text-sm text-on-surface-variant">A planilha já vem com as colunas deste modelo. Preencha uma linha por envelope, com até {{ maxRows }} linhas, e salve em CSV (no Excel: Salvar como › CSV UTF-8).</p>
-                    <div class="ods-list--bleed relative mt-4 overflow-x-auto">
+                    <UiTableScroll class="ods-list--bleed mt-4">
                         <table class="ods-table">
                             <thead><tr><th>Função</th><th class="hidden md:table-cell">Participação</th><th>O que preencher</th></tr></thead>
                             <tbody>
@@ -135,7 +143,7 @@ function send() {
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </UiTableScroll>
                     <p class="mt-3 text-xs text-on-surface-variant">Colunas opcionais: <b>Assunto</b> e <b>Mensagem</b>, para trocar o assunto e a mensagem do modelo em cada linha. Célula vazia mantém o que o modelo já tem.</p>
                     <template #footer>
                         <UiButton variant="secondary" external :href="route('batches.sample', template.id)"><Download :size="18" />Baixar planilha de exemplo (.csv)</UiButton>
@@ -160,35 +168,36 @@ function send() {
                 <div class="flex flex-wrap items-center gap-2">
                     <UiBadge tone="success">{{ preview.valid }} {{ preview.valid === 1 ? 'linha pronta' : 'linhas prontas' }}</UiBadge>
                     <UiBadge v-if="preview.invalid" tone="danger">{{ preview.invalid }} com erro</UiBadge>
-                    <UiSwitch v-if="preview.invalid && preview.valid" v-model="onlyErrors" class="ml-auto" label="Só as linhas com erro" />
+                    <UiBadge v-if="preview.flagged" tone="warning">{{ preview.flagged }} com aviso</UiBadge>
+                    <UiSwitch v-if="canFilter" v-model="onlyIssues" class="ml-auto" :label="issuesLabel" />
                 </div>
                 <UiAlert v-for="w in preview.warnings" :key="w" tone="info" class="mt-4">{{ w }}</UiAlert>
                 <UiAlert v-if="preview.invalid" tone="warning" class="mt-4">As linhas com erro ficam de fora. Corrija a planilha e envie de novo, ou siga só com as linhas prontas.</UiAlert>
                 <UiAlert v-if="overLimit" tone="danger" class="mt-4">
                     Seu plano permite mais {{ remainingNow }} {{ remainingNow === 1 ? 'envelope' : 'envelopes' }} neste mês, e há {{ preview.valid }} {{ preview.valid === 1 ? 'linha pronta' : 'linhas prontas' }}. Envie menos linhas<template v-if="admin"> ou mude de plano em <Link :href="route('settings.plan')" class="font-medium text-accent-600 hover:underline">Plano e cobrança</Link></template><template v-else> ou fale com o administrador da conta</template>.
                 </UiAlert>
-                <div class="ods-list--bleed relative mt-4 overflow-x-auto">
+                <UiTableScroll class="ods-list--bleed mt-4">
                     <table class="ods-table">
                         <thead><tr><th class="w-16">Linha</th><th class="max-md:pr-6 max-sm:pr-4">Pessoas</th><th class="hidden md:table-cell">Situação</th></tr></thead>
                         <tbody>
                             <tr v-for="r in shownRows" :key="r.line">
                                 <td>{{ r.line }}</td>
-                                <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4 md:w-auto md:max-w-none">
+                                <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4">
                                     <BatchPeople :people="r.people" />
                                     <p v-if="r.subject" class="truncate text-xs text-on-surface-variant">Assunto: {{ r.subject }}</p>
                                     <!-- Celular: erros e avisos da linha embaixo das pessoas (a coluna Situação fica escondida). -->
-                                    <ul v-if="r.errors.length" class="mt-1 space-y-0.5 text-xs text-danger-600 md:hidden"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
-                                    <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-on-surface-variant md:hidden">{{ w }}</p>
+                                    <ul v-if="r.errors.length" class="mt-1 space-y-0.5 text-xs break-words text-danger-600 md:hidden"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
+                                    <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs break-words text-on-surface-variant md:hidden">{{ w }}</p>
                                 </td>
                                 <td class="hidden md:table-cell">
                                     <UiBadge v-if="!r.errors.length" tone="success">Pronta</UiBadge>
-                                    <ul v-else class="space-y-0.5 text-xs text-danger-600"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
-                                    <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-on-surface-variant">{{ w }}</p>
+                                    <ul v-else class="w-56 space-y-0.5 text-xs break-words text-danger-600 xl:w-96"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
+                                    <p v-for="w in r.warnings" :key="w" class="mt-1 w-56 text-xs break-words text-on-surface-variant xl:w-96">{{ w }}</p>
                                 </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </UiTableScroll>
                 <p v-if="hiddenRows" class="mt-2 text-xs text-on-surface-variant">E mais {{ hiddenRows }} {{ hiddenRows === 1 ? 'linha' : 'linhas' }}, conferidas da mesma forma.</p>
                 <div class="mt-5"><UiCheckbox v-model="saveContacts" label="Adicionar as pessoas aos contatos" description="Quem ainda não está na agenda da conta entra nela no envio." /></div>
                 <template #footer>

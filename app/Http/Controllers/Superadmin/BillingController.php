@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\Integration;
 use App\Models\Payment;
 use App\Models\Plan;
+use App\Models\Setting;
 use App\Models\SmsMessage;
 use App\Models\Subscription;
 use App\Services\Billing\AsaasClient;
@@ -16,6 +17,7 @@ use App\Services\IntegrationConfigurator;
 use App\Services\Notifier;
 use App\Services\Sms\SmsService;
 use App\Support\Dates;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
@@ -41,11 +43,11 @@ class BillingController extends Controller
 
             return $query;
         };
-        $pq = $filtered()->with(['account:id,name,status,suspended_at,settings', 'subscription:id,status,plan_id', 'subscription.plan:id,name'])->latest('due_date');
+        $pq = $filtered()->with(['account:id,name,status,suspended_at,settings', 'subscription:id,status,plan_id', 'subscription.plan:id,name'])->latest('due_date')->latest('id');
         if ($st = $request->input('status')) {
             $pq->where('status', $st);
         }
-        $payments = $pq->paginate(25, ['*'], 'page')->withQueryString();
+        $payments = ListPage::of($pq);
         $subscriptions = $this->subscriptions($request);
         // Mês corrente no fuso de exibição (paid_at fica em UTC): o pagamento das 22h do dia 31 não entra no mês seguinte.
         $monthStart = now(Dates::tz())->startOfMonth()->utc();
@@ -56,7 +58,7 @@ class BillingController extends Controller
             'tab' => $tab,
             'payments' => [
                 'data' => collect($payments->items())->map(fn (Payment $p) => self::paymentRow($p)),
-                'meta' => ['current_page' => $payments->currentPage(), 'last_page' => $payments->lastPage(), 'total' => $payments->total(), 'per_page' => $payments->perPage()],
+                'meta' => ListPage::meta($payments),
             ],
             // Em vigor, pedidos aguardando pagamento e testes grátis (sem cobrança, até trial_ends_at), com busca e página.
             'subscriptions' => $subscriptions,
@@ -68,7 +70,7 @@ class BillingController extends Controller
             // Lembretes por SMS (antes do vencimento e em atraso): configuração e situação das ações de SMS.
             'reminders' => BillingReminders::settings() + (function () {
                 $sms = app(SmsService::class);
-                $month = now()->startOfMonth();
+                $month = Dates::monthStart();
 
                 return [
                     'sms_configured' => $sms->configured(),
@@ -140,18 +142,19 @@ class BillingController extends Controller
             default => $q,
         };
         $view = self::subView($request);
-        $page = $base()->where($scope($view))->with(['account:id,name', 'plan:id,name,cycle'])->latest()->paginate(25, ['*'], 'sub_page')->withQueryString();
+        $page = ListPage::of($base()->where($scope($view))->with(['account:id,name', 'plan:id,name,cycle'])->latest()->latest('id'), name: 'sub_page');
 
         return [
             'data' => collect($page->items())->map(fn (Subscription $s) => [
                 'id' => $s->id, 'account' => $s->account?->name, 'account_id' => $s->account_id, 'plan' => $s->plan?->name, 'plan_id' => $s->plan_id, 'status' => $s->status,
                 'status_label' => Subscription::STATUS_LABELS[$s->status] ?? $s->status, 'value' => (float) $s->value, 'discount' => (float) $s->discount,
                 'effective' => $s->effectiveValue(), 'courtesy' => $s->courtesy, 'billing_type' => $s->billing_type, 'next_due_date' => $s->next_due_date?->toDateString(), 'asaas' => (bool) $s->asaas_subscription_id,
+                'unconfirmed' => $s->status === 'pending' && ! $s->asaas_subscription_id,
                 'trial_ends_at' => $s->trial_ends_at?->toDateString(),
                 // Cancelada pelo cliente: sem renovação, com o plano até ends_at.
                 'canceled_at' => $s->canceled_at?->toIso8601String(), 'ends_at' => $s->ends_at?->toDateString(),
             ]),
-            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
+            'meta' => ListPage::meta($page),
             'counts' => ['all' => $base()->count()] + collect(self::SUB_VIEWS)->mapWithKeys(fn ($v) => [$v => $base()->where($scope($v))->count()])->all(),
         ];
     }
@@ -171,40 +174,49 @@ class BillingController extends Controller
             'id' => $p->id, 'account' => $account?->name, 'account_id' => $p->account_id, 'value' => (float) $p->value, 'due_date' => $p->due_date?->toDateString(),
             'status' => $p->status, 'status_label' => Payment::STATUS_LABELS[$p->status] ?? $p->status, 'billing_type' => $p->billing_type,
             'description' => $p->description, 'invoice_url' => $p->invoice_url, 'asaas' => (bool) $p->asaas_payment_id,
+            // Avulsa mandada ao Asaas e ainda sem resposta: não se sabe se ela existe lá.
+            'unconfirmed' => $p->isUnconfirmed(),
             'order_plan' => $p->subscription?->status === 'pending' ? $p->subscription->plan?->name : null,
-            'suspended_by_billing' => $account?->status === 'suspended' && $account->suspended_at
-                && $account->setting(BillingService::SUSPENSION_MARK) === $account->suspended_at->toIso8601String(),
+            'suspended_by_billing' => (bool) $account?->pausedForDebt(),
         ];
     }
 
     public function subscribe(Request $request, BillingService $billing)
     {
         $data = $request->validate([
-            'account_id' => ['required', 'exists:accounts,id'],
-            'plan_id' => ['required', 'exists:plans,id'],
-            'discount' => ['nullable', 'numeric', 'min:0'],
+            'account_id' => ['required', 'integer', 'exists:accounts,id'],
+            'plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'discount' => ['nullable', 'numeric', 'min:0', 'max:'.Plan::MAX_PRICE],
             'courtesy' => ['boolean'],
             'billing_type' => ['required', 'in:UNDEFINED,PIX,BOLETO,CREDIT_CARD'],
             'next_due_date' => ['required', 'date', 'after_or_equal:'.Dates::today()],
-        ]);
+        ], [], ['discount' => 'desconto', 'next_due_date' => 'próximo vencimento']);
+        $account = Account::findOrFail($data['account_id']);
+        $charging = Subscription::where('account_id', $account->id)->where('status', '<>', 'canceled')->whereNull('canceled_at')->whereNotNull('asaas_subscription_id')->exists();
         try {
-            $billing->subscribe(Account::findOrFail($data['account_id']), Plan::findOrFail($data['plan_id']), $data);
+            $billing->subscribe($account, Plan::findOrFail($data['plan_id']), $data);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Assinatura salva.');
+        return back()->with('success', 'Assinatura salva.'.self::offNote(! $charging || AsaasClient::fromConfig()->configured(), 'a assinatura anterior continua cobrando lá até você ligar.'));
+    }
+
+    /** Integração desligada e algo daqui no Asaas: a equipe lê que lá nada mudou ainda. */
+    protected static function offNote(bool $done, string $text): string
+    {
+        return $done ? '' : ' A integração Asaas está desligada: '.$text;
     }
 
     public function oneOff(Request $request, BillingService $billing)
     {
         $data = $request->validate([
-            'account_id' => ['required', 'exists:accounts,id'],
-            'value' => ['required', 'numeric', 'min:1'],
+            'account_id' => ['required', 'integer', 'exists:accounts,id'],
+            'value' => ['required', 'numeric', 'min:1', 'max:'.Plan::MAX_PRICE],
             'due_date' => ['required', 'date', 'after_or_equal:'.Dates::today()],
             'description' => ['required', 'string', 'max:200'],
             'billing_type' => ['required', 'in:UNDEFINED,PIX,BOLETO,CREDIT_CARD'],
-        ]);
+        ], [], ['value' => 'valor', 'due_date' => 'vencimento']);
         try {
             $billing->oneOff(Account::findOrFail($data['account_id']), (float) $data['value'], $data['due_date'], $data['description'], $data['billing_type']);
         } catch (\RuntimeException $e) {
@@ -217,23 +229,23 @@ class BillingController extends Controller
     public function cancel(Payment $payment, BillingService $billing)
     {
         try {
-            $billing->cancelPayment($payment);
+            $done = $billing->cancelPayment($payment);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Cobrança cancelada.');
+        return back()->with('success', 'Cobrança cancelada.'.self::offNote($done, 'o link de pagamento segue valendo lá até você ligar.'));
     }
 
     public function markPaid(Payment $payment, BillingService $billing)
     {
         try {
-            $billing->markPaid($payment);
+            $done = $billing->markPaid($payment);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Cobrança marcada como paga.');
+        return back()->with('success', 'Cobrança marcada como paga.'.self::offNote($done, 'lá ela segue em aberto. Dê baixa nela também no painel do Asaas.'));
     }
 
     public function resendLink(Payment $payment, Notifier $notifier)
@@ -262,7 +274,7 @@ class BillingController extends Controller
         $i->save();
         app(IntegrationConfigurator::class)->apply();
 
-        return back()->with('success', $data['overdue_days'] ? "Suspensão automática após {$data['overdue_days']} dias de atraso." : 'Suspensão automática desligada.');
+        return back()->with('success', $data['overdue_days'] ? "Os envios param após {$data['overdue_days']} dias de atraso." : 'Os envios não param mais por atraso.');
     }
 
     public function reminders(Request $request)
@@ -281,7 +293,7 @@ class BillingController extends Controller
         if ($data['overdue_enabled'] && empty($data['overdue_days'])) {
             return back()->withErrors(['overdue_days' => 'Escolha ao menos um dia de atraso.']);
         }
-        BillingReminders::save(['before_enabled' => $data['before_enabled'], 'before_days' => array_map('intval', $data['before_days'] ?? []), 'overdue_enabled' => $data['overdue_enabled'], 'overdue_days' => array_map('intval', $data['overdue_days'] ?? [])]);
+        Setting::logged('Cobranças › Lembretes por SMS', fn () => BillingReminders::save(['before_enabled' => $data['before_enabled'], 'before_days' => array_map('intval', $data['before_days'] ?? []), 'overdue_enabled' => $data['overdue_enabled'], 'overdue_days' => array_map('intval', $data['overdue_days'] ?? [])]));
 
         return back()->with('success', 'Lembretes por SMS salvos.');
     }

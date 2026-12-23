@@ -38,7 +38,7 @@ class SuperadminTest extends TestCase
         $this->put(route('superadmin.accounts.update', $acc), ['name' => 'Cliente SA 2', 'plan_id' => $plan->id, 'custom_limits' => ['max_users' => 3]])->assertSessionHas('success');
         $this->assertSame(3, $acc->fresh()->limit('max_users'));
 
-        $this->post(route('superadmin.accounts.status', $acc));
+        $this->post(route('superadmin.accounts.status', $acc), ['status' => 'suspended']);
         $this->assertSame('suspended', $acc->fresh()->status);
 
         $this->get(route('superadmin.accounts.show', $acc))->assertOk();
@@ -118,11 +118,13 @@ class SuperadminTest extends TestCase
         $this->postJson(route('webhooks.asaas'), ['event' => 'PAYMENT_OVERDUE', 'payment' => ['id' => 'pay_abc', 'value' => 40, 'dueDate' => now()->subDays(10)->toDateString()]], ['asaas-access-token' => 'tok-123'])->assertOk();
         $this->assertSame('overdue', $p2->fresh()->status);
 
-        // Suspensão automática após N dias (0 desliga)
-        config(['services.asaas.overdue_days' => 0]);
+        // Suspensão automática após N dias (0 desliga), com a cobrança conferida no Asaas
+        Http::fake(['*/payments/pay_abc' => Http::response(['id' => 'pay_abc', 'status' => 'OVERDUE', 'value' => 40])]);
+        config(['services.asaas.key' => 'k', 'services.asaas.environment' => 'sandbox', 'services.asaas.overdue_days' => 0]);
         $this->artisan('billing:suspend-overdue');
         $this->assertSame('active', $acc->fresh()->status);
         config(['services.asaas.overdue_days' => 5]);
+        Payment::query()->update(['overdue_warned_at' => now()->subDays(3)]); // o aviso sai antes (AccountPausedTest)
         $this->artisan('billing:suspend-overdue');
         $this->assertSame('suspended', $acc->fresh()->status);
 
@@ -170,7 +172,16 @@ class SuperadminTest extends TestCase
         $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->has('system.errors', 0));
         $this->assertDatabaseHas('activity_log', ['action' => 'system_clear-errors']);
 
-        @unlink($dir.'/logs/laravel.log');
+        // Com um arquivo por dia (LOG_STACK=daily), os mais novos primeiro, e limpar esvazia todos.
+        foreach (['2026-01-02' => 'Ontem', '2026-01-03' => 'Hoje'] as $day => $message) {
+            file_put_contents($files[] = "{$dir}/logs/laravel-{$day}.log", "[{$day} 10:00:00] testing.ERROR: {$message}\n");
+            touch(end($files), strtotime($day));
+        }
+        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->where('system.errors.0.message', 'Hoje')->where('system.errors.1.message', 'Ontem'));
+        $this->delete(route('superadmin.system.errors.clear'));
+        $this->assertSame('', implode('', array_map('file_get_contents', $files)));
+
+        array_map('unlink', [...$files, $dir.'/logs/laravel.log']);
         @rmdir($dir.'/logs');
         @rmdir($dir);
     }
@@ -385,7 +396,7 @@ class SuperadminTest extends TestCase
     public function test_user_profile_and_feature_overrides(): void
     {
         $u = User::factory()->create();
-        $this->get(route('superadmin.users.show', $u))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Users/Show')->has('stats.sessions')->has('features')->has('activity'));
+        $this->get(route('superadmin.users.show', $u))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Users/Show')->has('stats.sessions')->has('featureRows')->has('activity'));
         $this->put(route('superadmin.users.features', $u), ['features' => ['webhooks' => 'off']])->assertSessionHas('success');
         $this->assertFalse(feature('webhooks', $u->fresh()));
 

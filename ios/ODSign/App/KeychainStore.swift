@@ -44,6 +44,23 @@ struct KeychainStore {
     }
 }
 
+/// As sessões que já saíram deste aparelho e faltam encerrar no servidor, com as mesmas regras.
+struct EndedSessionsStore {
+    private let keychain = KeychainStore(account: "ended-sessions")
+
+    func load() -> [EndedSession] {
+        keychain.read().flatMap { try? JSONDecoder().decode([EndedSession].self, from: Data($0.utf8)) } ?? []
+    }
+
+    func save(_ sessions: [EndedSession]) {
+        if !sessions.isEmpty, let data = try? JSONEncoder().encode(sessions), let text = String(data: data, encoding: .utf8) {
+            keychain.save(text)
+        } else {
+            keychain.delete()
+        }
+    }
+}
+
 /// Sessão do Firebase do aparelho (Fase 3, docs/integracoes/firebase-auth.md) no Keychain, ao lado do token do aparelho,
 /// com as mesmas regras (só neste aparelho). O cliente da API lê a cada chamada: guarda em memória depois de ler.
 final class FirebaseKeychainStore: FirebaseSessionStoring, @unchecked Sendable {

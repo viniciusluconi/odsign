@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -48,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
@@ -55,17 +58,24 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import br.com.odsign.app.design.Icon
 import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.app.ui.theme.tabular
+import br.com.odsign.core.domain.OneTimeCode
+import br.com.odsign.core.domain.PhoneNumber
 import kotlinx.coroutines.delay
 
 /**
@@ -137,16 +147,57 @@ fun OdsTextField(
             else -> null
         },
         shape = MaterialTheme.shapes.extraSmall,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = c.accent,
-            unfocusedBorderColor = c.outline,
-            focusedLabelColor = c.accent,
-            cursorColor = c.accent,
-            focusedContainerColor = c.card,
-            unfocusedContainerColor = c.card,
-            disabledContainerColor = c.card,
-            errorContainerColor = c.card,
-        ),
+        colors = fieldColors(),
+    )
+}
+
+@Composable
+private fun fieldColors() = Ods.colors.let { c ->
+    OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = c.accent,
+        unfocusedBorderColor = c.outline,
+        focusedLabelColor = c.accent,
+        cursorColor = c.accent,
+        focusedContainerColor = c.card,
+        unfocusedContainerColor = c.card,
+        disabledContainerColor = c.card,
+        errorContainerColor = c.card,
+    )
+}
+
+/**
+ * O celular com a máscara. O cursor fica atrás dos mesmos algarismos, e não na posição de antes: com ele parado, 11987654321
+ * digitado virava (19) 65431-2781.
+ */
+@Composable
+fun PhoneField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    imeAction: ImeAction = ImeAction.Default,
+    testTag: String? = null,
+) {
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    // O valor mudou por fora (um contato escolhido): o cursor vai para o fim.
+    val shown = if (field.text == value) field else TextFieldValue(value, TextRange(value.length))
+    OutlinedTextField(
+        value = shown,
+        onValueChange = { typed ->
+            val masked = PhoneNumber.typing(typed.text, typed.selection.end, shown.text)
+            field = if (masked.text == typed.text) typed else TextFieldValue(masked.text, TextRange(masked.cursor))
+            if (masked.text != value) onValueChange(masked.text)
+        },
+        modifier = modifier.fillMaxWidth().tagged(testTag),
+        label = { Text(label) },
+        supportingText = error?.let { { Text(it) } },
+        isError = error != null,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = imeAction),
+        shape = MaterialTheme.shapes.extraSmall,
+        colors = fieldColors(),
     )
 }
 
@@ -209,11 +260,36 @@ fun SwitchRow(text: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit
     }
 }
 
-/** Uma escolha entre poucas (forma de envio): botões segmentados do M3 em outline-control, o escolhido no contêiner. */
+/**
+ * Uma escolha entre poucas (forma de envio): botões segmentados do M3 em outline-control, o escolhido no contêiner. Quando os
+ * nomes não cabem (celular estreito ou letra grande), primeiro saem os ícones; se ainda não couberem, vira uma lista.
+ */
 @Composable
 fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, icons: List<String?>? = null) {
     val c = Ods.colors
-    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val widest = with(LocalDensity.current) { options.maxOf { measurer.measure(it, style, maxLines = 1).size.width }.toDp() }
+        val room = maxWidth / options.size
+        when {
+            // O ícone de 18, os 8 até o texto e 4 de cada lado.
+            widest + 34.dp <= room -> Segments(options, selected, onSelect, icons, check = true)
+            widest + 24.dp <= room -> Segments(options, selected, onSelect, icons = null, check = false)
+            else -> Column(Modifier.clip(MaterialTheme.shapes.medium).border(1.dp, c.outlineControl, MaterialTheme.shapes.medium)) {
+                options.forEachIndexed { index, option ->
+                    if (index > 0) ListDivider()
+                    RadioRow(option, null, index == selected, { onSelect(index) }, icon = icons?.getOrNull(index))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit, icons: List<String?>?, check: Boolean) {
+    val c = Ods.colors
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, option ->
             SegmentedButton(
                 selected = index == selected,
@@ -229,7 +305,7 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
                 ),
                 icon = {
                     val icon = icons?.getOrNull(index)
-                    if (index == selected) {
+                    if (index == selected && check) {
                         Icon("Check", size = 18.dp)
                     } else if (icon != null) {
                         Icon(icon, size = 18.dp)
@@ -293,7 +369,12 @@ fun SearchPill(value: String, onValueChange: (String) -> Unit, placeholder: Stri
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, maxLines = 1)
+                    if (value.isEmpty()) {
+                        Text(
+                            placeholder, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 16.sp, stepSize = 0.5.sp),
+                        )
+                    }
                     inner()
                 }
                 if (value.isNotEmpty() && onClear != null) {
@@ -341,8 +422,8 @@ fun CodeBoxes(
     val label = "Código de $length dígitos"
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BasicTextField(
-            value = value,
-            onValueChange = { onValueChange(it.filter(Char::isDigit).take(length)) },
+            value = TextFieldValue(value, TextRange(value.length)),
+            onValueChange = { typed -> OneTimeCode.typed(typed.text, value, length).let { if (it != value) onValueChange(it) } },
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }

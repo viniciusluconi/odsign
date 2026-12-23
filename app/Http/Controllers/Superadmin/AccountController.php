@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\Superadmin\Concerns\AppliesFeatureOverrides;
 use App\Http\Controllers\Superadmin\Concerns\CustomersShell;
 use App\Http\Controllers\Superadmin\Concerns\ExplainsFeatures;
@@ -22,9 +23,12 @@ use App\Services\PhoneVerification;
 use App\Services\Superadmin\AccountSignals;
 use App\Support\Dates;
 use App\Support\EnvelopeQuota;
+use App\Support\ListPage;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
+use App\Support\TaxId;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +44,7 @@ class AccountController extends Controller
 
     public function index(Request $request, AccountSignals $signals): Response
     {
-        $monthStart = now()->startOfMonth();
+        $monthStart = Dates::monthStart();
         $q = Account::with(['plan', 'subscription'])->withCount('users')
             ->withMax('users as last_activity_at', 'last_login_at')
             ->withCount(['envelopes as envelopes_month' => fn ($e) => $e->withoutGlobalScopes()->where('is_template', false)->where('sent_at', '>=', $monthStart)]);
@@ -56,17 +60,18 @@ class AccountController extends Controller
         if (($s = trim((string) $request->input('q'))) !== '') {
             SearchController::accountQuery(mb_substr($s, 0, 100), true, $q);
         }
-        if ($plan = $request->input('plan')) {
+        if ($plan = $request->integer('plan')) {
             $q->where('plan_id', $plan);
         }
         $sort = $request->input('sort', 'recent');
         match ($sort) {
             'name' => $q->orderBy('name'),
             'users' => $q->orderByDesc('users_count'),
-            'activity' => $q->orderByDesc('last_activity_at'),
+            // Quem nunca teve atividade fica no fim. Só o PostgreSQL começaria pelos vazios, e o MySQL não conhece o NULLS LAST.
+            'activity' => $q->orderByRaw('last_activity_at desc'.(DB::connection()->getDriverName() === 'pgsql' ? ' nulls last' : '')),
             default => $q->latest(),
         };
-        $page = $q->paginate(25)->withQueryString();
+        $page = ListPage::of($q->latest('id'));
 
         return Inertia::render('Superadmin/Customers/Index', $this->shell($request) + [
             'tab' => 'accounts',
@@ -78,7 +83,7 @@ class AccountController extends Controller
                     'custom_limits' => $a->custom_limits ?? (object) [], 'created_at' => $a->created_at?->toIso8601String(),
                     'situation' => AccountSignals::situation($a),
                 ]),
-                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
+                'meta' => ListPage::meta($page),
             ],
             'plans' => Plan::orderBy('name')->get(['id', 'name']),
             'filters' => ['q' => $request->input('q', ''), 'view' => $view, 'plan' => $request->input('plan'), 'sort' => $sort],
@@ -99,7 +104,7 @@ class AccountController extends Controller
         $sentMonth = EnvelopeQuota::sentThisMonth($account->id);
         $sentTotal = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->count();
         $storageBytes = DB::table('documents')->join('envelopes', 'envelopes.id', '=', 'documents.envelope_id')->where('envelopes.account_id', $account->id)->sum('documents.size');
-        $users = User::query()->where('account_id', $account->id)->orderByDesc('role')->orderBy('name')->get();
+        $users = User::query()->where('account_id', $account->id)->orderByDesc('role')->orderBy('name')->get()->each->setRelation('account', $account);
         $admin = $users->first(fn ($u) => $u->role === 'admin' && ! $u->is_superadmin && $u->status === 'active');
         $sub = $account->subscription;
         $billing = feature('superadmin.billing', $me);
@@ -131,7 +136,7 @@ class AccountController extends Controller
                 // Suspensa aguardando um plano pago (fim dos dias grátis ou do teste): reativa ao contratar.
                 'awaiting_plan' => $account->awaitingPlan(),
                 'admin_id' => $admin?->id,
-                'admin' => $admin ? ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email] : null,
+                'admin' => $admin ? ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email, 'refusal' => ImpersonationController::refusal($admin)] : null,
                 // Cadastro público: campanha (UTM) e endereço de onde a pessoa veio (SignupOrigin), para medir anúncios.
                 'signup_origin' => SignupOrigin::label($account->settings['signup']['origin'] ?? null),
             ],
@@ -149,11 +154,12 @@ class AccountController extends Controller
             ],
             'users' => $users->map(fn (User $u) => [
                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'phone_verified' => (bool) $u->phone_verified_at, 'avatar_url' => $u->avatarUrl(), 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,
-                'account_id' => $u->account_id, 'last_login_at' => $u->last_login_at?->toIso8601String(),
+                'account_id' => $u->account_id, 'last_login_at' => $u->last_login_at?->toIso8601String(), 'impersonate_refusal' => ImpersonationController::refusal($u),
             ]),
             'payments' => $account->payments->map(fn (Payment $p) => BillingController::paymentRow($p->setRelation('account', $account))),
             // Por que cada funcionalidade vale o que vale para a conta (ajuste da conta, plano ou padrão global).
-            'features' => $this->featureRows($account, $features),
+            // Nunca `features`: a página trocaria a prop compartilhada, e o menu do membro mostraria todos os módulos.
+            'featureRows' => $this->featureRows($account, $features),
             'activity' => $activity->map(fn ($l) => $this->activityRow($l)),
             // Linha do tempo única: o log e as cobranças da conta.
             'timeline' => $this->timeline($account, $activity),
@@ -232,47 +238,64 @@ class AccountController extends Controller
         return back()->with('success', 'Dias grátis estendidos até '.Dates::date($until).($reactivate ? '; a conta voltou a funcionar.' : '.'));
     }
 
-    protected function rules(?Account $account = null): array
+    /** @return array<string, string> os limites próprios com o nome da tela, nas mensagens de erro */
+    protected static function limitNames(): array
+    {
+        return Arr::prependKeysWith(Plan::LIMITS, 'custom_limits.');
+    }
+
+    protected function rules(): array
     {
         return [
             'name' => ['required', 'string', 'max:150'],
-            'document' => ['nullable', 'string', 'max:20'],
-            'email' => ['nullable', 'email', 'max:190'],
-            'plan_id' => ['nullable', 'exists:plans,id'],
-            'status' => ['nullable', 'in:active,suspended'],
+            'document' => ['nullable', 'string', 'max:30', TaxId::rule()],
+            'email' => ['nullable', 'email:filter', 'max:190'],
+            'plan_id' => ['nullable', 'integer', 'exists:plans,id'],
             'custom_limits' => ['nullable', 'array'],
-            'custom_limits.max_users' => ['nullable', 'integer', 'min:0'],
-            'custom_limits.max_envelopes_month' => ['nullable', 'integer', 'min:0'],
-            'custom_limits.max_whatsapp_month' => ['nullable', 'integer', 'min:0'],
-            'custom_limits.max_sms_month' => ['nullable', 'integer', 'min:0'],
+            ...Arr::prependKeysWith(array_fill_keys(array_keys(Plan::LIMITS), ['nullable', 'integer', 'min:0', 'max:'.Plan::MAX_LIMIT]), 'custom_limits.'),
             'features' => ['nullable', 'array'],
         ];
     }
 
     public function store(Request $request)
     {
+        $request->filled('admin_email') && $request->merge(['admin_email' => $request->string('admin_email', '', true)->trim()->lower()->value()]);
         $data = $request->validate($this->rules() + [
             'admin_name' => ['nullable', 'string', 'max:150'],
-            'admin_email' => ['nullable', 'required_with:admin_name', 'email', 'unique:users,email'],
+            'admin_email' => ['nullable', 'required_with:admin_name', 'email:filter', 'max:190', 'unique:users,email'],
             'admin_password' => ['nullable', 'required_with:admin_email', Password::defaults()],
             // Celular do administrador: exigido quando a confirmação pelo WhatsApp é obrigatória para usar o app.
             'admin_phone' => ['nullable', app(PhoneVerification::class)->required() ? 'required_with:admin_email' : 'nullable', 'string', 'max:30', Phone::rule()],
-        ], [], ['admin_phone' => 'celular do administrador']);
+        ], [], self::limitNames() + ['admin_phone' => 'celular do administrador']);
         DB::transaction(function () use ($data) {
+            $data['document'] = filled($data['document'] ?? null) ? TaxId::format($data['document']) : null;
             $account = Account::create(collect($data)->only(['name', 'document', 'email', 'plan_id', 'custom_limits'])->all() + ['status' => 'active']);
             if (! empty($data['admin_email'])) {
-                User::create(['account_id' => $account->id, 'name' => $data['admin_name'] ?: $data['admin_email'], 'email' => $data['admin_email'], 'phone' => $data['admin_phone'] ?? null, 'password' => $data['admin_password'], 'role' => 'admin', 'status' => 'active', 'email_verified_at' => now()]);
+                User::create(['account_id' => $account->id, 'name' => $data['admin_name'] ?: $data['admin_email'], 'email' => $data['admin_email'], 'phone' => Phone::normalize($data['admin_phone'] ?? null), 'password' => $data['admin_password'], 'role' => 'admin', 'status' => 'active', 'email_verified_at' => now()]);
             }
         });
 
         return back()->with('success', 'Conta criada.');
     }
 
+    /**
+     * Cadastro, limites próprios e funcionalidades da conta: só o que veio no pedido. O plano muda só pela assinatura
+     * (BillingController::subscribe) e a situação, por Suspender e Reativar.
+     */
     public function update(Request $request, Account $account, FeatureManager $features)
     {
-        $data = $request->validate($this->rules($account));
-        $limits = collect($data['custom_limits'] ?? [])->filter(fn ($v) => $v !== null && $v !== '')->all();
-        $account->update(collect($data)->only(['name', 'document', 'email', 'plan_id'])->all() + ['custom_limits' => $limits ?: null] + (isset($data['status']) ? ['status' => $data['status']] : []));
+        // O CPF ou CNPJ errado que já estava na conta não impede de mudar o resto: só o que muda é conferido.
+        $same = TaxId::normalize($request->string('document')->value()) === TaxId::normalize($account->document);
+        $rules = ($same ? ['document' => ['nullable', 'string', 'max:30']] : []) + $this->rules();
+        $data = $request->validate(['name' => ['sometimes', 'required', 'string', 'max:150']] + collect($rules)->except('plan_id')->all(), [], self::limitNames());
+        $changes = collect($data)->only(['name', 'document', 'email'])->all();
+        if (! $same && filled($changes['document'] ?? null)) {
+            $changes['document'] = TaxId::format($changes['document']);
+        }
+        if ($request->has('custom_limits')) {
+            $changes['custom_limits'] = collect($data['custom_limits'] ?? [])->filter(fn ($v) => $v !== null && $v !== '')->all() ?: null;
+        }
+        $account->update($changes);
 
         // Só as funcionalidades do app: um ajuste de conta num módulo do Superadmin (`superadmin.*`) valeria para a equipe
         // inteira da conta da operação.
@@ -284,44 +307,70 @@ class AccountController extends Controller
         return back()->with('success', 'Conta atualizada.');
     }
 
-    public function toggleStatus(Account $account)
+    /**
+     * Suspender ou Reativar, conforme a situação que a tela mostrava: numa página aberta há tempo, o botão nunca faz o
+     * contrário do que diz.
+     */
+    public function setStatus(Request $request, Account $account)
     {
-        $suspend = $account->status === 'active';
-        $account->update(['status' => $suspend ? 'suspended' : 'active', 'suspended_at' => $suspend ? now() : null]);
+        $to = $request->input('status');
+        if (! in_array($to, ['active', 'suspended'], true)) {
+            return back()->with('error', 'Nada mudou: recarregue a página e tente de novo.');
+        }
+        // Quem já está assim não muda: a suspensa por atraso enquanto a página estava aberta ainda volta quando pagar.
+        if ($account->status === $to) {
+            return back()->with('success', $to === 'active' ? 'A conta já estava ativa.' : ($account->sendingPaused() ? 'Os envios da conta já estavam parados · ' : 'A conta já estava suspensa · ').AccountSignals::suspensionReason($account));
+        }
+        $account->setStatusByTeam($to === 'active');
 
-        return back()->with('success', $suspend ? 'Conta suspensa.' : 'Conta reativada.');
+        return back()->with('success', $to === 'active' ? 'Conta reativada.' : 'Conta suspensa.');
     }
 
     /** Exclusão definitiva da conta, com tudo o que é dela (Erasure::account). */
     public function destroy(Request $request, Account $account, Erasure $erasure)
     {
         abort_if($account->id === $request->user()->account_id, 422, 'Você não pode excluir a sua própria conta.');
-        $erasure->account($account);
+        try {
+            $erasure->account($account);
+        } catch (ValidationException $e) {
+            return back()->with('error', "A conta {$account->name} não foi excluída. ".$e->validator->errors()->first());
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with('error', "A conta {$account->name} não foi excluída por uma falha, e nada dela foi apagado. Tente de novo em alguns minutos.");
+        }
 
         return redirect()->route('superadmin.accounts.index')->with('success', "Conta {$account->name} excluída.");
     }
 
     public function bulk(Request $request, Erasure $erasure)
     {
-        $data = $request->validate(['action' => ['required', Rule::in(['suspend', 'activate', 'delete'])], 'ids' => ['required', 'array']]);
+        $data = $request->validate(['action' => ['required', Rule::in(['suspend', 'activate', 'delete'])], 'ids' => ['required', 'array'], 'ids.*' => ['integer']]);
         $ids = collect($data['ids'])->reject(fn ($id) => (int) $id === $request->user()->account_id);
         $q = Account::query()->whereIn('id', $ids);
         $n = 0;
-        $skipped = 0;
+        $refused = [];
+        $failed = 0;
         foreach ($q->get() as $a) {
             try {
                 match ($data['action']) {
-                    'suspend' => $a->update(['status' => 'suspended', 'suspended_at' => now()]),
-                    'activate' => $a->update(['status' => 'active', 'suspended_at' => null]),
+                    'suspend' => $a->setStatusByTeam(false),
+                    'activate' => $a->setStatusByTeam(true),
                     'delete' => $erasure->account($a),
                 };
                 $n++;
-            } catch (ValidationException) {
-                $skipped++;
+            } catch (ValidationException $e) {
+                $refused[] = "{$a->name}: ".$e->validator->errors()->first();
+            } catch (\Throwable $e) {
+                // Uma conta que falha não para as outras, e continua inteira.
+                report($e);
+                $failed++;
             }
         }
         $msg = $data['action'] === 'delete' ? "{$n} conta(s) excluída(s)." : "{$n} conta(s) atualizada(s).";
+        // O motivo das três primeiras: a mensagem precisa caber na tela.
+        $msg .= $refused ? ' '.count($refused).' não foi(ram) excluída(s). '.implode(' ', array_slice($refused, 0, 3)) : '';
 
-        return back()->with('success', $msg.($skipped ? " {$skipped} com superadmins não foi(ram) excluída(s)." : ''));
+        return back()->with($failed || $refused ? 'error' : 'success', $msg.($failed ? " {$failed} não mudou(aram) por uma falha: tente de novo em alguns minutos." : ''));
     }
 }

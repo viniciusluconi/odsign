@@ -56,7 +56,7 @@ class FirebaseSessionController extends Controller
         } catch (FirebaseUnavailable) {
             return response()->json(['message' => 'Não foi possível falar com o servidor. Tente de novo.'], 503);
         }
-        if (! $session || $session['uid'] !== $token->firebase_uid || ! $token->user->canSignIn()) {
+        if (! $session || $session['uid'] !== $token->firebase_uid || ! $token->user->isActive()) {
             return response()->json(['message' => 'Sua sessão terminou. Entre de novo.', 'code' => 'firebase_session'], 401);
         }
         unset($session['uid']);

@@ -12,8 +12,10 @@ use App\Models\Recipient;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappSigning as SigningRecord;
 use App\Services\AuditLogger;
+use App\Services\CompletionService;
 use App\Services\FeatureManager;
 use App\Services\Identity\IdDocumentService;
+use App\Services\Notifications\QueuedNotices;
 use App\Services\SignerAttachments;
 use App\Services\SigningService;
 use App\Services\Storage\DocumentStorage;
@@ -33,7 +35,7 @@ use Illuminate\Validation\ValidationException;
  * 1. Na vez do signatário, o modelo signing_whatsapp leva o PDF no cabeçalho (o SHA-256 do arquivo exato fica gravado
  *    antes do envio) e os botões Assinar e Recusar.
  * 2. O clique chega pelo webhook e é casado pelo context.id com a nossa mensagem (nunca pelo número: com o nome de
- *    usuário do WhatsApp, a Meta pode mandar só o identificador por empresa).
+ *    usuário do WhatsApp, a Meta pode mandar só o identificador por empresa), que precisa ter ido ao celular atual da pessoa.
  * 3. Assinar abre o Flow de confirmação (CPF e "Li o documento e concordo"); a resposta do Flow conclui pela mesma rotina
  *    da página (SigningService::finish). Recusar oferece três motivos em botões e recusa pela rotina de sempre.
  * 4. Na conclusão, o PDF assinado volta na conversa (signing_whatsapp_signed).
@@ -122,24 +124,41 @@ class WhatsAppSigning
     /**
      * Convite (e lembrete ou reenvio) de quem assina pelo WhatsApp, no lugar do convite com link. Em segundo plano: subir
      * o PDF à Meta leva alguns segundos. $token: o link pessoal, usado só se o pedido não puder sair (convite de reserva).
+     * $notice: o que o aviso é (QueuedNotices).
      */
-    public function request(Envelope $e, Recipient $r, string $token, ?string $audit = null): void
+    public function request(Envelope $e, Recipient $r, string $token, string $notice): void
     {
         if (! $r->phone || $e->is_template) {
             return;
         }
-        SendWhatsAppSigningDocument::dispatch('request', $r->id, $token, $audit);
+        SendWhatsAppSigningDocument::dispatch('request', $r->id, $token, $notice);
+    }
+
+    /** O pedido com o PDF pode sair desta conta? Senão, vai o convite com o link pessoal. */
+    public function usable(?Account $account): bool
+    {
+        return $this->whatsapp->ready('signing_whatsapp') && app(FeatureManager::class)->enabledForAccount('whatsapp_signing', $account);
     }
 
     /** Envia o pedido com o PDF (job). Sem o modo pronto ou com erro da Meta, cai para o convite com o link pessoal. */
-    public function deliverRequest(Recipient $r, string $token, ?string $audit, bool $retry = false): void
+    public function deliverRequest(Recipient $r, string $token, ?string $notice, bool $retry = false): void
     {
+        $notices = app(QueuedNotices::class);
         $e = Envelope::withoutGlobalScopes()->with(['documents', 'sender', 'account'])->find($r->envelope_id);
-        if (! $e || app(SigningService::class)->state($r->setRelation('envelope', $e)) !== 'sign') {
+        // Outra tentativa deste mesmo pedido: a anterior não saiu, não conta na cota e não segura o Reenviar.
+        $this->dropLastTry($r, 'signing_whatsapp');
+        if (! $e || $notices->obsolete('signing_whatsapp', $e->id, $r->id, (string) $r->phone, $notice)) {
             return;
         }
-        if (! $this->whatsapp->ready('signing_whatsapp') || ! app(FeatureManager::class)->enabledForAccount('whatsapp_signing', $e->account)) {
-            $this->fallback($e, $r, $token, $audit);
+        // Em correção, o documento ainda pode mudar: o pedido vai com a versão nova, ao enviar as correções. A falha fica gravada
+        // para ele sair de novo se a pessoa desistir delas (EnvelopeService::cancelCorrection).
+        if ($e->status === 'correct') {
+            WhatsappMessage::create(['action' => 'signing_whatsapp', 'to' => (string) $r->phone, 'status' => 'failed', 'failed_at' => now(), 'error' => 'O envelope entrou em correção antes do envio.'] + $this->context($e, $r));
+
+            return;
+        }
+        if (! $this->usable($e->account)) {
+            $this->fallback($e, $r, $token, $notice);
 
             return;
         }
@@ -158,18 +177,14 @@ class WhatsAppSigning
                 throw $ex;
             }
             Log::warning('Falha ao subir o PDF da assinatura pelo WhatsApp', ['recipient' => $r->id, 'error' => $ex->getMessage()]);
-            $this->fallback($e, $r, $token, $audit);
+            $this->fallback($e, $r, $token, $notice);
 
             return;
         }
         $message->update(['whatsapp_signing_id' => $signing->id]);
         $error = $this->whatsapp->deliver($message, $components, $retry);
-        if ($error) {
-            $this->fallback($e, $r, $token, $audit);
-
-            return;
-        }
-        $this->audit->log($e, 'whatsapp_signing_sent', ($audit ?: 'Pedido de assinatura').' enviado pelo WhatsApp a '.$r->name.' ['.Phone::mask($r->phone).'], com o documento em PDF (SHA-256 '.$signing->pdf_sha256.')', $r, ['pdf_sha256' => $signing->pdf_sha256], $signing->pdf_sha256);
+        // Sem confirmação, o pedido pode ter chegado: o convite com o link seria o segundo.
+        $error && ! $error->unconfirmed ? $this->fallback($e, $r, $token, $notice) : $notices->left($message, $notice);
     }
 
     /** Registro do PDF enviado (o arquivo exato, com o SHA-256), com a mídia na Meta válida (sobe de novo depois de 25 dias). */
@@ -188,21 +203,40 @@ class WhatsAppSigning
     }
 
     /** Convite de reserva: o de sempre, com o link pessoal (o WhatsApp do pedido com o PDF não saiu). */
-    protected function fallback(Envelope $e, Recipient $r, string $token, ?string $audit): void
+    protected function fallback(Envelope $e, Recipient $r, string $token, ?string $notice): void
     {
-        $this->whatsapp->notifyRecipient(str_starts_with((string) $audit, 'Lembrete') ? 'signing_reminder' : 'signing_invite', $e, $r, $token, $audit ?: 'Convite');
+        $reminder = in_array($notice, [QueuedNotices::REMINDER, QueuedNotices::SCHEDULED, QueuedNotices::EXPIRING], true);
+        $this->whatsapp->notifyRecipient($reminder ? 'signing_reminder' : 'signing_invite', $e, $r, $token, $notice);
+    }
+
+    /** Fim das tentativas da fila (o armazenamento fora do ar, por exemplo): vai o aviso com o link no lugar do PDF. */
+    public function gaveUp(string $operation, int $recipientId, string $token, ?string $notice): void
+    {
+        $r = Recipient::find($recipientId);
+        $e = $r ? Envelope::withoutGlobalScopes()->with(['sender', 'account'])->find($r->envelope_id) : null;
+        if ($e) {
+            $operation === 'signed' ? $this->completedByLink($e, $r) : $this->fallback($e, $r, $token, $notice);
+        }
+    }
+
+    /** Documento concluído com o link, para quem não o recebeu por e-mail (o que o Notifier faria). */
+    protected function completedByLink(Envelope $e, Recipient $r): void
+    {
+        if (! $r->email) {
+            $this->whatsapp->notifyRecipient('envelope_completed', $e, $r, $r->issueToken(now()->addDays(CompletionService::LINK_DAYS), keepCurrent: true), QueuedNotices::COMPLETED);
+        }
     }
 
     /** "Lida" na mensagem com o PDF: vai para a trilha uma vez por PDF, sem valer como assinatura. */
     public function read(WhatsappMessage $m): void
     {
         $signing = $m->signing;
-        if (! $signing || $signing->read_at) {
+        $r = $signing && ! $signing->read_at ? Recipient::find($signing->recipient_id) : null;
+        if (! $r || ! self::sentToCurrent($m, $r)) {
             return;
         }
         $signing->update(['read_at' => $m->read_at ?? now()]);
-        $r = Recipient::find($signing->recipient_id);
-        $e = $r ? Envelope::withoutGlobalScopes()->find($r->envelope_id) : null;
+        $e = Envelope::withoutGlobalScopes()->find($r->envelope_id);
         if ($e) {
             $this->audit->log($e, 'whatsapp_signing_read', "{$r->name} visualizou no WhatsApp a mensagem com o documento", $r);
         }
@@ -325,23 +359,60 @@ class WhatsAppSigning
     }
 
     /**
-     * Trata um clique ou uma resposta do Flow (job), uma vez por mensagem da Meta (a Meta reenvia o webhook).
+     * Trata um clique ou uma resposta do Flow (job), uma vez por mensagem da Meta (a Meta reenvia o webhook). A mensagem só fica
+     * como tratada no fim: se algo falhar no meio, a nova tentativa da fila conclui o que a pessoa confirmou.
      *
      * @param  array{kind: string, wamid: string, context: string, from: string|null, profile: string|null, at: int, value: mixed}  $reply
      */
     public function handle(array $reply): void
     {
-        if (! Cache::add('whatsapp-signing-reply:'.$reply['wamid'], 1, now()->addDays(3))) {
+        $handled = 'whatsapp-signing-reply:'.$reply['wamid'];
+        $lock = Cache::lock($handled.':lock', 120);
+        if (Cache::has($handled) || ! $lock->get()) {
             return;
         }
-        $message = WhatsappMessage::with('signing')->where('wamid', $reply['context'])->first();
+        try {
+            $this->process($reply);
+            Cache::put($handled, 1, now()->addDays(3));
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** Fim das tentativas de tratar um clique ou uma resposta: a pessoa sabe que precisa tentar de novo. */
+    public function replyFailed(array $reply): void
+    {
+        $message = WhatsappMessage::where('wamid', $reply['context'])->first();
+        [$e, $r, $signing] = $this->subject($message);
+        if ($e && $r && self::sentToCurrent($message, $r) && app(SigningService::class)->state($r) === 'sign') {
+            $this->say($e, $r, 'Não conseguimos registrar a sua resposta agora. Espere alguns minutos e toque de novo no botão da mensagem com o documento.', $reply['wamid'], $signing);
+        }
+    }
+
+    /** @return array{0: Envelope|null, 1: Recipient|null, 2: SigningRecord|null} de quem é a mensagem de assinatura */
+    protected function subject(?WhatsappMessage $message): array
+    {
         $signing = $message?->signing;
         $r = $signing ? Recipient::find($signing->recipient_id) : null;
         $e = $r ? Envelope::withoutGlobalScopes()->with(['documents', 'sender', 'account'])->find($r->envelope_id) : null;
-        if (! $message || ! $signing || ! $r || ! $e) {
+
+        return $e ? [$e, $r->setRelation('envelope', $e), $signing] : [null, null, null];
+    }
+
+    /** @param  array{kind: string, wamid: string, context: string, from: string|null, profile: string|null, at: int, value: mixed}  $reply */
+    protected function process(array $reply): void
+    {
+        $message = WhatsappMessage::where('wamid', $reply['context'])->first();
+        [$e, $r, $signing] = $this->subject($message);
+        if (! $e || ! $r || ! $signing) {
             return;
         }
-        $r->setRelation('envelope', $e);
+        // O celular foi corrigido depois: quem responde não é mais a pessoa. O aviso vai para quem tocou, sem dizer do que se trata.
+        if (! self::sentToCurrent($message, $r)) {
+            $this->say($e, $r, 'Este pedido de assinatura não vale mais.', $reply['wamid'], to: $message->to);
+
+            return;
+        }
         if ($problem = $this->closed($e, $r, $signing)) {
             $this->say($e, $r, $problem, $reply['wamid'], $signing);
 
@@ -351,9 +422,35 @@ class WhatsAppSigning
             $reply['kind'] === 'button' && $message->action === 'signing_whatsapp' && $reply['value'] === WhatsAppActions::SIGNING_REPLIES['sign'] => $this->clickedSign($e, $r, $signing, $reply),
             $reply['kind'] === 'button' && $message->action === 'signing_whatsapp' && $reply['value'] === WhatsAppActions::SIGNING_REPLIES['decline'] => $this->clickedDecline($e, $r, $signing, $reply),
             $reply['kind'] === 'reason' && $message->action === 'signing_whatsapp_reply' && isset(self::DECLINE_REASONS[$reply['value']]) => $this->declined($e, $r, $signing, $reply),
-            $reply['kind'] === 'flow' && $signing->flow_message_id === $message->id => $this->confirmed($e, $r, $signing, $reply),
+            // Tocou em Assinar mais de uma vez: qualquer uma das confirmações iguais na conversa vale.
+            $reply['kind'] === 'flow' && $message->action === 'signing_whatsapp_flow' && self::opened($signing, $reply) => $this->confirmed($e, $r, $signing, $reply),
+            // Confirmação aberta antes de uma correção: sem resposta, a pessoa acharia que assinou.
+            $reply['kind'] === 'flow' => $this->say($e, $r, 'Esta confirmação não vale mais. Para assinar, toque em Assinar na mensagem com o documento.', $reply['wamid'], $signing),
             default => null,
         };
+    }
+
+    /** A mensagem foi para o celular que o destinatário tem agora. */
+    protected static function sentToCurrent(WhatsappMessage $m, Recipient $r): bool
+    {
+        return in_array($m->to, [(string) $r->phone, Phone::normalize($r->phone)], true);
+    }
+
+    /** A resposta é da confirmação que está aberta (o token dela). */
+    protected static function opened(SigningRecord $signing, array $reply): bool
+    {
+        return $signing->flow_token_hash && hash_equals($signing->flow_token_hash, hash('sha256', (string) ($reply['value']['flow_token'] ?? '')));
+    }
+
+    /**
+     * Correção que trocou a pessoa, o celular, o papel ou o documento: a confirmação aberta antes deixa de valer, e o toque e a
+     * leitura do pedido anterior não contam para o próximo (a trilha guarda o que houve).
+     */
+    public function withdraw(Recipient $r): void
+    {
+        $r->whatsappSignings()->update(['status' => 'sent'] + array_fill_keys([
+            'read_at', 'clicked_at', 'click_wamid', 'click_from', 'click_profile', 'flow_token_hash', 'flow_message_id', 'confirmed_at', 'confirm_wamid',
+        ], null));
     }
 
     /** Por que este pedido não vale mais (null: vale). O PDF tem de ser o mesmo que está no envelope agora. */
@@ -380,21 +477,34 @@ class WhatsAppSigning
         return null;
     }
 
-    /** Assinar: grava o toque e abre o Flow de confirmação (CPF e aceite), com um token novo da sessão. */
+    /**
+     * Token do Flow de confirmação: o mesmo em todas as confirmações do que a pessoa tem na conversa (pessoa, PDF, papel e o que é
+     * pedido), sem guardar o valor. Depois de uma correção, é outro.
+     */
+    protected static function flowToken(SigningRecord $signing, Recipient $r): string
+    {
+        return substr(hash_hmac('sha256', "whatsapp-signing|{$signing->id}|{$signing->recipient_id}|{$signing->pdf_sha256}|".app(SigningService::class)->version($r), (string) config('app.key')), 0, 40);
+    }
+
+    /** Assinar: grava o toque e abre o Flow de confirmação (CPF e aceite). */
     protected function clickedSign(Envelope $e, Recipient $r, SigningRecord $signing, array $reply): void
     {
-        $flowToken = Str::random(40);
+        $flowToken = self::flowToken($signing, $r);
         $signing->update(['status' => 'confirming', 'clicked_at' => Carbon::createFromTimestamp($reply['at']), 'click_wamid' => $reply['wamid'], 'click_from' => $reply['from'], 'click_profile' => $reply['profile'],
             'flow_token_hash' => hash('sha256', $flowToken), 'confirmed_at' => null]);
         $this->audit->log($e, 'whatsapp_signing_clicked', "{$r->name} tocou em Assinar no WhatsApp".($reply['profile'] ? " (perfil {$reply['profile']})" : ''), $r, ['wamid' => $reply['wamid']]);
         // Com a forma Documento pessoal, o Flow com a foto da frente e do verso (12/12/2026); senão, o do CPF.
         $photo = $r->hasAuth('document');
         $flowId = (string) $this->whatsapp->action('signing_whatsapp')?->option($photo ? 'flow_document_id' : 'flow_id');
+        // O papel escolhido por quem enviou aparece antes de confirmar, como na página.
+        $what = match ($r->signKind()) {
+            'approve' => 'aprovar', 'ratify' => 'homologar', 'receipt' => 'confirmar o recebimento de', default => 'assinar',
+        }." *{$e->subject}*".$r->signAsPhrase();
         $sent = ! $flowId ? null : $this->whatsapp->sendSession('signing_whatsapp_flow', (string) $r->phone, ['type' => 'interactive', 'interactive' => [
             'type' => 'flow',
             'body' => ['text' => mb_substr($photo
-                ? "Para assinar *{$e->subject}*, confirme o seu CPF, fotografe o seu documento com foto (o lado com a sua foto) e confirme o aceite. Código de verificação do documento: {$signing->shortHash()}."
-                : "Para assinar *{$e->subject}*, confirme o seu CPF e o aceite. Código de verificação do documento: {$signing->shortHash()}.", 0, 1024)],
+                ? "Para {$what}, confirme o seu CPF, fotografe o seu documento com foto (o lado com a sua foto) e confirme o aceite."
+                : "Para {$what}, confirme o seu CPF e o aceite.", 0, 1024)],
             'footer' => ['text' => 'A confirmação abre no celular.'],
             'action' => ['name' => 'flow', 'parameters' => [
                 'flow_message_version' => '3',
@@ -407,7 +517,7 @@ class WhatsAppSigning
         ]], $this->context($e, $r), $reply['wamid']);
         if (! $sent) {
             // Sem o Flow, a pessoa assina pela página: um link pessoal novo (o pedido com o PDF não leva link).
-            $token = $r->issueToken(max(1, (int) ($e->expire_after_days ?: 30)), keepCurrent: true);
+            $token = $r->issueToken(keepCurrent: true);
             $this->say($e, $r, 'Não foi possível abrir a confirmação agora. Para assinar, use este link: '.ShortLink::signing($token), $reply['wamid'], $signing);
 
             return;
@@ -442,15 +552,14 @@ class WhatsAppSigning
         $this->say($e, $r, 'Recusa registrada. Quem enviou o documento foi avisado.', $reply['wamid']);
     }
 
-    /** Resposta do Flow: confere o token da sessão, o aceite e o CPF, e conclui como a página (SigningService::finish). */
+    /** Resposta do Flow de confirmação: confere o aceite e o CPF, e conclui como a página (SigningService::finish). */
     protected function confirmed(Envelope $e, Recipient $r, SigningRecord $signing, array $reply): void
     {
         $v = (array) $reply['value'];
-        if (! $signing->flow_token_hash || ! hash_equals($signing->flow_token_hash, hash('sha256', (string) ($v['flow_token'] ?? '')))) {
-            return; // resposta de uma confirmação antiga (a pessoa tocou em Assinar de novo)
-        }
         $cpf = TaxId::normalize((string) ($v['cpf'] ?? ''));
-        $expected = $r->contact_id ? TaxId::normalize((string) $r->contact()->withoutGlobalScopes()->value('tax_id')) : '';
+        // Só o CPF que o remetente informou: o que o contato guardou de uma assinatura anterior veio da própria pessoa.
+        $contact = $r->contact_id ? $r->contact()->withoutGlobalScopes()->first() : null;
+        $expected = $contact && ! $contact->tax_id_from_signature ? TaxId::normalize((string) $contact->tax_id) : '';
         $problem = match (true) {
             empty($v['aceite']) => 'Para assinar, marque "Li o documento e concordo em assiná-lo". Toque em Assinar de novo.',
             TaxId::kind($cpf) !== 'cpf' || ! TaxId::valid($cpf) => 'CPF inválido. Toque em Assinar de novo e confira os números.',
@@ -480,7 +589,9 @@ class WhatsAppSigning
         }
         $signing->update(['confirmed_at' => $at, 'confirm_wamid' => $reply['wamid']]);
         try {
-            app(SigningService::class)->finish($r, origin: ['channel' => 'whatsapp', 'user_agent' => 'WhatsApp (Cloud API da Meta) · mensagem '.$reply['wamid']]);
+            $service = app(SigningService::class);
+            // A versão que este pedido acabou de conferir (closed): uma correção que chegue agora barra a assinatura.
+            $service->finish($r, origin: ['channel' => 'whatsapp', 'user_agent' => 'WhatsApp (Cloud API da Meta) · mensagem '.$reply['wamid']], seen: $service->version($r));
         } catch (ValidationException $ex) {
             $signing->update(['confirmed_at' => null, 'confirm_wamid' => null]);
             $this->say($e, $r, collect($ex->errors())->flatten()->first() ?: 'Não foi possível concluir a assinatura.', $reply['wamid'], $signing);
@@ -516,7 +627,11 @@ class WhatsAppSigning
 
                 return 'Não conseguimos receber as fotos agora. Toque em Assinar de novo e tire as fotos outra vez.';
             }
-            $result = $service->captureBytes($r, $side, (string) $v['tipo'], $media['bytes'], ['source' => 'whatsapp', 'device' => 'whatsapp'], $origin);
+            try {
+                $result = $service->captureBytes($r, $side, (string) $v['tipo'], $media['bytes'], ['source' => 'whatsapp', 'device' => 'whatsapp'], $origin);
+            } catch (ValidationException $ex) {
+                return (string) collect($ex->errors())->flatten()->first(); // assinado por outro caminho, anulado ou em correção enquanto a foto era conferida
+            }
             if (! $result['accepted']) {
                 // As mensagens da página falam da moldura, que o WhatsApp não tem.
                 $what = $single ? 'A foto do documento' : ($side === 'front' ? 'A foto da frente' : 'A foto do verso');
@@ -536,9 +651,9 @@ class WhatsAppSigning
     }
 
     /** Resposta curta na conversa (dentro da janela aberta pelo clique), registrada sem o texto. */
-    protected function say(Envelope $e, Recipient $r, string $text, ?string $replyTo = null, ?SigningRecord $signing = null): void
+    protected function say(Envelope $e, Recipient $r, string $text, ?string $replyTo = null, ?SigningRecord $signing = null, ?string $to = null): void
     {
-        $this->whatsapp->sendSession('signing_whatsapp_reply', (string) $r->phone, ['type' => 'text', 'text' => ['body' => $text]], $this->context($e, $r), $replyTo)
+        $this->whatsapp->sendSession('signing_whatsapp_reply', $to ?? (string) $r->phone, ['type' => 'text', 'text' => ['body' => $text]], $this->context($e, $r), $replyTo)
             ?->update(['whatsapp_signing_id' => $signing?->id]);
     }
 
@@ -581,7 +696,7 @@ class WhatsAppSigning
     /**
      * Sobe o PDF assinado e envia na conversa (job): com a conversa aberta (24 h da última mensagem da pessoa), como
      * mensagem comum, que a Meta não cobra e não conta na cota (12/12/2026); fechada, ou se a mensagem comum falhar, pelo
-     * modelo signing_whatsapp_signed, como antes.
+     * modelo signing_whatsapp_signed; se ele também não sair, o aviso de documento concluído com o link.
      */
     public function deliverSigned(Recipient $r, bool $retry = false): void
     {
@@ -599,13 +714,14 @@ class WhatsAppSigning
                     throw $ex;
                 }
                 Log::warning('Falha ao subir o documento assinado pelo WhatsApp', ['recipient' => $r->id, 'error' => $ex->getMessage()]);
+                $this->completedByLink($e, $r);
 
                 return;
             }
             $caption = 'Documento *'.($e->subject ?: 'Documento').'* assinado por todos os participantes no *'.config('app.name').'*. Segue a via assinada, com a trilha de assinaturas. Para conferir a autenticidade, acesse verificar.odsign.com.br.';
             $sent = $this->whatsapp->sendSession('signing_whatsapp_document', (string) $r->phone, ['type' => 'document', 'document' => ['id' => $media, 'filename' => $filename, 'caption' => mb_substr($caption, 0, 1024)]], $this->context($e, $r));
             if ($sent) {
-                $this->audit->log($e, 'whatsapp_sent', "Documento assinado enviado por WhatsApp a {$r->name} [".Phone::mask($r->phone).'], na conversa aberta pela assinatura', $r);
+                app(QueuedNotices::class)->left($sent);
 
                 return;
             }
@@ -621,8 +737,7 @@ class WhatsAppSigning
     protected function sendSignedTemplate(Envelope $e, Recipient $r, ?string $media, string $filename, bool $retry): void
     {
         if (! $this->whatsapp->ready('signing_whatsapp_signed')) {
-            // Sem o modelo, o aviso de documento concluído com o link (o que o Notifier faria).
-            $this->whatsapp->notifyRecipient('envelope_completed', $e, $r, $r->issueToken(30, keepCurrent: true), 'Documento concluído');
+            $this->completedByLink($e, $r);
 
             return;
         }
@@ -640,17 +755,24 @@ class WhatsAppSigning
                 throw $ex;
             }
             Log::warning('Falha ao subir o documento assinado pelo WhatsApp', ['recipient' => $r->id, 'error' => $ex->getMessage()]);
+            $this->completedByLink($e, $r);
 
             return;
         }
+        $this->dropLastTry($r, 'signing_whatsapp_signed');
         [$message, $components] = $this->whatsapp->prepare('signing_whatsapp_signed', (string) $r->phone, $this->values($e, $r) + ['verificacao' => ShortLink::verifyCode((string) $e->final_sha256)],
             $this->context($e, $r), true, ['document' => ['id' => $media, 'filename' => $filename]]);
-        if (! $this->whatsapp->deliver($message, $components, $retry)) {
-            $this->audit->log($e, 'whatsapp_sent', "Documento assinado enviado por WhatsApp a {$r->name} [".Phone::mask($r->phone).']', $r);
-        }
+        $error = $this->whatsapp->deliver($message, $components, $retry);
+        $error && ! $error->unconfirmed ? $this->completedByLink($e, $r) : app(QueuedNotices::class)->left($message);
     }
 
     // ---------------------------------------------------------------- apoio
+
+    /** A tentativa anterior da mesma mensagem, que não saiu: fica cancelada, fora da cota. */
+    protected function dropLastTry(Recipient $r, string $action): void
+    {
+        WhatsappMessage::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->where('action', $action)->where('status', 'queued')->update(['status' => 'canceled']);
+    }
 
     /** @return array<string, string> variáveis comuns dos modelos de assinatura */
     protected function values(Envelope $e, Recipient $r): array

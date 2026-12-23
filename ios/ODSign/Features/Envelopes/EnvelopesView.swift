@@ -4,46 +4,73 @@ import SwiftUI
 @Observable
 @MainActor
 final class EnvelopeListModel {
-    var items: [EnvelopeRow] = []
-    var meta: PageMeta?
+    /// A lista pedida: a situação ou a pasta e a busca.
+    struct Query: Hashable, Sendable {
+        let scope: EnvelopeScope
+        let search: String
+    }
+
+    private(set) var list = PagedList<EnvelopeRow, Query>()
     var search = ""
     var error: String?
-    var loading = false
-    var loadingMore = false
-    private var loadedKey: String?
 
-    func reload(_ app: AppModel, scope: EnvelopeScope) async {
-        let key = "\(scope.key)|\(search)"
-        loading = items.isEmpty || loadedKey != key
-        defer { loading = false }
+    var items: [EnvelopeRow] { list.items }
+    /// Até a lista que a tela quer chegar: a resposta de outra não encerra a espera.
+    var loading: Bool { !list.answered && error == nil }
+    var loadingMore: Bool { list.loadingMore }
+
+    /// Ao voltar de um envelope, as páginas que já estavam na lista vêm de novo, e a pessoa continua onde estava; puxar para
+    /// atualizar recomeça do topo.
+    func reload(_ app: AppModel, scope: EnvelopeScope, fromTheTop: Bool = false) async {
+        let query = Query(scope: scope, search: search)
+        list.want(query)
+        if !list.answered && !fromTheTop {
+            error = nil
+        }
         do {
-            let page = try await app.api.envelopes(scope: scope, search: search, page: 1)
+            let fetch = { (cursor: String?) in
+                try await app.api.envelopes(scope: scope, search: query.search, page: cursor.flatMap(Int.init) ?? 1).slice
+            }
+            let fresh = fromTheTop ? nil : try await list.reloaded(query, fetch: fetch)
+            let first = fromTheTop ? try await fetch(nil) : nil
             if Task.isCancelled {
                 return
             }
-            items = page.data
-            meta = page.meta
-            loadedKey = key
-            error = nil
+            if let fresh {
+                list.replace(with: fresh, stale: app.isStale)
+            } else if let first {
+                list.first(query, first)
+            }
+            if list.wanted == query {
+                error = nil
+            }
         } catch is CancellationError {
             // Nova busca começou antes desta terminar.
         } catch {
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(query) {
+                self.error = text
+            }
         }
     }
 
-    func loadMore(_ app: AppModel, scope: EnvelopeScope) async {
-        guard let meta, meta.hasMore, !loadingMore else { return }
-        loadingMore = true
-        defer { loadingMore = false }
+    /// A página seguinte da lista que está na tela (a que chega depois de trocar de situação ou de busca é descartada).
+    func loadMore(_ app: AppModel) async {
+        guard let query = list.wanted, let cursor = list.nextToAsk, let page = Int(cursor) else { return }
+        list.ask(cursor)
         do {
-            let page = try await app.api.envelopes(scope: scope, search: search, page: meta.page + 1)
-            let known = Set(items.map(\.id))
-            items.append(contentsOf: page.data.filter { !known.contains($0.id) })
-            self.meta = page.meta
+            list.more(query, cursor, try await app.api.envelopes(scope: query.scope, search: query.search, page: page).slice)
         } catch {
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(query) {
+                self.error = text
+            }
         }
+    }
+
+    func clear() {
+        list = PagedList()
+        error = nil
     }
 }
 
@@ -52,11 +79,6 @@ final class EnvelopeListModel {
 struct EnvelopesView: View {
     @Environment(AppModel.self) private var app
     @State private var model = EnvelopeListModel()
-
-    private struct QueryKey: Equatable {
-        let scope: EnvelopeScope
-        let search: String
-    }
 
     var body: some View {
         @Bindable var model = model
@@ -80,23 +102,23 @@ struct EnvelopesView: View {
                         Task { await model.reload(app, scope: app.envelopesScope) }
                     }
                 }
-                if model.loading && model.items.isEmpty {
-                    LoadingView()
-                } else if model.items.isEmpty {
-                    if model.error == nil {
-                        ContentCard {
-                            if model.search.isEmpty {
-                                EmptyState(symbol: "tray", title: app.envelopesScope.emptyMessage)
-                            } else {
-                                EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(model.search)”", message: "Busque pelo assunto ou pelo nome ou e-mail de um destinatário.")
-                            }
+                if model.list.isEmpty {
+                    ContentCard {
+                        if model.search.isEmpty {
+                            EmptyState(symbol: "tray", title: app.envelopesScope.emptyMessage)
+                        } else {
+                            EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(model.search)”", message: "Busque pelo assunto ou pelo nome ou e-mail de um destinatário.")
                         }
+                    }
+                } else if model.items.isEmpty {
+                    if model.loading {
+                        LoadingView()
                     }
                 } else {
                     ContentCard(padded: false) {
                         EnvelopeList(rows: model.items) { row in
                             if row.id == model.items.last?.id {
-                                Task { await model.loadMore(app, scope: app.envelopesScope) }
+                                Task { await model.loadMore(app) }
                             }
                         }
                     }
@@ -112,8 +134,8 @@ struct EnvelopesView: View {
             .padding(.bottom, 32)
         }
         .scrollDismissesKeyboard(.interactively)
-        .refreshable { await model.reload(app, scope: app.envelopesScope) }
-        .task(id: QueryKey(scope: app.envelopesScope, search: model.search)) {
+        .refreshable { await model.reload(app, scope: app.envelopesScope, fromTheTop: true) }
+        .task(id: EnvelopeListModel.Query(scope: app.envelopesScope, search: model.search)) {
             if !model.search.isEmpty {
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 if Task.isCancelled { return }

@@ -286,11 +286,12 @@ class NotificationCenterTest extends TestCase
 
     public function test_expiring_and_expired_reach_the_sender(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sendEnvelope($sender, [$this->signer('Ana Souza', 'ana@externo.test')], ['expire_enabled' => true, 'expire_after_days' => 5, 'expire_warn_days' => 2]);
         $this->assertNotNull($env->fresh()->expires_at);
 
-        $this->travel(74)->hours();
+        $this->travel(4)->days();
         $this->artisan('envelopes:process-schedules')->assertSuccessful();
         $expiring = $this->presented($sender, 'envelope.expiring');
         $this->assertStringStartsWith('“Contrato de locação” expira em ', $expiring['title']);
@@ -374,7 +375,7 @@ class NotificationCenterTest extends TestCase
         $env->save();
         $r = $env->recipients()->create(['name' => 'João Pereira', 'phone' => '5511912345678', 'type' => 'signer', 'status' => 'sent', 'routing_order' => 1, 'channel' => 'whatsapp']);
         WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511912345678', 'account_id' => $env->account_id, 'recipient_id' => $r->id, 'envelope_id' => $env->id, 'status' => 'skipped', 'error' => 'Limite mensal de mensagens por WhatsApp do plano atingido.']);
-        SmsMessage::create(['action' => 'signing_reminder', 'to' => '5511912345678', 'account_id' => $env->account_id, 'recipient_id' => $r->id, 'envelope_id' => $env->id, 'status' => 'failed', 'failed_at' => now(), 'error' => 'Número inválido']);
+        SmsMessage::create(['action' => 'signing_reminder', 'to' => '5511912345678', 'account_id' => $env->account_id, 'recipient_id' => $r->id, 'envelope_id' => $env->id, 'status' => 'failed', 'failed_at' => now(), 'provider_status' => 'Invalid', 'error' => 'Número de celular inválido.']);
         WhatsappMessage::create(['action' => 'signing_code', 'to' => '5511912345678', 'account_id' => $env->account_id, 'recipient_id' => $r->id, 'envelope_id' => $env->id, 'status' => 'failed', 'failed_at' => now()]);
         Tenant::clear();
 
@@ -384,10 +385,22 @@ class NotificationCenterTest extends TestCase
         $this->assertCount(2, $failures, 'convite e lembrete; o código na hora da assinatura não');
         $quota = NotificationCatalog::present($failures[0]);
         $this->assertSame('O convite de “Proposta” não chegou a João Pereira', $quota['title']);
-        $this->assertSame('Pelo WhatsApp: a cota mensal do plano acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.', $quota['body']);
-        $this->assertSame('Pelo SMS: Número inválido. Confira o celular e reenvie pelo envelope.', NotificationCatalog::present($failures[1])['body']);
+        $this->assertSame('Por WhatsApp: a cota do mês acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.', $quota['body']);
+        $this->assertSame('Por SMS: este número não recebe mensagens. Confira o celular e corrija o destinatário no envelope.', NotificationCatalog::present($failures[1])['body']);
         $this->assertStringStartsWith('O lembrete de', NotificationCatalog::present($failures[1])['title']);
         $this->assertSame(1, UserNotification::where('user_id', $admin->id)->where('type', 'plan.channel_quota')->count());
+    }
+
+    /** A cota vira à meia-noite de Brasília: na última noite do mês, o aviso ainda é do mês que termina. */
+    public function test_the_quota_notice_counts_the_month_of_the_quota(): void
+    {
+        $account = User::factory()->create()->account;
+        foreach (['2026-12-01 01:30:00' => '2026-11', '2026-12-01 03:30:00' => '2026-12', '2026-12-20 12:00:00' => '2026-12'] as $at => $month) {
+            $this->travelTo(Carbon::parse($at, 'UTC'));
+            app(AccountAlerts::class)->channelQuota($account, 'whatsapp');
+            $this->assertSame($month, UserNotification::where('type', 'plan.channel_quota')->latest('id')->first()->data['month'], $at);
+        }
+        $this->assertSame(2, UserNotification::where('type', 'plan.channel_quota')->count(), 'um aviso por mês');
     }
 
     public function test_trial_notices_go_to_the_account_admins_in_the_bell_and_by_email(): void
@@ -441,7 +454,7 @@ class NotificationCenterTest extends TestCase
             $sweep->sweep();
             $ending = $this->presented($admin, 'billing.free_ending');
             $this->assertSame('Seus dias grátis vão até 12/12/2026', $ending['title']);
-            $this->assertSame('O plano Gratuito não é renovado. Contrate um plano para continuar: sem ele, a conta é suspensa no dia seguinte.', $ending['body']);
+            $this->assertSame('O plano Gratuito não é renovado. Contrate um plano para continuar: sem ele, o envio de envelopes para no dia seguinte.', $ending['body']);
             $this->assertSame(route('settings.plan', [], false), $ending['url']);
             $this->assertSame(1, UserNotification::where('user_id', $muted->id)->where('type', 'billing.free_ending')->count());
             $this->assertSame(0, UserNotification::where('user_id', $sender->id)->count(), 'só administradores');
@@ -451,10 +464,10 @@ class NotificationCenterTest extends TestCase
             Carbon::setTestNow('2026-12-13 12:00:00');
             $sweep->sweep();
             $ended = $this->presented($admin, 'billing.free_ended');
-            $this->assertSame(['Sua conta foi suspensa', 'Os dias grátis do plano Gratuito terminaram. Para reativar a conta, contrate um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
+            $this->assertSame(['Seus dias grátis terminaram', 'O envio de envelopes está parado. Para voltar a enviar, contrate um plano em Plano e cobrança. Os documentos continuam disponíveis.'], [$ended['title'], $ended['body']]);
             $this->assertFalse($ended['seen'], 'acende o sino');
-            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Sua conta no '.config('app.name').' foi suspensa');
-            $this->assertTrue($admin->account->fresh()->awaitingPlan(), 'suspensa até contratar');
+            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Os envios da sua conta no '.config('app.name').' estão parados');
+            $this->assertTrue($admin->account->fresh()->awaitingPlan(), 'envios parados até contratar');
             $this->assertTrue(NotificationCatalog::definition('billing.free_ending')['email'] && NotificationCatalog::definition('billing.free_ended')['email']);
         } finally {
             Carbon::setTestNow();
@@ -512,7 +525,7 @@ class NotificationCenterTest extends TestCase
             Carbon::setTestNow('2026-12-14 12:00:00');
             $cancellation->sweep();
             $ended = $this->presented($colleague, 'billing.plan_ended');
-            $this->assertSame(['O plano Firma Teste terminou', 'O período pago do plano cancelado acabou e a conta foi suspensa até contratar um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
+            $this->assertSame(['O plano Firma Teste terminou', 'O período pago do plano cancelado acabou, e o envio de envelopes está parado até contratar um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
             $this->assertSame(
                 ['billing.plan_canceled' => true, 'billing.plan_ending' => true, 'billing.plan_ended' => true],
                 collect(['billing.plan_canceled', 'billing.plan_ending', 'billing.plan_ended'])->mapWithKeys(fn ($t) => [$t => NotificationCatalog::definition($t)['email']])->all(),
@@ -665,6 +678,21 @@ class NotificationCenterTest extends TestCase
         $this->assertStringContainsString('a Meta pode limitar os envios deste número', $low['body']);
     }
 
+    public function test_asaas_problems_reach_the_integrations_team_once_per_period(): void
+    {
+        [$integrations, $noIntegrations] = User::factory()->superadmin()->count(2)->create();
+        FeatureOverride::create(['feature_key' => 'superadmin.integrations', 'scope' => 'user', 'scope_id' => $noIntegrations->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        foreach (['semana 1', 'semana 1', 'semana 2'] as $period) {
+            app(PlatformAlerts::class)->asaas('unconfirmed', $period, ['since' => '2026-12-22', 'total' => 2, 'account' => 'Padaria Aurora', 'status' => 503]);
+        }
+
+        $received = fn (User $u) => UserNotification::where('user_id', $u->id)->where('type', 'platform.asaas')->count();
+        $this->assertSame([2, 0], [$received($integrations), $received($noIntegrations)]);
+        $notice = $this->presented($integrations, 'platform.asaas');
+        $this->assertSame(['2 contas em atraso sem confirmação do Asaas', route('superadmin.integrations.index', ['tab' => 'asaas'], false)], [$notice['title'], $notice['url']]);
+    }
+
     public function test_connected_app_notices_reach_the_other_admins_of_the_account(): void
     {
         $admin = User::factory()->create(['name' => 'Ana Souza']);
@@ -737,11 +765,17 @@ class NotificationCenterTest extends TestCase
         app(PlatformAlerts::class)->proofFailed($proof);
         $one = $this->presented($system, 'platform.proof_failed');
         $this->assertSame('O carimbo do tempo de um envelope falhou', $one['title']);
-        $this->assertSame('Última: Cartório Prova — Sem sucesso após 10 tentativas. Reemita no Dashboard.', $one['body']);
+        $this->assertSame('Última: Cartório Prova — Sem sucesso após 10 tentativas. Reemita no Painel.', $one['body']);
         $this->assertSame(route('superadmin.system.dashboard', [], false).'#provas', $one['url']);
         app(PlatformAlerts::class)->proofFailed($proof->forceFill(['id' => 502, 'kind' => 'seal']));
         $this->assertSame(1, UserNotification::where('user_id', $system->id)->where('type', 'platform.proof_failed')->count());
         $this->assertSame('2 provas de envelopes falharam', $this->presented($system, 'platform.proof_failed')['title']);
+
+        // Junto com um documento que saiu sem o selo, que não tem volta: o que falhou por último dá para reemitir, e o texto é o dele.
+        app(PlatformAlerts::class)->documentNotSealed((new Envelope)->forceFill(['id' => (string) Str::uuid(), 'account_id' => $account->id]), 'certificado vencido');
+        $this->assertStringContainsString('não muda mais', $this->presented($system, 'platform.proof_failed')['body']);
+        app(PlatformAlerts::class)->proofFailed($proof->forceFill(['id' => 503, 'kind' => 'timestamp']));
+        $this->assertStringContainsString('Reemita no Painel', $this->presented($system, 'platform.proof_failed')['body']);
         $this->assertSame(0, UserNotification::where('user_id', $noSystem->id)->where('type', '!=', 'platform.security')->count(), 'sem o módulo Sistema');
 
         // Jobs com falha (varredura do notifications:sweep): só os novos desde a última olhada, num aviso que acompanha o total.
@@ -751,7 +785,7 @@ class NotificationCenterTest extends TestCase
         $this->assertSame(1, app(PlatformAlerts::class)->failedJobs());
         $jobs = $this->presented($system, 'platform.jobs_failed');
         $this->assertSame('1 job com falha na fila', $jobs['title']);
-        $this->assertSame('Último: DeliverWebhook (fila default). Reprocesse ou descarte no Dashboard.', $jobs['body']);
+        $this->assertSame('Último: DeliverWebhook (fila default). Reprocesse ou descarte no Painel.', $jobs['body']);
         $this->assertSame(0, app(PlatformAlerts::class)->failedJobs(), 'nada novo: nada sai');
         $insert('SendWhatsAppMessage');
         app(PlatformAlerts::class)->failedJobs();
@@ -827,5 +861,27 @@ class NotificationCenterTest extends TestCase
         $this->assertSame(['Ana', 'Beto'], $merged['actors']);
         $this->assertFalse($merged['viewer']);
         $this->assertSame(2, $merged['count']);
+    }
+
+    /** Decisão de 23/12/2026: sem quem enviou, os avisos do envelope ficam com o administrador ativo mais antigo da conta. */
+    public function test_when_the_sender_lost_access_the_oldest_admin_follows_the_envelope(): void
+    {
+        $gone = User::factory()->create(['status' => 'blocked']);
+        $account = $gone->account_id;
+        $oldest = User::factory()->create(['account_id' => $account]);
+        User::factory()->create(['account_id' => $account]);
+        $stranger = User::factory()->create();
+        $bell = fn () => UserNotification::where('type', 'envelope.viewed')->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        foreach ([['status' => 'blocked'], ['account_id' => $stranger->account_id]] as $i => $change) {
+            $sender = User::factory()->role('sender')->create(['account_id' => $account]);
+            $env = $this->sendEnvelope($sender, [$this->signer('Ana', "ana{$i}@externo.test")]);
+            $sender->forceFill($change)->save();
+            $this->open($env->recipients[0]);
+            $this->assertSame(array_fill(0, $i + 1, $oldest->id), $bell());
+        }
+        // Ativo na conta, é ele quem recebe.
+        $sender = User::factory()->role('sender')->create(['account_id' => $account]);
+        $this->open($this->sendEnvelope($sender, [$this->signer('Ana', 'ana@externo.test')])->recipients[0]);
+        $this->assertSame([$oldest->id, $oldest->id, $sender->id], $bell());
     }
 }

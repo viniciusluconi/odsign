@@ -4,38 +4,59 @@ import SwiftUI
 @Observable
 @MainActor
 final class NotificationsModel {
-    var items: [AppNotification] = []
-    var next: String?
+    private(set) var list = PagedList<AppNotification, NotificationFilter>()
     var filter: NotificationFilter = .all
     var error: String?
-    var loading = false
-    var loadingMore = false
 
-    func load(_ app: AppModel) async {
-        loading = items.isEmpty
-        defer { loading = false }
-        do {
-            let page = try await app.api.notifications(filter: filter)
-            items = page.data
-            next = page.next
-            app.summary = page.summary
+    var items: [AppNotification] { list.items }
+    /// Até a aba que está na tela chegar: a resposta da outra não encerra a espera.
+    var loading: Bool { !list.answered && error == nil }
+    var loadingMore: Bool { list.loadingMore }
+
+    /// Ao voltar do envelope de um aviso, a pessoa continua onde estava; puxar para atualizar recomeça do topo.
+    func load(_ app: AppModel, fromTheTop: Bool = false) async {
+        let filter = filter
+        list.want(filter)
+        if !list.answered && !fromTheTop {
             error = nil
+        }
+        do {
+            var summary = app.summary
+            let fetch = { (cursor: String?) in
+                let page = try await app.api.notifications(filter: filter, cursor: cursor)
+                summary = page.summary
+                return page.slice
+            }
+            if fromTheTop {
+                list.first(filter, try await fetch(nil))
+            } else {
+                list.replace(with: try await list.reloaded(filter, fetch: fetch))
+            }
+            app.summary = summary
+            if list.wanted == filter {
+                error = nil
+            }
+        } catch is CancellationError {
+            // Saiu da página antes da resposta: ao voltar, ela é pedida de novo.
         } catch {
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(filter) {
+                self.error = text
+            }
         }
     }
 
+    /// A página seguinte da aba que está na tela (a que chega depois de trocar de aba é descartada).
     func loadMore(_ app: AppModel) async {
-        guard let cursor = next, !loadingMore else { return }
-        loadingMore = true
-        defer { loadingMore = false }
+        guard let filter = list.wanted, let cursor = list.nextToAsk else { return }
+        list.ask(cursor)
         do {
-            let page = try await app.api.notifications(filter: filter, cursor: cursor)
-            let known = Set(items.map(\.id))
-            items.append(contentsOf: page.data.filter { !known.contains($0.id) })
-            next = page.next
+            list.more(filter, cursor, try await app.api.notifications(filter: filter, cursor: cursor).slice)
         } catch {
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(filter) {
+                self.error = text
+            }
         }
     }
 
@@ -47,13 +68,19 @@ final class NotificationsModel {
     }
 
     func apply(_ action: NotificationAction, ids: [Int]?, _ app: AppModel) async {
-        items = action.applied(to: items, ids: ids, filter: filter)
+        let shown = filter, before = items
+        list.items = action.applied(to: items, ids: ids, filter: filter)
         do {
             let update = try await app.api.updateNotifications(action, ids: ids)
             app.summary = update.data
             await app.updateBadge()
         } catch {
             app.show(error)
+            // O que não mudou no servidor volta ao lugar, também muito abaixo, onde a lista não vem de novo.
+            if filter == shown {
+                let known = Set(before.map(\.id))
+                list.items = before + items.filter { !known.contains($0.id) }
+            }
             await load(app)
         }
     }
@@ -87,10 +114,10 @@ struct NotificationsView: View {
                 .padding(.vertical, 8)
                 .plainRow()
             }
-            if model.loading && model.items.isEmpty {
+            if model.items.isEmpty && model.loading {
                 LoadingView()
                     .plainRow()
-            } else if model.items.isEmpty && model.error == nil {
+            } else if model.list.isEmpty {
                 EmptyState(symbol: model.filter == .unread ? "checkmark.circle" : "bell", title: emptyTitle, message: "Os avisos de assinaturas, recusas e prazos dos seus envelopes aparecem aqui.")
                     .plainRow()
             }
@@ -152,7 +179,7 @@ struct NotificationsView: View {
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 1)
         .animation(.default, value: model.items)
-        .refreshable { await model.load(app) }
+        .refreshable { await model.load(app, fromTheTop: true) }
         .task {
             await model.load(app)
             await model.markSeen(app)

@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { router } from '@inertiajs/vue3';
 import { Camera, CircleCheck, CreditCard, Flashlight, FlashlightOff, IdCard, RotateCcw, ScanLine, ShieldCheck, Smartphone, Sun, SwitchCamera, X } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import CameraErrorPanel from '@/Components/Signing/CameraErrorPanel.vue';
 import CaptureCard from '@/Components/Signing/CaptureCard.vue';
 import CaptureHandoff from '@/Components/Signing/CaptureHandoff.vue';
+import CaptureStuck from '@/Components/Signing/CaptureStuck.vue';
 import CaptureTips from '@/Components/Signing/CaptureTips.vue';
 import DocTypeChoice from '@/Components/Signing/DocTypeChoice.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import RestartButton from '@/Components/Signing/RestartButton.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { useDialogFocus } from '@/composables/useDialogFocus';
-import { http } from '@/lib/http';
+import { signingHttp } from '@/lib/signing';
 import {
     CameraError,
     captureFailure,
@@ -43,7 +43,7 @@ interface Captured {
 
 const props = defineProps<{
     token: string;
-    sender: string;
+    sender: { name: string; email: string };
     types: Record<string, string>;
     front: Captured | null;
     back: Captured | null;
@@ -87,6 +87,8 @@ const startedAt = ref(0);
 const now = ref(Date.now());
 const rejection = ref<string | null>(null);
 const preview = ref<string | null>(null);
+/** Recusas seguidas deste lado: na terceira, a tela diz o que tentar e com quem falar. */
+const refusals = ref(0);
 let attempts = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let clock: ReturnType<typeof setInterval> | undefined;
@@ -137,8 +139,8 @@ function stop() {
 }
 
 /**
- * Análise a cada ~120 ms só para orientar: com o documento bem enquadrado e nítido (o desfoque medido como no servidor)
- * a moldura fica verde, mas a foto sai apenas quando a pessoa toca em "Tirar a foto" (nunca automaticamente).
+ * Análise a cada ~120 ms só para orientar: com o documento bem enquadrado e nítido, também no recorte que iria ao
+ * servidor, a moldura fica verde, mas a foto sai apenas quando a pessoa toca em "Tirar a foto" (nunca automaticamente).
  */
 function loop() {
     clearTimeout(timer);
@@ -147,7 +149,7 @@ function loop() {
     if (step.value !== 'camera' || busy.value || rejection.value || !v || v.readyState < 2 || !v.videoWidth) return;
     const guide = toVideoRect(v, frame.value);
     const r = analyzer.analyze(v, guide);
-    r.blur = analyzer.blur(v, cropFor(v, guide));
+    r.shot = analyzer.shot(v, cropFor(v, guide));
     report.value = r;
 }
 
@@ -207,8 +209,9 @@ async function shoot() {
                 device: mobile ? 'mobile' : 'desktop',
             }),
         );
-        const res = await http<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
+        const res = await signingHttp<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
         if (res.accepted) {
+            refusals.value = 0;
             sides[side.value] = { type: docType.value, recognized: res.recognized ?? '', captured_at: res.captured_at ?? null, preview: preview.value };
             preview.value = null;
             if (side.value === 'front' && !sides.back) {
@@ -220,6 +223,7 @@ async function shoot() {
                 step.value = sides.front && sides.back ? 'done' : 'intro';
             }
         } else {
+            refusals.value++;
             rejection.value = res.message;
             step.value = 'camera';
         }
@@ -260,6 +264,7 @@ function handoff() {
 /** Refazer um lado já aceito (a nova foto substitui a anterior). */
 async function redo(s: Side) {
     side.value = s;
+    refusals.value = 0;
     await start(camera.value?.deviceId);
 }
 
@@ -268,20 +273,15 @@ function close() {
     emit('close');
 }
 
-// ---------------------------------------------------------------- continuar no celular (QR Code do link pessoal)
-let poll: ReturnType<typeof setInterval> | undefined;
 watch(step, (s) => {
-    clearInterval(poll);
-    if (s === 'handoff') {
-        // Com o envelope: se a assinatura terminar no celular, esta página mostra os downloads e o documento assinado.
-        poll = setInterval(() => router.reload({ only: ['auth', 'state', 'envelope'] }), 4000);
-    }
     if (s === 'turn') setTimeout(() => step.value === 'turn' && continueBack(), 2600);
 });
+
+// ---------------------------------------------------------------- continuar no celular (CaptureHandoff)
 watch(
     () => [props.front, props.back],
     ([f, b]) => {
-        // Fotos tiradas no celular: a página do computador recebe o resultado pela atualização periódica.
+        // Fotos tiradas no celular: a página do computador recebe o resultado pela consulta periódica.
         if (f && !sides.front) sides.front = f;
         if (b && !sides.back) sides.back = b;
         if (step.value !== 'handoff') return;
@@ -308,7 +308,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
     unmounted = true;
     stop();
-    clearInterval(poll);
     clearInterval(clock);
     document.body.style.overflow = '';
     window.removeEventListener('resize', layout);
@@ -321,11 +320,12 @@ onBeforeUnmount(() => {
 const sideTitle = computed(() => (side.value === 'front' ? 'Frente do documento' : 'Verso do documento'));
 const frameStyle = computed(() => ({ left: `${frame.value.x}px`, top: `${frame.value.y}px`, width: `${frame.value.w}px`, height: `${frame.value.h}px` }));
 const tone = computed(() => (rejection.value ? 'danger' : ready.value ? 'success' : 'idle'));
-const TIPS = [
+const TIPS = computed(() => [
     { icon: CreditCard, text: 'Use o documento original, fora do plástico.' },
-    { icon: Sun, text: 'Fique num lugar iluminado, sem reflexo sobre o documento.' },
-    { icon: ScanLine, text: 'Coloque-o sobre uma superfície escura, encaixe-o inteiro na moldura e toque em Tirar a foto.' },
-];
+    { icon: Sun, text: 'Limpe a lente da câmera e fique num lugar iluminado, sem reflexo sobre o documento.' },
+    { icon: ScanLine, text: 'Coloque o documento sobre uma superfície escura, encaixe-o inteiro na moldura e toque em Tirar a foto.' },
+    ...(docType.value === 'other' ? [{ icon: IdCard, text: 'No passaporte, a frente é a página com a foto. No verso, fotografe a capa ou outra página.' }] : []),
+]);
 </script>
 
 <template>
@@ -335,7 +335,7 @@ const TIPS = [
                 <template v-if="step === 'intro'">
                     <IdCard :size="32" class="mb-3 text-accent-600" />
                     <h2 class="pr-10 text-xl font-semibold">Fotografe seu documento pessoal</h2>
-                    <p class="mt-1 text-sm text-on-surface-variant">{{ sender }} pediu a foto de um documento oficial com foto para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera do navegador: primeiro a frente, depois o verso.</p>
+                    <p class="mt-1 text-sm text-on-surface-variant">{{ sender.name }} pediu a foto de um documento oficial com foto para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera do navegador: primeiro a frente, depois o verso.</p>
 
                     <DocTypeChoice v-model="docType" class="mt-5" :types="types" legend="Qual documento você vai usar?" name="doc-type" />
 
@@ -377,7 +377,7 @@ const TIPS = [
                     @back="step = 'intro'"
                 />
 
-                <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" @retry="start()" @handoff="step = 'handoff'" />
+                <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" :link="handoffUrl" @retry="start()" @handoff="step = 'handoff'" />
         </CaptureCard>
 
         <!-- Câmera ao vivo com moldura do cartão -->
@@ -414,12 +414,16 @@ const TIPS = [
                 <button type="button" class="rounded-full bg-white/10 p-2 hover:bg-white/20" aria-label="Fechar a câmera" @click="close"><X :size="24" /></button>
             </div>
 
-            <!-- Orientação ao vivo -->
-            <div class="absolute inset-x-0 flex flex-col items-center px-4" :style="{ top: `${frame.y + frame.h + 18}px` }" aria-live="polite">
-                <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-nanquim/80'">{{ step === 'checking' ? 'Verificando o documento…' : message }}</p>
-                <div v-if="rejection" class="mt-3 flex flex-wrap justify-center gap-3">
-                    <UiButton variant="secondary" class="!border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
-                    <UiButton v-if="!mobile" variant="secondary" class="!border-white/40 !bg-white/10 !text-white" @click="handoff"><Smartphone :size="20" />Continuar no celular</UiButton>
+            <!-- Orientação ao vivo. A recusa fica por cima dos controles, e o espaço acima dela encolhe quando falta altura (celular deitado): o botão sempre aparece inteiro e recebe o toque -->
+            <div class="pointer-events-none absolute inset-0 flex flex-col" :class="{ 'z-10': rejection }" aria-live="polite">
+                <div :style="{ flexBasis: `${frame.y + frame.h + 18}px` }" />
+                <div class="flex shrink-0 flex-col items-center px-4 pb-3">
+                    <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-nanquim/80'">{{ step === 'checking' ? 'Verificando o documento…' : message }}</p>
+                    <div v-if="rejection" class="pointer-events-auto mt-3 flex flex-wrap justify-center gap-3">
+                        <UiButton variant="secondary" class="!border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
+                        <UiButton v-if="!mobile" variant="secondary" class="!border-white/40 !bg-white/10 !text-white" @click="handoff"><Smartphone :size="20" />Continuar no celular</UiButton>
+                    </div>
+                    <CaptureStuck v-if="rejection && refusals >= 3" tip="Coloque o documento sobre um fundo escuro e liso." :sender="sender" />
                 </div>
             </div>
 
@@ -430,7 +434,7 @@ const TIPS = [
             <div v-if="step === 'turn'" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-nanquim/85 p-6 text-center" role="status">
                 <CircleCheck :size="48" class="text-success-600" />
                 <p class="text-xl font-medium">Frente reconhecida</p>
-                <p class="text-white/80">Agora vire o documento para fotografar o verso.</p>
+                <p class="text-white/80">Agora vire o documento para fotografar o verso.{{ docType === 'other' ? ' No passaporte, a capa ou outra página.' : '' }}</p>
                 <UiButton variant="primary" @click="continueBack">Fotografar o verso</UiButton>
             </div>
 

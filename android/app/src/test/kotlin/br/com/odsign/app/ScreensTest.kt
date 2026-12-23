@@ -307,7 +307,8 @@ class ScreensTest {
         capture("23-usar-modelo")
         compose.onNodeWithTag("template").performScrollToNode(hasTestTag("use-template"))
         compose.onNodeWithTag("use-template").performClick()
-        compose.waitUntil(10_000) { app.stack.lastOrNull() is Route.Envelope }
+        waitForTag("envelope")
+        assertTrue(app.stack.lastOrNull() is Route.Envelope)
 
         app.navigate(Destination.HOME)
         waitForTag("menu-button")
@@ -367,6 +368,9 @@ class ScreensTest {
         compose.onNodeWithTag("two-factor-confirm").performScrollTo().performClick()
         waitForTag("recovery-codes")
         capture("31-codigos-de-recuperacao")
+        app.toast = null
+        compose.onNodeWithText("Copiar").performScrollTo().performClick()
+        waitFor("Códigos copiados.")
         app.toast = null
         compose.onNodeWithTag("recovery-done").performScrollTo().performClick()
         waitForTag("two-factor-current")

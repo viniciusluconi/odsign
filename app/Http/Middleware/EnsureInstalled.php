@@ -12,7 +12,7 @@ class EnsureInstalled
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (! Installation::done() && ! $request->is('instalar', 'instalar/*', 'up', 'assinar/*', 'webhooks/*', 'build/*')) {
+        if (! $request->is('instalar', 'instalar/*', 'up', 'assinar/*', 'webhooks/*', 'build/*') && ! Installation::done()) {
             return redirect('/instalar');
         }
 

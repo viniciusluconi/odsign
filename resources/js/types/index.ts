@@ -36,7 +36,7 @@ export interface SharedProps {
     /** WhatsApp da plataforma: celular obrigatório nos cadastros quando a confirmação pelo WhatsApp é exigida. */
     platform: { phone_required: boolean } | null;
     /** Central de ajuda e chat do atendimento (Libredesk); null no Superadmin e sem login, e o chat também no "acessar como". */
-    help: { url: string | null; chat: SupportChat | null } | null;
+    help: { url: string | null; contact: string | null; chat: SupportChat | null } | null;
     flash: {
         success: string | null;
         error: string | null;
@@ -54,6 +54,10 @@ export interface DocumentInfo {
     pages: number;
     page_sizes: { w: number; h: number }[] | null;
     size: number;
+    /** O PDF enviado não deixava editar, copiar ou imprimir: a restrição não passa para o documento assinado. */
+    restricted: boolean;
+    /** O PDF enviado já tinha assinatura digital, que não vale no documento assinado: quem enviou baixa o arquivo como veio. */
+    digitally_signed: boolean;
     url: string;
 }
 
@@ -100,6 +104,8 @@ export interface RecipientInfo {
     /** E-mail e celular do contato ligado: digitar outro desfaz a ligação (como no envio). */
     contact_email?: string | null;
     contact_phone?: string | null;
+    /** Só em Preparar: o celular pela metade de um rascunho. */
+    phone_draft?: string | null;
     save_contact?: boolean | null;
     /** Fotos aceitas do documento pessoal (só para quem gerencia o envelope, na página de detalhes). */
     identity_documents?: IdentityDocumentInfo[];

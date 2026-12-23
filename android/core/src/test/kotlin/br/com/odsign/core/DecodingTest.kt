@@ -77,6 +77,11 @@ class DecodingTest {
         assertTrue(started.signup.isNotEmpty())
         assertFalse(started.identity)
 
+        // Abaixo da versão mínima, o código da conta parada com o `update`.
+        val outdated = "Esta versão do app ODSign não funciona mais. Atualize o app na App Store para continuar."
+        assertEquals(ApiError.UpdateRequired(outdated), ApiClient.error(403, fixture("update-required").toByteArray()))
+        assertEquals(ApiError.Inactive("Suspenso."), ApiClient.error(403, """{"message":"Suspenso.","code":"inactive"}""".toByteArray()))
+
         val invalid = ApiClient.error(422, fixture("auth-invalid").toByteArray()) as ApiError.Validation
         assertEquals("E-mail ou senha incorretos.", invalid.errors["email"]?.first())
         assertEquals("exists", (ApiClient.error(422, fixture("signup-exists").toByteArray()) as ApiError.Validation).code)
@@ -95,6 +100,7 @@ class DecodingTest {
         assertTrue(me.capabilities.isAvailable(AuthMethod.LINK))
         assertEquals(AuthMethod.entries.size, me.capabilities.authMethods.size)
         assertEquals(25, me.capabilities.maxFileMb)
+        assertEquals(30, me.capabilities.maxTotalMb)
         // Plano e cobrança só como o endereço do site para o administrador (16/12/2026); fora dele, nada de plano.
         assertFalse("o app não fala de plano", fixture("me").lowercase().replace("/configuracoes/plano", "").contains("plano"))
         assertTrue(me.links.privacy.endsWith("/privacidade"))
@@ -115,6 +121,9 @@ class DecodingTest {
         val home = decodeApi<DataEnvelope<HomeData>>(fixture("home")).data
         assertEquals(1, home.overview.waiting)
         assertEquals(row.id, home.recent.first().id)
+        for ((count, offers) in listOf(0 to false, 4 to false, 5 to true, 10 to true)) {
+            assertEquals("$count na lista", offers, home.copy(tasks = List(count) { row }).offersAllTasks)
+        }
         // Uso do mês (02/12/2026), sem plano nem preço.
         assertEquals(40, home.usage?.limit)
         assertEquals(false, home.usage?.full)
@@ -211,5 +220,8 @@ class DecodingTest {
         val report = JsonCoding.json.decodeFromString(DataEnvelope.serializer(Report.serializer()), fixture("reports")).data
         assertEquals(7, report.days)
         assertEquals(7, report.series.size)
+        val empty = JsonCoding.json.decodeFromString(DataEnvelope.serializer(Report.serializer()), fixture("reports-empty")).data
+        assertEquals(0, empty.totals.sent)
+        assertNull("sem envios, a taxa não existe", empty.totals.completionRate)
     }
 }

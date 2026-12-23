@@ -48,7 +48,9 @@ class ContactListTest extends TestCase
 
         $ids = [$mine->id, $colleague->id, $foreign->id];
         $this->post(route('contacts.bulk'), ['action' => 'delete', 'ids' => $ids])
-            ->assertSessionHas('success', '2 contato(s) excluído(s).')->assertSessionMissing('undo');
+            ->assertSessionHas('success', '2 contatos excluídos.')->assertSessionMissing('undo');
+        $one = Contact::create(['account_id' => $user->account_id, 'user_id' => $user->id, 'name' => 'Só um']);
+        $this->post(route('contacts.bulk'), ['action' => 'delete', 'ids' => [$one->id]])->assertSessionHas('success', '1 contato excluído.');
         $this->assertModelMissing($mine);
         $this->assertModelMissing($colleague);
         $this->assertModelExists($foreign);

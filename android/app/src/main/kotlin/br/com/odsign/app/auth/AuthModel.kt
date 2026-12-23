@@ -43,6 +43,7 @@ class AuthModel(
     private val api: ApiClient,
     private val device: () -> DeviceUpdate,
     private val onSignedIn: suspend (SessionResponse) -> Unit,
+    private val stopped: (ApiError) -> Boolean,
 ) {
     var step by mutableStateOf(AuthStep.WELCOME)
         private set
@@ -144,7 +145,9 @@ class AuthModel(
             api.authOptions(AppModel.PLATFORM)
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            // O app desatualizado não entra: a tela já é a de atualizar.
+            if (error is ApiError) stopped(error)
             null
         }
     }

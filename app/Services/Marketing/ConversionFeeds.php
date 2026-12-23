@@ -5,11 +5,13 @@ namespace App\Services\Marketing;
 use App\Models\MarketingConversion;
 use App\Support\SignupOrigin;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Arquivo de importação de conversões offline (CSV) lido pelo Google Ads na importação programada por HTTPS (usuário e
  * senha): as linhas pendentes ou já exportadas dos últimos 90 dias, com o gclid, o nome da conversão, o momento (fuso de
- * Brasília), o valor e a moeda. Cada linha que sai fica "exported" (o Google descarta a mesma conversão repetida).
+ * Brasília), o valor e a moeda. Cada linha que sai fica "exported" (o Google descarta a mesma conversão repetida); as da
+ * conta em que alguém se opôs ficam "skipped".
  *
  * Modelo do Google: as colunas Google Click ID, Conversion Name, Conversion Time (com o fuso na própria data, como
  * "2026-12-05 12:00:00-03:00"), Conversion Value e Conversion Currency, com o cabeçalho na primeira linha: a Central de
@@ -38,7 +40,13 @@ class ConversionFeeds
     public function csv(string $destination, bool $mark = true, ?string $event = null): string
     {
         [$header, $key] = self::LAYOUT[$destination];
-        $rows = MarketingConversion::with('event.account')->where('destination', $destination)->whereIn('status', ['pending', 'exported'])
+        $open = MarketingConversion::where('destination', $destination)->whereIn('status', ['pending', 'exported']);
+        // Com a oposição de alguém da conta, nada dela sai mais: nem o que ainda esperava nem o que já saiu antes.
+        $opposed = (clone $open)->whereHas('event', fn (Builder $q) => $q->whereIn('account_id', ConversionTracker::opposed()))->pluck('id');
+        if ($mark && $opposed->isNotEmpty()) {
+            MarketingConversion::whereIn('id', $opposed)->update(['status' => 'skipped', 'last_response' => ConversionTracker::OPPOSED]);
+        }
+        $rows = $open->with('event.account')->whereNotIn('id', $opposed)
             ->where('created_at', '>=', now()->subDays(ConversionDestinations::WINDOW_DAYS))->orderBy('id')->get();
         $out = fopen('php://temp', 'r+');
         fputcsv($out, $header, escape: '');

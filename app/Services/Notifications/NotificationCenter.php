@@ -5,6 +5,7 @@ namespace App\Services\Notifications;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Push\PushNotifications;
+use App\Support\RowLock;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -91,7 +92,7 @@ class NotificationCenter
             if ($group !== null) {
                 // Uma entrega por vez para a pessoa: duas chegadas simultâneas do mesmo evento (webhook reentregue,
                 // varredura junto com a tela) não gravam dois avisos "uma vez" nem dois avisos do mesmo assunto.
-                User::whereKey($user->id)->lockForUpdate()->value('id');
+                RowLock::on(User::whereKey($user->id))->value('id');
                 $same = UserNotification::where('user_id', $user->id)->where('group_key', $group)->where('type', $type);
                 if ($once) {
                     if ($same->exists()) {

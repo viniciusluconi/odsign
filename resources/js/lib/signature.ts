@@ -9,7 +9,10 @@ export const SIGNATURE_FONTS = [
 /** Renderiza um texto em fonte cursiva para PNG transparente (dataURL), recortado ao conteúdo. */
 export async function textToPng(text: string, fontKey: string): Promise<string> {
     const f = SIGNATURE_FONTS.find((x) => x.key === fontKey) ?? SIGNATURE_FONTS[0];
-    await document.fonts.load(f.css, text);
+    await document.fonts.load(f.css, text).catch(() => {
+        // A fonte que falhou uma vez só é pedida de novo com a página recarregada.
+        throw new Error('A letra da assinatura não carregou. Confira a internet, atualize a página e tente de novo.');
+    });
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d')!;
     ctx.font = f.css;

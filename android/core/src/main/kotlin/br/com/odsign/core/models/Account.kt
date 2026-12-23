@@ -43,6 +43,8 @@ data class Capabilities(
     val fileTypes: List<String>,
     val maxFiles: Int,
     val maxFileMb: Int,
+    /** Todos os documentos juntos, num envio só; 28 no servidor que ainda não informa, que para um pouco antes dos 30. */
+    val maxTotalMb: Int = 28,
 ) {
     fun option(method: AuthMethod): CapabilityOption? = authMethods.firstOrNull { it.key == method.raw }
     fun option(channel: Channel): CapabilityOption? = channels.firstOrNull { it.key == channel.raw }
@@ -60,6 +62,7 @@ data class Capabilities(
         AuthMethod.entries.filter { it == selected || (isAvailable(it) && (it != AuthMethod.EMAIL || channel == Channel.EMAIL)) }
 
     val maxFileBytes: Long get() = maxFileMb.toLong() * 1024 * 1024
+    val maxTotalBytes: Long get() = maxTotalMb.toLong() * 1024 * 1024
 }
 
 @Serializable
@@ -84,7 +87,10 @@ data class HomeData(
     val recent: List<EnvelopeRow>,
     /** Uso do mês do administrador de conta com limite, sem plano nem preço (regra das lojas); null nos demais. */
     val usage: HomeUsage? = null,
-)
+) {
+    /** Ver todos no cartão Aguardando você: o Início traz só os primeiros, e a lista da situação tem os outros. */
+    val offersAllTasks: Boolean get() = tasks.size >= 5
+}
 
 /** Envelopes enviados no mês e o limite da conta. */
 @Serializable

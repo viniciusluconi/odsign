@@ -11,7 +11,14 @@ public protocol HTTPTransport: Sendable {
 public struct URLSessionTransport: HTTPTransport {
     let session: URLSession
 
-    public init(session: URLSession = .shared) {
+    /// Sem o cache do sistema, que guardaria no aparelho as respostas com os dados da conta.
+    public static let withoutCache: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
+
+    public init(session: URLSession = URLSessionTransport.withoutCache) {
         self.session = session
     }
 
@@ -37,6 +44,8 @@ public enum APIError: Error, Equatable, Sendable {
     case unauthorized
     /// Conta ou usuário parado: o aparelho continua conectado e o app mostra o aviso.
     case inactive(String)
+    /// O app está abaixo da versão mínima: só atualizando na loja (o servidor manda como conta parada, com `update: true`).
+    case updateRequired(String)
     case forbidden(String)
     /// `403` com `code: two_factor`: o login pede o código da verificação em duas etapas (as entradas do `APIClient`
     /// devolvem como `AuthResult.twoFactor`).
@@ -45,20 +54,32 @@ public enum APIError: Error, Equatable, Sendable {
     case validation(String, [String: [String]])
     case rateLimited(String)
     case server(Int, String)
+    /// O pedido não saiu do aparelho.
     case offline
+    /// O pedido saiu (ou pode ter saído) e a resposta não chegou: o servidor pode ter feito o que foi pedido.
+    case noAnswer
     case decoding(String)
 
     public var message: String {
         switch self {
         case .unauthorized: return "Sua sessão terminou. Entre de novo."
-        case .inactive(let text), .forbidden(let text), .notFound(let text), .rateLimited(let text): return text
+        case .inactive(let text), .updateRequired(let text), .forbidden(let text), .notFound(let text), .rateLimited(let text): return text
         case .validation(let text, let errors): return errors.filter { $0.key != Self.codeKey }.values.first?.first ?? text
         case .server(_, let text): return text
         case .twoFactor(let challenge): return challenge.message.isEmpty ? "Digite o código da verificação em duas etapas." : challenge.message
         case .offline: return "Sem conexão com a internet. Confira a rede e tente de novo."
+        case .noAnswer: return "Não recebemos a resposta do servidor. Confira a rede e tente de novo."
         case .decoding: return "Não foi possível ler a resposta do servidor. Atualize o app ou tente mais tarde."
         }
     }
+
+    /// O texto do erro ao enviar um envelope: sem a resposta, ele pode ter saído, e enviar de novo mandaria outro igual.
+    public var sendingMessage: String {
+        self == .noAnswer ? "Não recebemos a resposta do servidor, e o envelope pode ter saído. Confira em Envelopes antes de enviar de novo." : message
+    }
+
+    /// 413: a recusa vem do servidor web, antes do app, muitas vezes em HTML.
+    static let tooLarge = "Os documentos passam do tamanho aceito num envio. Escolha arquivos menores ou envie menos arquivos por vez."
 
     /// Chave em que o `code` de um 422 (ex.: "exists", "expired") viaja junto dos erros de campo.
     public static let codeKey = "_code"
@@ -98,13 +119,13 @@ public struct MultipartForm: Sendable {
     public mutating func add(_ name: String, _ value: String) {
         body.append(string: "--\(boundary)\r\n")
         body.append(string: "Content-Disposition: form-data; name=\"\(Self.escape(name))\"\r\n\r\n")
-        body.append(string: value)
+        body.append(string: PlainText.composed(value))
         body.append(string: "\r\n")
     }
 
     public mutating func add(_ name: String, file: Data, filename: String, mimeType: String) {
         body.append(string: "--\(boundary)\r\n")
-        body.append(string: "Content-Disposition: form-data; name=\"\(Self.escape(name))\"; filename=\"\(Self.escape(filename))\"\r\n")
+        body.append(string: "Content-Disposition: form-data; name=\"\(Self.escape(name))\"; filename=\"\(Self.escape(PlainText.composed(filename)))\"\r\n")
         body.append(string: "Content-Type: \(mimeType)\r\n\r\n")
         body.append(file)
         body.append(string: "\r\n")

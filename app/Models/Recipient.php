@@ -2,10 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Services\Notifier;
+use App\Services\Pdf\PdfFont;
+use App\Services\SigningService;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\TaxId;
+use App\Support\Text;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,7 +22,7 @@ use Illuminate\Support\Str;
 
 class Recipient extends Model
 {
-    use HasFactory;
+    use HasFactory, HasNumericKey;
 
     /** Como a pessoa participa (Preparar mostra no campo Papel; "presencial" só chega pela API e assina como os outros). */
     public const TYPES = [
@@ -103,6 +108,7 @@ class Recipient extends Model
         'require_tax_id' => 'boolean',
         'sign_as' => 'array',
         'auth_methods' => 'array',
+        'code_via' => 'array',
         'initials' => 'boolean',
         'initialed_at' => 'datetime',
         'attachment_requests' => 'array',
@@ -119,7 +125,7 @@ class Recipient extends Model
 
     protected static function booted(): void
     {
-        // Link revogado (correção, anulação, expiração): o anterior guardado na conclusão e o link para compartilhar
+        // Link revogado (a pessoa trocada na correção): o anterior guardado na conclusão e o link para compartilhar
         // também deixam de valer, e o próximo link para compartilhar sai diferente (share_nonce).
         static::saving(function (Recipient $r) {
             if ($r->isDirty('token_hash') && $r->token_hash === null) {
@@ -148,7 +154,7 @@ class Recipient extends Model
     /** Celular (WhatsApp) sempre gravado só com dígitos e o código do país; inválido vira vazio. */
     protected function phone(): Attribute
     {
-        return Attribute::make(set: fn ($value) => Phone::normalize(is_string($value) ? $value : null));
+        return Attribute::make(set: fn ($value) => Phone::stored(is_string($value) ? $value : null));
     }
 
     public const CHANNELS = ['email' => 'E-mail', 'whatsapp' => 'WhatsApp', 'sms' => 'SMS'];
@@ -232,18 +238,18 @@ class Recipient extends Model
             default => 'Link pessoal enviado por e-mail',
         };
         $confirm = array_filter([
-            $this->whatsapp_auth ? 'confirmação por código no WhatsApp' : null,
+            $this->whatsapp_auth ? 'confirmação por código '.(($this->code_via['open'] ?? null) === 'sms' ? 'por SMS' : 'no WhatsApp') : null,
             $this->sms_auth ? 'confirmação por código por SMS' : null,
             $this->access_code ? 'código de acesso' : null,
         ]);
         $auth = implode('; ', array_map(fn ($m) => match ($m) {
             'link' => 'assinatura confirmada pelo link pessoal',
             'signature' => 'assinatura desenhada na tela',
-            'email' => 'assinatura confirmada por token enviado por e-mail',
-            'sms' => 'assinatura confirmada por token enviado por SMS',
-            'whatsapp' => 'assinatura confirmada por token enviado pelo WhatsApp',
+            'email' => 'assinatura confirmada por código enviado por e-mail',
+            'sms' => 'assinatura confirmada por código enviado por SMS',
+            'whatsapp' => 'assinatura confirmada por código enviado '.SigningService::tokenVia($this->tokenVia()),
             'document' => $this->documentSides(),
-            'selfie' => 'selfie com o documento pessoal fotografada pela câmera frontal',
+            'selfie' => 'selfie com o documento pessoal fotografada pela '.str_replace(' do navegador', '', $this->selfie()?->cameraLabel() ?? 'câmera'),
             'whatsapp_sign' => $byWhatsApp ? 'assinatura pelo botão Assinar no WhatsApp, confirmada com o CPF e o aceite no próprio WhatsApp' : 'assinatura confirmada pelo link pessoal',
         }, $this->authMethods())) ?: null;
         if ($this->requiresTaxId() && $this->tax_id) {
@@ -341,6 +347,21 @@ class Recipient extends Model
         return null;
     }
 
+    /** Por onde saiu o código que a pessoa confirmou ao assinar: a forma escolhida ou a reserva que entrou no lugar dela. */
+    public function tokenVia(): ?string
+    {
+        return $this->code_via['token'] ?? $this->tokenMethod();
+    }
+
+    /** Guarda o canal de um código confirmado (open: para abrir; token: na assinatura) quando não foi o pedido ($via nulo: foi). */
+    public function rememberCodeVia(string $step, ?string $via): void
+    {
+        $codes = array_filter([$step => $via] + ($this->code_via ?? []));
+        if ($codes !== ($this->code_via ?? [])) {
+            $this->forceFill(['code_via' => $codes ?: null])->save();
+        }
+    }
+
     public function signs(): bool
     {
         return in_array($this->type, self::SIGNER_TYPES, true);
@@ -355,6 +376,12 @@ class Recipient extends Model
         // Testemunha sempre informa o CPF (a trilha identifica quem testemunhou); na assinatura pelo WhatsApp, o CPF é a
         // confirmação (obrigatório, 11/12/2026).
         return $this->signs() && ($this->require_tax_id === true || $this->isWitness() || $this->hasAuth('whatsapp_sign'));
+    }
+
+    /** O número serve para assinar: dígitos certos e, para a testemunha, um CPF (quem testemunha é a pessoa). */
+    public function acceptsTaxId(?string $value): bool
+    {
+        return TaxId::valid($value) && (! $this->isWitness() || TaxId::kind($value) === 'cpf');
     }
 
     /**
@@ -391,6 +418,12 @@ class Recipient extends Model
         $first = $this->signAs()[0] ?? null;
 
         return $first ? self::SIGN_AS[$first]['kind'] : 'sign';
+    }
+
+    /** O que se pede à pessoa ("para você ..."): assinar, visualizar, aprovar, homologar ou confirmar o recebimento. */
+    public function askedTo(): string
+    {
+        return $this->type === 'viewer' ? 'visualizar' : (['approve' => 'aprovar', 'ratify' => 'homologar', 'receipt' => 'confirmar o recebimento'][$this->signKind()] ?? 'assinar');
     }
 
     public function isWitness(): bool
@@ -441,10 +474,13 @@ class Recipient extends Model
         return $this->signs() && $this->initials === true;
     }
 
-    /** Iniciais da rubrica: a primeira letra de até três nomes ("Maria da Silva Souza" → "MSS"), sem "da", "de"... */
+    /**
+     * Iniciais da rubrica: a primeira letra de até três nomes ("Maria da Silva Souza" → "MSS"), sem "da", "de" nem o que a fonte do
+     * PDF não desenha (emoji).
+     */
     public function initialsText(): string
     {
-        $words = collect(preg_split('/\s+/u', trim((string) $this->name)) ?: [])
+        $words = collect(preg_split('/\s+/u', trim(PdfFont::drawable((string) Text::nfc($this->name)))) ?: [])
             ->filter(fn ($w) => $w !== '' && ! in_array(mb_strtolower($w), ['da', 'das', 'de', 'do', 'dos', 'e'], true))->values();
         $picked = $words->count() > 3 ? collect([$words->first(), $words->get(1), $words->last()]) : $words;
 
@@ -464,6 +500,12 @@ class Recipient extends Model
     }
 
     /** Token pelo celular (SMS ou WhatsApp): exige o celular do destinatário. */
+    /** Códigos que esta pessoa vai receber pelo canal: o de assinar e o de abrir o documento. */
+    public function codesBy(string $channel): int
+    {
+        return (int) $this->hasAuth($channel) + (int) (bool) ($channel === 'sms' ? $this->sms_auth : $this->whatsapp_auth);
+    }
+
     public function usesMobileToken(): bool
     {
         return in_array($this->tokenMethod(), ['sms', 'whatsapp'], true);
@@ -502,6 +544,24 @@ class Recipient extends Model
         return implode(' + ', array_map(fn ($m) => self::AUTH_METHODS[$m], $this->authMethods())) ?: null;
     }
 
+    /** As mesmas formas como foram usadas: o código pelo WhatsApp que saiu por SMS aparece como Código por SMS. */
+    public function usedAuthLabel(): ?string
+    {
+        return implode(' + ', array_map(fn ($m) => self::AUTH_METHODS[isset(self::TOKEN_METHODS[$m]) ? $this->tokenVia() : $m], $this->authMethods())) ?: null;
+    }
+
+    /**
+     * O que vale no convite de agora, guardado no registro dele na trilha: uma correção pode trocar depois a participação, a
+     * forma de envio e a de autenticação.
+     *
+     * @return array{type: string, channel: string, auth: list<string>}
+     */
+    public function invitationTerms(): array
+    {
+        // Quem tem e-mail recebe por ele; o envio pelo celular, junto, tem linha própria na trilha (QueuedNotices).
+        return ['type' => (string) $this->type, 'channel' => $this->email ? 'email' : $this->channel(), 'auth' => $this->authMethods()];
+    }
+
     /** Como a assinatura foi autenticada, para a trilha de assinaturas e o comprovante (as formas, separadas por ";"). */
     public function authEvidence(): ?string
     {
@@ -513,9 +573,9 @@ class Recipient extends Model
         return match ($method) {
             'link' => 'Acesso pelo link pessoal enviado por '.$this->channelLabel().' e assinatura confirmada na tela',
             'signature' => 'Assinatura desenhada na tela',
-            'email' => 'Token de 6 dígitos enviado por e-mail para '.self::maskEmail($this->email).' e confirmado na assinatura',
-            'sms' => 'Token de 6 dígitos enviado por SMS para '.Phone::mask($this->phone).' e confirmado na assinatura',
-            'whatsapp' => 'Token de 6 dígitos enviado pelo WhatsApp para '.Phone::mask($this->phone).' e confirmado na assinatura',
+            'email' => 'Código de 6 dígitos enviado por e-mail para '.self::maskEmail($this->email).' e confirmado na assinatura',
+            'sms' => 'Código de 6 dígitos enviado por SMS para '.Phone::mask($this->phone).' e confirmado na assinatura',
+            'whatsapp' => 'Código de 6 dígitos enviado '.SigningService::tokenVia($this->tokenVia()).' para '.Phone::mask($this->phone).' e confirmado na assinatura',
             'document' => $this->documentEvidence(),
             'selfie' => $this->selfieEvidence(),
             'whatsapp_sign' => $this->whatsappSignEvidence(),
@@ -552,9 +612,8 @@ class Recipient extends Model
     {
         $docs = $this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get();
         $front = $docs->firstWhere('side', 'front');
-        $type = $front?->typeLabel();
+        $type = $front?->declaredLabel();
 
-        // O texto não é lido desde 16/11/2026 (sem reconhecimento): o tipo é o escolhido por quem assina.
         $camera = ($front?->analysis['capture']['source'] ?? null) === 'whatsapp' ? 'pela câmera do celular, no WhatsApp' : 'pela câmera do navegador';
 
         $what = $docs->firstWhere('side', 'back') || ! $front ? 'frente e verso fotografados' : 'lado com a foto fotografado';
@@ -571,19 +630,27 @@ class Recipient extends Model
         return $single ? 'documento pessoal (o lado com a foto) fotografado pela câmera' : 'documento pessoal (frente e verso) fotografado pela câmera';
     }
 
-    /** O tipo reconhecido pelo texto impresso, quando lido; senão, o que o signatário escolheu. */
     protected function selfieEvidence(): string
     {
-        $docs = $this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get();
-        $selfie = $docs->firstWhere('side', 'selfie');
-        $type = $selfie ? ($selfie->recognized_type ? $selfie->typeLabel().' reconhecido pelo texto impresso' : $selfie->typeLabel()) : null;
+        $selfie = $this->selfie();
 
-        return 'Selfie com o documento pessoal'.($type ? " ({$type})" : '').': rosto e documento fotografados juntos pela câmera frontal do navegador, com o rosto detectado na moldura e o documento ao lado';
+        return 'Selfie com o documento pessoal'.($selfie ? " ({$selfie->declaredLabel()})" : '').': rosto e documento fotografados juntos pela '.($selfie?->cameraLabel() ?? 'câmera do navegador').', com o rosto detectado na moldura e o documento ao lado';
+    }
+
+    protected function selfie(): ?IdentityDocument
+    {
+        return ($this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get())->firstWhere('side', 'selfie');
     }
 
     public function identityDocuments(): HasMany
     {
         return $this->hasMany(IdentityDocument::class)->orderByRaw("CASE side WHEN 'front' THEN 0 WHEN 'back' THEN 1 ELSE 2 END");
+    }
+
+    /** Papel no modelo (Cliente, Testemunha); sem ele, o nome da pessoa que já está no modelo. */
+    public function roleLabel(): ?string
+    {
+        return $this->role_name ?: $this->name;
     }
 
     /** E-mail ou celular (forma de envio) para trilha de auditoria e certificado. */
@@ -592,9 +659,10 @@ class Recipient extends Model
         return $this->email ?: Phone::format($this->phone);
     }
 
+    /** Na ordem em que foram postos (a do botão Próximo na assinatura), como Envelope::fields. */
     public function fields(): HasMany
     {
-        return $this->hasMany(Field::class);
+        return $this->hasMany(Field::class)->orderBy('id');
     }
 
     public function needsAction(): bool
@@ -611,22 +679,23 @@ class Recipient extends Model
      * Gera um novo link seguro: token aleatório (CSPRNG) de TOKEN_LENGTH caracteres, guardado só como hash. Também é o
      * código do link curto (APP_URL/s/{token}); os tokens antigos, de 40 caracteres, valem até expirar.
      *
-     * O novo link substitui o anterior; reenvio, lembrete e correção usam repeatToken(), que não troca o do convite.
-     * $keepCurrent (na conclusão do envelope): o link atual continua valendo até a própria validade, para quem acabou de
-     * assinar seguir na mesma página até ver o documento concluído, enquanto o novo vai no e-mail com a via assinada.
+     * Vale até o prazo do envelope (sem prazo, enquanto ele estiver em curso) ou, depois de concluído, até $until. O novo
+     * link substitui o anterior; reenvio, lembrete e correção usam repeatToken(), que não troca o do convite. $keepCurrent
+     * (na conclusão do envelope): o link atual continua valendo até a própria validade, para quem acabou de assinar seguir
+     * na mesma página até ver o documento concluído, enquanto o novo vai no e-mail com a via assinada.
      */
-    public function issueToken(int $days = 30, bool $keepCurrent = false): string
+    public function issueToken(?CarbonInterface $until = null, bool $keepCurrent = false): string
     {
         do {
             $token = Str::random(self::TOKEN_LENGTH);
             $hash = hash('sha256', $token);
         } while (static::withoutGlobalScopes()->where(fn ($q) => $q->where('token_hash', $hash)->orWhere('previous_token_hash', $hash)->orWhere('share_token_hash', $hash))->exists());
-        $keep = $keepCurrent && $this->token_hash && ! $this->token_expires_at?->isPast();
+        $keep = $keepCurrent && $this->token_hash;
         $this->forceFill([
             'previous_token_hash' => $keep ? $this->token_hash : null,
-            'previous_token_expires_at' => $keep ? $this->token_expires_at : null,
+            'previous_token_expires_at' => $keep ? ($this->token_expires_at?->isFuture() ? $this->token_expires_at : $until) : null,
             'token_hash' => $hash,
-            'token_expires_at' => now()->addDays($days),
+            'token_expires_at' => $until ?? $this->envelope?->deadline(),
         ])->save();
 
         return $token;
@@ -636,19 +705,15 @@ class Recipient extends Model
      * Link para compartilhar ("Copiar link" na página do envelope) e o do "Assinar" do app e do iPhone: o mesmo endereço
      * enquanto valer, ao lado do link do convite, que continua valendo (antes, o "Assinar" do app trocava o link e o do
      * e-mail parava de abrir). O token é derivado da chave do app (HMAC do destinatário e de share_nonce), então não
-     * precisa ficar guardado: no banco fica só o hash, como os outros. Vale até o prazo do envelope (ou pelos dias do
-     * convite, sem prazo) e é revogado com o convite (correção, anulação, expiração), saindo diferente depois.
+     * precisa ficar guardado: no banco fica só o hash, como os outros. Vale até o prazo do envelope (sem prazo, enquanto ele
+     * estiver em curso) e é revogado quando a pessoa é trocada na correção, saindo diferente depois.
      */
     public function shareToken(): string
     {
         $token = $this->deriveShareToken();
-        $expires = $this->envelope?->expires_at && $this->envelope->expires_at->isFuture()
-            ? $this->envelope->expires_at
-            : now()->addDays(max(1, (int) ($this->envelope?->expire_after_days ?: 30)));
-        $current = $this->share_token_expires_at;
         $this->forceFill([
             'share_token_hash' => hash('sha256', $token),
-            'share_token_expires_at' => $current && $current->isFuture() && $current->gt($expires) ? $current : $expires,
+            'share_token_expires_at' => $this->envelope?->deadline(),
         ])->save();
 
         return $token;
@@ -671,13 +736,14 @@ class Recipient extends Model
      * Link de um novo aviso para quem já tem convite valendo (reenvio, lembrete, aviso de expiração e correção que não
      * trocou o contato, o tipo nem a ordem): o mesmo link para compartilhar, sem trocar o do convite. Assim, qualquer
      * mensagem que a pessoa abrir funciona (antes, o reenvio invalidava o link anterior e a mensagem antiga dava 404).
-     * Sem convite valendo (nunca enviado, revogado ou vencido), um link novo.
+     * Sem convite valendo (nunca enviado ou revogado), um link novo. Com o prazo mudado na correção, o link do convite acompanha.
      */
-    public function repeatToken(int $days = 30): string
+    public function repeatToken(): string
     {
-        if (! $this->token_hash || $this->token_expires_at?->isPast()) {
-            return $this->issueToken($days);
+        if (! $this->token_hash) {
+            return $this->issueToken();
         }
+        $this->forceFill(['token_expires_at' => $this->envelope?->deadline()]);
 
         return $this->shareToken();
     }

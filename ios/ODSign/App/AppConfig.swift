@@ -15,6 +15,9 @@ enum AppConfig {
     /// Verificação pública dos documentos assinados (Acesso rápido do Início).
     static let verifyURL = URL(string: "https://verificar.odsign.com.br")!
 
+    /// A página do ODSign na App Store (o Apple ID do app no App Store Connect).
+    static let storeURL = URL(string: "https://apps.apple.com/app/id6840188723")!
+
     /// `-ODSignMock`: dados de exemplo, sem rede nem login (testes de interface e capturas da App Store).
     static var isMock: Bool { ProcessInfo.processInfo.arguments.contains("-ODSignMock") }
 

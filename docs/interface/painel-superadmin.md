@@ -1,5 +1,9 @@
 # Painel Superadmin
 
+> **Histórico, não use para mexer nas telas.** A área foi revista até novembro de 2026, antes do Material 3 (04/12/2026), do
+> menu lateral atual e dos nomes de hoje; só as linhas com data de 22 ou 23/12/2026 valem como estão. As regras em vigor estão em
+> [`docs/design-system.md`](../design-system.md).
+
 Área `ui.superadmin` das Revisões de IA (Superadmin › Revisões de IA › Interface; ver `docs/interface/README.md`). As
 regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/Controllers/Superadmin` dão as props.
 
@@ -24,7 +28,7 @@ regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/
 | Voltar das páginas de detalhe | `back` do `SuperadminLayout` | `{ href, label }`; com `action`, volta sem nova visita (a página de uma integração, que é uma aba com `useTabUrl` em `push`) |
 | Cabeçalho de detalhe | `Superadmin/DetailHeader.vue` (novo) | avatar ou ícone (slot `avatar`, lg), nome 20/24 px, pílulas (`badges`), dados (slot padrão), ações (`actions`, no celular numa linha própria) e a faixa de baixo (`footer`): conta, usuário, integração e Origem dos clientes. Com `back`, o layout não mostra o título nem o slot `actions`: a página com voltar traz o próprio `DetailHeader`, cujo nome é o `h1` da página (desde 25/11/2026) |
 | Indicadores | `Components/StatCard.vue` dentro de `Superadmin/StatGrid.vue` (novo em 20/11/2026) | no topo, na faixa única `StatGrid` (2 colunas no celular; `columns` 4 a partir do `xl`, 3 a partir do `sm`; com número ímpar, o último cartão ocupa a linha enquanto há 2 colunas; `mb-6`), nunca a grade escrita à mão; clicáveis quando levam a um filtro. Indicadores de toda a página ficam acima das abas (Clientes); os de uma aba com rota própria, abaixo delas (Planos). Hoje usa a mesma faixa (sem o fundo tingido) |
-| Abas | `ui/UiPageTabs.vue` (importado como `PageTabs`), `Superadmin/useTabUrl.ts` | aba no endereço (`?tab=`), também nas páginas da conta e do usuário; abas de rota própria pelo `href` (`planTabs.ts`, `settingsTabs.ts`) |
+| Abas | `ui/UiPageTabs.vue` (importado como `PageTabs`), `composables/useTabUrl.ts` (o mesmo de Configurações › API) | aba no endereço (`?tab=`), também nas páginas da conta e do usuário; abas de rota própria pelo `href` (`planTabs.ts`, `settingsTabs.ts`) |
 | Grupo dentro da tabela | `Superadmin/TableGroupRow.vue` (novo) | nome do grupo em caixa-alta numa linha `scope="rowgroup"`, um `<tbody>` por grupo: Integrações › Visão geral, Mensagens do WhatsApp e do SMS |
 | Saída de processo | `Superadmin/LogOutput.vue` (novo) | registro da troca de versão e dos pedidos ao agente do host: nanquim, 12 px, quebra a linha, rola até 256 px (`tall` 320), foco pelo Tab e nome para o leitor de tela |
 | Ação em texto no cabeçalho do cartão | `ui/UiButton.vue` `variant="link"` | "Ver todos", "Trocar plano", "Gerenciar", "Mostrar menos", "Trocar", "Limpar" (os erros do Dashboard, com `text-danger-ink`); "Documentação da SMS Mais/Comtele" (`external`, em outra aba); também os links de ação soltos ("Abrir conta" no Log, "Ver as cobranças vencidas", "Editar os textos em SMS › Mensagens", "Mudar em Planos", "Conectar minha assinatura Codex", "Restaurar o texto padrão", "Ver os eventos do webhook", "Ver arquivos pendentes") e a ação do `UiAlert` (slot `action`, "Configurar o Asaas"): com a área de toque (`.ods-hit`), nunca o `<button class="text-accent-600 hover:underline">` ou o `<Link>` solto. Link no meio de uma frase continua link de texto |
@@ -134,7 +138,7 @@ regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/
 
 **Para decidir**
 
-- **Tabelas dentro de cartões**: os números conectados do WhatsApp e os cadastros não concluídos da Origem usam `<div class="relative overflow-x-auto">` com a `ods-table` dentro de um `UiCard`, e o vazio é um `<p>`. O `UiDataTable` traz a moldura `ods-panel`, que dentro do cartão faria uma borda dupla. Unir pede uma variante sem moldura no kit (área "Componentes e design system").
+- **Tabelas dentro de cartões**: os números conectados do WhatsApp e os cadastros não concluídos da Origem usam o `UiTableScroll` (23/12/2026) com a `ods-table` dentro de um `UiCard`, e o vazio é um `<p>`. O `UiDataTable` traz a moldura `ods-panel`, que dentro do cartão faria uma borda dupla. Unir pede uma variante sem moldura no kit (área "Componentes e design system").
 - **Ação na barra de filtros**: "Criar recomendados" (Modelos do WhatsApp) e "Comissão em CSV" (Parceiros) ficam dentro do `UiFilterBar`. Levá-los ao cabeçalho da página põe três botões no WhatsApp; a CSV depende do mês filtrado ao lado.
 - **Excluir modelo desativado**: no WhatsApp, Excluir fica desabilitado sem dica quando a Meta desativou o modelo (`DISABLED`). A dica certa depende de confirmar a regra da Meta.
 - Continuam valendo os itens das revisões anteriores (abaixo): voltar de WhatsApp e SMS, ⋮ da Equipe, confirmação ao encerrar sessões, faixa de introdução com ação, nota cinza das gavetas, senha definida pelo Superadmin, ações em destaque na conta e rótulo de grupo em caixa-alta.

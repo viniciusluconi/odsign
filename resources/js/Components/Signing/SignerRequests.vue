@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { CircleCheck, UploadFilled, X } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import { bytes } from '@/lib/format';
-import { http } from '@/lib/http';
+import { signingHttp } from '@/lib/signing';
 import { toast } from '@/lib/toast';
 import type { SignerFileInfo, SignerRequestInfo } from '@/types';
 
@@ -41,7 +41,7 @@ async function upload(q: SignerRequestInfo, list: FileList | null) {
             fd.append('request_id', q.id);
             fd.append('file', file);
             try {
-                const res = await http<{ attachments: SignerRequestInfo[] }>(route('signing.attachments.store', props.token), 'POST', fd);
+                const res = await signingHttp<{ attachments: SignerRequestInfo[] }>(route('signing.attachments.store', props.token), 'POST', fd);
                 requests.value = res.attachments;
                 q = requests.value.find((x) => x.id === q.id) ?? q;
             } catch (e) {
@@ -58,7 +58,7 @@ async function remove(f: SignerFileInfo) {
     removing.value = f.id;
     busy.value = true;
     try {
-        const res = await http<{ attachments: SignerRequestInfo[] }>(route('signing.attachments.destroy', [props.token, f.id]), 'DELETE');
+        const res = await signingHttp<{ attachments: SignerRequestInfo[] }>(route('signing.attachments.destroy', [props.token, f.id]), 'DELETE');
         requests.value = res.attachments;
     } catch (e) {
         toast((e as Error).message, 'error');

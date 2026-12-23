@@ -24,11 +24,11 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(me.capabilities.isAvailable(method: .link))
         XCTAssertEqual(me.capabilities.authMethods.count, AuthMethod.allCases.count)
         XCTAssertEqual(me.capabilities.maxFileMb, 25)
-        // Plano e cobrança só como o endereço do site para o administrador (16/12/2026); fora dele, nada de plano.
+        XCTAssertEqual(me.capabilities.maxTotalMb, 30)
+        // O endereço de Plano e cobrança é do app do Android; o do iPhone não o lê (23/12/2026). Fora dele, nada de plano.
         XCTAssertFalse(String(decoding: try fixture("me"), as: UTF8.self).lowercased().replacingOccurrences(of: "/configuracoes/plano", with: "").contains("plano"), "o app não fala de plano")
         XCTAssertTrue(me.links.privacy.hasSuffix("/privacidade"))
         // Itens do menu do site na gaveta (16/12/2026).
-        XCTAssertEqual(me.links.plan, "https://app.odsign.com.br/configuracoes/plano")
         let features = try XCTUnwrap(me.features)
         XCTAssertTrue(features.templates.available)
         XCTAssertTrue(features.contacts.isListed)
@@ -98,6 +98,21 @@ final class DecodingTests: XCTestCase {
         XCTAssertNotNil(report.series.first?.day)
     }
 
+    /// Conta nova ou semana parada: os números zerados e "—" nas taxas.
+    func testReportWithoutEnvelopes() throws {
+        let report = try decode(DataEnvelope<Report>.self, "reports-empty").data
+        XCTAssertEqual(report.totals.sent, 0)
+        XCTAssertNil(report.totals.completionRate)
+        XCTAssertEqual(report.totals.completionText, "—")
+        XCTAssertEqual(report.totals.averageText, "—")
+        XCTAssertEqual(report.series.count, 7)
+    }
+
+    func testReportSaysWhoseEnvelopesTheyAre() {
+        XCTAssertEqual(Report.description(isAdmin: true), "Os envelopes da conta criados no período.")
+        XCTAssertEqual(Report.description(isAdmin: false), "Os envelopes que você criou no período.")
+    }
+
     func testEnvelopeListAndHome() throws {
         let page = try decode(Page<EnvelopeRow>.self, "envelopes")
         XCTAssertEqual(page.meta.total, 1)
@@ -112,6 +127,10 @@ final class DecodingTests: XCTestCase {
         let home = try decode(DataEnvelope<HomeData>.self, "home").data
         XCTAssertEqual(home.overview.waiting, 1)
         XCTAssertEqual(home.recent.first?.id, row.id)
+        for (count, offers) in [(0, false), (4, false), (5, true), (10, true)] {
+            let some = HomeData(overview: home.overview, tasks: Array(repeating: row, count: count), recent: [])
+            XCTAssertEqual(some.offersAllTasks, offers, "\(count) na lista")
+        }
     }
 
     func testEnvelopeDetail() throws {
@@ -162,6 +181,8 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(notFound, .notFound("Não há assinatura sua aguardando neste envelope."))
         XCTAssertEqual(APIClient.error(status: 401, data: Data()), .unauthorized)
         XCTAssertEqual(APIClient.error(status: 403, data: Data(#"{"message":"Suspenso.","code":"inactive"}"#.utf8)), .inactive("Suspenso."))
+        // Abaixo da versão mínima, o mesmo código com o `update`.
+        XCTAssertEqual(APIClient.error(status: 403, data: try fixture("update-required")), .updateRequired("Esta versão do app ODSign não funciona mais. Atualize o app na App Store para continuar."))
         XCTAssertEqual(APIClient.error(status: 403, data: Data(#"{"message":"Sem acesso."}"#.utf8)), .forbidden("Sem acesso."))
         if case .server(500, let text) = APIClient.error(status: 500, data: Data("<html>".utf8)) {
             XCTAssertTrue(text.contains("servidor"))

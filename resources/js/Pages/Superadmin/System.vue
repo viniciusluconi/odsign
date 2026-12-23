@@ -3,11 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
-import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { useTabUrl } from '@/composables/useTabUrl';
 import ResourceCard from '@/Components/ResourceCard.vue';
 import SystemPanel, { type SystemData } from '@/Components/Superadmin/SystemPanel.vue';
-import { type FailedJobsData } from '@/Components/Superadmin/FailedJobs.vue';
-import { type ProofQueueData } from '@/Components/Superadmin/ProofQueue.vue';
+import FailedJobs, { type FailedJobsData } from '@/Components/Superadmin/FailedJobs.vue';
+import ProofQueue, { type ProofQueueData } from '@/Components/Superadmin/ProofQueue.vue';
 import { http } from '@/lib/http';
 
 interface Resources {
@@ -19,7 +19,7 @@ interface Resources {
 }
 
 /**
- * Dashboard (módulo Sistema; item próprio do menu, antes a aba Configurações › Sistema): uso da VPS (atualizado a cada
+ * Painel (módulo Sistema; item próprio do menu, antes a aba Configurações › Sistema): uso da VPS (atualizado a cada
  * 5 s), saúde dos serviços, integrações, ações, erros e versões e a saúde da plataforma: jobs com falha e provas dos envelopes.
  */
 const props = defineProps<{ resources: Resources; system: SystemData; failedJobs: FailedJobsData; proofs: ProofQueueData }>();
@@ -62,7 +62,8 @@ const netDetail = (total: number | null) => {
     return parts.filter(Boolean).join(' · ');
 };
 const diskDetail = computed(() => `${num(res.value.disk.used_gb)} de ${num(res.value.disk.total_gb)} GB`);
-// Abas do Painel como no Orvya (03/12/2026): Visão geral (recursos, sistema e erros) e Versões (histórico e troca).
+// Abas do Painel como no Orvya (03/12/2026): Visão geral (recursos, sistema, erros, jobs com falha e provas) e Versões
+// (histórico e troca).
 const tab = useTabUrl('overview', ['overview', 'versions']);
 const panelTabs = [
     { key: 'overview', label: 'Visão geral' },
@@ -74,17 +75,23 @@ const panelTabs = [
     <Head title="Painel" />
     <SuperadminLayout title="Painel">
         <PageTabs v-model="tab" :tabs="panelTabs" label="Seções do painel" />
-        <!-- Celular: vCPUs na largura toda e o resto em pares. Tablet: os três percentuais numa linha e o tráfego na outra. -->
-        <section v-if="tab === 'overview'" class="ods-action-band" aria-labelledby="recursos-title">
+        <!-- Celular: vCPUs na largura toda e o resto em pares. Tablet: os três percentuais numa linha e o tráfego na outra.
+             As colunas seguem o tamanho do texto, como no StatGrid. -->
+        <section v-if="tab === 'overview'" class="ods-action-band @container" aria-labelledby="recursos-title">
             <h2 id="recursos-title" class="ods-section-title mb-4">Uso de recursos</h2>
-            <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-6 xl:grid-cols-5">
-                <ResourceCard class="col-span-2 xl:col-span-1" label="vCPUs" :value="res.cpu.percent" :detail="cpuDetail" :points="series('cpu')" />
-                <ResourceCard class="md:col-span-2 xl:col-span-1" label="Memória RAM" :value="res.memory.percent" :detail="memDetail" :points="series('mem')" />
-                <ResourceCard class="md:col-span-2 xl:col-span-1" label="Armazenamento" :value="res.disk.percent" :detail="diskDetail" :points="series('disk')" />
-                <ResourceCard class="md:col-span-3 xl:col-span-1" label="Tráfego de entrada" :value="res.network.rx_bps" :detail="netDetail(res.network.rx_total)" :points="series('rx')" :format="rate" />
-                <ResourceCard class="md:col-span-3 xl:col-span-1" label="Tráfego de saída" :value="res.network.tx_bps" :detail="netDetail(res.network.tx_total)" :points="series('tx')" :format="rate" />
+            <div class="grid grid-cols-1 gap-3 sm:gap-4 @xs:grid-cols-2 @2xl:grid-cols-6 @4xl:grid-cols-5">
+                <ResourceCard class="col-span-full @2xl:col-span-2 @4xl:col-span-1" label="vCPUs" :value="res.cpu.percent" :detail="cpuDetail" :points="series('cpu')" />
+                <ResourceCard class="@2xl:col-span-2 @4xl:col-span-1" label="Memória RAM" :value="res.memory.percent" :detail="memDetail" :points="series('mem')" />
+                <ResourceCard class="@2xl:col-span-2 @4xl:col-span-1" label="Armazenamento" :value="res.disk.percent" :detail="diskDetail" :points="series('disk')" />
+                <ResourceCard class="@2xl:col-span-3 @4xl:col-span-1" label="Tráfego de entrada" :value="res.network.rx_bps" :detail="netDetail(res.network.rx_total)" :points="series('rx')" :format="rate" />
+                <ResourceCard class="@2xl:col-span-3 @4xl:col-span-1" label="Tráfego de saída" :value="res.network.tx_bps" :detail="netDetail(res.network.tx_total)" :points="series('tx')" :format="rate" />
             </div>
         </section>
         <SystemPanel :data="system" :section="tab === 'versions' ? 'versions' : 'overview'" />
+        <!-- #jobs e #provas: é para cá que os avisos do sino e do resumo levam. -->
+        <section v-if="tab === 'overview'" class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-2" aria-label="Saúde da plataforma">
+            <FailedJobs id="jobs" :data="failedJobs" class="min-w-0 scroll-mt-24" />
+            <ProofQueue id="provas" :data="proofs" class="min-w-0 scroll-mt-24" />
+        </section>
     </SuperadminLayout>
 </template>

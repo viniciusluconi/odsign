@@ -2,33 +2,34 @@
 
 namespace App\Models;
 
+use App\Jobs\SyncAsaasCustomer;
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
+use App\Services\Billing\BillingService;
+use App\Services\Billing\PlanLimits;
 use App\Services\WebhookDispatcher;
 use App\Support\Dates;
+use App\Support\RowLock;
 use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Bus;
 
 class Account extends Model
 {
-    use HasFactory, LogsActivity;
+    use HasFactory, HasNumericKey, LogsActivity;
 
     /** Chave em settings: teste grátis encerrado sem plano gratuito para onde voltar ({plan_id, at}; TrialService::end). */
     public const TRIAL_ENDED = 'trial_ended';
 
     /**
-     * Limites zerados quando a conta precisa assinar um plano pago (mustSubscribe: teste grátis ou dias grátis encerrados):
-     * nada de envios novos até assinar.
-     */
-    public const PAUSED_LIMITS = ['max_envelopes_month', 'max_whatsapp_month', 'max_sms_month'];
-
-    /**
-     * Chave em settings: suspensa porque o período grátis do plano de entrada (ou o teste grátis) acabou sem um plano pago
-     * ({reason: free|trial, plan, at}). O administrador entra só para contratar e a conta reativa ao pagar.
+     * Chave em settings: envios parados porque os dias grátis, o teste ou o plano cancelado acabaram sem um plano pago
+     * ({reason: free|trial|canceled|refunded, plan, at}). Voltam quando um plano é pago.
      */
     public const AWAITING_PLAN = 'awaiting_plan';
 
@@ -64,6 +65,21 @@ class Account extends Model
                 app(WebhookDispatcher::class)->accountChanged($account);
             }
         });
+        // O cliente do Asaas acompanha os dados de cobrança da conta, de onde quer que eles mudem.
+        static::updated(function (Account $account) {
+            if ($account->asaas_customer_id && $account->wasChanged(['name', 'document', 'email'])) {
+                rescue(fn () => Bus::dispatch(new SyncAsaasCustomer($account->id)));
+            }
+        });
+    }
+
+    /**
+     * Trava a conta até o fim da transação: pagamento, pedido, plano e suspensão dela mudam um de cada vez. Vem antes de travar
+     * ou mudar a assinatura e a cobrança, para duas operações nunca esperarem uma pela outra.
+     */
+    public static function lockForBilling(int $id): void
+    {
+        RowLock::on(static::query()->whereKey($id))->value('id');
     }
 
     /** Último dia de um período de $days dias que começa em $start (aaaa-mm-dd), contando o primeiro. */
@@ -139,25 +155,31 @@ class Account extends Model
     }
 
     /**
-     * Limite efetivo: personalizado da conta > plano > ilimitado (null). Quando a conta precisa assinar um plano pago
-     * (mustSubscribe: teste grátis ou dias grátis encerrados), envelopes, WhatsApp e SMS ficam em 0 até assinar.
+     * Limite efetivo: personalizado da conta > plano > ilimitado (null). Com os envios parados, os envelopes ficam em 0; o
+     * WhatsApp e o SMS continuam valendo para o que já saiu: quem ainda vai assinar segue recebendo o convite e o código.
      */
     public function limit(string $key): ?int
     {
+        if ($key === 'max_envelopes_month' && $this->sendingPaused()) {
+            return 0;
+        }
         $custom = $this->custom_limits[$key] ?? null;
         if ($custom !== null && $custom !== '') {
             return (int) $custom;
         }
-        if (in_array($key, self::PAUSED_LIMITS, true) && $this->mustSubscribe()) {
+        if ($key === 'max_envelopes_month' && $this->mustSubscribe()) {
             return 0;
         }
+        $limit = $this->plan?->{$key};
+        // O plano ficou com um limite menor: quem já paga segue com o de antes até renovar.
+        $kept = (int) $this->subscription?->plan_id === (int) $this->plan_id ? ($this->subscription?->keptLimits() ?? []) : [];
 
-        return $this->plan?->{$key};
+        return array_key_exists($key, $kept) ? PlanLimits::larger($limit, $kept[$key]) : $limit;
     }
 
     /**
      * Teste grátis encerrado sem assinatura e sem plano gratuito para onde voltar: a conta continua no plano do teste (entra,
-     * vê e baixa tudo, e quem já recebeu um envelope termina de assinar), mas não envia envelopes, WhatsApp nem SMS novos.
+     * vê e baixa tudo, e quem já recebeu um envelope termina de assinar), mas não envia envelopes novos.
      * Deixa de valer sozinho quando uma assinatura entra em vigor (contratação paga, Superadmin) ou o plano muda.
      */
     public function trialEnded(): bool
@@ -209,7 +231,15 @@ class Account extends Model
     /** Precisa assinar um plano pago para voltar a enviar: teste grátis, período grátis ou plano cancelado encerrado. */
     public function mustSubscribe(): bool
     {
-        return $this->trialEnded() || $this->freeEnded() || $this->canceledPlanEnded();
+        return $this->trialEnded() || $this->trialExpired() || $this->freeEnded() || $this->canceledPlanEnded();
+    }
+
+    /** Teste grátis que já passou do último dia: o agendador o encerra (TrialService); até ele rodar, nada novo é enviado (limit). */
+    public function trialExpired(): bool
+    {
+        $sub = $this->subscription;
+
+        return $sub?->status === 'trial' && $sub->trial_ends_at && $sub->trial_ends_at->toDateString() < Dates::today();
     }
 
     /**
@@ -223,14 +253,61 @@ class Account extends Model
         return (bool) ($sub?->canceledButActive() && $sub->ends_at && $sub->ends_at->toDateString() < Dates::today());
     }
 
-    /** Suspensa aguardando um plano pago: o administrador entra só para contratar (SetTenant); ao pagar, reativa sozinha. */
+    /** Envios parados à espera de um plano pago; ao pagar, voltam sozinhos. */
     public function awaitingPlan(): bool
     {
         return $this->status === 'suspended' && is_array($this->setting(self::AWAITING_PLAN));
     }
 
+    /** Envios parados por cobrança vencida (BillingService::suspendOverdue); quitada, voltam sozinhos. */
+    public function pausedForDebt(): bool
+    {
+        return $this->status === 'suspended' && $this->suspended_at && $this->setting(BillingService::SUSPENSION_MARK) === $this->suspended_at->toIso8601String();
+    }
+
     /**
-     * Suspende até contratar um plano pago: fim do período grátis ($reason free), do teste sem assinatura (trial) ou do
+     * Só o envio para (decisão de 23/12/2026): sem plano em dia, as pessoas entram, veem e baixam tudo, quem já recebeu um
+     * envelope termina de assinar, e o administrador paga ou contrata. A conta suspensa pela equipe (sem marca) fica fechada.
+     */
+    public function sendingPaused(): bool
+    {
+        return $this->pausedForDebt() || $this->awaitingPlan();
+    }
+
+    /** Suspensa pela equipe (Superadmin): ninguém entra, e a API e os apps param. */
+    public function blocked(): bool
+    {
+        return $this->status !== 'active' && ! $this->sendingPaused();
+    }
+
+    /** O que dizer a quem tenta enviar com os envios parados. */
+    public function pausedMessage(): string
+    {
+        return $this->pausedForDebt()
+            ? 'Os envios da conta estão parados porque há uma cobrança vencida. Para voltar a enviar envelopes, um administrador da conta precisa pagar em Configurações › Plano e cobrança.'
+            : mb_ucfirst($this->planEndReason()).'. Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.';
+    }
+
+    /** Por que a conta precisa contratar um plano, no meio da frase: "os envios estão parados porque o teste grátis terminou". */
+    public function planEndReason(): string
+    {
+        $awaiting = $this->awaitingPlan() ? $this->setting(self::AWAITING_PLAN) : [];
+        $reason = $awaiting['reason'] ?? match (true) {
+            $this->trialEnded(), $this->trialExpired() => 'trial',
+            $this->canceledPlanEnded() => 'canceled',
+            default => 'free',
+        };
+
+        return match ($reason) {
+            'trial' => 'o teste grátis terminou',
+            'refunded' => 'o pagamento do plano '.($awaiting['plan'] ?? $this->plan?->name).' foi estornado',
+            'canceled' => 'o plano '.($awaiting['plan'] ?? $this->plan?->name).' foi cancelado e o período pago terminou',
+            default => 'o período grátis terminou',
+        };
+    }
+
+    /**
+     * Para os envios até contratar um plano pago: fim do período grátis ($reason free), do teste sem assinatura (trial) ou do
      * plano cancelado pelo cliente (canceled).
      */
     public function suspendAwaitingPlan(string $reason): void
@@ -243,7 +320,24 @@ class Account extends Model
         ]);
     }
 
-    /** Plano pago (ou cortesia) em vigor: desfaz a suspensão de quem aguardava um plano. Devolve se reativou. */
+    /**
+     * Suspensa ou reativada pela equipe (Superadmin): as marcas das suspensões automáticas, por falta de plano e por atraso,
+     * saem junto. Sem isso, um pagamento reativaria a conta que a equipe suspendeu. A que já está assim não muda, nem no lote: a
+     * que está só com os envios parados ainda volta quando pagar (para fechá-la, a equipe reativa e suspende).
+     */
+    public function setStatusByTeam(bool $active): void
+    {
+        if ($this->status === ($active ? 'active' : 'suspended')) {
+            return;
+        }
+        $this->update([
+            'status' => $active ? 'active' : 'suspended',
+            'suspended_at' => $active ? null : now(),
+            'settings' => Arr::except($this->settings ?? [], [self::AWAITING_PLAN, BillingService::SUSPENSION_MARK]),
+        ]);
+    }
+
+    /** Plano pago (ou cortesia) em vigor: solta os envios de quem aguardava um plano. Devolve se reativou. */
     public function reactivateWithPlan(): bool
     {
         if (! $this->awaitingPlan()) {
@@ -256,12 +350,20 @@ class Account extends Model
         return true;
     }
 
-    /** No log de atividades, a coluna de busca do documento não aparece (é uma cópia do documento). */
+    /**
+     * No log de atividades, o documento vai com parte oculta, a coluna de busca dele (uma cópia) não aparece e, das
+     * configurações, vai só o que mudou: elas guardam também a origem do cadastro.
+     */
     public function activityChanges(array $changes): array
     {
         unset($changes['document_digits']);
+        if (array_key_exists('settings', $changes)) {
+            [$before, $now] = [$this->getOriginal('settings') ?? [], $this->settings ?? []];
+            $changed = array_filter(array_keys($before + $now), fn ($key) => ($before[$key] ?? null) !== ($now[$key] ?? null));
+            $changes['settings'] = array_replace(array_fill_keys($changed, null), Arr::only($now, $changed));
+        }
 
-        return $changes;
+        return isset($changes['document']) ? array_replace($changes, ['document' => TaxId::mask($changes['document'])]) : $changes;
     }
 
     public function setting(string $key, mixed $default = null): mixed

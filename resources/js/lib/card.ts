@@ -69,3 +69,9 @@ export function expiryValid(value: string, now = new Date()): boolean {
 }
 
 export const cvvLength = (brand: CardBrand) => (brand === 'amex' ? 4 : 3);
+
+/** CEP do titular: 00000-000 enquanto digita. */
+export function maskCep(value: string): string {
+    const d = value.replace(/\D/g, '').slice(0, 8);
+    return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+}

@@ -2,7 +2,8 @@
 
 Textos para colar em Play Console › ODSign › Presença na loja › Página principal da loja › Português (Brasil). Limites do
 Google entre parênteses. Nada de preço, plano, "grátis" ou chamada para contratar (as mesmas regras do iPhone;
-ver `docs/estrategia-app-ios.md`).
+ver `docs/estrategia-app-ios.md`), nem da assinatura feita toda na conversa do WhatsApp, que depende da Cloud API em uso
+(23/12/2026).
 
 ## Nome do app (30)
 
@@ -40,7 +41,7 @@ DOCUMENTO ASSINADO COM VALIDADE
 
 SEGURANÇA
 • Entre no próprio app com e-mail e senha ou Google
-• Verificação em duas etapas por app autenticador, se você ativar
+• Verificação em duas etapas pelo app autenticador ou pelo WhatsApp, se você ativar
 • Bloqueio com a biometria ou o bloqueio de tela
 • Nenhum rastreamento e nenhuma publicidade
 
@@ -48,9 +49,18 @@ Já usa o ODSign? Entre com a sua conta. Se ainda não usa, crie a sua conta no 
 
 ## Notas da versão (500)
 
+Versão 1.4.1 (versão 7, ainda não enviada):
+
+• Enviar documento mais seguro: um envio sem resposta avisa que pode ter saído, e tentar de novo não manda outro igual
+• Celular digitado tecla a tecla sempre na ordem certa
+• Documento compartilhado durante um envio espera a vez dele e aparece na tela
+• Listas longas, prévia de documentos grandes e uso sem internet mais estáveis
+• Tamanho de texto grande e leitor de tela em todas as telas
+• Melhorias e correções
+
 Versão 1.4.0 (versão 6, enviada à análise em 17/12/2026):
 
-• Visual novo, igual ao ODSign no navegador: menu lateral com os itens do site (Envelopes com as pastas, Aceite via WhatsApp, Modelos, Contatos e Relatórios), busca e notificações no topo
+• Visual novo, igual ao ODSign no navegador: menu lateral com os itens do site (Envelopes com as pastas, Modelos, Contatos e Relatórios), busca e notificações no topo
 • Meu perfil, senha e verificação em duas etapas direto no app
 • Tema escuro, que acompanha o do aparelho
 • Melhorias e correções

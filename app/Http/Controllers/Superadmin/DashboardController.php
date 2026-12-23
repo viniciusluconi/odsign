@@ -8,6 +8,7 @@ use App\Models\ActivityLog;
 use App\Models\User;
 use App\Services\Superadmin\TodayBoard;
 use App\Services\SystemInfo;
+use App\Support\ListPage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,15 +42,15 @@ class DashboardController extends Controller
      * confere); "prefixo*" vale para os códigos montados com uma parte variável ('system_'.$action).
      */
     public const ACTIVITY_TYPES = [
-        'changes' => ['created', 'updated', 'restored', 'feature_toggled', 'feature_override', 'permissions_updated', 'ai_requested', 'ai_suggested'],
+        'changes' => ['created', 'updated', 'restored', 'feature_toggled', 'feature_override', 'permissions_updated', 'user_moved', 'ai_requested', 'ai_suggested'],
         'deletes' => ['deleted', 'account_deletion_requested'],
-        'access' => ['login', 'logout', 'impersonate_start', 'impersonate_stop', 'impersonate_expired', 'google_linked', 'google_unlinked', 'two_factor_enabled', 'two_factor_disabled', 'two_factor_codes', 'two_factor_recovery_used', 'apple_linked', 'oauth_connected', 'oauth_disconnected', 'user_invited', 'password_link_sent', 'email_change_requested', 'email_changed', 'email_change_canceled', 'support_identity', 'support_action'],
+        'access' => ['login', 'logout', 'sessions_ended', 'impersonate_start', 'impersonate_stop', 'impersonate_expired', 'envelope_downloaded', 'google_linked', 'google_unlinked', 'two_factor_enabled', 'two_factor_disabled', 'two_factor_codes', 'two_factor_recovery_used', 'apple_linked', 'oauth_connected', 'oauth_disconnected', 'user_invited', 'password_link_sent', 'email_change_requested', 'email_changed', 'email_change_canceled', 'support_identity', 'support_action'],
         'commercial' => [
-            'signup', 'signup_plan_changed', 'checkout_started', 'checkout_uncertain', 'checkout_paid', 'checkout_paid_after_cancel', 'plan_canceled', 'plan_resumed', 'plan_ended',
+            'signup', 'signup_plan_changed', 'checkout_started', 'checkout_uncertain', 'checkout_expired', 'checkout_paid', 'checkout_paid_after_cancel', 'plan_canceled', 'plan_resumed', 'plan_ended', 'plan_refunded', 'plan_change_scheduled', 'plan_change_undone', 'plan_change_applied', 'payment_method_changed',
             'trial_started', 'trial_ended', 'trial_extended', 'free_ended', 'free_extended', 'suspended_overdue', 'reactivated_paid', 'reactivated_plan', 'coupon_redeemed', 'referral_*', 'marketing_spend_updated', 'marketing_click_ids', 'ad_tracking_changed', 'site_page_published',
         ],
         'system' => [
-            'system_*', 'git_commit', 'git_push', 'git_pull', 'module_review_started', 'module_review_queued', 'module_review_canceled', 'module_review_dequeued', 'module_review_queue_cleared', 'host_hostname', 'host_dns',
+            'system_*', 'setting_changed', 'channel_resumed', 'channel_disconnected', 'git_commit', 'git_push', 'git_pull', 'module_review_started', 'module_review_queued', 'module_review_canceled', 'module_review_dequeued', 'module_review_queue_cleared', 'host_hostname', 'host_dns',
             'seal_certificate_installed', 'seal_certificate_replaced', 'seal_certificate_removed', 'job_retried', 'job_discarded', 'proof_reissued', 'app_min_version',
         ],
     ];
@@ -88,7 +89,7 @@ class DashboardController extends Controller
             if ($since) {
                 $q->where('created_at', '>=', $since);
             }
-            if ($s = trim((string) $request->input('q'))) {
+            if (($s = trim((string) $request->input('q'))) !== '') {
                 $q->where(fn ($w) => $w->whereLike('action', "%{$s}%")->orWhereLike('description', "%{$s}%")->orWhereLike('target_type', "%{$s}%")->orWhereLike('ip', "%{$s}%"));
             }
             // Quem fez (?actor=, o link "Ver atividade" da Equipe; ?user= dos links antigos) e a conta (?account=).
@@ -102,7 +103,7 @@ class DashboardController extends Controller
             return $q;
         };
         $type = $request->input('type', 'all');
-        $q = $base()->with('user:id,name,email,avatar_path')->latest('created_at');
+        $q = $base()->with('user:id,name,email,avatar_path')->latest('created_at')->latest('id');
         if (isset(self::ACTIVITY_TYPES[$type])) {
             self::whereType($q, $type);
         } elseif ($type === 'impersonated') {
@@ -110,11 +111,13 @@ class DashboardController extends Controller
         } elseif ($type === 'team') {
             self::whereTeam($q);
         }
-        $page = $q->paginate(50)->withQueryString();
+        $page = ListPage::of($q, 50);
+        // Alvos que são da equipe: a página deles é a Equipe, e não a de Usuários.
+        $team = User::query()->where('is_superadmin', true)->whereIn('id', collect($page->items())->where('target_type', 'User')->pluck('target_id')->filter(fn ($id) => ctype_digit((string) $id)))->pluck('id')->all();
         $actors = ActivityLog::whereNotNull('user_id')->where('created_at', '>=', now()->subDays(30))->distinct()->count('user_id');
 
         return Inertia::render('Superadmin/Activity', [
-            'logs' => ['data' => collect($page->items())->map(fn ($l) => $this->row($l)), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()]],
+            'logs' => ['data' => collect($page->items())->map(fn ($l) => $this->row($l) + ['target_team' => $l->target_type === 'User' && in_array((int) $l->target_id, $team, true)]), 'meta' => ListPage::meta($page)],
             'filters' => ['q' => $request->input('q', ''), 'type' => $type, 'period' => $period, 'actor' => $actor?->id, 'actor_name' => $actor?->name, 'account' => $account?->id, 'account_name' => $account?->name],
             'counts' => [
                 'all' => $base()->count(),

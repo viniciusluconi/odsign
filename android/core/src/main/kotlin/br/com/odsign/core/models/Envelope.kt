@@ -6,6 +6,7 @@ import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.RecipientStatus
+import br.com.odsign.core.domain.Slice
 import kotlinx.serialization.Serializable
 
 /** Linha da lista de envelopes (`Presenter::envelopeRow` no servidor). */
@@ -64,6 +65,9 @@ data class EnvelopeDetail(
 ) {
     val envelopeStatus: EnvelopeStatus get() = EnvelopeStatus.from(status)
     val displaySubject: String get() = subject?.takeIf { it.isNotEmpty() } ?: "(sem assunto)"
+
+    /** O rascunho que a pessoa pode enviar continua no site, em Preparar; nulo nos demais envelopes. */
+    fun draftAddress(web: String): String? = if (permissions.send) "$web/envelopes/$id/preparar" else null
 
     /** Quem assina ou visualiza (cópias ficam de fora do andamento). */
     val actionableRecipients: List<Recipient> get() = recipients.filter { it.kind != RecipientKind.CC }
@@ -165,4 +169,6 @@ data class PageMeta(val page: Int, val perPage: Int, val total: Int, val lastPag
 }
 
 @Serializable
-data class Page<T>(val data: List<T>, val meta: PageMeta)
+data class Page<T>(val data: List<T>, val meta: PageMeta) {
+    val slice: Slice<T> get() = Slice(data, if (meta.hasMore) (meta.page + 1).toString() else null)
+}

@@ -7,14 +7,15 @@ sem abrir a página do ODSign no navegador. No iPhone, também **Continuar com o
 O login antigo pelo navegador com PKCE (`/app/entrar` + `POST /api/app/sessions`, [`app-ios.md`](app-ios.md) § 1)
 continua no servidor para as versões já publicadas dos apps.
 
-Regras das lojas que continuam valendo: nenhum plano, preço, teste grátis ou compra no app. O cadastro cria a conta no
+Regras das lojas: nenhuma tela de plano, preço, teste grátis ou compra no app; desde 16/12/2026, o administrador abre Plano e
+cobrança pela página do site (`app-menu-e-configuracoes.md`). O cadastro cria a conta no
 plano do cadastro (o mesmo do site), e o app não diz qual é o plano.
 
 ## Telas (30/11/2026, aprovadas pelo dono)
 
-As mesmas nos dois apps (`ios/ODSign/Features/Login`, `android/…/features/auth`), com os mesmos textos e a mesma ordem;
-o desenho segue o de cada app (Material 3 no Android; no iPhone, o Liquid Glass do iOS 26 desde 05/12/2026,
-[`app-ios.md`](app-ios.md) › Design):
+As mesmas nos dois apps (`ios/ODSign/Features/Auth`, `android/…/ui/auth`), com os mesmos textos e a mesma ordem. Desde
+16/12/2026, o desenho é o da entrada do app web no celular (`docs/design-system.md` › Apps do celular), com as opções de entrar
+num painel embutido no pé das boas-vindas, sem folha; a lista abaixo é a de 30/11/2026 e vale para a ordem e os textos:
 
 1. **Boas-vindas**: o fundo do topo do site (`.s-hero-dark`: nanquim com o brilho ultramar no canto de cima e o luz
    embaixo), o logotipo negativo, "Do combinado / ao assinado." (a segunda linha em luz), a ilustração do documento
@@ -46,8 +47,8 @@ Toda entrada bem-sucedida responde **200** com:
 {"status": "signed_in", "token": "ods_…", "data": { "…": "o mesmo Me de GET /api/app/me" }}
 ```
 
-As recusas de conta usam **403** `{message, code}`, com `code` entre `conta`, `bloqueado`, `suspensa`, `plano` e
-`celular` (as mesmas do login antigo) ou `refused` (outras recusas do Google e da Apple, com o texto pronto em `message`).
+As recusas de conta usam **403** `{message, code}`, com `code` entre `conta`, `bloqueado`, `suspensa` e
+`celular` (as mesmas do login antigo; a `plano` deixou de existir em 23/12/2026) ou `refused` (outras recusas do Google e da Apple, com o texto pronto em `message`).
 
 ### `GET /api/app/auth/options?platform=ios|android`
 
@@ -59,7 +60,7 @@ O que a tela de login mostra:
   "password_reset": true,
   "google": {"client_id": "000-abc.apps.googleusercontent.com"},
   "apple": true,
-  "terms_url": "https://odsign.com.br/termos",
+  "terms_url": "https://odsign.com.br/termos-de-uso",
   "privacy_url": "https://odsign.com.br/privacidade",
   "password_min": 6
 }}
@@ -96,7 +97,7 @@ mais antigas mostram a `message`. As versões novas (código atual dos dois apps
 **iPhone:** o núcleo traz o `403` como `AuthResult.twoFactor(TwoFactorChallenge)` nas quatro entradas (`login`, `google`,
 `apple`, `resetPassword`), com `method` (`.totp`, `.whatsapp`; sem o campo ou desconhecido, `.totp`), `phone`, `resendIn`
 e `sendError`; `APIClient.verifyTwoFactor` manda o código e `resendTwoFactorWhatsApp` reenvia (`TwoFactorCodeSent`; testes
-em `NativeAuthTests` com as fixtures). A tela `TwoFactorView` (`ios/ODSign/Features/Login`) abre depois da senha e da
+em `NativeAuthTests` com as fixtures). A tela `TwoFactorView` (`ios/ODSign/Features/Auth`) abre depois da senha e da
 nova senha (por cima do login; a seta volta ao login) e depois do Google, da Apple ou da senha que liga a conta (em tela
 cheia; o X volta às boas-vindas). Três modos, no desenho das telas de código ([`app-ios.md`](app-ios.md) › Design): app
 autenticador (seis caixas), WhatsApp (seis caixas, a frase com o celular, **Reenviar código** com a contagem do
@@ -141,8 +142,8 @@ Respostas (sempre 200, com `status`):
 - `POST /api/app/auth/password/code` com `{email}` responde sempre `200`
   `{message, ttl: 10, resend_in: 60}`, sem revelar se o e-mail existe. Se existir, um código de 6 dígitos vai para o
   e-mail.
-- `POST /api/app/auth/password/reset` com `{email, code, password, device}` → `signed_in` (a senha nova já vale e a
-  pessoa entra). Erros: `422` com `errors.code` (código errado ou expirado) ou `errors.password`.
+- `POST /api/app/auth/password/reset` com `{email, code, password, device}` → `signed_in` (a senha nova já vale, os
+  outros aparelhos e navegadores saem e a pessoa entra). Erros: `422` com `errors.code` (código errado ou expirado) ou `errors.password`.
 
 ### Cadastro (as mesmas três etapas do site)
 
@@ -178,15 +179,20 @@ Vale para os apps que mandam `X-ODSign-Session: firebase` (iOS 1.4.0 e Android 1
 - **Renovação:** `POST /api/app/auth/firebase/refresh {refresh_token}`, com o token do aparelho no Bearer.
   - `{status: "refreshed", firebase}`: o app guarda a sessão nova.
   - `{status: "legacy"}`: a funcionalidade foi desligada, o vínculo é desfeito e o app esquece a sessão e segue com o token.
-  - `401`: a sessão acabou, e o app volta ao login.
+  - `401`: a sessão acabou, e o app volta ao login. Só ele a termina: com o limite de pedidos (429), o servidor fora ou uma
+    resposta que não se entende, o app mostra o erro, guarda a sessão e tenta de novo no pedido seguinte.
   - Os apps renovam um minuto antes de vencer e quando recebem o `firebase_session`, uma vez, repetindo o pedido.
+- **Troca da senha** (`PUT /api/app/profile/password`, 22/12/2026): os outros aparelhos e os navegadores saem, e a resposta
+  traz `firebase` com a sessão nova deste aparelho, que o app guarda como em qualquer resposta. Sem resposta do Firebase, o
+  objeto não vem, o token volta a valer sozinho e a renovação seguinte responde `legacy`.
 - **Aparelho já conectado:** o `GET /me` traz `firebase_session`, que pode ser:
   - `active`;
   - `available`: o app chama `POST /api/app/auth/firebase/session`, sem a senha, e recebe `{status: "active", firebase}`;
   - `off`: o app esquece a sessão guardada.
 - **Onde fica:** no `ODSignCore` (`APIClient`, `FirebaseSession.swift`) e no `core` do Android (`ApiClient`,
   `FirebaseSession.kt`), sem o SDK do Firebase. A sessão fica cifrada ao lado do token: no Keychain
-  (`FirebaseKeychainStore`) e no Android Keystore (`KeystoreTokenStore`). Sair ou perder a sessão apaga as duas.
+  (`FirebaseKeychainStore`) e no Android Keystore (`KeystoreTokenStore`). Sair ou perder a sessão apaga as duas;
+  ao sair, uma cópia cifrada espera só até o servidor confirmar o encerramento (`EndedSession`, `docs/modulos/app-ios.md`).
 - **Fixtures:** `auth-signed-in-firebase`, `firebase-session-required`, `me-firebase`, `firebase-refreshed`,
   `firebase-session-active` e `firebase-legacy`.
 
@@ -195,7 +201,8 @@ Vale para os apps que mandam `X-ODSign-Session: firebase` (iOS 1.4.0 e Android 1
 Definida em Superadmin › Configurações › Apps do celular. Abaixo dela, toda rota `/api/app/*` responde
 `403 {code: "inactive", update: true, minimum, message}`, com a mensagem para atualizar na loja (`EnsureAppVersion`,
 pela versão do User-Agent). Todas as versões publicadas mostram esse `inactive` na tela cheia de acesso suspenso, com a
-mensagem do servidor.
+mensagem do servidor. As que leem o `update` (22/12/2026) mostram **Atualize o ODSign**, com o Atualizar, que abre a loja, e o
+Tentar de novo, sem o Sair: a sessão continua guardada. Vale também antes de entrar, nas opções da entrada.
 
 ## No servidor
 
@@ -211,9 +218,11 @@ mensagem do servidor.
 - A funcionalidade `login.apple` é de base, como a `login.google`, e o botão só aparece com a integração ligada.
 - O Continuar com o Google dos apps usa a mesma integração `google`. O Android usa o Client ID de Aplicativo da Web, e
   o iPhone, o **Client ID do iOS** (campo novo da integração). O token do aparelho é aceito com qualquer um dos dois.
-- Limites: `throttle:login` (5 por minuto por e-mail e IP) no login e no pedido do código; 20 por minuto no Google e na
-  Apple; 10 por minuto nas etapas do cadastro e na nova senha. Senha errada ao ligar o Google ou a Apple: 5 tentativas
-  em 10 minutos por usuário.
+- Limites: `throttle:login` (5 por minuto por e-mail e IP) no login e no pedido do código, e os tetos de senha errada por
+  rede e por conta, os mesmos do site (`LoginAttempts`, `docs/estrategia-login.md`). Por rede e por rota, 60 por minuto no
+  Google, na Apple, no código das duas etapas e na nova senha, e 10 em cada etapa do cadastro: a rede pode ser a de um
+  escritório inteiro, e cada código tem o próprio limite por pessoa. Senha errada ao ligar o Google ou a Apple: 5
+  tentativas em 10 minutos por usuário.
 - Testes: `tests/Feature/MobileAppNativeAuthTest.php` e as respostas em `MobileAppFixturesTest::test_auth_shapes_for_the_apps`.
 
 ## Configuração (uma vez)

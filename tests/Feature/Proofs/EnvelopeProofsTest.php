@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Proofs;
 
+use App\Jobs\AnnounceCompletion;
+use App\Jobs\CompleteEnvelope;
 use App\Jobs\IssueTimestamp;
 use App\Jobs\SealCompletionCertificate;
 use App\Models\ApiToken;
@@ -20,6 +22,7 @@ use App\Services\Proofs\Timestamp\TimestampToken;
 use App\Services\Proofs\TimestampService;
 use App\Support\Der;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -178,6 +181,27 @@ class EnvelopeProofsTest extends TestCase
         $this->assertNull($ts->last_error);
         $this->assertSame($sealedBytes, Storage::disk('local')->get($env->fresh()->certificate_path));
         $this->assertSame($seal->sha256, $seal->fresh()->sha256);
+    }
+
+    /** Decisão de 23/12/2026: com a FreeTSA desligada, a DigiCert assume; só com as duas desligadas não há carimbo. */
+    public function test_digicert_issues_the_timestamp_when_freetsa_is_off(): void
+    {
+        $this->enableProofIntegrations(seal: false);
+        Integration::where('type', 'freetsa')->update(['active' => false]);
+        $this->assertNull($this->completedEnvelope()->proof('timestamp'), 'com as duas desligadas');
+
+        Integration::updateOrCreate(['type' => 'digicert'], ['active' => true, 'credentials' => []]);
+        $ts = $this->completedEnvelope()->proof('timestamp');
+        $this->assertSame(['issued', 'DigiCert', 1], [$ts->status, $ts->meta('authority'), $this->reserveCalls], (string) $ts->last_error);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'freetsa'));
+
+        // Fora do ar, a prova espera por ela e sai depois.
+        $this->reserveDown = true;
+        $late = $this->completedEnvelope()->proof('timestamp');
+        $this->assertSame(['pending', 'DigiCert indisponível: respondeu HTTP 503.'], [$late->status, $late->last_error]);
+        $this->reserveDown = false;
+        IssueTimestamp::dispatchSync($late->id);
+        $this->assertSame(['issued', 'DigiCert'], [$late->fresh()->status, $late->fresh()->meta('authority')]);
     }
 
     public function test_digicert_reserve_issues_the_timestamp_when_freetsa_fails(): void
@@ -361,7 +385,7 @@ class EnvelopeProofsTest extends TestCase
     public function test_unexpected_job_errors_keep_internal_details_out_of_the_proof(): void
     {
         $this->enableProofIntegrations(seal: false);
-        Queue::fake();
+        Queue::fake()->except([CompleteEnvelope::class, AnnounceCompletion::class]);
         $proof = $this->completedEnvelope()->proof('timestamp');
         $timestamps = $this->mock(TimestampService::class);
         $timestamps->shouldReceive('issue')->once()->andThrow(new \RuntimeException('Detalhe interno do armazenamento'));
@@ -436,7 +460,7 @@ class EnvelopeProofsTest extends TestCase
     public function test_seal_rejects_a_stored_contract_that_differs_from_the_registered_hash(): void
     {
         $this->enableProofIntegrations(freetsa: false);
-        Queue::fake();
+        Queue::fake()->except([CompleteEnvelope::class, AnnounceCompletion::class]);
         $env = $this->completedEnvelope();
         $seal = $env->proof('seal');
         $certificatePath = $env->certificate_path;
@@ -449,7 +473,10 @@ class EnvelopeProofsTest extends TestCase
         $this->assertSame('failed', $seal->status);
         $this->assertStringContainsString('SHA-256', $seal->last_error);
         $this->assertNull($seal->path);
-        $this->assertSame($certificatePath, $env->fresh()->certificate_path);
+        // O comprovante publicado continua sem o selo e passa a dizer que ele não foi aplicado; o de antes segue guardado.
+        $this->assertMatchesRegularExpression('#/comprovante-[0-9a-f]{16}\.pdf$#', $env->fresh()->certificate_path);
+        $this->assertNotSame($certificatePath, $env->fresh()->certificate_path);
+        Storage::disk('local')->assertExists([$certificatePath, $env->fresh()->certificate_path]);
     }
 
     public function test_seal_certificate_change_only_affects_new_seals(): void
@@ -508,7 +535,7 @@ class EnvelopeProofsTest extends TestCase
         $this->assertTrue(app(PadesVerifier::class)->verify(Storage::disk('local')->get($seal->path))['valid']);
 
         // Removido com uma prova pendente na fila: falha com o motivo (integração desligada), sem tocar nas emitidas.
-        Queue::fake();
+        Queue::fake()->except([CompleteEnvelope::class, AnnounceCompletion::class]);
         $pending = $this->completedEnvelope()->proof('seal');
         $this->assertSame('pending', $pending->status);
         $this->actingAs($admin)->delete(route('superadmin.integrations.seal.destroy'))->assertSessionHas('success');
@@ -518,6 +545,32 @@ class EnvelopeProofsTest extends TestCase
         $this->assertStringContainsString('desligada', $pending->last_error);
         $this->assertSame($issuedBytes, Storage::disk('local')->get($issued->fresh()->certificate_path));
         $this->assertTrue(app(PadesVerifier::class)->verify($issuedBytes)['valid']);
+    }
+
+    public function test_proofs_wait_while_the_integration_is_off_for_a_moment(): void
+    {
+        $this->enableProofIntegrations();
+        config(['queue.default' => 'database']);
+        // Limite de memória folgado: com o de 128 MB, o processo da suíte inteira pararia a fila no primeiro job.
+        $work = fn (string $queue) => $this->artisan('queue:work', ['--stop-when-empty' => true, '--queue' => $queue, '--memory' => 4096]);
+        $env = $this->completedEnvelope();
+        $work('default'); // o que a conclusão tiver na fila rápida; o carimbo e o selo ficam na lenta
+        Integration::whereIn('type', ['freetsa', 'icp_seal'])->update(['active' => false]);
+        $work('slow');
+        foreach (['timestamp', 'seal'] as $kind) {
+            $this->assertSame('pending', $env->fresh()->proof($kind)->status, $kind);
+        }
+
+        // Religadas: saem nas tentativas seguintes (mais de uma rodada só para uma máquina lenta não derrubar o teste).
+        Integration::whereIn('type', ['freetsa', 'icp_seal'])->update(['active' => true]);
+        for ($round = 0; $round < 3 && $env->proofs()->where('status', 'pending')->exists(); $round++) {
+            $this->travel(3)->hours();
+            $this->artisan('proofs:sweep');
+            $work('slow');
+        }
+        foreach (['timestamp', 'seal'] as $kind) {
+            $this->assertSame('issued', $env->fresh()->proof($kind)->status, $kind);
+        }
     }
 
     protected function opensslCms(string $pdf, string $dir): array

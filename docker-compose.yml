@@ -1,4 +1,4 @@
-# Versão (arquivo VERSION + APP_VERSION no .env) definida pelo painel Superadmin > Sistema;
+# Versão (arquivo VERSION + APP_VERSION no .env) definida em Superadmin › Painel › Versões;
 # o agente scripts/deploy-agent.sh recria todos os containers com a tag/rótulo da versão.
 # E-mail e documentos saem pelas integrações do Superadmin (e-mail e S3). Mailpit e o S3 de teste ficam só no
 # docker-compose.dev.yml, para desenvolvimento.
@@ -20,6 +20,8 @@ services:
       - ./docker:/var/www/html/docker:ro
       - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
       - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
+      # Um /tmp só para os quatro serviços do PHP: a limpeza (system:prune) roda no agendador e alcança as cópias de todos.
+      - temporarios:/tmp
       # rede do host (somente leitura) para o painel medir o tráfego da VPS, não só do container
       - /proc/1/net:/host/proc-net:ro
       # identificação do host (somente leitura) para "Detalhes da VPS" no painel
@@ -31,8 +33,16 @@ services:
     # Servidor embutido do PHP direto (o mesmo do `artisan serve`): o artisan serve ignora PHP_CLI_SERVER_WORKERS
     # sem --no-reload e, com ele, congela o .env no ambiente do processo. Assim o .env segue lido a cada requisição
     # e há 4 workers (com um só, uma chamada do app a ele mesmo, como o teste de webhooks, trava até o tempo limite).
-    command: sh -c "cd public && exec php -S 0.0.0.0:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php"
+    # O roteador é o do Laravel sem o registro do endereço, que leva o token dos links pessoais (docker/php/server.php).
+    command: sh -c "cd public && exec php -S 0.0.0.0:8000 ../docker/php/server.php"
+    # O log do contêiner tem tamanho: até 3 arquivos de 10 MB.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     restart: unless-stopped
+    networks: [default, conversao]
     ports:
       - "8000:8000"
     environment:
@@ -63,10 +73,11 @@ services:
       timeout: 5s
       retries: 30
 
-  # Worker das filas default (e-mails, WhatsApp, SMS, push) e slow (provas, webhooks, lotes; App\Support\Queues), nessa
-  # ordem de prioridade. stop_grace_period acima do job mais longo (SealCompletionCertificate, 180 s): recriar ou
-  # reiniciar o container espera o job em andamento terminar.
-  queue:
+  # Filas do app (App\Support\Queues), em dois processos: este leva a default (conclusão do envelope, e-mails, WhatsApp, SMS e
+  # push), sem nada nela a slow (provas e lotes) e, com as duas vazias, a webhooks; o queue-fast leva só a default. Assim a
+  # conclusão de um envelope grande ou um selo não seguram códigos e convites, e o sistema de um cliente que não responde não
+  # segura as provas nem os envios das outras contas.
+  queue: &queue
     # init (tini como PID 1): recolhe os processos órfãos (git, qpdf); sem ele viram zumbis e esgotam o
     # limite de processos do container ("Failed to start thread: EAGAIN", signal 6).
     init: true
@@ -82,12 +93,19 @@ services:
       - ./docker:/var/www/html/docker:ro
       - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
       - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
-    command: php artisan queue:work --queue=default,slow --tries=3 --sleep=2
-    stop_grace_period: 190s
+      - temporarios:/tmp
+    command: php artisan queue:work --queue=default,slow,webhooks --tries=3 --sleep=2
+    # Acima do job mais longo (CompleteEnvelope, 300 s): recriar ou reiniciar o container espera ele terminar.
+    stop_grace_period: 310s
     environment:
       GOTENBERG_URL: http://gotenberg:3000
+    networks: [default, conversao]
     depends_on: [app]
     restart: unless-stopped
+
+  queue-fast:
+    <<: *queue
+    command: php artisan queue:work --queue=default --tries=3 --sleep=2
 
   scheduler:
     # init (tini como PID 1): recolhe os processos órfãos (git, qpdf); sem ele viram zumbis e esgotam o
@@ -105,16 +123,25 @@ services:
       - ./docker:/var/www/html/docker:ro
       - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
       - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
+      - temporarios:/tmp
     command: php artisan schedule:work
+    networks: [default, conversao]
     depends_on: [app]
     restart: unless-stopped
 
+  # Word para PDF. O arquivo é de quem envia e pode citar imagens e estilos de outros endereços: o conversor não busca nenhum, e
+  # fica numa rede só dele com o app, a fila e o agendador, sem saída e sem porta publicada.
   gotenberg:
     labels:
       com.odsign.version: "${APP_VERSION:-dev}"
     image: gotenberg/gotenberg:9.9.0
-    ports:
-      - "3000:3000"
+    volumes:
+      # Fontes do Word que a imagem não tem, com a parecida que ela tem (docs/modulos/docx-conversion.md).
+      - ./docker/gotenberg/fontes.conf:/etc/fonts/conf.d/99-odsign.conf:ro
+    environment:
+      LIBREOFFICE_DENY_PRIVATE_IPS: "true"
+      LIBREOFFICE_DENY_PUBLIC_IPS: "true"
+    networks: [conversao]
 
   # WhatsApp por QR Code (15/12/2026, docs/integracoes/whatsapp.md › Método QR Code): o WAHA com o motor GOWS
   # (whatsmeow, sem navegador). Nasce desligado (profile waha): `docker compose --profile waha up -d waha`. Sem porta
@@ -144,7 +171,11 @@ services:
 volumes:
   postgres19_data:
   waha_sessions:
+  temporarios:
 
+networks:
+  conversao:
+    internal: true
 
 secrets:
   postgres_admin:

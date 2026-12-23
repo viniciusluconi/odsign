@@ -1,5 +1,7 @@
 package br.com.odsign.core.models
 
+import br.com.odsign.core.domain.EmailAddress
+import br.com.odsign.core.domain.PhoneNumber
 import kotlinx.serialization.Serializable
 
 /*
@@ -119,9 +121,9 @@ data class TemplateDetail(
     val recipients: List<TemplateRole> = emptyList(),
 )
 
-/** Quem ocupa um papel em Usar modelo. */
+/** Quem recebe em Usar modelo; o `id` é o do papel que a pessoa ocupa (TemplateRole), nulo no modelo só com o documento. */
 @Serializable
-data class TemplateRecipient(val name: String, val email: String? = null, val phone: String? = null, val channel: String = "email")
+data class TemplateRecipient(val name: String, val email: String? = null, val phone: String? = null, val channel: String = "email", val id: Int? = null)
 
 @Serializable
 data class Contact(
@@ -133,9 +135,31 @@ data class Contact(
     val company: String? = null,
 )
 
+/** O formulário do contato (adicionar e editar), como a pessoa digitou. */
+data class ContactInput(val name: String = "", val email: String = "", val phone: String = "", val taxId: String = "", val company: String = "") {
+    constructor(contact: Contact) : this(
+        contact.name, contact.email.orEmpty(), PhoneNumber.editable(contact.phone), contact.taxId.orEmpty(), contact.company.orEmpty(),
+    )
+
+    /** O que corrigir antes de salvar, por campo (o servidor confere de novo, inclusive o CPF ou CNPJ). */
+    val problems: Map<String, String>
+        get() = buildMap {
+            if (name.isBlank()) put("name", "Informe o nome do contato.")
+            if (email.isNotBlank() && !EmailAddress.isValid(email)) put("email", "Informe um e-mail válido.")
+            if (phone.isNotBlank() && PhoneNumber.normalize(phone) == null) put("phone", "Informe um celular válido com DDD.")
+        }
+
+    /** O corpo do `POST` e do `PUT /contacts`: o campo em branco não vai, e o servidor o limpa. */
+    val body: ContactBody
+        get() {
+            fun clean(text: String) = text.trim().ifEmpty { null }
+            return ContactBody(name.trim(), clean(email), PhoneNumber.sendable(phone), clean(taxId), clean(company))
+        }
+}
+
 /** Contato a salvar (o servidor confere e guarda sem pontuação). */
 @Serializable
-data class ContactInput(val name: String, val email: String? = null, val phone: String? = null, val taxId: String? = null, val company: String? = null)
+data class ContactBody(val name: String, val email: String? = null, val phone: String? = null, val taxId: String? = null, val company: String? = null)
 
 @Serializable
 data class ReportTotals(

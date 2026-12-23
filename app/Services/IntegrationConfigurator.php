@@ -12,6 +12,15 @@ use Illuminate\Support\Facades\Schema;
 class IntegrationConfigurator
 {
     /**
+     * Espera pelo S3 (config/filesystems.php e a integração): 5 s para conectar e 10 s de transferência parada, com uma nova
+     * tentativa. O limite de execução do PHP não conta a espera de rede, e poucas leituras paradas prenderiam todos os
+     * processos do site. Um arquivo grande que continua chegando não é cortado.
+     */
+    public const S3_HTTP = ['connect_timeout' => 5, 'read_timeout' => 10, 'curl' => [CURLOPT_LOW_SPEED_LIMIT => 1, CURLOPT_LOW_SPEED_TIME => 10]];
+
+    public const S3_RETRIES = 1;
+
+    /**
      * Configuração do disco S3 a partir das credenciais da integração (mesma usada pelo teste em Superadmin › Integrações).
      * Com endpoint (MinIO, R2, Wasabi...), usa path-style; região vazia vira us-east-1.
      *
@@ -30,6 +39,8 @@ class IntegrationConfigurator
             'bucket' => trim((string) ($c['bucket'] ?? '')) ?: null,
             'endpoint' => $endpoint,
             'use_path_style_endpoint' => (bool) $endpoint,
+            'http' => self::S3_HTTP,
+            'retries' => self::S3_RETRIES,
         ];
     }
 
@@ -55,13 +66,11 @@ class IntegrationConfigurator
     {
         $driver = in_array($c['driver'] ?? null, ['ses', 'hostinger'], true) ? $c['driver'] : 'smtp';
         $config = ['mail.default' => $driver];
-        // Mail API da Hostinger: com o SMTP preenchido ele fica de reserva (failover), para a recusa antes de aceitar e
-        // para a mensagem com Reply-To de outro domínio, que a API não aceita (HostingerTransport).
+        // Mail API da Hostinger: com o SMTP preenchido ele fica de reserva, para o que a API não aceitou e para a mensagem com
+        // Reply-To de outro domínio, que ela não leva (HostingerTransport).
         $hasSmtp = $driver === 'hostinger' && trim((string) ($c['host'] ?? '')) !== '';
         if ($driver === 'hostinger') {
-            $config = [
-                'mail.default' => $hasSmtp ? 'failover' : 'hostinger',
-                'mail.mailers.failover.mailers' => ['hostinger', 'smtp'],
+            $config += [
                 'mail.mailers.hostinger' => [
                     'transport' => 'hostinger',
                     'token' => ($c['api_token'] ?? null) ?: null,
@@ -83,6 +92,8 @@ class IntegrationConfigurator
                 // Nenhuma: sem STARTTLS. Vazio: STARTTLS quando o servidor oferece (padrão do Symfony Mailer).
                 'mail.mailers.smtp.require_tls' => $encryption === 'tls',
                 'mail.mailers.smtp.auto_tls' => $encryption !== 'none',
+                // Servidor que não responde: a fila é uma só e o worker para cada job em 60 s.
+                'mail.mailers.smtp.timeout' => 20,
             ];
         } elseif ($driver === 'ses') {
             $config += [
@@ -111,7 +122,13 @@ class IntegrationConfigurator
             if (! Schema::hasTable('integrations')) {
                 return;
             }
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            // A fila e o agendador vivem por horas com a configuração do início: sem o banco (que ainda está subindo), param e o
+            // contêiner os reinicia, em vez de gravar documentos no disco do .env e enviar pelo e-mail dele.
+            if (app()->runningConsoleCommand('queue:work', 'schedule:work', 'schedule:run')) {
+                throw $e;
+            }
+
             return;
         }
 
@@ -131,6 +148,9 @@ class IntegrationConfigurator
         // Remetente: Configurações gerais › E-mail > integração E-mail > .env.
         if ($mail = Integration::active('mail')) {
             config(self::mailConfig($mail->credentials ?? []));
+            // `failover` é o nome que a versão de antes de 23/12/2026 gravou nos e-mails da fila: vira o próprio remetente, sem o
+            // arquivo de log (a reserva de fábrica do Laravel) nem os 60 s fechado para os seguintes quando um deles é recusado.
+            config(['mail.mailers.failover' => config('mail.mailers.'.config('mail.default'))]);
         }
         if ($from = Setting::get('mail.from_address')) {
             config(['mail.from.address' => $from]);

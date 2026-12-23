@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -19,7 +20,7 @@ use Illuminate\Support\Str;
  */
 class OauthClient extends Model
 {
-    use LogsActivity;
+    use HasNumericKey, LogsActivity;
 
     protected $fillable = ['client_id', 'secret_hash', 'name', 'logo_url', 'homepage_url', 'privacy_url', 'terms_url', 'redirect_uris', 'scopes', 'events_url', 'events_secret', 'active', 'can_provision', 'created_by'];
 
@@ -85,12 +86,6 @@ class OauthClient extends Model
     public function allowsRedirect(string $uri): bool
     {
         return in_array($uri, $this->redirect_uris ?? [], true);
-    }
-
-    /** O log de atividades nunca leva o hash do segredo nem o segredo dos eventos. */
-    public function activityChanges(array $changes): array
-    {
-        return collect($changes)->except(['secret_hash', 'events_secret'])->all();
     }
 
     public function activityLabel(): string

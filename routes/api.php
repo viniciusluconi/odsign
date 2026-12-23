@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\TemplateApiController;
 use App\Http\Controllers\Mobile;
 use App\Http\Controllers\Superadmin;
 use App\Http\Middleware\EnsureAppVersion;
+use App\Http\Middleware\SendOnce;
 use App\Http\Middleware\SiteApiKey;
 use App\Services\Billing\PlanCatalog;
 use Illuminate\Support\Facades\Route;
@@ -56,21 +57,23 @@ Route::prefix('atende/ferramentas')->middleware('throttle:240,1')->name('support
 // (App\Services\Auth\AppLogins) segue para as versões já publicadas. Depois, o token do aparelho (auth.token:device).
 // Versão mínima dos apps (Fase 4, AppVersions): abaixo dela, toda rota do app pede para atualizar.
 Route::prefix('app')->name('mobile.')->middleware(EnsureAppVersion::class)->group(function () {
-    Route::post('/sessions', [Mobile\SessionController::class, 'store'])->middleware('throttle:20,1')->name('sessions.store');
-    Route::get('/auth/options', [Mobile\AuthController::class, 'options'])->middleware('throttle:60,1')->name('auth.options');
+    // Antes de entrar, o limite por minuto é da rede toda, que pode ser a de um escritório; a senha errada e cada código têm
+    // o próprio limite por pessoa (LoginAttempts, TwoFactor, VerificationCodes).
+    Route::post('/sessions', [Mobile\SessionController::class, 'store'])->middleware('throttle:60,1')->name('sessions.store');
+    Route::get('/auth/options', [Mobile\AuthController::class, 'options'])->middleware('throttle:300,1')->name('auth.options');
     Route::post('/auth/login', [Mobile\AuthController::class, 'login'])->middleware('throttle:login')->name('auth.login');
-    Route::post('/auth/google', [Mobile\AuthController::class, 'google'])->middleware('throttle:20,1')->name('auth.google');
-    Route::post('/auth/apple', [Mobile\AuthController::class, 'apple'])->middleware('throttle:20,1')->name('auth.apple');
+    Route::post('/auth/google', [Mobile\AuthController::class, 'google'])->middleware('throttle:60,1')->name('auth.google');
+    Route::post('/auth/apple', [Mobile\AuthController::class, 'apple'])->middleware('throttle:60,1')->name('auth.apple');
     Route::post('/auth/password/code', [Mobile\AuthController::class, 'passwordCode'])->middleware('throttle:login')->name('auth.password.code');
-    Route::post('/auth/password/reset', [Mobile\AuthController::class, 'passwordReset'])->middleware('throttle:10,1')->name('auth.password.reset');
-    Route::post('/auth/two-factor', [Mobile\AuthController::class, 'twoFactor'])->middleware('throttle:10,1')->name('auth.two-factor');
-    Route::post('/auth/two-factor/whatsapp', [Mobile\AuthController::class, 'twoFactorWhatsApp'])->middleware('throttle:5,1')->name('auth.two-factor.whatsapp');
+    Route::post('/auth/password/reset', [Mobile\AuthController::class, 'passwordReset'])->middleware('throttle:60,1')->name('auth.password.reset');
+    Route::post('/auth/two-factor', [Mobile\AuthController::class, 'twoFactor'])->middleware('throttle:60,1')->name('auth.two-factor');
+    Route::post('/auth/two-factor/whatsapp', [Mobile\AuthController::class, 'twoFactorWhatsApp'])->middleware('throttle:30,1')->name('auth.two-factor.whatsapp');
     Route::post('/signup', [Mobile\SignupController::class, 'start'])->middleware('throttle:10,1')->name('signup.start');
     Route::post('/signup/details', [Mobile\SignupController::class, 'details'])->middleware('throttle:10,1')->name('signup.details');
     Route::post('/signup/resend', [Mobile\SignupController::class, 'resend'])->middleware('throttle:10,1')->name('signup.resend');
     Route::post('/signup/verify', [Mobile\SignupController::class, 'verify'])->middleware('throttle:10,1')->name('signup.verify');
     // Sessão do Firebase (Fase 3, docs/integracoes/firebase-auth.md): a renovação leva o token do aparelho no Bearer.
-    Route::post('/auth/firebase/refresh', [Mobile\FirebaseSessionController::class, 'refresh'])->middleware('throttle:30,1')->name('auth.firebase.refresh');
+    Route::post('/auth/firebase/refresh', [Mobile\FirebaseSessionController::class, 'refresh'])->middleware('throttle:300,1')->name('auth.firebase.refresh');
     Route::middleware(['auth.token:device', 'throttle:api'])->group(function () {
         Route::delete('/sessions/current', [Mobile\SessionController::class, 'destroy'])->name('sessions.destroy');
         Route::post('/auth/firebase/session', [Mobile\FirebaseSessionController::class, 'session'])->middleware('throttle:10,1')->name('auth.firebase.session');
@@ -80,7 +83,7 @@ Route::prefix('app')->name('mobile.')->middleware(EnsureAppVersion::class)->grou
         Route::get('/recipients', [Mobile\AccountController::class, 'recipients'])->name('recipients');
         Route::post('/account-deletion', [Mobile\AccountController::class, 'requestDeletion'])->middleware('throttle:5,1')->name('account-deletion');
         Route::get('/envelopes', [Mobile\EnvelopeController::class, 'index'])->name('envelopes.index');
-        Route::post('/envelopes', [Mobile\EnvelopeController::class, 'store'])->middleware('throttle:20,1')->name('envelopes.store');
+        Route::post('/envelopes', [Mobile\EnvelopeController::class, 'store'])->middleware(['throttle:20,1', SendOnce::class])->name('envelopes.store');
         Route::get('/envelopes/{envelope}', [Mobile\EnvelopeController::class, 'show'])->name('envelopes.show');
         Route::post('/envelopes/{envelope}/send', [Mobile\EnvelopeController::class, 'send'])->name('envelopes.send');
         Route::post('/envelopes/{envelope}/resend', [Mobile\EnvelopeController::class, 'resend'])->name('envelopes.resend');
@@ -111,7 +114,7 @@ Route::prefix('app')->name('mobile.')->middleware(EnsureAppVersion::class)->grou
         Route::get('/folders', [Mobile\FolderController::class, 'index'])->name('folders.index');
         Route::get('/templates', [Mobile\TemplateController::class, 'templates'])->name('templates.index');
         Route::get('/templates/{template}', [Mobile\TemplateController::class, 'template'])->name('templates.show');
-        Route::post('/templates/{template}/use', [Mobile\TemplateController::class, 'useTemplate'])->middleware('throttle:20,1')->name('templates.use');
+        Route::post('/templates/{template}/use', [Mobile\TemplateController::class, 'useTemplate'])->middleware(['throttle:20,1', SendOnce::class])->name('templates.use');
         Route::get('/contacts', [Mobile\ContactController::class, 'index'])->name('contacts.index');
         Route::post('/contacts', [Mobile\ContactController::class, 'store'])->name('contacts.store');
         Route::put('/contacts/{contact}', [Mobile\ContactController::class, 'update'])->name('contacts.update');

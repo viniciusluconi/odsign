@@ -5,7 +5,9 @@ namespace App\Services\Notifications;
 use App\Models\Account;
 use App\Models\AppRelease;
 use App\Models\Coupon;
+use App\Models\Envelope;
 use App\Models\EnvelopeProof;
+use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\SealCertificate;
 use App\Models\Setting;
@@ -13,13 +15,16 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Models\WhatsappTemplate;
 use App\Services\Sms\SmsProviders;
+use App\Support\Dates;
 use App\Support\SignupOrigin;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Avisos da plataforma no sino da equipe do Superadmin (cada tipo só para quem tem o módulo do painel): novas contas,
- * planos contratados, suspensões, Fale conosco, saúde das integrações (SMS, modelos do
+ * planos contratados, suspensões, Fale conosco, saúde das integrações (Asaas, SMS, modelos do
  * WhatsApp, certificado do selo) e o fim das trocas de versão pedidas pela própria pessoa.
  */
 class PlatformAlerts
@@ -32,6 +37,7 @@ class PlatformAlerts
         'malware' => 'O ClamAV encontrou um arquivo suspeito no armazenamento local. Confira a varredura na VPS.',
         'protection' => 'Uma proteção da VPS ou a verificação HTTPS do aplicativo falhou.',
         'boot_ok' => 'A VPS reiniciou. SSH, HTTP, HTTPS, WAF, banco de dados e antivírus passaram na verificação após a inicialização.',
+        'queue' => 'A fila ou o agendador do aplicativo parou: convites, avisos, lembretes e conclusões esperam. Confira Filas e Agendador no Painel.',
         'dependencies' => 'A auditoria de dependências encontrou um aviso ou não conseguiu concluir.',
     ];
 
@@ -67,6 +73,28 @@ class PlatformAlerts
         ], fn ($v) => $v !== null), 'account', $account->id, "checkout:{$subscriptionId}", once: true));
     }
 
+    /**
+     * Pagamento que não liberou nada na conta ($of: "do plano Team, já cancelado"): a equipe devolve ou acerta com o
+     * cliente. Um aviso por cobrança.
+     */
+    public function paymentToReview(Payment $payment, string $of): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.payment_review', [
+            'account' => $payment->account?->name, 'value' => (float) $payment->value, 'of' => $of, 'plan' => $payment->account?->plan()->value('name'),
+        ], 'account', $payment->account_id, "payment-review:{$payment->id}", once: true));
+    }
+
+    /**
+     * Dinheiro que voltou ou pode voltar ($kind: `refunded`, `partial` ou `disputed`, a contestação da compra no cartão), com o plano
+     * que terminou por isso, se terminou. Um aviso por cobrança e motivo.
+     */
+    public function paymentReversed(Payment $payment, string $kind, ?string $ended = null): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.payment_reversed', [
+            'account' => $payment->account?->name, 'value' => (float) $payment->value, 'kind' => $kind, 'ended' => $ended,
+        ], 'account', $payment->account_id, "payment-reversed:{$kind}:{$payment->id}", once: true));
+    }
+
     /** O pagamento confirmado que fechou o limite de usos de um cupom (Coupons::redeem): um aviso por limite. */
     public function couponExhausted(Coupon $coupon): void
     {
@@ -95,6 +123,44 @@ class PlatformAlerts
     {
         NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.account_suspended', ['account' => $account->name],
             'account', $account->id, 'suspended:'.$account->id.':'.($account->suspended_at?->getTimestamp() ?? now()->getTimestamp()), once: true));
+    }
+
+    /**
+     * Cobrança pelo Asaas com problema (o texto de cada um fica no NotificationCatalog): `webhook`, os avisos de pagamento dele
+     * estão sendo recusados; `unconfirmed`, há contas em atraso que ele não confirma; `removals`, o que foi cancelado aqui espera
+     * a integração ser ligada; `cancel`, o cancelamento de um plano ficou sem resposta. Um aviso por problema e $period.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function asaas(string $problem, string $period, array $data = []): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.asaas', ['problem' => $problem] + $data,
+            'integration', 'asaas', "asaas-{$problem}:{$period}", once: true));
+    }
+
+    /** Chave em settings: desde que dia o Asaas não confirma alguma conta em atraso (aaaa-mm-dd). */
+    public const UNCONFIRMED_SINCE = 'platform.overdue_unconfirmed_since';
+
+    /**
+     * As contas em atraso que o Asaas não confirmou na rotina de hoje (BillingService::suspendOverdue). Uma noite sem resposta
+     * passa sozinha: o aviso sai a partir do dia seguinte, uma vez por semana enquanto durar.
+     *
+     * @param  list<string>  $accounts  nomes das contas
+     * @param  int|null  $status  código HTTP da falha (0 = sem resposta); null com a integração desligada
+     */
+    public function overdueUnconfirmed(array $accounts, ?int $status): void
+    {
+        NotificationCenter::safely(function () use ($accounts, $status) {
+            $since = Setting::get(self::UNCONFIRMED_SINCE);
+            $days = $since ? (int) Carbon::parse($since)->diffInDays(Dates::today()) : 0;
+            if (! $accounts && $since) {
+                Setting::put(self::UNCONFIRMED_SINCE, null);
+            } elseif ($accounts && ! $since) {
+                Setting::put(self::UNCONFIRMED_SINCE, Dates::today());
+            } elseif ($days > 0) {
+                $this->asaas('unconfirmed', $since.':'.intdiv($days - 1, 7), ['since' => $since, 'total' => count($accounts), 'account' => $accounts[0], 'status' => $status]);
+            }
+        });
     }
 
     /** @param  array{name: string, email: string, message: string}  $data */
@@ -133,6 +199,28 @@ class PlatformAlerts
                 'name' => $template->name, 'status' => $template->status, 'status_label' => WhatsappTemplate::STATUS_LABELS[$template->status] ?? $template->status, 'reason' => $reason,
             ], 'whatsapp_template', $template->id, "template:{$template->id}:{$template->status}:".now()->toDateString(), once: true);
         });
+    }
+
+    /**
+     * A Meta avisou que vai recusar ou mudar a categoria de um modelo (WhatsAppService::categoryChange), em geral 24 h antes: um
+     * aviso por modelo, categoria e data.
+     */
+    public function whatsappTemplateWarned(WhatsappTemplate $template, string $category, ?CarbonInterface $at): void
+    {
+        $this->templateCategory($template, $category, 'warned:'.($at ?? now())->toDateString(), ['before' => true, 'at' => $at?->toIso8601String()]);
+    }
+
+    /** A Meta mudou a categoria de um modelo (pelo webhook ou na sincronização): um aviso por modelo, categoria e dia. */
+    public function whatsappTemplateReclassified(WhatsappTemplate $template): void
+    {
+        $this->templateCategory($template, (string) $template->category, 'done:'.now()->toDateString());
+    }
+
+    /** @param  array<string, mixed>  $data */
+    protected function templateCategory(WhatsappTemplate $template, string $category, string $key, array $data = []): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.whatsapp_template', $data + ['name' => $template->name, 'category' => $category],
+            'whatsapp_template', $template->id, "template:{$template->id}:{$category}:{$key}", once: true));
     }
 
     /**
@@ -202,7 +290,16 @@ class PlatformAlerts
             'kind' => $proof->kind === 'seal' ? 'selo eletrônico' : 'carimbo do tempo',
             'account' => Account::query()->whereKey($proof->account_id)->value('name'),
             'error' => $proof->last_error,
+            'final' => false, // junta com o documento sem selo (documentNotSealed), que não tem volta; esta prova dá para reemitir
         ], 'envelope_proof', $proof->id, 'proofs-failed'));
+    }
+
+    /** Documento concluído sem a assinatura ICP-Brasil da operadora (CompletionService): junta com as provas que falharam. */
+    public function documentNotSealed(Envelope $envelope, string $error): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.proof_failed', [
+            'kind' => 'selo do documento', 'account' => $envelope->account?->name, 'error' => $error, 'final' => true,
+        ], 'envelope', $envelope->id, 'proofs-failed'));
     }
 
     /**

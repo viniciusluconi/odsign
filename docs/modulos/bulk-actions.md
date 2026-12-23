@@ -18,8 +18,8 @@ baixar antes (`docs/modulos/envelopes-send.md`).
 | `EnvelopeService::destroy` → `App\Services\Erasure::envelope` | Mesmas regras do um por vez: em curso (`sent`, `delivered`, `correct`) não é excluído (`ValidationException`, contado como "em curso"); o envelope sai de vez, com a trilha e os arquivos, e o envio já feito continua contando no limite do mês (`DeletedEnvelopeSend`). |
 | `resources/js/Pages/Envelopes/Index.vue` | Caixas de seleção (linha e **Selecionar todos** da página), faixa "N envelopes selecionados" com **Mover para pasta** (com `folders`), **Excluir** (com a confirmação) e **Limpar seleção**. Tudo só com `has('bulk_actions')`. Excluir fica desativado até a resposta (um clique só). |
 | `resources/js/Components/MoveDialog.vue` | Janela **Mover para pasta**: com um envelope usa `envelopes.move`; com vários, `envelopes.bulk` `action=move`. |
-| Catálogo | `FeatureManager::CATALOG`, `PlanLocks::KEYS` (cadeado), `config/plans.php`, `PlanCatalogSeeder`. |
-| Central de ajuda | artigos `organizacao/acoes-em-lote` e `pastas` da central (no site). |
+| Catálogo (em todos os planos desde 23/12/2026) | `FeatureManager::CATALOG`, `PlanLocks::KEYS` (cadeado), `config/plans.php`, `PlanCatalogSeeder`. |
+| Central de ajuda | artigos `acoes-em-lote` e `pastas` da central de ajuda (`docs/site-e-ajuda.md`). |
 
 ## Regras importantes
 
@@ -27,7 +27,8 @@ baixar antes (`docs/modulos/envelopes-send.md`).
   administrador). Os selecionados que a pessoa não pode alterar são ignorados e não entram na contagem do aviso.
 - **Nada alterado**: quando nenhum selecionado foi alterado nem ficou de fora por estar em curso (só envelopes de
   colegas, ou já alterados em outra aba), o aviso é de erro: "Nenhum envelope foi alterado: só quem enviou o envelope ou
-  um administrador da conta pode alterá-lo. Atualize a página e confira." (nunca o sucesso "0 envelope(s)").
+  um administrador da conta pode alterá-lo. Atualize a página e confira." (nunca o sucesso com zero). Só com envelopes
+  em curso, também é erro: "Nenhum envelope excluído. 2 em curso não foram alterados (anule antes)." (23/12/2026).
 - **Isolamento**: a consulta usa o escopo da conta (`BelongsToAccount`); usuário sem conta (Superadmin da plataforma,
   sem tenant) recebe 403, senão alcançaria os envelopes de todas as contas. Modelos (`is_template`) ficam de fora.
 - **Excluir** não tem volta (02/12/2026): sem Lixeira nem Desfazer; o que sai só volta pelo backup (`docs/backup.md`).
@@ -38,7 +39,7 @@ baixar antes (`docs/modulos/envelopes-send.md`).
 - **Pasta excluída** (de vez, 02/12/2026): os envelopes dela continuam em **Todos os envelopes**, sem pasta.
 - As pastas são pessoais, mas cada envelope tem uma só pasta (`envelopes.folder_id`): um administrador que move o
   envelope de um colega para a própria pasta o tira da pasta do colega (limitação conhecida, em `docs/pendencias.md`).
-- Avisos: "N envelope(s) excluído(s).", "N envelope(s) movido(s).", mais "1 em curso
+- Avisos: "1 envelope excluído.", "N envelopes excluídos.", "N envelopes movidos.", mais "1 em curso
   não foi alterado (anule antes)." ou "N em curso não foram alterados (anule antes)." quando algum em curso ficou de
   fora.
 

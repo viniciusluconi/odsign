@@ -108,7 +108,7 @@ class TwoFactorWhatsAppTest extends TestCase
         $this->get(route('login.two-factor'))->assertOk();
         $this->assertCount($sent + 1, $this->codes, 'Recarregar a página não gasta outra mensagem enquanto o código vale.');
 
-        $this->post(route('login.two-factor.verify'), ['code' => '000000'])->assertSessionHasErrors(['code' => 'Código incorreto. Você ainda tem 4 tentativa(s).']);
+        $this->post(route('login.two-factor.verify'), ['code' => '000000'])->assertSessionHasErrors(['code' => 'Código incorreto. Você ainda tem 4 tentativas.']);
         $this->assertGuest();
         $this->post(route('login.two-factor.verify'), ['code' => end($this->codes)])->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($user);

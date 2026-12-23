@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Services\Notifications\PlatformAlerts;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Pedido de troca de versão + redeploy (executado pelo agente no host, scripts/deploy-agent.sh). */
 class AppRelease extends Model
 {
+    use HasNumericKey;
+
     public const STATUSES = ['pending' => 'Aguardando agente', 'running' => 'Em andamento', 'success' => 'Concluído', 'failed' => 'Falhou (revertido)', 'canceled' => 'Cancelado'];
 
     protected $fillable = ['version', 'previous_version', 'notes', 'changes', 'status', 'log', 'requested_by', 'started_at', 'finished_at'];

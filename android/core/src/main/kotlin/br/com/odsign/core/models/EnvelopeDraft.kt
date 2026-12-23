@@ -5,6 +5,7 @@ import br.com.odsign.core.domain.AuthMethod
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.EmailAddress
 import br.com.odsign.core.domain.PhoneNumber
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.domain.RecipientKind
 import java.util.UUID
 
@@ -61,6 +62,20 @@ data class DraftRecipient(
 ) {
     val normalizedPhone: String? get() = PhoneNumber.normalize(phone)
 
+    /**
+     * O contato escolhido nas sugestões troca a pessoa toda. Com celular, o convite vai pelo WhatsApp ou SMS já escolhido ou
+     * pelo disponível; sem celular, ou com o código por e-mail, pelo e-mail. O contato só com o nome não muda a forma de envio.
+     */
+    fun filledWith(contact: Contact, capabilities: Capabilities?): DraftRecipient {
+        val filled = copy(name = contact.name, email = contact.email.orEmpty(), phone = PhoneNumber.editable(contact.phone))
+        if (filled.email.isEmpty() && filled.phone.isEmpty()) return filled
+        val default = capabilities?.defaultChannel ?: Channel.EMAIL
+        val keepsEmail = filled.email.isNotEmpty() && (authMethod == AuthMethod.EMAIL || (channel == Channel.EMAIL && default == Channel.EMAIL))
+        val byPhone = if (channel != Channel.EMAIL) channel else listOf(Channel.WHATSAPP, Channel.SMS).firstOrNull { capabilities?.isAvailable(it) == true }
+        val to = if (filled.phone.isEmpty() || keepsEmail) Channel.EMAIL else byPhone ?: Channel.EMAIL
+        return filled.copy(channel = to, authMethod = if (to != Channel.EMAIL && authMethod == AuthMethod.EMAIL) AuthMethod.LINK else authMethod)
+    }
+
     /** Problemas deste destinatário, com as mesmas regras do servidor (o servidor confere de novo). */
     fun problems(capabilities: Capabilities?): List<String> {
         val problems = mutableListOf<String>()
@@ -73,9 +88,11 @@ data class DraftRecipient(
                 problems += if (channel == Channel.EMAIL) "Informe um e-mail válido para $who." else "Confira o e-mail de $who."
             }
         }
-        if (channel.needsPhone || (kind.signs && (authMethod == AuthMethod.SMS || authMethod == AuthMethod.WHATSAPP))) {
-            if (normalizedPhone == null) {
+        if (normalizedPhone == null) {
+            if (channel.needsPhone || (kind.signs && (authMethod == AuthMethod.SMS || authMethod == AuthMethod.WHATSAPP))) {
                 problems += "Informe um celular válido com DDD para $who."
+            } else if (phone.isNotBlank()) {
+                problems += "Confira o celular de $who, com o DDD."
             }
         }
         if (capabilities != null && !capabilities.isAvailable(channel)) {
@@ -100,16 +117,13 @@ data class DraftRecipient(
     }
 
     companion object {
-        fun fromRecent(recent: RecentRecipient): DraftRecipient {
-            val phone = recent.phone.orEmpty()
-            return DraftRecipient(
-                name = recent.name,
-                email = recent.email.orEmpty(),
-                phone = PhoneNumber.typing(if (phone.startsWith("55")) phone.drop(2) else phone),
-                channel = Channel.from(recent.channel ?: "email") ?: Channel.EMAIL,
-                authMethod = AuthMethod.from(recent.authMethod ?: "link") ?: AuthMethod.LINK,
-            )
-        }
+        fun fromRecent(recent: RecentRecipient): DraftRecipient = DraftRecipient(
+            name = recent.name,
+            email = recent.email.orEmpty(),
+            phone = PhoneNumber.editable(recent.phone),
+            channel = Channel.from(recent.channel ?: "email") ?: Channel.EMAIL,
+            authMethod = AuthMethod.from(recent.authMethod ?: "link") ?: AuthMethod.LINK,
+        )
     }
 }
 
@@ -140,6 +154,9 @@ data class EnvelopeDraft(
                     problems += "${file.filename} passa de ${capabilities.maxFileMb} MB."
                 }
             }
+            if (files.sumOf { it.data.size.toLong() } > capabilities.maxTotalBytes) {
+                problems += "Os documentos somam mais de ${capabilities.maxTotalMb} MB. Envie arquivos menores ou em envelopes separados."
+            }
             for (file in files) {
                 if (file.fileExtension !in capabilities.fileTypes) {
                     problems += "${file.filename}: formato não aceito (${capabilities.fileTypes.joinToString(", ") { it.uppercase() }})."
@@ -149,7 +166,7 @@ data class EnvelopeDraft(
         val trimmed = subject.trim()
         if (trimmed.isEmpty()) {
             problems += "Dê um assunto ao envelope."
-        } else if (subject.length > 100) {
+        } else if (PlainText.count(subject) > PlainText.SUBJECT) {
             problems += "O assunto pode ter até 100 caracteres."
         }
         if (recipients.isEmpty()) {
@@ -186,7 +203,7 @@ data class EnvelopeDraft(
             if (email.isNotEmpty()) {
                 form.add("$prefix[email]", email)
             }
-            recipient.normalizedPhone?.let { form.add("$prefix[phone]", "+$it") }
+            PhoneNumber.sendable(recipient.phone)?.let { form.add("$prefix[phone]", it) }
             if (whatsapp && recipient.kind.signs) {
                 form.add("$prefix[auth_methods][0]", "whatsapp_sign")
                 if (recipient.whatsappDocument) form.add("$prefix[auth_methods][1]", "document")

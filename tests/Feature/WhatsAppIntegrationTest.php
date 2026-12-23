@@ -10,11 +10,13 @@ use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\Setting;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappCode;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\IntegrationConfigurator;
+use App\Services\Notifications\NotificationCatalog;
 use App\Services\Notifier;
 use App\Services\SendingCapabilities;
 use App\Services\WhatsApp\MetaApiException;
@@ -26,6 +28,7 @@ use App\Services\WhatsApp\WhatsAppCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Phone;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -197,6 +200,25 @@ class WhatsAppIntegrationTest extends TestCase
         $this->assertSame([], TemplateBuilder::problems(['category' => 'UTILITY', 'body' => WhatsAppActions::recommended()['odsign_lembrete']['body']]));
     }
 
+    /** "Código" num aviso é lido pela Meta como código de acesso, da categoria Autenticação: o editor avisa antes do envio. */
+    public function test_utility_template_that_speaks_of_a_code_is_pointed_out(): void
+    {
+        $body = 'Olá, {{nome}}. O documento {{documento}} está pronto para assinar.';
+        $problems = fn (array $data) => array_keys(TemplateBuilder::problems($data + ['category' => 'UTILITY', 'body' => $body]));
+        $this->assertSame([], $problems([]));
+        $this->assertSame(['body'], $problems(['body' => 'Olá, {{nome}}. Código de verificação: {{verificacao}}. Toque para assinar o documento.']));
+        $this->assertSame(['header', 'footer', 'button_text'], $problems(['header' => 'CÓDIGO do documento', 'footer' => 'Não passe os seus códigos adiante.', 'button_text' => 'Ver codigo']));
+        // O código de verdade em Utilidade segue aceito, com o aviso do editor, e a palavra não é procurada em Autenticação.
+        $this->assertSame([], $problems(['body' => 'Olá, {{nome}}. O seu código é {{codigo}} e vale por 10 minutos.']));
+        $this->assertSame([], $problems(['category' => 'AUTHENTICATION', 'body' => 'Seu código']));
+
+        $this->whatsappReady();
+        $this->actingAs(User::factory()->superadmin()->create())
+            ->post(route('superadmin.whatsapp.templates.store'), ['name' => 'aviso', 'language' => 'pt_BR', 'category' => 'UTILITY', 'body' => 'Olá, {{nome}}. Código do documento: {{verificacao}}, para conferir no site.'])
+            ->assertSessionHasErrors(['body' => 'A Meta lê "código" como código de acesso, da categoria Autenticação, e pode recusar ou reclassificar o modelo. Use outra palavra, como "identificação".']);
+        Http::assertNothingSent();
+    }
+
     public function test_superadmin_creates_recommended_templates_and_actions_are_linked(): void
     {
         $sa = User::factory()->superadmin()->create();
@@ -220,7 +242,7 @@ class WhatsAppIntegrationTest extends TestCase
         $this->actingAs($sa)->post(route('superadmin.whatsapp.templates.recommended'))->assertSessionHas('success');
         $this->assertSame(6, WhatsappTemplate::count(), 'código, convite, lembrete, concluído e os dois da assinatura pelo WhatsApp');
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'upload:EXEMPLO') && $r->header('Authorization')[0] === 'OAuth '.self::TOKEN && str_starts_with($r->body(), '%PDF-'));
-        $sign = WhatsappTemplate::where('name', 'odsign_assinar')->first();
+        $sign = WhatsappTemplate::where('name', 'odsign_assinar_v2')->first();
         $this->assertSame(['type' => 'HEADER', 'format' => 'DOCUMENT', 'example' => ['header_handle' => ['4::aGFuZGxl']]], $sign->components[0]);
         $this->assertSame([['type' => 'QUICK_REPLY', 'text' => 'Assinar'], ['type' => 'QUICK_REPLY', 'text' => 'Recusar']], $sign->component('BUTTONS')['buttons']);
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_contains($r->url(), '/111/flows') && $r['name'] === 'odsign_confirmar' && $r['publish'] === true
@@ -316,6 +338,43 @@ class WhatsAppIntegrationTest extends TestCase
         $this->signedPost($tpl(['message_template_id' => 9002, 'message_template_name' => 'odsign_convite', 'message_template_language' => 'pt-BR', 'previous_category' => 'UTILITY', 'new_category' => 'MARKETING'], 'template_category_update'))->assertOk();
         $this->assertSame('MARKETING', $t->fresh()->category);
         $this->assertNotNull(Setting::get('whatsapp.webhook_last_at'));
+    }
+
+    /** O aviso prévio da Meta chega à equipe enquanto dá para mudar o modelo: uma vez por modelo e situação. */
+    public function test_template_that_meta_will_refuse_or_reclassify_reaches_the_team_once(): void
+    {
+        $this->whatsappReady();
+        $team = User::factory()->superadmin()->create();
+        $other = User::factory()->create();
+        $t = WhatsappTemplate::where('name', 'odsign_convite')->first();
+        $post = fn (array $value, string $field = 'template_category_update') => $this->signedPost(json_encode(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => $field,
+            'value' => $value + ['message_template_id' => 9002, 'message_template_name' => 'odsign_convite', 'message_template_language' => 'pt-BR']]]]]]))->assertOk();
+        $bell = fn () => UserNotification::where('user_id', $team->id)->where('type', 'platform.whatsapp_template')->orderBy('id')->get()
+            ->map(fn (UserNotification $n) => NotificationCatalog::present($n))->map(fn (array $n) => $n['title'].' | '.$n['body'])->all();
+
+        $at = Carbon::parse('2026-12-24 13:00:00', 'UTC')->timestamp;
+        for ($i = 0; $i < 3; $i++) {
+            $post(['new_category' => 'UTILITY', 'correct_category' => 'AUTHENTICATION', 'category_update_timestamp' => $at]);
+        }
+        $this->assertSame(['A Meta vai recusar ou reclassificar o modelo de WhatsApp “odsign_convite” | Para ela, o texto é da categoria Autenticação. Mude o texto antes de 24/12/2026 10:00, para as ações que usam o modelo não pararem.'], $bell());
+        $this->assertSame('A Meta vai recusar este modelo ou reclassificá-lo para Autenticação em 24/12/2026 10:00.', $t->fresh()->status_detail);
+
+        // Outra categoria, a mudança feita (pelo webhook ou na leitura de hora em hora) e a recusa: cada situação, um aviso.
+        $post(['new_category' => 'UTILITY', 'correct_category' => 'MARKETING']);
+        $post(['previous_category' => 'UTILITY', 'new_category' => 'MARKETING']);
+        app(WhatsAppService::class)->upsertTemplate(['id' => '9002', 'name' => 'odsign_convite', 'language' => 'pt_BR', 'category' => 'MARKETING', 'status' => 'APPROVED']);
+        $post(['event' => 'REJECTED', 'reason' => 'INCORRECT_CATEGORY'], 'message_template_status_update');
+        $post(['event' => 'REJECTED', 'reason' => 'INCORRECT_CATEGORY'], 'message_template_status_update');
+        $this->assertSame([
+            'A Meta vai reclassificar o modelo de WhatsApp “odsign_convite” | Para ela, o texto é da categoria Marketing. Mude o texto antes, para as ações que usam o modelo não pararem.',
+            'A Meta reclassificou o modelo de WhatsApp “odsign_convite” | Agora ele é da categoria Marketing. Confira as ações que usam o modelo.',
+            'Modelo de WhatsApp “odsign_convite” rejeitado | Motivo: Categoria incorreta. As ações que usam este modelo deixam de enviar até ele ser aprovado de novo.',
+        ], array_slice($bell(), 1));
+        $this->assertSame(0, UserNotification::where('user_id', $other->id)->count());
+
+        // Meses depois, com outra data, é outro aviso.
+        $post(['new_category' => 'MARKETING', 'correct_category' => 'AUTHENTICATION', 'category_update_timestamp' => $at + 90 * 86400]);
+        $this->assertCount(5, $bell());
     }
 
     // ---------------------------------------------------------------- confirmação do celular
@@ -427,6 +486,7 @@ class WhatsAppIntegrationTest extends TestCase
         $this->assertSame(['limit' => 1, 'used' => 1, 'remaining' => 0], app(WhatsAppService::class)->quota($sender->account->fresh()));
 
         // Cota esgotada: o reenvio vai só por e-mail e o WhatsApp fica registrado como "Não enviada".
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env));
         $this->assertSame('skipped', WhatsappMessage::latest('id')->first()->status);
         $this->assertSame(1, WhatsappMessage::countingQuota($sender->account_id)->count());
@@ -634,6 +694,7 @@ class WhatsAppIntegrationTest extends TestCase
         // link) e documento concluído. Anulação e recusa não vão pelo WhatsApp, nem ao remetente.
         $env = $this->sentEnvelope($sender, ['email' => null, 'phone' => '(11) 98765-4321']);
         $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHasNoErrors();
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('description', 'like', 'Convite reenviado enviado por WhatsApp%')->exists());
         $env->update(['expires_at' => now()->addDays(2)]);

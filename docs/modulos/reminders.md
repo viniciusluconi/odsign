@@ -20,7 +20,7 @@ de 23/11/2026 (`docs/estrategia-comercial.md`); fora do plano, o cadeado (`PlanL
 | `Pages/Envelopes/Prepare.vue` | Linha **Lembretes e expiração** com o resumo ("Lembretes a cada N dias" ou "Sem lembretes") e a janela com o interruptor, os dois prazos e os erros do servidor (a janela abre sozinha quando o erro está nela). Sem a funcionalidade, `PlanLock inline`. |
 | `envelopes:process-schedules` (de hora em hora, `ProcessEnvelopeSchedules`) | Envia os lembretes: `reminder_enabled`, `feature('reminders', remetente)` e `reminders_sent < reminder_max`; registra `reminder_sent` na trilha por destinatário e grava `reminders_sent`/`last_reminder_at`. |
 | `EnvelopeService::activateRoutingOrder` | Vez de outra ordem ou correções enviadas: `reminders_sent` volta a 0. |
-| `EnvelopeService::remind` (Lembrar, na página do envelope) | Lembrete manual a uma pessoa; não conta no teto e não depende da funcionalidade. |
+| `EnvelopeService::remind` (Lembrar, na página do envelope) | Lembrete manual a uma pessoa; não conta no teto e não depende da funcionalidade. Como no Reenviar, um aviso por pessoa a cada 5 minutos (`RESEND_MINUTES`, 22/12/2026). |
 | `Notifier::invitation(reminder: true)` | E-mail e, para WhatsApp/SMS, a ação `signing_reminder` (conta na cota do canal). |
 | `Presenter::envelope`, `OpenApiSpec` | As três opções na saída da API v1 (somente leitura); `AccountApiController::FEATURES` informa se a conta tem a funcionalidade. |
 | Catálogo | `FeatureManager::CATALOG`, `PlanLocks` ("Os lembretes automáticos fazem…"), `config/plans.php` ("Lembretes automáticos e validade"). |
@@ -31,14 +31,27 @@ de 23/11/2026 (`docs/estrategia-comercial.md`); fora do plano, o cadeado (`PlanL
   opção do envelope fica guardada e nada sai; com ela de volta (troca de plano), os envelopes em curso passam a lembrar.
 - O lembrete conta a partir do **último convite da vez** (`recipients.sent_at`: envio, vez na ordem, correção ou
   reenvio): convite mais novo que o último lembrete espera `reminder_delay_days`; senão vale `reminder_frequency_days`
-  desde o último lembrete. Nunca sai um lembrete logo depois de um convite (o token novo invalidaria o link que acabou
-  de chegar).
+  desde o último lembrete. Nunca sai um lembrete logo depois de um convite. O lembrete não troca o link do convite
+  (22/12/2026, `Recipient::repeatToken`).
 - Teto: `reminder_max` (3, sem tela para mudar) **por vez na ordem**. A contagem recomeça quando chega a vez da próxima
   ordem e quando as correções são enviadas; o reenvio só reinicia o relógio, não a contagem.
+- **Das 8h às 20h de Brasília** (23/12/2026, `Dates::daytime`): os lembretes automáticos e o aviso "Expira em breve" que cairiam
+  fora desse horário saem na primeira execução da manhã, uma vez só, também os que esperavam a vez na fila do WhatsApp por QR Code.
+  Conclusão e fim do prazo seguem a qualquer hora, e o Lembrar e o Reenviar, na hora. No dia em que o aviso de prazo sai, às 9h, o
+  lembrete das 8h dá lugar a ele.
+- O aviso "Expira em breve" sai às 9h de Brasília, tantos dias antes do prazo quanto diz **Avisar antes**, e nunca a quem foi
+  convidado nesse dia ou depois, porque o convite já diz a data (23/12/2026).
 - O aviso "Expira em breve" vale como lembrete daquele ciclo (`last_reminder_at`), sem segundo e-mail, e não conta no
   teto (`docs/integracoes/mail.md`).
 - O lembrete leva o link para compartilhar (`Recipient::repeatToken`, 22/12/2026) e o link do convite continua valendo:
-  qualquer mensagem que a pessoa abrir funciona. Só sai um link novo quando o do convite já venceu ou foi revogado.
+  qualquer mensagem que a pessoa abrir funciona. Só sai um link novo quando o do convite foi revogado (pessoa trocada).
+- Um aviso por vez pelo celular (22/12/2026): com o convite ou outro lembrete ainda esperando pelo WhatsApp ou SMS, o
+  lembrete não entra na fila, e o que ficou velho ou perdeu o sentido na fila não sai (`QueuedNotices`,
+  `docs/integracoes/mail.md`). `reminder_sent` entra na trilha com o e-mail ou, sem e-mail, quando o canal aceita.
+- A falha de um envelope vai para o log e não para a rotina: os das outras contas seguem. O lembrete e o aviso são contados
+  antes de sair, então uma falha no meio não repete a mensagem a cada hora. Envelope parado entre uma ordem e outra (o
+  processo caiu logo depois de uma assinatura) é retomado pela rotina e pelo Reenviar (`EnvelopeService::resumeOrder`,
+  22/12/2026).
 - Só quem precisa agir (assinar, assinar presencialmente ou visualizar) e está na vez; cópias (CC) nunca recebem.
 - Envelopes em correção, anulados, recusados, expirados ou concluídos não recebem lembretes (o comando só olha os
   enviados e visualizados).
@@ -48,7 +61,7 @@ de 23/11/2026 (`docs/estrategia-comercial.md`); fora do plano, o cadeado (`PlanL
 - `tests/Feature/RemindersTest.php`: teto por vez, a próxima ordem com os próprios lembretes, correções enviadas
   reiniciando o teto, funcionalidade desligada para o remetente (e religada), opção desligada no envelope, cadeado e
   teto em Preparar, validação dos dias em Preparar, padrões da conta (validação, uso no rascunho novo e só
-  administradores).
+  administradores), horário das 8h às 20h.
 - `tests/Feature/MailNotificationTest.php`: uma vez por execução, respeitando a ordem, link válido, prazo inicial
   depois do convite da próxima ordem e do reenvio, aviso de expiração como lembrete do ciclo.
 - `tests/Feature/EnvelopeFlowTest.php::test_reminders_and_expiration_command`, `tests/Feature/EnvelopeUxTest.php`

@@ -19,7 +19,7 @@ O site e a central de ajuda são hospedados fora do app. As rotas em `routes/api
 
 - A medição interpretava a URL antes de validar seu tipo. Agora uma entrada inválida recebe 204 e não gera contagem.
 - O middleware passou a aplicar `no-store` também às respostas de validação. O teste de contato confere o cabeçalho em uma resposta 422.
-- Uma resposta remota sem artigos aproveitáveis podia substituir a cópia local. A central agora filtra os artigos antes de gravar. O teste confere que a cópia continua legível e intacta.
+- Uma resposta remota sem artigos aproveitáveis podia substituir a cópia local (a central saiu do app em 11/12/2026, com o `HelpCenterTest`).
 - O comparativo repetia limites iguais e armazenamento em todas as colunas. Agora só inclui linhas com valores diferentes.
 - Passaram os 11 testes de `PublicSiteApiTest`, `PlanPresentationTest` e `HelpCenterTest` (149 asserções), Pint, vue-tsc, ESLint e a build de produção.
 - A suíte PHP completa passou com 840 testes aprovados, um ignorado e 14.035 asserções. Duas execuções anteriores apresentaram falhas intermitentes na leitura de documentos de teste. O teste de acesso por código de WhatsApp também passou isoladamente.

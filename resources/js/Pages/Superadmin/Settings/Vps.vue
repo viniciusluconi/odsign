@@ -94,7 +94,7 @@ function uptime(sec: number | null): string | null {
     const days = Math.floor(sec / 86400);
     const hours = Math.floor((sec % 86400) / 3600);
     const mins = Math.floor((sec % 3600) / 60);
-    const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+    const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
     if (days) return `${plural(days, 'dia', 'dias')} ${plural(hours, 'hora', 'horas')}`;
     if (hours) return `${plural(hours, 'hora', 'horas')} ${mins} min`;
     return `${mins} min`;

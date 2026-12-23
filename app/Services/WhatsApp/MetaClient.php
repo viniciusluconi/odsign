@@ -3,6 +3,7 @@
 namespace App\Services\WhatsApp;
 
 use App\Support\Phone;
+use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -89,39 +90,42 @@ class MetaClient
      */
     protected function call(string $method, string $uri, array $data = [], array $query = []): array
     {
+        $sending = $method === 'post' && str_ends_with($uri, '/messages');
         try {
             $http = $this->http();
             if ($query) {
                 $http->withQueryParameters($query);
             }
             $res = $data === [] && $method !== 'get' ? $http->{$method}($uri) : $http->{$method}($uri, $data);
-        } catch (ConnectionException) {
-            throw new MetaApiException('Meta: sem resposta da Graph API (tempo esgotado ou rede indisponível). Tente novamente.');
+        } catch (ConnectionException $e) {
+            // Conexão que nem abriu: nada chegou à Meta. Depois dela, a mensagem pode ter saído.
+            throw new MetaApiException('Meta: sem resposta da Graph API (tempo esgotado ou rede indisponível). Tente novamente.', unconfirmed: $sending && ! $e->getPrevious() instanceof ConnectException);
         }
         if (! $res->successful()) {
-            throw $this->error($res);
+            throw $this->error($res, $sending);
         }
         $json = $res->json();
 
         return is_array($json) ? $json : [];
     }
 
-    protected function error(Response $res): MetaApiException
+    /** @param  bool  $sending  envio de mensagem: num gateway sem resposta, ela pode ter saído */
+    protected function error(Response $res, bool $sending = false): MetaApiException
     {
         $e = $res->json('error');
         $code = is_array($e) && isset($e['code']) ? (int) $e['code'] : null;
         $sub = is_array($e) && isset($e['error_subcode']) ? (int) $e['error_subcode'] : null;
         $details = is_array($e) ? ($e['error_data']['details'] ?? null) : null;
-        $message = is_array($e) ? (string) ($e['error_user_msg'] ?? $e['message'] ?? '') : '';
-        if ($message === '') {
-            $message = match (true) {
+        $text = is_array($e) ? (string) ($e['error_user_msg'] ?? $e['message'] ?? '') : '';
+        if ($text === '') {
+            $text = match (true) {
                 $res->status() === 401 => 'não autorizado (HTTP 401)',
                 $res->status() >= 500 => 'Graph API indisponível (HTTP '.$res->status().')',
                 default => 'HTTP '.$res->status(),
             };
         }
 
-        return new MetaApiException($this->hide(MetaApiException::describe($code, $message, is_string($details) ? $details : null, $sub)), $code, $sub, is_string($details) ? $details : null, $res->status());
+        return new MetaApiException($this->hide(MetaApiException::describe($code, $text, is_string($details) ? $details : null, $sub)), $code, $sub, is_string($details) ? $details : null, $res->status(), $sending && in_array($res->status(), [504, 520, 524], true));
     }
 
     protected function hide(string $text): string
@@ -367,7 +371,7 @@ class MetaClient
             $template['components'] = $components;
         }
 
-        return $this->call('post', $this->phone().'/messages', array_filter([
+        return $this->send(array_filter([
             'messaging_product' => 'whatsapp',
             'recipient_type' => 'individual',
             'to' => '+'.Phone::whatsapp($to),
@@ -387,13 +391,28 @@ class MetaClient
      */
     public function sendMessage(string $to, array $message, ?string $callbackData = null, ?string $replyTo = null): array
     {
-        return $this->call('post', $this->phone().'/messages', array_filter([
+        return $this->send(array_filter([
             'messaging_product' => 'whatsapp',
             'recipient_type' => 'individual',
             'to' => '+'.Phone::whatsapp($to),
             'context' => $replyTo ? ['message_id' => $replyTo] : null,
             'biz_opaque_callback_data' => $callbackData,
         ], fn ($v) => $v !== null) + $message);
+    }
+
+    /**
+     * Envia e confere se a Meta devolveu o ID da mensagem: numa resposta 200 vazia ou de um intermediário no caminho, ela pode
+     * ter saído ou não, como na falta de resposta.
+     *
+     * @param  array<string, mixed>  $message
+     * @return array<string, mixed>
+     */
+    protected function send(array $message): array
+    {
+        $res = $this->call('post', $this->phone().'/messages', $message);
+        $id = $res['messages'][0]['id'] ?? null;
+
+        return is_string($id) && $id !== '' ? $res : throw new MetaApiException('Meta: a resposta do envio veio sem o ID da mensagem, que pode ter saído.', unconfirmed: true);
     }
 
     // ---------------------------------------------------------------- mídia

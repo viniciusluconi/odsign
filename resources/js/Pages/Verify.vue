@@ -17,38 +17,74 @@ import type { EnvelopeProofInfo } from '@/types';
 interface LiveSeal { ok: boolean; integrity: boolean; covers_whole_file: boolean; chain: boolean; development: boolean; signed_at: string | null; errors: string[]; signer: { subject_name: string | null; cnpj: string | null; issuer_name: string | null } | null }
 interface Result {
     valid: boolean;
-    match: 'contract' | 'certificate' | null;
+    match: 'contract' | 'certificate' | 'erased' | null;
+    /** Documento de um envelope excluído (match erased): a data da conclusão, "19/11/2026". */
+    completed_on?: string | null;
+    /** Comprovante com o selo ICP-Brasil; false no que não tem selo. */
+    sealed?: boolean;
     envelope_id?: string;
     subject?: string;
     completed_at?: string;
+    /** Fuso das horas da trilha (o de quem enviou). */
+    timezone?: { name: string; label: string };
     final_sha256?: string;
     signers?: { name: string; signed_at: string; method: string }[];
     timestamp?: EnvelopeProofInfo | null;
     seal?: EnvelopeProofInfo | null;
     live?: { timestamp: { ok: boolean; reason: string | null } | null; seal: LiveSeal | null };
 }
-const props = defineProps<{ hash: string | null; result: Result | null; siteUrl?: string | null }>();
+const props = defineProps<{ hash: string | null; result: Result | null; siteUrl?: string | null; uploadLimit: number }>();
 const h = ref(props.hash ?? '');
 const form = useForm<{ file: File | null }>({ file: null });
+const limit = computed(() => `${Math.floor(props.uploadLimit / 1048576)} MB`);
+/** O hash da resposta foi calculado neste navegador, de um PDF maior que o limite do envio. */
+const local = ref(false);
+const hashing = ref(false);
+const busyFile = computed(() => form.processing || hashing.value);
 function upload(e: Event) {
-    form.file = (e.target as HTMLInputElement).files?.[0] ?? null;
-    if (form.file) form.post(route('verify.check'), { forceFormData: true });
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // o mesmo arquivo pode ser escolhido de novo
+    if (!file) return;
+    form.clearErrors();
+    h.value = '';
+    local.value = false;
+    if (file.size > props.uploadLimit) return void checkLocally(file);
+    form.file = file;
+    form.post(route('verify.check'), { forceFormData: true });
+}
+/** PDF acima do limite do envio: o navegador calcula o SHA-256, e só ele vai ao servidor. */
+async function checkLocally(file: File) {
+    hashing.value = true;
+    try {
+        const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+        const sha = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+        router.get(route('verify.show', sha), {}, { preserveState: true, onSuccess: () => (local.value = true), onFinish: () => (hashing.value = false) });
+    } catch {
+        // Navegador sem a função (fora do HTTPS) ou sem memória para um arquivo deste tamanho.
+        form.setError('file', `Este PDF passa de ${limit.value}, o limite do envio. Calcule o hash SHA-256 dele no computador e cole no campo abaixo.`);
+        hashing.value = false;
+    }
 }
 const checkingHash = ref(false);
 const validHash = computed(() => /^[a-f0-9]{64}$/i.test(h.value.trim()));
 /** Por que o "Verificar hash" está desabilitado (a dica do UiTooltip); null quando dá para verificar. */
-const hashHint = computed(() => (form.processing ? 'Espere a verificação do PDF terminar.' : validHash.value ? null : 'Cole os 64 caracteres do hash SHA-256.'));
+const hashHint = computed(() => (busyFile.value ? 'Espere a verificação do PDF terminar.' : validHash.value ? null : 'Cole os 64 caracteres do hash SHA-256.'));
 function verifyHash() {
-    if (!validHash.value || checkingHash.value || form.processing) return;
+    if (!validHash.value || checkingHash.value || busyFile.value) return;
     checkingHash.value = true;
     router.get(route('verify.show', h.value.trim()), {}, { onFinish: () => (checkingHash.value = false) });
 }
 const r = computed(() => props.result);
+/** O envelope foi excluído, e o arquivo é o documento assinado dele. */
+const erased = computed(() => r.value?.match === 'erased');
 const liveSeal = computed(() => r.value?.live?.seal ?? null);
 const liveTs = computed(() => r.value?.live?.timestamp ?? null);
+/** As horas saem no fuso da trilha, com ele escrito ao lado da conclusão. */
+const tz = computed(() => r.value?.timezone?.name);
 const headline = computed(() => {
     if (!r.value) return '';
-    if (r.value.valid) return r.value.match === 'certificate' ? 'Comprovante selado registrado e íntegro' : 'Contrato final registrado e íntegro';
+    if (r.value.valid) return r.value.match === 'contract' ? 'Contrato final registrado e íntegro' : `Comprovante ${r.value.sealed ? 'selado ' : ''}registrado e íntegro`;
     return liveSeal.value?.ok ? 'Selo válido, mas o arquivo não está registrado aqui' : 'Documento não encontrado ou alterado';
 });
 const icon = (ok: boolean | null | undefined) => (ok ? CircleCheck : ok === false ? CircleAlert : CircleMinus);
@@ -70,17 +106,20 @@ const sealChecks = computed(() =>
         <div v-if="r" class="mb-8 space-y-6">
             <!-- Veredito -->
             <UiAlert v-if="r.valid" tone="success" :icon="ShieldCheck" :title="headline" />
-            <UiAlert v-else tone="danger" :icon="ShieldX" :title="headline">O hash SHA-256 não corresponde a nenhum contrato final nem comprovante selado. Qualquer alteração no arquivo muda o hash.</UiAlert>
+            <UiAlert v-else-if="erased" tone="accent" :icon="ShieldCheck" title="Documento concluído no ODSign">
+                Este arquivo é igual ao documento assinado concluído em {{ r.completed_on }}. Quem enviou excluiu o envelope, e o ODSign não guarda mais os dados dele. Os nomes e as horas das assinaturas estão na trilha, no fim deste PDF.
+            </UiAlert>
+            <UiAlert v-else tone="danger" :icon="ShieldX" :title="headline">O hash SHA-256 não corresponde a nenhum contrato final nem comprovante. Qualquer alteração no arquivo muda o hash.</UiAlert>
 
             <!-- Dados do envelope registrado -->
             <dl v-if="r.valid" class="ods-properties">
                 <UiDetail property label="Assunto" :value="r.subject" />
                 <UiDetail property label="Envelope" :value="r.envelope_id" />
-                <UiDetail property label="Concluído em" :value="formatDateTime(r.completed_at)" />
+                <UiDetail property label="Concluído em" :value="[formatDateTime(r.completed_at, tz), r.timezone?.label].filter(Boolean).join(' · ')" />
                 <UiDetail v-if="r.signers?.length" property label="Assinaturas">
                     <ul class="space-y-2 sm:py-2.5">
                         <li v-for="s in r.signers" :key="s.name + s.signed_at">
-                            {{ s.name }} · {{ formatDateTime(s.signed_at) }}<span class="ods-list-detail">{{ s.method }}</span>
+                            {{ s.name }} · {{ formatDateTime(s.signed_at, tz) }}<span class="ods-list-detail">{{ s.method }}</span>
                         </li>
                     </ul>
                 </UiDetail>
@@ -89,12 +128,13 @@ const sealChecks = computed(() =>
             <ul class="ods-panel divide-y divide-outline-variant">
                 <!-- 1) Correspondência de hash -->
                 <li class="ods-list-item ods-list-item--top">
-                    <component :is="icon(r.valid)" :size="20" :class="tone(r.valid)" aria-hidden="true" />
+                    <component :is="icon(r.valid || erased)" :size="20" :class="tone(r.valid || erased)" aria-hidden="true" />
                     <div class="ods-list-text">
                         <p class="flex min-h-6 items-center font-medium">Correspondência de hash (SHA-256)</p>
                         <p class="mt-1 text-on-surface-variant">
                             <template v-if="r.match === 'contract'">O SHA-256 deste arquivo é o do contrato final registrado no envelope e impresso no comprovante.</template>
-                            <template v-else-if="r.match === 'certificate'">O SHA-256 deste arquivo é o do comprovante selado. Contrato final vinculado: <span class="break-all">{{ r.final_sha256 }}</span></template>
+                            <template v-else-if="r.match === 'certificate'">O SHA-256 deste arquivo é o de um comprovante {{ r.sealed ? 'selado ' : '' }}deste envelope. Contrato final vinculado: <span class="break-all">{{ r.final_sha256 }}</span></template>
+                            <template v-else-if="erased">O SHA-256 deste arquivo é o do documento assinado, registrado na exclusão do envelope.</template>
                             <template v-else>Nenhum arquivo registrado com este SHA-256.</template>
                         </p>
                         <p class="mt-1 text-xs break-all text-on-surface-variant">{{ hash }}</p>
@@ -102,7 +142,7 @@ const sealChecks = computed(() =>
                 </li>
 
                 <!-- 2) Carimbo do tempo -->
-                <ProofStatus v-if="r.valid" kind="timestamp" :proof="r.timestamp ?? null" compact>
+                <ProofStatus v-if="r.valid" kind="timestamp" :proof="r.timestamp ?? null" :tz="tz" compact>
                     <p v-if="liveTs" class="mt-2 flex items-start gap-2 text-sm">
                         <component :is="icon(liveTs.ok)" :size="18" class="mt-px shrink-0" :class="tone(liveTs.ok)" />
                         {{ liveTs.ok ? `Conferido agora: o carimbo da ${r.timestamp?.provider} corresponde a este arquivo (assinatura e cadeia válidas).` : `Conferido agora: ${liveTs.reason}` }}
@@ -110,7 +150,7 @@ const sealChecks = computed(() =>
                 </ProofStatus>
 
                 <!-- 3) Selo eletrônico -->
-                <ProofStatus v-if="r.valid && !liveSeal" kind="seal" :proof="r.seal ?? null" compact />
+                <ProofStatus v-if="r.valid && !liveSeal" kind="seal" :proof="r.seal ?? null" :tz="tz" compact />
                 <li v-if="liveSeal" class="ods-list-item ods-list-item--top">
                     <component :is="icon(liveSeal.ok)" :size="20" :class="tone(liveSeal.ok)" aria-hidden="true" />
                     <div class="ods-list-text">
@@ -122,24 +162,25 @@ const sealChecks = computed(() =>
                             </li>
                         </ul>
                         <p v-if="liveSeal.signer" class="mt-2 text-on-surface-variant">
-                            Emitente: {{ liveSeal.signer.subject_name }} · CNPJ {{ formatCnpj(liveSeal.signer.cnpj) }} · AC {{ liveSeal.signer.issuer_name }}{{ liveSeal.signed_at ? ` · selado em ${formatDateTime(liveSeal.signed_at)}` : '' }}
+                            Emitente: {{ liveSeal.signer.subject_name }} · CNPJ {{ formatCnpj(liveSeal.signer.cnpj) }} · AC {{ liveSeal.signer.issuer_name }}{{ liveSeal.signed_at ? ` · selado em ${formatDateTime(liveSeal.signed_at, tz)}` : '' }}
                         </p>
                         <p v-if="liveSeal.development" class="mt-1 text-xs font-medium text-warning-600">Credencial de desenvolvimento (fictícia): sem validade jurídica.</p>
                         <p v-for="err in liveSeal.errors" :key="err" class="mt-1 text-danger-600">{{ err }}</p>
                     </div>
                 </li>
             </ul>
-            <p v-if="r.valid && r.match === 'contract' && !liveTs && r.timestamp?.issued" class="text-xs text-on-surface-variant">Envie o PDF para conferir o carimbo de novo sobre os bytes do arquivo.</p>
+            <p v-if="local" class="text-xs text-on-surface-variant">O arquivo passa de {{ limit }}: o SHA-256 foi calculado neste navegador, sem enviar o PDF.</p>
+            <p v-else-if="r.valid && r.match === 'contract' && !liveTs && r.timestamp?.issued" class="text-xs text-on-surface-variant">Envie o PDF para conferir o carimbo de novo sobre os bytes do arquivo.</p>
         </div>
 
         <!-- Enviar o arquivo ou colar o hash -->
         <section :aria-labelledby="r ? 'verify-again' : undefined">
             <h2 v-if="r" id="verify-again" class="ods-section-title mb-4 border-t border-outline-variant pt-6">Verificar outro documento</h2>
             <label for="verify-file" class="ods-dropzone ods-dropzone--center relative">
-                <UiSpinner v-if="form.processing" size="md" label="Calculando" />
+                <UiSpinner v-if="busyFile" size="md" label="Calculando" />
                 <span v-else class="ods-dropzone-icon"><UploadFilled :size="24" aria-hidden="true" /></span>
-                <span class="ods-dropzone-title">{{ form.processing ? 'Calculando…' : 'Enviar o PDF assinado ou o comprovante' }}</span>
-                <input id="verify-file" type="file" accept="application/pdf" class="sr-only" :disabled="form.processing || checkingHash" @change="upload" />
+                <span class="ods-dropzone-title">{{ busyFile ? 'Calculando…' : 'Enviar o PDF assinado ou o comprovante' }}</span>
+                <input id="verify-file" type="file" accept="application/pdf" class="sr-only" :disabled="busyFile || checkingHash" @change="upload" />
             </label>
             <p v-if="form.errors.file" class="ods-error" role="alert">{{ form.errors.file }}</p>
             <!-- O botão na linha da caixa, abaixo do rótulo do campo (28 px). -->

@@ -60,7 +60,7 @@ class SharedHostingTest extends TestCase
 
         $default = array_filter($commands, fn ($c) => str_contains($c, 'queue:work') && str_contains($c, '--queue=default'));
         $this->assertNotEmpty($default);
-        $this->assertNotEmpty(array_filter($commands, fn ($c) => str_contains($c, 'queue:work') && str_contains($c, '--queue=slow')));
+        $this->assertNotEmpty(array_filter($commands, fn ($c) => str_contains($c, 'queue:work') && str_contains($c, '--queue=slow,webhooks')));
         $this->assertStringContainsString('--max-time=50', reset($default));
         $this->assertStringContainsString('--tries=3', reset($default));
         $this->assertNotEmpty(array_filter($commands, fn ($c) => str_contains($c, 'scripts/hostinger/agent.sh')));

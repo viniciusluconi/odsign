@@ -111,7 +111,7 @@ class SignupController extends Controller
     public function start(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'email' => ['required', 'email', 'max:190'],
+            'email' => ['required', 'email:filter', 'max:190'],
             'website' => ['nullable', 'max:0'], // armadilha para robôs (campo escondido)
         ], ['website.max' => 'Não foi possível continuar.'], ['email' => 'e-mail']);
         if (! $this->signups->available()) {

@@ -7,7 +7,7 @@ import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import ChannelFailures, { type FailedSend, type FailureFilters } from '@/Components/Superadmin/ChannelFailures.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
-import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { useTabUrl } from '@/composables/useTabUrl';
 import SmsActionDrawer from '@/Components/Superadmin/Sms/SmsActionDrawer.vue';
 import SmsActions from '@/Components/Superadmin/Sms/SmsActions.vue';
 import SmsConnection from '@/Components/Superadmin/Sms/SmsConnection.vue';
@@ -83,11 +83,11 @@ const balanceCard = (key: string) => {
     return { value: providerBalance(p), detail: p.snapshot.fetched_at ? `${extra}atualizado ${relativeTime(p.snapshot.fetched_at)}` : 'ainda não consultado' };
 };
 const deliveredPct = computed(() => (props.kpis.month_total ? Math.round((props.kpis.delivered / props.kpis.month_total) * 100) : 0));
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
 const monthDetail = computed(() => {
     const k = props.kpis;
     if (!k.month_total) return 'nenhum envio neste mês';
-    return `${plural(k.month_parts, 'parte', 'partes')} · ${deliveredPct.value}% entregues · ${plural(k.failed, 'falha', 'falhas')}${k.fallback ? ` · ${k.fallback} pela reserva` : ''}`;
+    return `${plural(k.month_parts, 'parte', 'partes')} · ${deliveredPct.value}% entregues · ${plural(k.failed, 'falha', 'falhas')}${k.fallback ? ` · ${k.fallback.toLocaleString('pt-BR')} pela reserva` : ''}`;
 });
 
 const refreshing = ref(false);

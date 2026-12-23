@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Agente de redeploy do ODSign (roda no HOST, como root, disparado pelo systemd: odsign-deploy.path).
-# O painel Superadmin > Sistema grava storage/app/deploy/requests/<id>.version (+ <id>.changelog.md);
+# Superadmin › Painel › Versões grava storage/app/deploy/requests/<id>.version (+ <id>.changelog.md);
 # este script troca a versão, recria TODOS os containers do compose e devolve status/log em
 # storage/app/deploy/status/<id>.{status,log}. Em falha, volta à versão anterior.
 #
@@ -79,11 +79,15 @@ deploy() { # deploy <versão>
     put_file "$ROOT/VERSION" "$version"
     set_env APP_VERSION "$version"
 
-    step "Atualizando imagens externas (postgres, gotenberg, caddy...)"
+    step "Atualizando imagens externas (postgres, gotenberg, waf...)"
     run compose pull --ignore-buildable --ignore-pull-failures || true
 
     step "Construindo odsign-php:$version"
     run compose build --pull || return 1
+
+    # O banco fica pronto antes de o código novo atender: as migrações são compatíveis com a versão que ainda está no ar.
+    step "Migrações"
+    run compose run --rm -T --no-deps app php artisan migrate --force || return 1
 
     step "Recriando todos os containers com a versão $version"
     run compose up -d --remove-orphans || return 1
@@ -91,8 +95,7 @@ deploy() { # deploy <versão>
     step "Aguardando o app responder"
     wait_healthy || return 1
 
-    step "Migrações, cache e workers"
-    run compose exec -T app php artisan migrate --force || return 1
+    step "Cache e workers"
     run compose exec -T app php artisan optimize:clear || true
     run compose exec -T app php artisan queue:restart || true
 
@@ -103,6 +106,8 @@ deploy() { # deploy <versão>
 
 rollback() {
     step "Falhou — voltando para $PREV"
+    # O código é o do repositório montado: para voltar também o código, troque o commit no servidor (docs/superadmin.md).
+    echo "Commit do código em uso: $(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo desconhecido)"
     put_file "$ROOT/VERSION" "$PREV"
     set_env APP_VERSION "$PREV"
     run compose up -d --remove-orphans || true

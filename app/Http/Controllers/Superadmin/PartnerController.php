@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Coupon;
 use App\Models\Partner;
 use App\Services\Marketing\PartnerCommissions;
+use App\Support\Csv;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\TaxId;
@@ -66,17 +67,10 @@ class PartnerController extends Controller
     public function export(Request $request, PartnerCommissions $commissions): StreamedResponse
     {
         $month = $this->month($request);
-        $rows = $commissions->month($month);
+        $rows = collect($commissions->month($month))
+            ->map(fn (array $r) => [$r['name'], $r['code'], number_format($r['pct'], 2, ',', ''), $r['accounts'], $r['paying'], $r['payments'], number_format($r['revenue'], 2, ',', ''), number_format($r['commission'], 2, ',', '')]);
 
-        return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['Parceiro', 'Código', 'Comissão (%)', 'Contas indicadas', 'Contas que pagaram', 'Pagamentos', 'Receita (R$)', 'Comissão (R$)'], ';');
-            foreach ($rows as $r) {
-                fputcsv($out, [$r['name'], $r['code'], number_format($r['pct'], 2, ',', ''), $r['accounts'], $r['paying'], $r['payments'], number_format($r['revenue'], 2, ',', ''), number_format($r['commission'], 2, ',', '')], ';');
-            }
-            fclose($out);
-        }, "comissao-parceiros-{$month}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Csv::download("comissao-parceiros-{$month}.csv", ['Parceiro', 'Código', 'Comissão (%)', 'Contas indicadas', 'Contas que pagaram', 'Pagamentos', 'Receita (R$)', 'Comissão (R$)'], $rows);
     }
 
     protected function month(Request $request): string
@@ -89,15 +83,15 @@ class PartnerController extends Controller
     /** @return array<string, mixed> */
     protected function validated(Request $request, ?Partner $partner = null): array
     {
-        $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code')))]);
+        $request->merge(['code' => $request->string('code', '', true)->trim()->upper()->value()]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'document' => ['nullable', 'string', 'max:20', function ($a, $v, $fail) {
+            'document' => ['bail', 'nullable', 'string', 'max:20', function ($a, $v, $fail) {
                 if ($v !== null && $v !== '' && ! TaxId::valid((string) $v)) {
                     $fail('Informe um CPF ou CNPJ válido.');
                 }
             }],
-            'email' => ['nullable', 'email', 'max:190'],
+            'email' => ['nullable', 'email:filter', 'max:190'],
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
             'code' => ['required', 'regex:'.Coupon::CODE_PATTERN, Rule::unique('partners', 'code')->ignore($partner?->id)],
             'coupon_id' => ['nullable', 'integer', Rule::exists('coupons', 'id')],

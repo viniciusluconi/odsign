@@ -33,7 +33,7 @@ class EnvelopeSendIntegrityTest extends TestCase
     protected function draft(User $sender): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
 
         return $env;
@@ -52,28 +52,27 @@ class EnvelopeSendIntegrityTest extends TestCase
             ->assertRedirect(route('envelopes.show', $env))->assertSessionHas('error');
         $this->post(route('envelopes.correct.cancel', $env))->assertRedirect();
 
-        // Anulado: o link foi revogado e "Assinar" não o emite de novo.
+        // Anulado: "Assinar" não leva mais à página, e o link só diz o que houve.
         $this->post(route('envelopes.void', $env), ['reason' => 'Erro no contrato'])->assertSessionHas('success');
         $mine = $env->recipients->firstWhere('email', $user->email)->fresh();
         $this->assertSame('sent', $mine->status);
-        $this->assertNull($mine->share_token_hash);
         $this->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('can.sign_now', false));
         $this->from(route('envelopes.show', $env))->post(route('envelopes.sign-now', $env))
             ->assertRedirect(route('envelopes.show', $env))->assertSessionHas('error', 'Não há assinatura sua aguardando neste envelope.');
-        $this->assertNull($mine->fresh()->share_token_hash, 'o link para compartilhar não volta a valer depois da anulação');
+        $this->get(route('signing.show', $mine->shareToken()))->assertInertia(fn ($p) => $p->where('state', 'voided')->where('documents', []));
     }
 
     public function test_sign_now_on_an_expired_envelope_does_not_issue_a_link(): void
     {
         $user = User::factory()->create();
         $env = $this->sent($user, [['name' => $user->name, 'email' => $user->email]]);
-        $env->update(['expires_at' => now()->subMinute()]);
+        $env->update(['expires_at' => now()->subDay()]);
         $this->artisan('envelopes:process-schedules')->assertSuccessful();
         $this->assertSame('expired', $env->fresh()->status);
 
         $this->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('can.sign_now', false));
         $this->post(route('envelopes.sign-now', $env))->assertRedirect()->assertSessionHas('error');
-        $this->assertNull($env->recipients->first()->fresh()->share_token_hash);
+        $this->get(route('signing.show', $env->recipients->first()->shareToken()))->assertInertia(fn ($p) => $p->where('state', 'expired')->where('documents', []));
     }
 
     public function test_the_same_envelope_is_sent_only_once(): void

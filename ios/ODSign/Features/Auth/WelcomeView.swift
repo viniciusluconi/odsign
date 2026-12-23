@@ -54,7 +54,13 @@ struct WelcomeView: View {
             panel
         }
         .background(Theme.canvas.ignoresSafeArea())
+        // Ao abrir a entrada e, se não vieram (sem rede), de novo ao abrir as opções de entrar.
         .task { await app.loadAuthOptions() }
+        .onChange(of: mode) { _, mode in
+            if mode != nil, app.authOptions == .fallback {
+                Task { await app.loadAuthOptions() }
+            }
+        }
         .fullScreenCover(item: $entry) { entry in
             AuthFlowView(entry: entry) {
                 self.entry = nil

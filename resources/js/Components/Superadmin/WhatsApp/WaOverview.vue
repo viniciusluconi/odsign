@@ -9,6 +9,7 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
@@ -138,7 +139,7 @@ const alertEvent = computed(() => {
                 <template #actions>
                     <span v-if="snap.fetched_at" class="text-xs text-on-surface-variant" v-tooltip="formatDate(snap.fetched_at)">atualizado {{ relativeTime(snap.fetched_at) }}{{ snap.stale ? ' · há mudanças na Meta' : '' }}</span>
                 </template>
-                <div v-if="numbers.length" class="relative overflow-x-auto">
+                <UiTableScroll v-if="numbers.length" label="Números conectados">
                     <table class="ods-table">
                         <thead><tr><th>Número</th><th class="hidden sm:table-cell">Situação</th><th class="hidden 2xl:table-cell">Qualidade</th><th class="hidden 2xl:table-cell">Limite de envio</th><th class="w-40"><span class="sr-only">Uso do número</span></th></tr></thead>
                         <tbody>
@@ -166,7 +167,7 @@ const alertEvent = computed(() => {
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </UiTableScroll>
                 <p v-else class="ods-card-note">{{ connection.configured ? 'Nenhum número lido ainda. Clique em Sincronizar, no alto da página.' : 'Conecte a conta da Meta para ver os números.' }}</p>
                 <p v-if="connection.configured && !sender && numbers.length" class="flex items-center gap-2 border-t border-outline-variant px-4 py-3 text-xs text-danger-600 sm:px-6"><CircleAlert :size="16" class="shrink-0" />O ID do número configurado não está nesta conta: escolha um número acima.</p>
             </UiCard>
@@ -185,7 +186,7 @@ const alertEvent = computed(() => {
                         <UiDetail label="Graph API" :value="connection.api_version" />
                     </dl>
                     <p v-else class="text-sm text-on-surface-variant">{{ connection.configured ? 'Clique em Sincronizar para ler a conta.' : 'Sem conexão.' }}</p>
-                    <UiButton variant="ghost" size="sm" class="mt-4 -ml-3" @click="emit('tab', 'conexao')">Credenciais, teste e webhook na aba Conexão</UiButton>
+                    <UiButton variant="ghost" size="sm" class="mt-4 -ml-3 text-left whitespace-normal" @click="emit('tab', 'conexao')">Credenciais, teste e webhook na aba Conexão</UiButton>
                 </UiCard>
             </div>
         </div>

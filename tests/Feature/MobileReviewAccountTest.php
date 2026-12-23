@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\AnnounceCompletion;
+use App\Jobs\CompleteEnvelope;
 use App\Mail\EnvelopeNotification;
 use App\Models\Account;
 use App\Models\Envelope;
@@ -30,7 +32,7 @@ class MobileReviewAccountTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Queue::fake();
+        Queue::fake()->except([CompleteEnvelope::class, AnnounceCompletion::class]); // a conclusão dos exemplos sai na hora
         Plan::factory()->create(['name' => 'Business', 'price' => 82.14, 'cycle' => 'monthly', 'max_envelopes_month' => 140]);
     }
 

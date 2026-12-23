@@ -21,6 +21,7 @@ import VoidDialog from '@/Components/VoidDialog.vue';
 import CorrectDialog from '@/Components/CorrectDialog.vue';
 import MoveDialog from '@/Components/MoveDialog.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import { http } from '@/lib/http';
 import { copyText } from '@/lib/clipboard';
 import { useFeature } from '@/composables/useFeature';
@@ -155,15 +156,20 @@ const hasProofs = computed(() => !!proofs.value && (!!proofs.value.timestamp || 
  * levam o nome do documento na segunda linha (os outros, a dica) e o ícone de baixar fica à direita; o carimbo e o selo
  * ficam só na aba Detalhes (o cartão Provas da lateral saiu em 02/12/2026).
  */
-type DownloadItem = { kind: string; label: string; hint: string; file?: string };
+type DownloadItem = { kind: string; label: string; hint: string; file?: string; href?: string };
 const downloads = computed<DownloadItem[]>(() => {
     if (!e.value.documents.length) return [];
     const file = e.value.documents.map((d) => d.name).join(', ');
-    if (!e.value.has_final) return [{ kind: 'original', label: 'Documento original', file, hint: 'Ainda não concluído' }];
+    // O PDF que chegou com assinatura digital, como veio: só nele ela vale (e só quem gerencia o envelope o baixa).
+    const uploaded = e.value.documents
+        .filter((d) => d.digitally_signed && props.can.manage)
+        .map((d) => ({ kind: `uploaded-${d.id}`, label: 'Arquivo com a assinatura digital', file: d.name, hint: '', href: route('documents.uploaded', [e.value.id, d.id]) }));
+    if (!e.value.has_final) return [{ kind: 'original', label: 'Documento original', file, hint: 'Ainda não concluído' }, ...uploaded];
     const tsr = proofs.value?.timestamp?.issued ? ', carimbo do tempo (.tsr)' : '';
     return [
         { kind: 'signed', label: 'Documento assinado', file, hint: 'Com a trilha de assinaturas no final' },
         { kind: 'original', label: 'Documento original', file, hint: 'Como foi enviado, antes das assinaturas' },
+        ...uploaded,
         ...(e.value.has_certificate ? [{ kind: 'certificate', label: 'Comprovante', hint: 'Com as provas de integridade' }] : []),
         { kind: 'package', label: 'Trilha completa (.zip)', hint: `Assinado, original, comprovante${proofs.value?.seal?.issued ? ' selado' : ''}${tsr} e instruções` },
     ];
@@ -201,7 +207,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     <!-- Situação em pílula, como na lista e no Início. -->
                     <span class="flex flex-wrap items-center gap-x-2 gap-y-1"><UiStatus :status="e.status" :label="headerStatus" /><span v-if="situation" class="min-w-0">{{ situation }}</span></span>
                     <span class="mt-2 flex flex-wrap items-center gap-x-1">
-                        De: <a :href="`mailto:${e.sender.email}`" class="text-accent-600 hover:underline">{{ e.sender.name }}</a> ·
+                        De: <a :href="`mailto:${e.sender.email}`" class="min-w-0 text-accent-600 hover:underline">{{ e.sender.name }}</a> ·
                         <button type="button" class="ods-hit inline-flex items-center gap-1 hover:text-on-surface" v-tooltip="'Copiar identificador'" @click="copyId">ID {{ e.id.slice(0, 8).toUpperCase() }}… <Copy :size="16" /></button>
                     </span>
                 </template>
@@ -245,9 +251,10 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     <div v-if="tab === 'recipients'">
                         <p v-if="e.signing_order_enabled" class="mb-3 text-sm text-on-surface-variant">Ordem de assinatura ativada</p>
                         <!-- Uma linha por destinatário, num cartão só com divisórias (08/12/2026), como as listas do Início. -->
-                        <ol class="ods-panel divide-y divide-outline-variant">
-                            <!-- Ícone e texto alinhados no topo: a linha longa quebra no texto, não embaixo do ícone. No celular, as ações ficam embaixo do texto. -->
-                            <li v-for="r in e.recipients" :key="r.id" class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 p-4 sm:px-6 md:flex">
+                        <ol class="@container/people ods-panel divide-y divide-outline-variant">
+                            <!-- Ícone e texto alinhados no topo: a linha longa quebra no texto, não embaixo do ícone. Sem largura para tudo (no celular e
+                                 em 1024 px, com o menu e os Documentos ao lado), a situação e as ações ficam embaixo do texto. -->
+                            <li v-for="r in e.recipients" :key="r.id" class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 p-4 sm:px-6 @min-[36rem]/people:flex">
                                 <span class="flex shrink-0 items-center gap-4">
                                     <span v-if="e.signing_order_enabled" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{{ r.routing_order }}</span>
                                     <UiAvatar :name="r.name" :color-index="r.color_index" />
@@ -265,7 +272,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                     </p>
                                     <p v-if="r.sign_as_text" class="flex items-start gap-1.5"><Users :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.sign_as?.length && ['approve', 'ratify', 'receipt'].includes(r.sign_as[0]) ? r.sign_as_text : `Assina como ${r.sign_as_text.toLowerCase()}` }}</span></p>
                                     <p v-if="r.tax_id" class="flex items-start gap-1.5"><BadgeCheck :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.tax_id.length > 14 ? 'CNPJ' : 'CPF' }} {{ r.tax_id }}</span></p>
-                                    <p v-else-if="r.require_tax_id && !['signed', 'completed', 'declined'].includes(r.status)" class="flex items-start gap-1.5"><BadgeCheck :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">Informa o CPF ou CNPJ antes de assinar</span></p>
+                                    <p v-else-if="r.require_tax_id && !['signed', 'completed', 'declined'].includes(r.status)" class="flex items-start gap-1.5"><BadgeCheck :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">Informa o {{ r.sign_as?.includes('witness') ? 'CPF' : 'CPF ou CNPJ' }} antes de assinar</span></p>
                                     <p v-if="r.initials" class="flex items-start gap-1.5">
                                         <FileSignature :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.initialed_at ? `Rubricou as páginas em ${formatDateTime(r.initialed_at)}` : 'Rubrica todas as páginas' }}</span>
                                     </p>
@@ -277,18 +284,18 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                         </span>
                                     </p>
                                     <p v-if="r.decline_reason" class="text-danger-600">Motivo: {{ r.decline_reason }}</p>
-                                    <!-- Celular: a situação embaixo dos dados (no computador, à direita) -->
-                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1.5 text-xs md:hidden">
+                                    <!-- A situação embaixo dos dados (com largura, à direita) -->
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1.5 text-xs @min-[36rem]/people:hidden">
                                         <UiBadge :tone="recipientState(r).tone">{{ recipientState(r).label }}</UiBadge>
                                         <span v-if="recipientState(r).at">{{ formatDateTime(recipientState(r).at) }}</span>
                                     </div>
                                 </div>
-                                <div class="hidden min-h-10 shrink-0 flex-col items-end justify-center gap-1 text-xs text-on-surface-variant md:flex">
+                                <div class="hidden min-h-10 shrink-0 flex-col items-end justify-center gap-1 text-xs text-on-surface-variant @min-[36rem]/people:flex">
                                     <UiBadge :tone="recipientState(r).tone">{{ recipientState(r).label }}</UiBadge>
                                     <span v-if="recipientState(r).at">{{ formatDateTime(recipientState(r).at) }}</span>
                                 </div>
                                 <!-- Quem falta agora: lembrar só esta pessoa e o link para mandar pelo próprio WhatsApp ou e-mail. -->
-                                <div v-if="remindable(r)" class="col-start-2 mt-2 flex min-h-10 shrink-0 items-center gap-1 md:mt-0 md:-mr-2">
+                                <div v-if="remindable(r)" class="col-start-2 mt-2 flex min-h-10 shrink-0 items-center gap-1 @min-[36rem]/people:mt-0 @min-[36rem]/people:-mr-2">
                                     <UiButton size="sm" variant="secondary" :loading="reminding === r.id" @click="remind(r)">Lembrar</UiButton>
                                     <UiButton variant="ghost" icon :loading="sharing === r.id" :aria-label="`Copiar o link de assinatura de ${r.name}`" v-tooltip="'Copiar link de assinatura'" @click="shareLink(r)"><Link2 :size="24" /></UiButton>
                                 </div>
@@ -335,7 +342,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     <UiCard v-if="downloads.length" title="Documentos" :padded="false">
                         <ul class="divide-y divide-outline-variant">
                             <li v-for="d in downloads" :key="d.kind">
-                                <a :href="route('envelopes.download', [e.id, d.kind])" class="ods-list-item">
+                                <a :href="d.href ?? route('envelopes.download', [e.id, d.kind])" class="ods-list-item">
                                     <span class="ods-list-text">
                                         <span class="block font-medium">{{ d.label }}</span>
                                         <span v-if="d.file" class="ods-list-detail truncate" v-tooltip.truncated="d.file">{{ d.file }}</span>
@@ -364,7 +371,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 <UiDetail stacked class="md:col-span-2" label="Hash SHA-256 (original / assinado)"><span class="text-xs leading-5 font-medium break-all">{{ e.original_sha256 ?? '—' }}<br />{{ e.final_sha256 ?? '—' }}</span></UiDetail>
             </dl>
             <h3 class="ods-section-title mt-6 mb-2">Atividades</h3>
-            <div class="ods-list--bleed relative overflow-x-auto">
+            <UiTableScroll class="ods-list--bleed" label="Atividades">
                 <!-- Celular: hora e atividade, com quem agiu embaixo da hora (as demais colunas ficam escondidas; na impressão, todas). -->
                 <table class="ods-table">
                     <thead>
@@ -382,11 +389,11 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </UiTableScroll>
         </UiModal>
 
         <UiModal v-model:open="docsOpen" :title="docsSelfie ? `Selfie com documento de ${docsOf?.name ?? ''}` : `Documento pessoal de ${docsOf?.name ?? ''}`" size="lg">
-            <p v-if="docsSelfie" class="text-sm text-on-surface-variant">Foto tirada pela câmera da frente do navegador, com o rosto detectado na moldura e o documento ao lado (o sistema não compara o rosto com a foto do documento). Ela também vai nos anexos da trilha de assinaturas do documento assinado; aqui, cada visualização fica no histórico do envelope.</p>
+            <p v-if="docsSelfie" class="text-sm text-on-surface-variant">Foto tirada pela câmera do navegador, com o rosto detectado na moldura e o documento ao lado (o sistema não compara o rosto com a foto do documento). Ela também vai nos anexos da trilha de assinaturas do documento assinado; aqui, cada visualização fica no histórico do envelope.</p>
             <p v-else class="text-sm text-on-surface-variant">Fotos da frente e do verso tiradas pela câmera do navegador na hora da assinatura (o sistema não confere o documento). Elas também vão nos anexos da trilha de assinaturas do documento assinado; aqui, cada visualização fica no histórico do envelope.</p>
             <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <figure v-for="d in docsOf?.identity_documents ?? []" :key="d.id">

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Superadmin\Concerns\ListsFailedSends;
+use App\Models\ActivityLog;
 use App\Models\Setting;
 use App\Models\SmsAction;
 use App\Models\SmsMessage;
@@ -13,6 +14,8 @@ use App\Services\Sms\SmsMaisClient;
 use App\Services\Sms\SmsProviders;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsText;
+use App\Support\Dates;
+use App\Support\ListPage;
 use App\Support\Phone;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -34,7 +37,7 @@ class SmsController extends Controller
 
     public function index(Request $request): Response
     {
-        $start = now()->startOfMonth();
+        $start = Dates::monthStart();
         // toBase(): no Collection do Eloquent, except() filtra por chave primária (estes grupos não têm id) e zerava o mês.
         $monthly = SmsMessage::where('created_at', '>=', $start)->selectRaw('status, count(*) as total, sum(segments) as parts')->groupBy('status')->get()->toBase()->keyBy('status');
         $fallback = SmsMessage::where('created_at', '>=', $start)->whereNotNull('attempts')->whereNotIn('status', ['failed', 'skipped', 'canceled'])->get(['id', 'provider', 'attempts'])->filter->usedFallback()->count();
@@ -71,7 +74,7 @@ class SmsController extends Controller
     protected function providerRows(): array
     {
         $providers = $this->sms->providers();
-        $month = SmsMessage::where('created_at', '>=', now()->startOfMonth())->whereNotNull('provider')->whereNotIn('status', ['failed', 'skipped', 'canceled', 'queued'])
+        $month = SmsMessage::where('created_at', '>=', Dates::monthStart())->whereNotNull('provider')->whereNotIn('status', ['failed', 'skipped', 'canceled', 'queued'])
             ->selectRaw('provider, count(*) as total')->groupBy('provider')->pluck('total', 'provider');
         $rows = [];
         foreach ($providers->order() as $i => $key) {
@@ -155,7 +158,7 @@ class SmsController extends Controller
             'measure' => SmsText::measure($preview),
             'ready' => $status['ready'],
             'issues' => $status['issues'],
-            'sent_month' => SmsMessage::where('action', $key)->where('created_at', '>=', now()->startOfMonth())->whereNotIn('status', ['failed', 'skipped', 'canceled'])->count(),
+            'sent_month' => SmsMessage::where('action', $key)->where('created_at', '>=', Dates::monthStart())->whereNotIn('status', ['failed', 'skipped', 'canceled'])->count(),
         ];
     }
 
@@ -178,16 +181,16 @@ class SmsController extends Controller
         if (isset(SmsProviders::PROVIDERS[$provider]) || $provider === FirebasePhoneAuth::PROVIDER) {
             $q->where('provider', $provider);
         }
-        if ($search = trim((string) $request->input('q', ''))) {
+        if (($search = trim((string) $request->input('q', ''))) !== '') {
             $digits = preg_replace('/\D+/', '', $search);
             $q->where(fn ($w) => $w->when($digits !== '', fn ($w) => $w->orWhereLike('to', "%{$digits}%"))
                 ->orWhereHas('account', fn ($a) => $a->whereLike('name', "%{$search}%"))
                 ->orWhereLike('body', "%{$search}%"));
         }
-        $page = $q->paginate(25)->withQueryString();
+        $page = ListPage::of($q);
         $lookup = collect(SmsProviders::PROVIDERS)->map(fn ($d, $key) => $this->sms->providers()->client($key)->supportsLookup())->all();
 
-        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()], 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
+        return ['meta' => ListPage::meta($page), 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
             'id' => $m->id,
             'created_at' => $m->created_at?->toIso8601String(),
             'action' => $m->action,
@@ -225,11 +228,11 @@ class SmsController extends Controller
     {
         $filters = $this->failureFilters($request);
         $since = $this->failureSince($filters['period']);
-        $page = SmsMessage::with('account:id,name')->whereIn('status', $filters['failure'] === 'skipped' ? ['skipped', 'canceled'] : ['failed'])
+        $page = ListPage::of(SmsMessage::with('account:id,name')->whereIn('status', $filters['failure'] === 'skipped' ? ['skipped', 'canceled'] : ['failed'])
             ->when($since, fn ($q) => $q->where('created_at', '>=', $since))
-            ->latest('id')->paginate(25)->withQueryString();
+            ->latest('id'));
 
-        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()], 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
+        return ['meta' => ListPage::meta($page), 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
             'id' => $m->id,
             'at' => ($m->failed_at ?? $m->created_at)?->toIso8601String(),
             'action_label' => SmsActions::label($m->action),
@@ -274,7 +277,7 @@ class SmsController extends Controller
             'disabled' => ['present', 'array'],
             'disabled.*' => ['distinct', Rule::in($keys)],
         ]);
-        $this->sms->providers()->save($data['order'], $data['disabled']);
+        Setting::logged('SMS › Provedores de envio', fn () => $this->sms->providers()->save($data['order'], $data['disabled']));
         $this->sms->forget();
         $ready = array_keys($this->sms->providers()->route());
 
@@ -286,6 +289,7 @@ class SmsController extends Controller
     public function resume(string $provider)
     {
         $this->sms->providers()->resume($provider);
+        ActivityLog::record('channel_resumed', null, [], SmsProviders::label($provider));
 
         return back()->with('success', SmsProviders::label($provider).' volta para a ordem normal de envio.');
     }
@@ -305,7 +309,7 @@ class SmsController extends Controller
     public function settings(Request $request)
     {
         $data = $request->validate(['strip_accents' => ['required', 'boolean']]);
-        Setting::put('sms.strip_accents', $data['strip_accents'] ? '1' : '0');
+        Setting::logged('SMS › Texto do SMS', fn () => Setting::put('sms.strip_accents', $data['strip_accents'] ? '1' : '0'));
 
         return back()->with('success', $data['strip_accents'] ? 'Os acentos serão removidos (até 160 caracteres por parte).' : 'Os acentos serão mantidos (até 70 caracteres por parte).');
     }
@@ -348,17 +352,26 @@ class SmsController extends Controller
     public function enableAll()
     {
         $n = 0;
-        foreach (array_keys(SmsActions::ACTIONS) as $key) {
+        $incomplete = [];
+        foreach (SmsActions::ACTIONS as $key => $def) {
             $a = SmsAction::firstOrNew(['action' => $key]);
-            if (! $a->exists || ! $a->active) {
-                $a->active = true;
-                $a->save();
-                $n++;
+            if ($a->exists && $a->active) {
+                continue;
             }
+            // Como em updateAction: sem o código ou o link no texto salvo, a mensagem não serviria a quem recebe.
+            if (array_diff($def['required'] ?? [], SmsText::variables($a->text()))) {
+                $incomplete[] = $def['label'];
+
+                continue;
+            }
+            $a->active = true;
+            $a->save();
+            $n++;
         }
         $this->sms->forget();
+        $done = $n ? "{$n} ação(ões) ligada(s) com o texto salvo." : ($incomplete ? 'Nenhuma ação foi ligada.' : 'Todas as ações já estavam ligadas.');
 
-        return back()->with('success', $n ? "{$n} ação(ões) ligada(s) com o texto padrão." : 'Todas as ações já estavam ligadas.');
+        return back()->with($incomplete ? 'error' : 'success', $done.($incomplete ? ' Falta o código ou o link no texto de: '.implode(', ', $incomplete).'.' : ''));
     }
 
     public function testAction(Request $request, string $action)

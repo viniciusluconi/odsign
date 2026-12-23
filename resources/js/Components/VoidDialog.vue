@@ -22,7 +22,12 @@ watch(open, (v) => v && form.reset());
 function submit() {
     form.reason = preset.value === 'other' ? form.reason : preset.value;
     if (!props.envelopeId) return;
-    form.post(route('envelopes.void', props.envelopeId), { preserveScroll: true, onSuccess: () => (open.value = false) });
+    form.post(route('envelopes.void', props.envelopeId), {
+        preserveScroll: true,
+        onSuccess: () => (open.value = false),
+        // O envelope não pode mais ser anulado (acabou de ser concluído): o aviso do canto diz o motivo, e não há o que tentar aqui.
+        onError: (errors) => !errors.reason && (open.value = false),
+    });
 }
 </script>
 

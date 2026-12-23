@@ -7,8 +7,10 @@ use App\Services\Billing\BillingReminders;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\FreePlanService;
 use App\Services\Billing\PlanCancellation;
+use App\Services\Billing\PlanChange;
 use App\Services\Billing\TrialService;
 use App\Services\Docs\OpenApiSpec;
+use App\Services\Identity\IdDocumentService;
 use App\Services\Mobile\ReviewAccount;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\NotificationCenter;
@@ -20,9 +22,13 @@ use App\Services\Proofs\SealService;
 use App\Services\SignupService;
 use App\Services\Sms\SmsProviders;
 use App\Services\Sms\SmsService;
+use App\Services\SystemInfo;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 
 // Quem perdeu o celular e os códigos de recuperação: o suporte desativa a verificação em duas etapas depois de conferir a
 // identidade por fora (fica no log de atividades). Com SUPERADMIN_TWO_FACTOR=true, o Superadmin ativa de novo ao entrar.
@@ -44,6 +50,11 @@ Artisan::command('billing:suspend-overdue', function (BillingService $billing) {
     $this->info('Contas suspensas: '.$billing->suspendOverdue($days));
 })->purpose('Suspende contas com cobranças vencidas há mais de N dias (0 desliga)');
 
+Artisan::command('billing:pending-orders', function (BillingService $billing) {
+    $r = $billing->sweepOrders();
+    $this->info("Pedidos: {$r['found']} achado(s) no Asaas e {$r['expired']} não pago(s) cancelado(s).");
+})->purpose('Pedidos de plano: confere no Asaas os que ficaram sem resposta e cancela os não pagos há mais de 7 dias');
+
 Artisan::command('whatsapp:sync', function (WhatsAppService $whatsapp) {
     if (! $whatsapp->configured()) {
         $this->info('WhatsApp não configurado.');
@@ -54,20 +65,24 @@ Artisan::command('whatsapp:sync', function (WhatsAppService $whatsapp) {
     $this->info('Modelos: '.$whatsapp->syncTemplates().' · números: '.count($snapshot['numbers']).($snapshot['error'] ? ' · erro: '.$snapshot['error'] : ''));
 })->purpose('Atualiza modelos, números e situação da conta WhatsApp Business da plataforma');
 
-Artisan::command('billing:trials', function (TrialService $trials) {
-    $r = $trials->sweep();
+Artisan::command('billing:trials {--end-only : Só encerra, sem o aviso de que está acabando}', function (TrialService $trials) {
+    $r = $trials->sweep((bool) $this->option('end-only'));
     $this->info("Teste grátis: {$r['reminded']} aviso(s) de fim e {$r['ended']} teste(s) encerrado(s).");
 })->purpose('Teste grátis dos planos: avisa os administradores 3 dias antes do fim e encerra os testes que acabaram');
 
-Artisan::command('billing:canceled-plans', function (PlanCancellation $plans) {
-    $r = $plans->sweep();
+Artisan::command('billing:canceled-plans {--end-only : Só encerra, sem o aviso de que está acabando}', function (PlanCancellation $plans) {
+    $r = $plans->sweep((bool) $this->option('end-only'));
     $this->info("Planos cancelados: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
 })->purpose('Planos cancelados pelo cliente: avisa os administradores 3 dias antes do fim do período pago e encerra os que acabaram');
 
-Artisan::command('billing:free-plans', function (FreePlanService $free) {
-    $r = $free->sweep();
-    $this->info("Mês grátis: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
-})->purpose('Plano gratuito (1 mês por conta, sem renovação): avisa os administradores 3 dias antes do fim e no encerramento');
+Artisan::command('billing:plan-changes', function (PlanChange $changes) {
+    $this->info('Mudanças de plano que começaram: '.$changes->apply());
+})->purpose('Mudança para um plano menor marcada pela conta: passa a valer no próximo vencimento');
+
+Artisan::command('billing:free-plans {--end-only : Só encerra, sem o aviso de que está acabando}', function (FreePlanService $free) {
+    $r = $free->sweep((bool) $this->option('end-only'));
+    $this->info("Plano gratuito: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
+})->purpose('Plano gratuito (uma vez por conta, sem renovação): avisa os administradores 3 dias antes do fim e no encerramento');
 
 // WhatsApp por QR Code: relê a sessão, o bloqueio temporário e a cota do número (só leitura; nunca reinicia nem pareia)
 // e avisa o Superadmin quando a sessão cai.
@@ -77,6 +92,9 @@ Artisan::command('whatsapp:qr-check', function (QrConnection $qr) {
     }
     $state = $qr->refresh();
     $this->info('Sessão: '.($state['status']).($state['error'] ? ' · erro: '.$state['error'] : ''));
+    if ($state['stores']) {
+        $this->warn('O WAHA guarda as mensagens que passam por este número. Desconecte e conecte de novo em Superadmin › WhatsApp › Conexão: o que ele guardou sai, e nada mais fica.');
+    }
 })->purpose('Confere o número do WhatsApp por QR Code');
 
 Artisan::command('billing:sms-reminders', function (BillingReminders $reminders) {
@@ -103,8 +121,47 @@ Artisan::command('sms:sync', function (SmsService $sms) {
 })->purpose('Atualiza saldo e rotas dos provedores de SMS e, na SMS Mais, as situações sem webhook e as respostas');
 
 Artisan::command('notifications:sweep', function (EnvelopeAlerts $envelopes, PlatformAlerts $platform) {
-    $this->info('Sino: '.$envelopes->deliveryFailures().' aviso(s) de convite não entregue · '.$platform->sealExpiring().' do certificado do selo · '.$platform->failedJobs().' de jobs com falha.');
-})->purpose('Sino: convites e lembretes pelo WhatsApp ou SMS que não chegaram, certificado do selo perto de vencer e jobs com falha na fila');
+    $this->info('Sino: '.($envelopes->deliveryFailures() + $envelopes->stillWaiting()).' aviso(s) de convite não entregue · '.$platform->sealExpiring().' do certificado do selo · '.$platform->failedJobs().' de jobs com falha.');
+})->purpose('Sino: avisos pelo WhatsApp ou SMS que não chegaram ou esperam na fila, certificado do selo perto de vencer e jobs com falha na fila');
+
+// Fora do agendador, que pode ser o que parou: quem chama é o timer do servidor (scripts/security-monitor.sh).
+Artisan::command('system:check', function (SystemInfo $info) {
+    // Sem registro (a troca de versão limpa o cache), a contagem começa agora: se o agendador não voltar, a próxima vez já diz.
+    $info->scheduler()['ok'] === null && rescue(fn () => Cache::add(SystemInfo::SCHEDULER_SEEN, now()->getTimestamp()), report: false);
+    $problems = array_filter(['Fila' => $info->queue(), 'Agendador' => $info->scheduler()], fn (array $s) => $s['ok'] === false);
+    foreach ($problems as $name => $state) {
+        $this->error("{$name}: {$state['error']}");
+    }
+    $problems ?: $this->info('Fila e agendador em dia.');
+
+    return $problems ? 1 : 0;
+})->purpose('Confere se a fila e o agendador estão rodando (código 1 se não estiverem)');
+
+Artisan::command('system:prune', function () {
+    $cache = config('cache.stores.'.config('cache.default'));
+    $expired = ($cache['driver'] ?? null) === 'database'
+        ? DB::connection($cache['connection'] ?? null)->table($cache['table'] ?? 'cache')->where('expiration', '<=', now()->getTimestamp())->delete() : 0;
+    $this->callSilently('queue:prune-failed', ['--hours' => 24 * 30]);
+    $this->callSilently('auth:clear-resets');
+    // O que um processo interrompido deixou para trás, sem cifra: as cópias de documentos (od*), as fotos e as imagens que o
+    // DomPDF e o TCPDF abrem para montar os PDFs e os envios recebidos pela metade (php*). Nenhum trabalho passa de minutos.
+    $files = 0;
+    $ours = '/^(?:od[a-z].{6,}|__tcpdf_.+|[a-z]+_dompdf_.+|dompdf-font-.+|cpdf_.+|php[A-Za-z0-9]{6,})$/';
+    foreach (array_filter(scandir(sys_get_temp_dir()) ?: [], fn (string $name) => preg_match($ours, $name)) as $name) {
+        $path = sys_get_temp_dir().'/'.$name;
+        if ((str_starts_with($name, 'od') || ! is_dir($path)) && @filemtime($path) < now()->subHours(3)->getTimestamp()) {
+            $files += (int) (is_dir($path) ? File::deleteDirectory($path) : @unlink($path));
+        }
+    }
+    $this->info("Limpeza: {$expired} linha(s) do cache e {$files} temporário(s).");
+})->purpose('Apaga o que só cresce: cache vencido, falhas da fila com mais de 30 dias, links de senha vencidos e temporários');
+
+Artisan::command('identity:prune {--limite=500 : Quantas fotos no máximo nesta vez}', function (IdDocumentService $photos) {
+    ['erased' => $erased, 'left' => $left] = $photos->forgetUnsigned(max(1, (int) $this->option('limite')));
+    $message = "Fotos de quem não assinou: {$erased} apagada(s), {$left} para as próximas noites.";
+    $erased || $left ? Log::info($message) : null;
+    $this->info($message);
+})->purpose('Apaga as fotos do documento pessoal e as selfies de quem não assinou, 30 dias depois da recusa, da anulação ou do vencimento');
 
 Artisan::command('notifications:prune', function (NotificationCenter $center) {
     $this->info('Notificações removidas: '.$center->prune().' (mais de '.NotificationCenter::RETENTION_DAYS.' dias).');

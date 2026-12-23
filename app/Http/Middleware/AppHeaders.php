@@ -10,8 +10,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Cabeçalhos básicos das telas do app (grupo web): sem adivinhar o tipo do arquivo (nosniff), moldura (iframe) só do
  * próprio app e sem o endereço inteiro no Referer para outros sites (os links de assinatura levam o token no caminho).
  * Só preenche o que a resposta ainda não trouxe (os arquivos servidos têm os próprios). A câmera continua
- * liberada: a assinatura usa a câmera para o documento pessoal e a selfie. O HSTS vem do Caddy. Fora de INDEXABLE, o
- * X-Robots-Tag tira a página dos buscadores.
+ * liberada: a assinatura usa a câmera para o documento pessoal e a selfie. O HSTS vem de quem termina o HTTPS (o nginx do
+ * host, na produção). Fora de INDEXABLE, o X-Robots-Tag tira a página dos buscadores.
  */
 class AppHeaders
 {

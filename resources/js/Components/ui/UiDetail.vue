@@ -28,7 +28,8 @@ defineProps<{ label?: string; value?: string | number | null; inherit?: boolean;
         <dd><slot>{{ value ?? '—' }}</slot></dd>
     </div>
     <div v-else class="flex items-baseline justify-between gap-3">
-        <dt :class="{ 'text-on-surface-variant': !inherit }"><slot name="label">{{ label }}</slot></dt>
-        <dd class="min-w-0 text-right break-words"><slot>{{ value ?? '—' }}</slot></dd>
+        <!-- Sem espaço, só o rótulo cede, até a palavra mais comprida dele: "35" não vira "3/5". -->
+        <dt class="shrink-[9999]" :class="{ 'text-on-surface-variant': !inherit }"><slot name="label">{{ label }}</slot></dt>
+        <dd class="min-w-0 text-right wrap-anywhere"><slot>{{ value ?? '—' }}</slot></dd>
     </div>
 </template>

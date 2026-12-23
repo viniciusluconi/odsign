@@ -7,6 +7,7 @@ use App\Models\Envelope;
 use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Services\Auth\UserSessions;
 use App\Services\Billing\BillingService;
 use App\Services\EnvelopeService;
 use App\Services\Pdf\PdfFont;
@@ -117,6 +118,9 @@ class ReviewAccount
             'phone_verified_at' => $user->phone_verified_at ?? now(),
             'password' => $created ? null : $password,
         ]))->save();
+        if (! $created && $password !== null) {
+            app(UserSessions::class)->end($user);
+        }
 
         $examples = 0;
         $task = false;
@@ -274,13 +278,17 @@ class ReviewAccount
         $request = request();
         $ip = $request->server('REMOTE_ADDR');
         $agent = $request->headers->get('User-Agent');
+        $queue = config('queue.default');
         Mail::fake();
+        // A conclusão e os avisos aqui mesmo: na fila de verdade, sairiam com o e-mail de verdade.
+        config(['queue.default' => 'sync']);
         Tenant::set($accountId);
         $request->server->set('REMOTE_ADDR', self::IP);
         $request->headers->set('User-Agent', self::USER_AGENT);
         try {
             $callback();
         } finally {
+            config(['queue.default' => $queue]);
             Carbon::setTestNow();
             Tenant::clear();
             Mail::swap($mailer);

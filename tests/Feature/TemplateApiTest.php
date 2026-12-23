@@ -8,13 +8,19 @@ use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
+use App\Services\Storage\DocumentStorage;
 use App\Support\Tenant;
 use Database\Seeders\LaunchTemplateSeeder;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\ComparesPdfPages;
+use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
 /** Modelos na API v1 (roadmap v3, P0.1): listar, detalhar e criar envelope a partir de um modelo. */
 class TemplateApiTest extends TestCase
 {
+    use ComparesPdfPages, SendsEnvelopes;
+
     protected function template(User $user, string $name, array $roles = ['Contratante', 'Contratada']): Envelope
     {
         // Fora de uma requisição não há tenant (SetTenant): account_id é protegido e vem dele, como no BulkSendTest.
@@ -208,6 +214,161 @@ class TemplateApiTest extends TestCase
         $this->api($admin)->getJson('/api/v1/templates')->assertForbidden()->assertJsonPath('message', 'Modelos não estão incluídos no plano da conta.');
         $this->api($admin)->getJson("/api/v1/templates/{$tpl->id}")->assertForbidden();
         $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", [])->assertForbidden();
+    }
+
+    /** Modelo com os destinatários dados (formato de syncRecipients) e, para o primeiro, os campos dados. */
+    protected function templateWith(User $user, array $recipients, array $fields = []): Envelope
+    {
+        Tenant::set($user->account_id);
+        try {
+            $service = app(EnvelopeService::class);
+            $tpl = $service->createDraft($user, template: true);
+            $service->addDocument($tpl, $this->fixturePdf());
+            $tpl->update(['template_name' => 'Contrato', 'subject' => 'Contrato']);
+            $service->syncRecipients($tpl, array_map(fn ($r) => $r + ['type' => 'signer', 'auth_method' => 'link'], $recipients), false);
+            $base = ['document_id' => $tpl->documents()->first()->id, 'recipient_id' => $tpl->recipients()->first()->id, 'page' => 1, 'x' => 72, 'width' => 150, 'height' => 20];
+            $service->syncFields($tpl, array_map(fn ($f, $i) => $f + $base + ['y' => 300 + 40 * $i], $fields, array_keys($fields)));
+
+            return $tpl->fresh();
+        } finally {
+            Tenant::clear();
+        }
+    }
+
+    /** @return array<string, array{0: array<string, mixed>, 1: array{0: ?string, 1: ?string, 2: string}}> o pedido e o e-mail, o celular e a forma de envio que ficam */
+    public static function contacts(): array
+    {
+        return [
+            'outra pessoa, só com o e-mail' => [['email' => 'maria@teste.test'], ['maria@teste.test', null, 'email']],
+            'outra pessoa, com o celular: a forma de envio do modelo' => [['email' => 'maria@teste.test', 'phone' => '11912345678'], ['maria@teste.test', '5511912345678', 'whatsapp']],
+            'outra pessoa, só pelo celular' => [['phone' => '11912345678', 'channel' => 'whatsapp'], [null, '5511912345678', 'whatsapp']],
+            'a mesma pessoa, pelo e-mail: o contato do modelo continua' => [['email' => 'ANTIGA@teste.test'], ['antiga@teste.test', '5511987654321', 'whatsapp']],
+            'a forma de envio do pedido vale' => [['email' => 'antiga@teste.test', 'channel' => 'email'], ['antiga@teste.test', '5511987654321', 'email']],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @param  array{0: ?string, 1: ?string, 2: string}  $contact
+     */
+    #[DataProvider('contacts')]
+    public function test_the_contact_is_the_one_of_the_request(array $item, array $contact): void
+    {
+        $this->whatsappReady();
+        $admin = User::factory()->create();
+        $tpl = $this->templateWith($admin, [['role_name' => 'Cliente', 'name' => 'Pessoa Antiga', 'email' => 'antiga@teste.test', 'phone' => '11987654321', 'channel' => 'whatsapp']]);
+
+        $res = $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", ['send' => true, 'recipients' => [$item + ['role_name' => 'Cliente', 'name' => 'Maria Nova']]])->assertCreated();
+
+        $this->assertSame($contact, [$res->json('data.recipients.0.email'), $res->json('data.recipients.0.phone'), $res->json('data.recipients.0.channel')]);
+        $this->assertCount($contact[2] === 'whatsapp' ? 1 : 0, $this->whatsappTexts(), 'sem o celular da pessoa, nada sai pelo WhatsApp');
+        $this->assertCount($contact[0] === 'antiga@teste.test' ? 1 : 0, $this->mailsTo('antiga@teste.test'), 'quem estava no modelo só recebe se for a própria pessoa');
+    }
+
+    public function test_a_code_by_phone_needs_the_phone_of_who_was_sent_in_the_request(): void
+    {
+        $this->whatsappReady();
+        $admin = User::factory()->create();
+        $tpl = $this->templateWith($admin, [['role_name' => 'Cliente', 'name' => 'Pessoa Antiga', 'email' => 'antiga@teste.test', 'phone' => '11987654321', 'channel' => 'email', 'auth_method' => 'whatsapp']]);
+
+        $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", ['send' => true, 'recipients' => [['role_name' => 'Cliente', 'name' => 'Maria Nova', 'email' => 'maria@teste.test']]])
+            ->assertStatus(422)->assertJsonPath('errors.envelope.0', 'Informe o celular de Maria Nova para o código de assinatura.');
+    }
+
+    public function test_roles_with_the_same_name_are_filled_in_the_order_of_the_template(): void
+    {
+        $admin = User::factory()->create();
+        $tpl = $this->templateWith($admin, [['role_name' => 'Contratante'], ['role_name' => 'Testemunha', 'sign_as' => ['witness']], ['role_name' => 'Testemunha', 'sign_as' => ['witness']]], [['type' => 'text', 'label' => 'Cidade']]);
+        $person = fn (string $role, string $name) => ['role_name' => $role, 'name' => $name, 'email' => strtolower($name).'@teste.test'];
+        $url = "/api/v1/templates/{$tpl->id}/envelopes";
+        $people = fn ($res) => collect($res->json('data.recipients'))->map(fn ($r) => "{$r['role_name']}: {$r['name']}")->all();
+        $api = $this->api($admin);
+        $this->assertSame(['Contratante', 'Testemunha', 'Testemunha'], $api->getJson("/api/v1/templates/{$tpl->id}")->json('data.roles'));
+
+        $this->assertSame(['Contratante: Ana', 'Testemunha: Tereza', 'Testemunha: Tomas'], $people($api->postJson($url, ['recipients' => [$person('Testemunha', 'Tereza'), $person('Contratante', 'Ana'), $person('testemunha', 'Tomas')]])->assertCreated()));
+        // Com uma testemunha só no pedido, a outra continua no envelope, para completar.
+        $this->assertSame(['Contratante: Ana', 'Testemunha: Tereza', 'Testemunha: '], $people($api->postJson($url, ['recipients' => [$person('Contratante', 'Ana'), $person('Testemunha', 'Tereza')]])->assertCreated()));
+        $api->postJson($url, ['recipients' => [$person('Testemunha', 'Tereza'), $person('Testemunha', 'Tomas'), $person('Testemunha', 'Tito')]])
+            ->assertStatus(422)->assertJsonValidationErrors('recipients.2.role_name');
+    }
+
+    public function test_a_role_without_a_name_is_accepted_as_the_list_shows_it(): void
+    {
+        $admin = User::factory()->create();
+        $tpl = $this->templateWith($admin, [['name' => 'Empresa Modelo', 'email' => 'empresa@teste.test']]);
+        $role = $this->api($admin)->getJson('/api/v1/templates')->json('data.0.roles.0');
+
+        $this->assertSame([$role], $this->api($admin)->getJson("/api/v1/templates/{$tpl->id}")->json('data.roles'));
+        $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", ['recipients' => [['role_name' => $role, 'name' => 'Outra Empresa', 'email' => 'outra@teste.test']]])
+            ->assertCreated()->assertJsonPath('data.recipients.0.name', 'Outra Empresa');
+    }
+
+    public function test_variables_reach_the_signer_and_the_signed_document(): void
+    {
+        $this->requireGhostscript();
+        $admin = User::factory()->create();
+        $tpl = $this->templateWith($admin, [['role_name' => 'Cliente'], ['role_name' => 'Testemunha'], ['role_name' => 'Testemunha']], [
+            ['type' => 'text', 'label' => 'Cidade'], ['type' => 'number', 'label' => null], ['type' => 'text', 'label' => 'CPF', 'required' => false],
+            ['type' => 'signature', 'label' => 'Nome', 'required' => false],
+        ]);
+        $witness = $tpl->recipients()->get()[2];
+        Tenant::set($admin->account_id);
+        $tpl->fields()->create(['document_id' => $tpl->documents()->first()->id, 'recipient_id' => $witness->id, 'type' => 'text', 'label' => 'CPF', 'page' => 1, 'x' => 330, 'y' => 380, 'width' => 150, 'height' => 20]);
+        Tenant::clear();
+
+        $id = $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", ['send' => true, 'variables' => ['cidade' => 'Sorocaba', 'valor' => '1500', 'nome' => 'Ana'], 'recipients' => [
+            ['role_name' => 'Cliente', 'name' => 'Ana', 'email' => 'ana@teste.test'],
+            ['role_name' => 'Testemunha', 'name' => 'Tereza', 'email' => 'tereza@teste.test', 'variables' => ['cpf' => '111.111.111-11']],
+            ['role_name' => 'Testemunha', 'name' => 'Tomas', 'email' => 'tomas@teste.test', 'variables' => ['cpf' => '529.982.247-25']],
+        ]])->assertCreated()->json('data.id');
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        Tenant::clear();
+
+        $envelope = Envelope::withoutGlobalScopes()->findOrFail($id);
+        $shown = collect($this->get(route('signing.show', $this->tokenFrom($this->mailsTo('ana@teste.test')->first())))->viewData('page')['props']['fields']);
+        $this->assertSame(['Cidade' => 'Sorocaba', '' => '1500', 'CPF' => null, 'Nome' => null], $shown->pluck('value', 'label')->all(), 'a assinatura nunca é preenchida por variável');
+        foreach (['ana', 'tereza', 'tomas'] as $name) {
+            $this->signAs($this->tokenFrom($this->mailsTo("{$name}@teste.test")->first()));
+        }
+        $page = $this->words(app(DocumentStorage::class)->get($envelope->fresh()->final_document_path), 1);
+        $this->assertStringContainsString('Sorocaba', $page);
+        $this->assertStringContainsString('1500', $page);
+        $this->assertStringContainsString('529.982.247-25', $page, 'a variável de cada testemunha fica com ela');
+        $this->assertStringNotContainsString('111.111.111-11', $page);
+    }
+
+    public function test_completing_the_person_in_the_app_keeps_the_variables_of_the_request(): void
+    {
+        $admin = User::factory()->create();
+        $tpl = $this->templateWith($admin, [['role_name' => 'Cliente']], [['type' => 'text', 'label' => 'Cidade'], ['type' => 'number', 'label' => 'Total'], ['type' => 'text', 'label' => 'Nome'], ['type' => 'text', 'label' => 'Profissão']]);
+        $id = $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", ['variables' => ['cidade' => 'Sorocaba', 'valor' => '1500', 'nome' => 'Ana Suoza']])->assertCreated()->json('data.id');
+        $this->flushHeaders();
+        $this->actingAs($admin);
+        $envelope = Envelope::findOrFail($id);
+        $recipient = $envelope->recipients()->first();
+
+        $values = fn () => $envelope->fields()->orderBy('id')->pluck('value', 'label')->all();
+
+        $this->put(route('envelopes.update', $envelope), ['recipients' => $this->screenPayload($envelope, [$recipient->id => ['name' => 'Ana Suoza', 'email' => 'ana@teste.test']])])->assertSessionHasNoErrors();
+        $this->assertSame(['Cidade' => 'Sorocaba', 'Total' => '1500', 'Nome' => 'Ana Suoza', 'Profissão' => null], $values());
+
+        // A correção do nome, ou outra pessoa no lugar: o que é do contrato fica; o que é da pessoa, ou que ela digitou, sai.
+        foreach (['Ana Souza' => 'ana@teste.test', 'Bruno Lima' => 'bruno@teste.test'] as $name => $email) {
+            $envelope->fields()->where('label', 'Cidade')->update(['value' => 'Itu', 'filled_at' => now()]);
+            $envelope->fields()->where('label', 'Profissão')->update(['value' => 'Dentista', 'filled_at' => now()]);
+            $envelope->fields()->where('label', 'Nome')->update(['value' => 'Outro nome', 'filled_at' => now()]);
+            $this->put(route('envelopes.update', $envelope), ['recipients' => $this->screenPayload($envelope, [$recipient->id => ['name' => $name, 'email' => $email]])])->assertSessionHasNoErrors();
+            $this->assertSame(['Cidade' => 'Sorocaba', 'Total' => '1500', 'Nome' => null, 'Profissão' => null], $values(), $name);
+        }
+    }
+
+    public function test_the_copy_of_a_dropdown_keeps_its_options(): void
+    {
+        $admin = User::factory()->create();
+        $tpl = $this->templateWith($admin, [['role_name' => 'Cliente']], [['type' => 'dropdown', 'label' => 'Plano', 'options' => ['Mensal', 'Anual']]]);
+
+        $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes")->assertCreated()->assertJsonPath('data.fields.0.options', ['Mensal', 'Anual']);
     }
 
     public function test_launch_seeder_creates_the_templates_per_account_without_duplicating(): void

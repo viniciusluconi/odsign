@@ -70,7 +70,7 @@ class PlanCancellationTest extends TestCase
         ]);
         Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 89.9, 'due_date' => '2026-11-13', 'status' => 'received', 'paid_at' => now()->subWeek(), 'asaas_payment_id' => 'pay_0', 'description' => 'Plano Team']);
         Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 89.9, 'due_date' => '2026-12-13', 'status' => 'pending', 'asaas_payment_id' => 'pay_1', 'description' => 'Plano Team']);
-        Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 150, 'due_date' => '2026-11-30', 'status' => 'pending', 'asaas_payment_id' => 'pay_9', 'description' => 'Treinamento']);
+        Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 150, 'due_date' => '2026-11-30', 'status' => 'pending', 'asaas_payment_id' => 'pay_9', 'asaas_reference' => 'pay:9', 'description' => 'Treinamento']);
 
         return [$admin, $s];
     }
@@ -150,6 +150,9 @@ class PlanCancellationTest extends TestCase
                 }
 
                 return Http::response(['id' => 'sub_2', 'status' => 'ACTIVE']);
+            }
+            if ($method === 'GET' && str_ends_with($path, '/subscriptions')) {
+                return Http::response(['data' => []]);
             }
 
             return Http::response(['errors' => [['description' => 'inesperado: '.$method.' '.$path]]], 500);
@@ -360,9 +363,9 @@ class PlanCancellationTest extends TestCase
         // "Acessar como": cancelar e desfazer são decisões do próprio cliente.
         $impersonator = User::factory()->superadmin()->create()->id;
         $this->actingAs($admin)->withSession(['impersonator_id' => $impersonator])
-            ->post(route('settings.plan.cancel-subscription'))->assertSessionHas('error', 'No acesso como, só o administrador da conta pode cancelar o plano.');
+            ->post(route('settings.plan.cancel-subscription'))->assertForbidden();
         $this->actingAs($admin)->withSession(['impersonator_id' => $impersonator])
-            ->post(route('settings.plan.resume'))->assertSessionHas('error', 'No acesso como, só o administrador da conta pode desfazer o cancelamento.');
+            ->post(route('settings.plan.resume'))->assertForbidden();
         $this->assertNull($sub->fresh()->canceled_at);
         Http::assertNothingSent();
 
@@ -375,6 +378,7 @@ class PlanCancellationTest extends TestCase
     public function test_subscription_without_asaas_is_canceled_and_resumed_locally(): void
     {
         [$admin, $sub] = $this->subscribed(['asaas_subscription_id' => null]);
+        $admin->account->update(['asaas_customer_id' => null]);
         Http::preventStrayRequests();
         Http::fake();
 
@@ -400,7 +404,7 @@ class PlanCancellationTest extends TestCase
         $this->assertSame(['reminded' => 1, 'ended' => 0], $cancellation->sweep());
         $ending = NotificationCatalog::present(UserNotification::where('user_id', $admin->id)->where('type', 'billing.plan_ending')->firstOrFail());
         $this->assertSame('Seu plano Team vai até 13/12/2026', $ending['title']);
-        $this->assertSame('O plano foi cancelado e não é renovado. Depois, a conta fica suspensa até contratar um plano. Para continuar com ele, desfaça o cancelamento em Plano e cobrança.', $ending['body']);
+        $this->assertSame('O plano foi cancelado e não é renovado. Depois, o envio de envelopes para até contratar um plano. Para continuar com ele, desfaça o cancelamento em Plano e cobrança.', $ending['body']);
         $this->assertSame(['reminded' => 0, 'ended' => 0], $cancellation->sweep(), 'o lembrete sai uma vez');
 
         // Último dia: ainda com o plano e enviando.
@@ -420,11 +424,31 @@ class PlanCancellationTest extends TestCase
         $this->assertTrue($account->awaitingPlan());
         $this->assertSame('canceled', $account->setting(Account::AWAITING_PLAN.'.reason'));
         $ended = NotificationCatalog::present(UserNotification::where('user_id', $admin->id)->where('type', 'billing.plan_ended')->firstOrFail());
-        $this->assertSame(['O plano Team terminou', 'O período pago do plano cancelado acabou e a conta foi suspensa até contratar um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
+        $this->assertSame(['O plano Team terminou', 'O período pago do plano cancelado acabou, e o envio de envelopes está parado até contratar um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
         Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Seu plano no '.config('app.name').' terminou');
 
         // O administrador ainda entra para contratar; a página explica o motivo.
         $this->actingAs($admin->fresh())->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('awaitingPlan.reason', 'canceled')->where('awaitingPlan.plan', 'Team'));
+    }
+
+    /** Direito de arrependimento: nos 7 dias da contratação, a janela Cancelar plano diz que dá para receber o valor de volta e onde pedir. */
+    public function test_in_the_first_seven_days_the_window_tells_how_to_get_the_money_back(): void
+    {
+        config(['site.domain' => 'odsign.test']);
+        [$admin, $sub] = $this->subscribed();
+        $refund = fn () => $this->actingAs($admin->fresh())->get(route('settings.plan'))->viewData('page')['props']['cancellation']['refund'];
+        Payment::where('asaas_payment_id', 'pay_0')->update(['paid_at' => '2026-11-14 01:00:00']); // 13/11 em Brasília
+
+        Carbon::setTestNow('2026-11-16 12:00:00');
+        $this->assertSame(['until' => '2026-11-20', 'url' => 'https://odsign.test/contato?assunto=cobranca'], $refund());
+        Carbon::setTestNow('2026-11-21 02:00:00'); // 20/11 em Brasília: ainda é o 7º dia
+        $this->assertNotNull($refund());
+        Carbon::setTestNow('2026-11-21 12:00:00');
+        $this->assertNull($refund());
+        // A renovação não reabre o prazo.
+        Payment::where('asaas_payment_id', 'pay_1')->update(['status' => 'received', 'paid_at' => '2026-12-13 12:00:00']);
+        Carbon::setTestNow('2026-12-14 12:00:00');
+        $this->assertNull($refund());
     }
 
     public function test_free_days_still_valid_send_the_account_back_to_the_free_plan(): void

@@ -14,11 +14,12 @@ import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import HelpLinks from './HelpLinks.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { formatDate } from '@/lib/format';
-import type { ApiDocs, WebhookDelivery, WebhookEvent, WebhookRow } from './types';
+import { docLinks, type ApiDocs, type WebhookDelivery, type WebhookEvent, type WebhookRow } from './types';
 
 /**
  * Aba Webhooks de Configurações › API (funcionalidade `webhooks` do plano): webhooks da conta com as últimas 10 entregas,
@@ -26,9 +27,11 @@ import type { ApiDocs, WebhookDelivery, WebhookEvent, WebhookRow } from './types
  * testar (`test.ping`), editar e excluir (de vez, com confirmação) no menu ⋮ e o segredo exibido uma única vez num aviso fixo. Ao lado,
  * como as entregas chegam e a ajuda.
  */
-const props = defineProps<{ webhooks: WebhookRow[]; events: WebhookEvent[]; newSecret: string | null; timeout: number; docs: ApiDocs | null }>();
+const props = defineProps<{ webhooks: WebhookRow[]; events: WebhookEvent[]; newSecret: string | null; timeout: number; docs: ApiDocs }>();
 const appName = computed(() => usePage().props.app.name);
 
+/** Com o https://, como o campo aceita. */
+const URL_EXAMPLE = 'https://seu-sistema.com.br/webhooks/odsign';
 const drawer = ref(false);
 const editing = ref<WebhookRow | null>(null);
 const form = useForm({ url: '', events: [] as string[], active: true });
@@ -72,13 +75,11 @@ defineExpose({ openCreate: () => open() });
 
 const status = (d: WebhookDelivery) => (d.delivered_at ? { tone: 'success' as const, label: 'Entregue' } : d.error ? { tone: 'danger' as const, label: 'Falhou' } : { tone: 'neutral' as const, label: 'Pendente' });
 const links = computed(() =>
-    props.docs
-        ? [
-              { label: 'Webhooks de saída', href: props.docs.webhooks },
-              { label: 'Validar a assinatura dos webhooks', href: props.docs.signature },
-              { label: 'Eventos na referência da API', href: props.docs.events },
-          ]
-        : [],
+    docLinks([
+        { label: 'Webhooks de saída', href: props.docs.webhooks },
+        { label: 'Validar a assinatura dos webhooks', href: props.docs.signature },
+        { label: 'Eventos na referência da API', href: props.docs.events },
+    ]),
 );
 </script>
 
@@ -120,7 +121,7 @@ const links = computed(() =>
                 </div>
                 <div class="border-t border-outline-variant">
                     <p class="px-4 pt-3 text-sm font-semibold text-on-surface-variant sm:px-6">Últimas entregas</p>
-                    <div v-if="w.deliveries.length" class="relative mt-1 overflow-x-auto">
+                    <UiTableScroll v-if="w.deliveries.length" class="mt-1" label="Últimas entregas">
                         <table class="ods-table">
                             <thead>
                                 <tr>
@@ -152,7 +153,7 @@ const links = computed(() =>
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </UiTableScroll>
                     <p v-else class="px-4 pt-1 pb-4 text-sm text-on-surface-variant sm:px-6">Nenhuma entrega ainda. Use <b class="font-medium">Testar</b> para enviar um evento <code>test.ping</code> agora.</p>
                 </div>
             </UiCard>
@@ -160,18 +161,22 @@ const links = computed(() =>
 
         <UiCard title="Como funciona" class="self-start">
             <div class="space-y-4 text-sm">
-                <p class="text-on-surface-variant">A cada evento escolhido, o {{ appName }} faz um <code>POST</code> com o JSON do evento para a URL do webhook, com dois cabeçalhos:</p>
+                <p class="text-on-surface-variant">A cada evento escolhido, o {{ appName }} faz um <code>POST</code> com o JSON do evento para a URL do webhook, com três cabeçalhos:</p>
                 <dl class="space-y-2">
                     <div>
                         <dt><code>X-Event</code></dt>
                         <dd class="text-on-surface-variant">o nome do evento, como <code>envelope.completed</code>;</dd>
                     </div>
                     <div>
+                        <dt><code>X-Delivery</code></dt>
+                        <dd class="text-on-surface-variant">o identificador da entrega, o mesmo em todas as tentativas, para o seu sistema não processar o evento duas vezes;</dd>
+                    </div>
+                    <div>
                         <dt><code>X-Signature</code></dt>
                         <dd class="text-on-surface-variant">o HMAC-SHA256 do corpo, calculado com o segredo do webhook.</dd>
                     </div>
                 </dl>
-                <p class="text-on-surface-variant">Responda com um código 2xx em até {{ timeout }} segundos. Sem isso, a entrega é repetida: são até 3 tentativas.</p>
+                <p class="text-on-surface-variant">Responda com um código 2xx em até {{ timeout }} segundos. Sem isso, a entrega é repetida por 6 horas, com intervalos cada vez maiores. Se ela não chegar, os administradores da conta recebem um aviso no sino.</p>
                 <p class="text-on-surface-variant"><b class="font-medium text-on-surface">Testar</b> envia na hora um evento <code>test.ping</code>, assinado da mesma forma, e mostra o resultado.</p>
                 <HelpLinks v-if="links.length" :links="links" />
             </div>
@@ -179,7 +184,7 @@ const links = computed(() =>
 
         <UiDrawer v-model:open="drawer" :title="editing ? 'Editar webhook' : 'Novo webhook'">
             <form id="wh-form" class="space-y-6" @submit.prevent="submit">
-                <UiInput id="webhook-url" v-model="form.url" label="URL" type="url" required maxlength="255" placeholder="ex.: seu-sistema.com.br/webhooks/odsign" help="Endereço público http ou https (endereços internos, como localhost e IPs privados, são recusados)." :error="form.errors.url" />
+                <UiInput id="webhook-url" v-model="form.url" label="URL" type="url" required maxlength="255" :placeholder="URL_EXAMPLE" help="Endereço público http ou https (endereços internos, como localhost e IPs privados, são recusados)." :error="form.errors.url" />
                 <fieldset>
                     <legend class="ods-label">Eventos</legend>
                     <div class="space-y-4">

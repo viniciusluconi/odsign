@@ -2,6 +2,7 @@
 
 namespace App\Services\Sms;
 
+use App\Services\CompletionService;
 use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppActions;
 
@@ -24,6 +25,7 @@ final class SmsActions
         'remetente' => ['label' => 'Quem enviou', 'example' => 'João Silva'],
         'empresa' => ['label' => 'Empresa (conta)', 'example' => 'Imobiliária Exemplo'],
         'documento' => ['label' => 'Assunto do documento', 'example' => 'Contrato de locação'],
+        'acao' => ['label' => 'O que a pessoa faz (assinar, visualizar, aprovar...)', 'example' => 'assinar'],
         'prazo' => ['label' => 'Data de expiração', 'example' => '30/11/2026'],
         'link' => ['label' => 'Link pessoal do documento', 'example' => 'https://app.odsign.com.br/s/k3J9xQ2mWvR'],
         'valor' => ['label' => 'Valor da cobrança', 'example' => 'R$ 29,90'],
@@ -44,7 +46,7 @@ final class SmsActions
     /** Variáveis com segredo: não ficam no histórico (código inteiro, token do link pela metade). */
     public const SECRET = ['codigo', 'link'];
 
-    protected const RECIPIENT_VARS = ['app', 'nome', 'remetente', 'empresa', 'documento', 'prazo', 'link'];
+    protected const RECIPIENT_VARS = ['app', 'nome', 'remetente', 'empresa', 'documento', 'acao', 'prazo', 'link'];
 
     protected const CODE_VARS = ['app', 'codigo', 'minutos', 'nome'];
 
@@ -89,7 +91,7 @@ final class SmsActions
         'signing_code' => [
             'group' => 'signing',
             'label' => 'Código do signatário',
-            'description' => 'Token de assinatura (forma de autenticação "Código por SMS", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
+            'description' => 'Código de assinatura (forma de autenticação "Código por SMS", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
             'variables' => ['app', 'codigo', 'minutos', 'nome', 'remetente', 'empresa', 'documento'],
             'quota' => true,
             'force' => true,
@@ -100,20 +102,20 @@ final class SmsActions
         'signing_invite' => [
             'group' => 'signing',
             'label' => 'Convite com link pessoal',
-            'description' => 'Convite para assinar, com o link pessoal por extenso (forma de envio SMS). Também no reenvio e na correção (o novo link substitui o anterior).',
+            'description' => 'Convite para assinar, com o link pessoal por extenso (forma de envio SMS). Também no reenvio e na correção (o link que a pessoa já tem continua valendo).',
             'variables' => self::RECIPIENT_VARS,
             'quota' => true,
             'required' => ['link'],
-            'default' => '{{app}}: Olá, {{nome}}. {{remetente}} enviou o documento "{{documento}}" para você assinar: {{link}}',
+            'default' => '{{app}}: Olá, {{nome}}. {{remetente}} enviou o documento "{{documento}}" para você {{acao}}: {{link}}',
         ],
         'signing_reminder' => [
             'group' => 'signing',
             'label' => 'Lembrete de assinatura',
-            'description' => 'Lembretes automáticos do envelope (até 3) e o aviso de que o prazo está acabando, com o novo link pessoal.',
+            'description' => 'Lembretes automáticos do envelope (até 3) e o aviso de que o prazo está acabando, com o link pessoal.',
             'variables' => self::RECIPIENT_VARS,
             'quota' => true,
             'required' => ['link'],
-            'default' => '{{app}}: lembrete, {{nome}}: o documento "{{documento}}", de {{remetente}}, aguarda sua assinatura: {{link}}',
+            'default' => '{{app}}: lembrete, {{nome}}: o documento "{{documento}}", de {{remetente}}, aguarda você {{acao}}: {{link}}',
         ],
         'envelope_completed' => [
             'group' => 'signing',
@@ -122,7 +124,7 @@ final class SmsActions
             'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'link'],
             'quota' => true,
             'required' => ['link'],
-            'default' => '{{app}}: o documento "{{documento}}" foi assinado por todos. Baixe a via assinada e o certificado: {{link}}',
+            'default' => '{{app}}: o documento "{{documento}}" foi concluído. Baixe em até '.CompletionService::LINK_DAYS.' dias: {{link}}',
         ],
         'billing_reminder' => [
             'group' => 'billing',
@@ -138,7 +140,7 @@ final class SmsActions
             'description' => 'Nos dias de atraso escolhidos em Superadmin › Cobranças › Lembretes por SMS, enquanto a fatura não é paga.',
             'variables' => self::BILLING_VARS,
             'quota' => false,
-            'default' => '{{app}}: {{nome}}, a fatura de {{valor}} venceu em {{vencimento}} e segue em aberto. Regularize para evitar a suspensão: {{fatura}}',
+            'default' => '{{app}}: {{nome}}, a fatura de {{valor}} venceu em {{vencimento}} e segue em aberto. Regularize para continuar enviando: {{fatura}}',
         ],
     ];
 

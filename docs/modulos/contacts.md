@@ -6,7 +6,8 @@ plano; o plano não liga nem desliga, só o padrão global e os ajustes de conta
 Agenda de contatos **da conta**: não há contato pessoal nem compartilhado. Todos os usuários da conta (inclusive
 visualizadores) veem, usam, editam e excluem qualquer contato; `contacts.user_id` só registra quem
 cadastrou. Só o **Nome** é obrigatório; **E-mail**, **Celular** (`App\Support\Phone`, dígitos com o DDI), **CPF ou
-CNPJ** (`App\Support\TaxId`, sem pontuação, aceita o CNPJ alfanumérico) e **Empresa** são opcionais. A agenda também
+CNPJ** (`App\Support\TaxId`, sem pontuação, aceita o CNPJ alfanumérico) e **Empresa** são opcionais. O e-mail segue a
+regra do envio (`email:filter`): sem o fim do domínio, volta na hora, e não só no primeiro envelope. A agenda também
 se completa sozinha no envio pela tela Preparar e depois da assinatura.
 
 ## Pontos de entrada
@@ -24,7 +25,7 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 | `resources/js/Pages/Contacts/Index.vue` | Tabela (avatar, nome, e-mail, celular, CPF ou CNPJ, empresa; colunas secundárias escondidas no celular), pesquisa, seleção em lote, gaveta **Adicionar/Editar contato** e, no menu da linha, **Enviar documento**, **Ver envelopes** (a lista de Envelopes pelo e-mail ou pelo nome, em qualquer data), **Editar** e **Excluir** (com a confirmação, também no lote). |
 | `resources/js/Pages/Envelopes/Prepare.vue` + `UiAutocomplete` | Sugestões do campo **Nome** (**Contato** / **Envio recente**), ligação do destinatário (`linked`, `autoLink` ao sair do campo) e **Adicionar aos contatos** em **Mais opções**. |
 | `resources/js/Layouts/AppLayout.vue`, `GlobalSearch.vue` | Item **Contatos** do menu (com a funcionalidade e com conta) e grupo da busca global. |
-| Ajuda | artigo `organizacao/contatos` da central (no site, fora deste repositório). |
+| Ajuda | artigo `contatos` da central de ajuda (`docs/site-e-ajuda.md`). |
 
 ## Regras importantes
 
@@ -33,7 +34,8 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
   ignora envelope sem conta. Contato de outra conta dá 404 (binding com o escopo), também no lote.
 - **Sugestões do Nome** (22/12/2026): a partir de 2 letras, os contatos da conta com todas as palavras digitadas no nome,
   em qualquer ordem e sem diferença de acentos nem maiúsculas (`NameSearch`: "jose silva" acha "José da Silva"; a mesma
-  procura vale na lista, na busca global e nos apps); antes vêm os nomes que começam com o texto. Só com letras, vale o
+  procura vale na lista, na busca global, nos apps e em Configurações › Usuários, que tem páginas e a pesquisa a partir de
+  26 pessoas, 23/12/2026); antes vêm os nomes que começam com o texto. Só com letras, vale o
   nome (o e-mail de outra pessoa não traz ninguém); com número, `@`, ponto ou `_`, também o e-mail, o celular e o CPF ou
   CNPJ. Cada sugestão tem o nome e, embaixo, o e-mail e o celular, que distinguem homônimos; dois contatos com o mesmo
   e-mail aparecem os dois. Depois dos contatos vêm, como **Envio recente**, as pessoas que já receberam envelopes, também
@@ -41,6 +43,10 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
   os envelopes; para os demais, só as dos próprios envios. Os envios da mesma pessoa (mesmo nome, sem e-mail ou celular
   diferente) viram uma sugestão só, quem já está nos contatos sugeridos com o mesmo e-mail ou celular não
   se repete, e modelos e links de teste ficam de fora. Sem ninguém com o nome, nada abre e o preenchimento segue à mão.
+- **Nos apps** (23/12/2026): o Nome do destinatário em Preparar sugere os contatos da conta com as mesmas regras (até 5, embaixo
+  do campo, `ContactSuggestions` nos dois núcleos, pelo `GET /api/app/contacts?q=&suggest=1`); escolher um troca a pessoa toda e
+  a forma de envio como no site (`DraftRecipient.fill`). No Aceite via WhatsApp, só quem tem celular. Os envios recentes
+  seguem no Preencher, sem o rótulo Envio recente nas sugestões, e o app não liga o destinatário ao contato.
 - **Ligação com o destinatário** (`recipients.contact_id`): vale enquanto o nome é o mesmo (`nameKey`: sem acentos,
   maiúsculas e espaços extras) e nenhum e-mail ou celular **que vai no envio** difere do contato (a regra de
   `ContactBook::match`, igual à do `linked` de Preparar). Escolher a sugestão troca a pessoa toda; contato só com
@@ -55,7 +61,10 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
   faltam, nunca troca o que está cadastrado e nunca duplica. Quem envia nunca entra sozinho (`Notifier::sameEmail`).
 - **Depois da assinatura** (`ContactBook::signed`): só com o CPF ou CNPJ pedido e válido, contato ligado e sem número
   válido; ação do sistema no log, com o número mascarado. Na trilha vale o que a pessoa digitou.
-- **Log de atividades**: criar, alterar e excluir entram no log; o CPF ou CNPJ sempre mascarado.
+- **De onde veio o número** (`tax_id_from_signature`, 22/12/2026): marcado quando o CPF ou CNPJ chegou pela assinatura, até
+  alguém da conta trocar o número; só o informado pela conta serve para conferir o CPF na assinatura pelo WhatsApp.
+- **Log de atividades**: criar, alterar e excluir entram no log; o CPF ou CNPJ sempre mascarado. Do contato excluído, ficam só
+  o número, quem mexeu e quando (22/12/2026).
 - **Excluir** é definitivo (02/12/2026): um contato ou o lote, com confirmação antes dizendo que não dá para desfazer;
   sem Lixeira, Restaurar nem Desfazer. Os destinatários ligados a ele ficam sem a ligação (`recipients.contact_id`
   nulo) e os envelopes não mudam. O contato excluído só volta pelo backup (`docs/backup.md`).
@@ -71,7 +80,7 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 - `tests/Feature/ContactListTest.php` (ordenação, agenda da conta toda e isolamento entre contas, exclusão em lote,
   usuário sem conta, pesquisa "0" e **Enviar documento**).
 - `tests/Feature/BulkSendTest.php` (`test_add_to_contacts_of_the_batch_decides_whatever_the_template_had`).
-- `tests/Feature/GlobalSearchTest.php`, `tests/Feature/LegalContactsTest.php`, `tests/Feature/PlanPresentationTest.php`
+- `tests/Feature/GlobalSearchTest.php`, `tests/Feature/PlanPresentationTest.php`
   (funcionalidade de base).
 
 ## Integridade

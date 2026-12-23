@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { BarChart3, Bell, LayoutGrid, ShieldCheck, CircleCheck, Clock, FilePen, FileCheck, UploadFilled, PenLine, Rocket, SendFilled, Sparkles, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -12,6 +12,7 @@ import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, relativeTime } from '@/lib/format';
+import { http } from '@/lib/http';
 import { toast } from '@/lib/toast';
 import { envelopeFileAccept } from '@/lib/envelopeFiles';
 import { useFeature } from '@/composables/useFeature';
@@ -25,8 +26,6 @@ const props = defineProps<{
     onboarding?: { steps: { key: 'send' | 'signature' | 'team' | 'company' | 'about'; done: boolean }[]; dismissible: boolean } | null;
     /** Linha do plano para o administrador, só quando importa (dias grátis, teste, cancelado, atraso ou 80% usado). */
     plan?: { name: string; status: string; until: string | null; used: number; limit: number | null } | null;
-    /** Envio com IA (estado da conta); desde 12/12/2026 sem botão aqui: o Preencher com IA fica em Preparar. */
-    ai?: { shown: boolean; available: boolean; reason: string | null; remaining: number | null } | null;
 }>();
 const page = usePage();
 const { has } = useFeature();
@@ -34,7 +33,9 @@ const { has } = useFeature();
 const { busy, run } = useBusyAction();
 // Enviar documento: o envio padrão (link pessoal), direto para Preparar; o Aceite via WhatsApp tem item próprio no menu lateral (12/12/2026).
 const start = () => run('start', route('envelopes.store'));
-const canSend = computed(() => has('envelopes.send') && page.props.auth.user?.role !== 'viewer');
+/** Sem conta (Superadmin da plataforma), não há envelopes para enviar nem para contar. */
+const hasAccount = computed(() => !!page.props.auth.user?.account);
+const canSend = computed(() => hasAccount.value && has('envelopes.send') && page.props.auth.user?.role !== 'viewer');
 // Saudação curta com o primeiro nome (o nome inteiro quebrava em duas linhas no celular).
 const firstName = computed(() => (page.props.auth.user?.name ?? '').trim().split(/\s+/)[0] ?? '');
 // Os números abrem a lista com o mesmo filtro: o que você enviou ou recebeu (sender=me).
@@ -49,8 +50,12 @@ const ACCEPT = computed(() => envelopeFileAccept(has('docx_conversion')));
 const dragging = ref(false);
 const uploading = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
-/** Arquivos soltos ou escolhidos: o envelope do envio padrão já nasce com eles e abre Preparar (lá fica o Preencher com IA). */
-function upload(files: FileList | File[] | null | undefined) {
+/**
+ * Arquivos soltos ou escolhidos: o envelope do envio padrão já nasce com eles e abre Preparar (lá fica o Preencher com IA).
+ * Um arquivo por requisição, como em Preparar: juntos, passariam do limite do pedido (30 MB). O que não entra é avisado, e
+ * os outros seguem.
+ */
+async function upload(files: FileList | File[] | null | undefined) {
     const list = Array.from(files ?? []);
     if (!list.length || uploading.value) return;
     if (list.length > 10) {
@@ -58,24 +63,40 @@ function upload(files: FileList | File[] | null | undefined) {
         if (fileInput.value) fileInput.value.value = '';
         return;
     }
-    // O mesmo limite de Preparar, antes de subir: acima dele o proxy recusa o corpo (413) e o aviso seria uma página de erro.
     const tooBig = list.filter((f) => f.size > 25 * 1024 * 1024);
-    if (tooBig.length) {
-        tooBig.forEach((f) => toast(`${f.name}: arquivo acima de 25 MB.`, 'error'));
-        if (fileInput.value) fileInput.value.value = '';
-        return;
+    tooBig.forEach((f) => toast(`${f.name}: arquivo acima de 25 MB.`, 'error'));
+    uploading.value = true;
+    let envelope: { id: string; url: string; error: string | null } | null = null;
+    let loaded = 0;
+    for (const f of list.filter((x) => !tooBig.includes(x))) {
+        const body = new FormData();
+        body.append('files[]', f);
+        try {
+            if (envelope) {
+                await http(route('documents.store', envelope.id), 'POST', body);
+                loaded++;
+            } else {
+                envelope = await http<{ id: string; url: string; error: string | null }>(route('envelopes.store'), 'POST', body);
+                if (envelope.error) toast(`${f.name}: ${envelope.error}`, 'error');
+                else loaded++;
+            }
+        } catch (e) {
+            toast(`${f.name}: ${(e as Error).message}`, 'error');
+        }
     }
-    router.post(route('envelopes.store'), { files: list }, {
-        forceFormData: true,
-        onStart: () => (uploading.value = true),
-        // Limpa o seletor: depois de um erro, escolher o mesmo arquivo de novo (já salvo como PDF) volta a enviar.
-        onFinish: () => {
-            uploading.value = false;
-            if (fileInput.value) fileInput.value.value = '';
-        },
-        onError: (e) => toast((Object.values(e)[0] as string) ?? 'Não foi possível enviar o arquivo.', 'error'),
-    });
+    // Limpa o seletor: depois de um erro, escolher o mesmo arquivo de novo (já salvo como PDF) volta a enviar.
+    const done = () => {
+        uploading.value = false;
+        if (fileInput.value) fileInput.value.value = '';
+    };
+    if (envelope && !left) return router.visit(envelope.url, { onFinish: done });
+    done();
+    // A pessoa já está em outra tela: ela não é puxada de volta.
+    const url = envelope?.url;
+    if (url) toast(`${loaded ? (loaded === 1 ? 'O documento foi carregado. ' : 'Os documentos foram carregados. ') : ''}O envelope está em Envelopes › Rascunhos.`, 'success', { label: 'Abrir', run: () => router.visit(url) });
 }
+let left = false;
+onBeforeUnmount(() => (left = true));
 function onDrop(ev: DragEvent) {
     dragging.value = false;
     if (canSend.value) upload(ev.dataTransfer?.files);
@@ -136,23 +157,27 @@ const planBanner = computed(() => {
         trial: { lead: `Teste grátis do plano ${p.name}`, tail: until ? 'até' : undefined, icon: Rocket },
         canceled: { lead: `Plano ${p.name} cancelado`, tail: until ? 'acesso até' : undefined, icon: Clock },
         overdue: { lead: `Pagamento do plano ${p.name} em atraso`, icon: TriangleAlert },
+        suspended: { lead: 'Envios parados: há uma cobrança vencida', icon: TriangleAlert },
+        awaiting_plan: { lead: 'Envios parados até contratar um plano', icon: TriangleAlert },
     };
     const head = heads[p.status] ?? { lead: `Plano ${p.name}`, icon: Sparkles };
     const ratio = p.limit ? Math.min(1, p.used / p.limit) : null;
+    // Com os envios parados, o limite é 0: a barra não diz nada.
+    const paused = ['suspended', 'awaiting_plan'].includes(p.status);
     const full = p.limit !== null && p.used >= p.limit;
     const usageTone = full ? 'danger' : ratio !== null && ratio >= 0.8 ? 'warning' : 'primary';
-    const warn = ['free_ended', 'overdue'].includes(p.status) || full;
+    const warn = ['free_ended', 'overdue'].includes(p.status) || paused || full;
     return {
         ...head,
         until: head.tail && until ? until : null,
         daysLeft,
         used: p.used,
-        limit: p.limit,
+        limit: paused ? null : p.limit,
         percent: ratio !== null ? Math.round(ratio * 100) : null,
         usageTone,
         tone: warn ? 'warning' : 'primary',
         icon: warn ? TriangleAlert : head.icon,
-        action: p.status === 'overdue' ? 'Ver cobrança' : 'Ver planos',
+        action: ['overdue', 'suspended'].includes(p.status) ? 'Ver cobrança' : 'Ver planos',
     };
 });
 </script>
@@ -213,7 +238,7 @@ const planBanner = computed(() => {
                 <input v-if="canSend" ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
                 <!-- Visão geral e Acesso rápido (12/12/2026): o título com o ícone fora de cartão e cada item num bloco claro do
                      primary, com o ícone e o nome no primary (e o número à direita, na Visão geral). -->
-                <section class="ods-home-links" aria-labelledby="visao-geral">
+                <section v-if="hasAccount" class="ods-home-links" aria-labelledby="visao-geral">
                     <h2 id="visao-geral" class="ods-home-links-title"><BarChart3 :size="24" aria-hidden="true" />Visão geral</h2>
                     <ul class="ods-home-links-list">
                         <li v-for="o in overviewRows" :key="o.label">

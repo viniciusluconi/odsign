@@ -16,7 +16,7 @@ class TemplateIntegrityTest extends TestCase
     protected function template(User $user, string $name, bool $document = true): Envelope
     {
         $this->actingAs($user)->post(route('templates.store'))->assertRedirect();
-        $tpl = Envelope::templates()->where('sender_id', $user->id)->latest()->first();
+        $tpl = Envelope::templates()->where('sender_id', $user->id)->latest()->latest('id')->first();
         $tpl->update(['template_name' => $name]);
         if ($document) {
             $this->postJson(route('documents.store', $tpl), ['files' => [$this->fixturePdf()]])->assertOk();
@@ -49,7 +49,7 @@ class TemplateIntegrityTest extends TestCase
         $admin = User::factory()->create();
         $tpl = $this->template($admin, 'Termo do administrador');
         $this->actingAs($admin)->post(route('envelopes.store'))->assertRedirect();
-        $envelope = Envelope::envelopes()->where('sender_id', $admin->id)->latest()->first();
+        $envelope = Envelope::envelopes()->where('sender_id', $admin->id)->latest()->latest('id')->first();
         $viewer = User::factory()->role('viewer')->create(['account_id' => $admin->account_id]);
         $before = Envelope::withoutGlobalScopes()->count();
 

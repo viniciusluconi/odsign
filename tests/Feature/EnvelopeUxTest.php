@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\FeatureManager;
 use App\Services\SignupService;
 use App\Support\ShortLink;
+use App\Support\Trail;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -24,7 +25,7 @@ class EnvelopeUxTest extends TestCase
     protected function sent(User $sender, array $recipients, bool $order = false): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Contrato de teste',
@@ -66,7 +67,7 @@ class EnvelopeUxTest extends TestCase
             ->assertStatus(409)->assertHeader('X-Inertia-Location', route('envelopes.show', $env));
     }
 
-    public function test_share_link_for_who_is_missing_and_revoked_with_the_invitation(): void
+    public function test_share_link_for_who_is_missing_and_closed_with_the_envelope(): void
     {
         $sender = User::factory()->create();
         $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test']]);
@@ -84,9 +85,9 @@ class EnvelopeUxTest extends TestCase
         $other = User::factory()->create(['account_id' => $sender->account_id, 'role' => 'sender']);
         $this->actingAs($other)->postJson(route('envelopes.recipients.link', [$env, $ana]))->assertForbidden();
 
-        // Anulado: o link para compartilhar para de abrir junto com o convite.
+        // Anulado: o link para compartilhar só diz o que houve, como o do convite.
         $this->actingAs($sender)->post(route('envelopes.void', $env), ['reason' => 'Teste'])->assertRedirect();
-        $this->get(route('signing.show', $token))->assertNotFound();
+        $this->get(route('signing.show', $token))->assertInertia(fn ($p) => $p->where('state', 'voided')->where('documents', []));
     }
 
     public function test_history_shows_the_envelope_status_in_portuguese(): void
@@ -106,7 +107,7 @@ class EnvelopeUxTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'));
-        $old = Envelope::latest()->first();
+        $old = Envelope::latest()->latest('id')->first();
         $old->forceFill(['subject' => 'Locação antiga da Rua A', 'updated_at' => now()->subMonths(8)])->saveQuietly();
 
         $this->get(route('envelopes.index'))->assertInertia(fn ($p) => $p->has('envelopes.data', 0)->where('filters.date', '6m'));
@@ -168,6 +169,7 @@ class EnvelopeUxTest extends TestCase
         $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test'], ['name' => 'Bruno Reis', 'email' => 'bruno@teste.test']]);
         [$ana, $bruno] = [$env->recipients[0], $env->recipients[1]];
 
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.recipients.remind', [$env, $bruno]))->assertRedirect()->assertSessionHas('success');
         $this->assertSame(1, AuditEvent::where('envelope_id', $env->id)->where('action', 'reminder_sent')->where('recipient_id', $bruno->id)->count());
         $this->assertSame(0, AuditEvent::where('envelope_id', $env->id)->where('action', 'reminder_sent')->where('recipient_id', $ana->id)->count());
@@ -197,6 +199,25 @@ class EnvelopeUxTest extends TestCase
         $this->assertSame('correct', $env->fresh()->status);
     }
 
+    /** Ação sem campo na tela que o servidor recusa (outra aba, clique atrasado): o motivo sai no aviso do canto. */
+    public function test_a_refused_action_says_why(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test']]);
+        $page = route('envelopes.show', $env);
+        $refused = fn (string $method, string $route, string $why, array $data = []) => $this->from($page)->{$method}(route($route, $env), $data)
+            ->assertRedirect($page)->assertSessionHas('error', $why)->assertSessionMissing('success');
+
+        $refused('post', 'envelopes.send', 'Este envelope já foi enviado.');
+        $refused('post', 'envelopes.correct.cancel', 'Este envelope não está em correção.');
+        $refused('delete', 'envelopes.destroy', 'Anule o envelope antes de excluí-lo.');
+        $this->post(route('envelopes.void', $env), ['reason' => 'Engano'])->assertSessionHas('success');
+        $refused('post', 'envelopes.void', 'Só é possível anular envelopes em curso.', ['reason' => 'Engano']);
+        $refused('post', 'envelopes.correct', 'Só é possível corrigir envelopes em curso.');
+        // O motivo que falta continua no campo da janela.
+        $this->from($page)->post(route('envelopes.void', $env), ['reason' => ''])->assertSessionHasErrors('reason')->assertSessionMissing('error');
+    }
+
     public function test_move_one_envelope_to_a_folder_without_bulk_actions(): void
     {
         $sender = User::factory()->create();
@@ -218,13 +239,13 @@ class EnvelopeUxTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'), ['files' => [$this->fixturePdf('locacao.pdf')]])->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->assertSame(1, $env->documents()->count());
         $this->assertSame('locacao', $env->subject, 'o nome sugerido é o do documento, sem a extensão');
 
         // "Enviar documento" e fechar sem fazer nada: o rascunho vazio não fica.
         $this->post(route('envelopes.store'));
-        $blank = Envelope::query()->whereKeyNot($env->id)->latest('created_at')->first();
+        $blank = Envelope::query()->whereKeyNot($env->id)->latest('created_at')->latest('id')->first();
         $this->put(route('envelopes.update', $blank), ['close' => true])->assertRedirect(route('envelopes.index'));
         $this->assertNull(Envelope::query()->find($blank->id));
         $this->assertNotNull($env->fresh());
@@ -234,7 +255,7 @@ class EnvelopeUxTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $res = $this->put(route('envelopes.update', $env), [
             'subject' => 'Termo',
@@ -276,7 +297,9 @@ class EnvelopeUxTest extends TestCase
         $token = $env->recipients->first()->issueToken();
         auth()->logout();
 
-        $this->get(route('signing.download', [$token, 'original']))->assertNotFound(); // antes de assinar, não
+        // Na vez da pessoa, o que a página mostra; o assinado, só na conclusão.
+        $this->get(route('signing.download', [$token, 'original']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('signing.download', [$token, 'signed']))->assertNotFound();
         $this->post(route('signing.consent', $token))->assertRedirect();
         $this->post(route('signing.finish', $token))->assertRedirect();
         $this->get(route('signing.download', [$token, 'original']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
@@ -284,6 +307,22 @@ class EnvelopeUxTest extends TestCase
 
         // Convite para conhecer o ODSign: só com o cadastro público disponível.
         $this->get(route('signing.show', $token))->assertInertia(fn ($p) => $p->where('state', 'signed')->where('signupUrl', null));
+    }
+
+    /** Baixar antes de assinar (23/12/2026): só o que a pessoa já pode ver. */
+    public function test_the_document_is_downloaded_before_signing_only_in_their_turn(): void
+    {
+        $env = $this->sent(User::factory()->create(), [['name' => 'Ana Lima', 'email' => 'ana@teste.test'], ['name' => 'Bruno Reis', 'email' => 'bruno@teste.test', 'routing_order' => 2]], order: true);
+        [$ana, $bruno] = $env->recipients->sortBy('routing_order')->values()->map(fn ($r) => $r->issueToken())->all();
+        auth()->logout();
+        $shown = $this->get(route('signing.document', [$ana, $env->documents->first()]))->assertOk()->getContent();
+        $this->assertSame($shown, $this->get(route('signing.download', [$ana, 'original']))->assertOk()->getContent());
+        $this->assertStringContainsString('(documento original)', Trail::downloadName((string) $env->auditEvents()->where('action', 'downloaded')->sole()->description));
+        $this->get(route('signing.download', [$bruno, 'original']))->assertNotFound(); // ainda não é a vez
+        foreach (['correct', 'voided', 'declined', 'expired'] as $status) {
+            $env->forceFill(['status' => $status])->save();
+            $this->assertContains($this->get(route('signing.download', [$ana, 'original']))->getStatusCode(), [404, 410], $status);
+        }
     }
 
     public function test_locked_features_name_the_cheapest_plan_that_has_them(): void

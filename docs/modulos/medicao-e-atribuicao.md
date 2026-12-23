@@ -8,12 +8,12 @@ real de mídia seja atribuído a um cliente pagante, sem pixel, sem cookie e sem
 | Dado | Onde nasce | Onde fica |
 |---|---|---|
 | UTM (`utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `utm_id`) | na URL de chegada | origem do cadastro, da conta e do pedido |
-| Identificador de clique (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`) | na URL do anúncio | idem, **só com `marketing.click_ids` ligado** (ligado em 05/12/2026, com a Política de privacidade 2.12) |
-| `lp`: página de entrada (domínio e caminho, sem a consulta) | `resources/js/site/campaign.ts`, na primeira página; ou o servidor, na entrada direta no app | idem |
+| Clique de anúncio (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`) | na URL do anúncio | idem, **só com `marketing.click_ids` ligado** (ligado em 05/12/2026, com a Política de privacidade 2.12): do Google Ads, o `gclid`; dos outros, só o nome da plataforma (`google`, `meta` ou `microsoft`), nunca o código (22/12/2026, `SignupOrigin::click`) |
+| `lp`: página de entrada (domínio e caminho, sem a consulta) | o script do site (fora deste repositório), na primeira página; ou o servidor, na entrada direta no app | idem |
 | `src`: domínio de referência (google.com, chatgpt.com) | idem | idem |
 | `ts`: momento da chegada (UTC) | idem | idem |
 | `parceiro`, `indicacao`, `cupom` (regra dos códigos de cupom, em maiúsculas; `indicacao` também liga a conta a quem indicou, `docs/modulos/contratacao-online.md`, Indique e ganhe) | na URL | idem |
-| Visitas, entradas e cliques nos botões de chamada, somados por dia | `CountSiteVisit` e `POST /medicao/clique` | `site_metrics` |
+| Visitas, entradas e cliques nos botões de chamada, somados por dia | o site, por `POST /api/public/site/metrics` (`SiteMetrics`) | `site_metrics` |
 | Marcos do funil por conta (com valor) | `ConversionTracker` | `marketing_events` |
 
 Nada de IP ou navegador junto da origem, da URL de referência com a consulta, de histórico de navegação, de impressão
@@ -22,8 +22,8 @@ digital do navegador nem de dado de signatário para marketing. Nenhum cookie ne
 ## Como a origem viaja
 
 `App\Support\SignupOrigin` é a regra única (limpeza de cada parâmetro, `query`, `fromRequest`, `normalize`, `label`).
-O site repassa os parâmetros nos próprios links (`campaign.ts`); o `/cadastro` do site, o `/contratar/{plano}`, o
-`/cadastro` do app e o desvio do `RequireLoginState` levam tudo adiante; a tela do cadastro guarda na sessão
+O site repassa os parâmetros nos próprios links; o `/contratar/{plano}` e o
+`/cadastro` do app levam tudo adiante; a tela do cadastro guarda na sessão
 (`SignupOrigin::remember`, vale a última campanha) até o `signups.origin`, e a conta nasce com
 `accounts.settings.signup.origin`. O `/contratar/{plano}` de quem já tem conta guarda a origem na sessão
 (`CheckoutController::ORIGIN`) e o pedido a grava em `subscriptions.origin`. O Fale conosco leva a origem no e-mail à
@@ -35,8 +35,8 @@ equipe.
 caminho, botão, `utm_source`, `utm_medium`, `utm_campaign`, tipo de clique (google, meta, microsoft) e domínio de
 referência, com o contador. Robôs, pré-carregamentos, respostas que não são HTML 200 e pedidos que não são GET não
 contam. "Entrada" é a página aberta vinda de outro site ou direto (a navegação interna é só "vista"). Os cliques
-(`resources/js/site/metrics.ts`, `navigator.sendBeacon`) contam o `data-cta` do elemento ou, sem ele, o destino do link
-(`cadastro`, `contratar-<plano>`, `planos`, `contato`); o servidor só aceita do próprio site (cabeçalho `Origin`).
+(no script do site) contam o `data-cta` do elemento ou, sem ele, o destino do link
+(`cadastro`, `contratar-<plano>`, `planos`, `contato`); o servidor só aceita com a chave do site (`X-Site-Key`) e de páginas de `SITE_DOMAIN` e `DOCS_DOMAIN`.
 
 ## Marcos do funil (`marketing_events`)
 
@@ -56,7 +56,7 @@ conta da revisão da Apple e o "acessar como".
 | `estorno` | idem | `pay:<id>` |
 | `cancelamento` | `PlanCancellation` (cancelar e fim do período pago), `TrialService::end` (teste sem assinatura), `FreePlanService` (fim dos dias grátis) | `sub:<id>`, `teste:<id>`, `gratis` |
 
-## Relatório Origem (Superadmin › Cobranças › Origem dos clientes)
+## Relatório Origem (Superadmin › Aquisição)
 
 `/superadmin/origem`, módulo Cobranças (`OriginController`, `OriginReport`): o funil por fonte, meio, campanha, página
 de entrada, domínio de referência, clique de anúncio ou parceiro, no período (7, 30, 90 ou 365 dias, este mês ou o
@@ -99,7 +99,7 @@ Ligada desde 05/12/2026, com a Política de privacidade 2.12 no ar (`docs/legal/
 - `GET /conversoes/google.csv` (`ConversionFeedController`, `ConversionFeeds`): o arquivo da importação programada do
   Google Ads, com Basic (usuário `odsign` e a senha gerada ao salvar a integração, que aparece inteira para ser copiada
   no Google); sem a integração ligada ou sem a senha certa, 401. Só o gclid, o nome da conversão, a hora (Brasília), o
-  valor e a moeda; cada linha que sai fica `exported`. Para conferir sem marcar: Cobranças › Origem dos clientes ›
+  valor e a moeda; cada linha que sai fica `exported`. Para conferir sem marcar: Superadmin › Aquisição ›
   Arquivo (`superadmin.origin.feed`). `GET /conversoes/google-{marco}.csv` (ex.: `google-cadastro.csv`,
   `google-pagamento_1.csv`) traz só aquele marco: a Central de dados liga cada conexão a uma única ação e ignora a
   coluna do nome, então é uma conexão por ação. A Central recusa arquivo sem linha de dados (ao criar a conexão e ao importar): sem conversões, o arquivo leva
@@ -107,7 +107,9 @@ Ligada desde 05/12/2026, com a Política de privacidade 2.12 no ar (`docs/legal/
   (uma linha com erro no histórico da conexão nos dias sem conversão; nada é contado). A origem HTTPS não tem filtro.
 - Oposição: Meu perfil › **Medição de anúncios** (só aparece com o Google Ads ligado ou para quem já se
   opôs; `users.ad_tracking_opt_out_at`, registro `ad_tracking_changed`). Com a oposição de qualquer pessoa da conta, a
-  linha nasce `skipped` e não entra no arquivo.
+  linha nasce `skipped`, e as que já existiam, esperando ou já lidas pelo Google, também deixam de entrar no arquivo
+  (22/12/2026). Quem volta atrás não reenvia o que ficou para trás. Se quem se opôs é excluído, a conta perde o clique
+  guardado, e a oposição continua valendo.
 - Passo a passo para ligar (publicar a 2.12, criar as ações no Google Ads, ligar os identificadores de clique e a
   integração, programar a importação e as metas da campanha): fim de `docs/legal/privacidade-2.12.md`.
 

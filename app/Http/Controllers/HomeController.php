@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Envelope;
 use App\Models\User;
-use App\Services\Ai\AiReadings;
 use App\Services\Billing\AccountUsage;
 use App\Support\AccountProfile;
 use App\Support\Presenter;
@@ -18,12 +17,14 @@ class HomeController extends Controller
     public function __invoke(Request $request): Response
     {
         $u = $request->user();
-        $mine = Envelope::envelopes()->where(fn ($w) => $w->where('sender_id', $u->id)
+        // Só os da conta da pessoa: sem conta (ex.: Superadmin da plataforma), o Início abre vazio.
+        $envelopes = Envelope::envelopes()->where('account_id', $u->account_id);
+        $mine = (clone $envelopes)->where(fn ($w) => $w->where('sender_id', $u->id)
             ->orWhereHas('recipients', fn ($r) => $r->where('email', $u->email)->where('status', '!=', 'created')));
 
         // A vez da pessoa na própria consulta (como a pasta "Aguardando você" e o contador do menu): filtrada depois do
         // limite, uma assinatura pendente sumia do Início atrás de 5 envelopes mais novos em que ela ainda não tinha a vez.
-        $tasks = Envelope::envelopes()->whereIn('status', ['sent', 'delivered'])->with(['recipients', 'sender'])
+        $tasks = (clone $envelopes)->whereIn('status', ['sent', 'delivered'])->with(['recipients', 'sender'])
             ->whereHas('recipients', fn ($r) => $r->where('email', $u->email)->whereIn('status', ['sent', 'delivered'])
                 ->whereColumn('recipients.routing_order', 'envelopes.current_routing_order'))
             ->latest('updated_at')->limit(5)->get();
@@ -34,13 +35,11 @@ class HomeController extends Controller
             'overview' => [
                 'waiting' => (clone $mine)->where('sender_id', $u->id)->whereIn('status', ['sent', 'delivered'])->count(),
                 'expiring' => (clone $mine)->where('sender_id', $u->id)->whereIn('status', ['sent', 'delivered'])->whereNotNull('expires_at')->where('expires_at', '<=', now()->addDays(7))->count(),
-                'drafts' => Envelope::envelopes()->where('sender_id', $u->id)->where('status', 'created')->count(),
+                'drafts' => (clone $envelopes)->where('sender_id', $u->id)->where('status', 'created')->count(),
                 'completed' => (clone $mine)->where('status', 'completed')->where('completed_at', '>=', now()->subMonths(6))->count(),
             ],
             'onboarding' => $this->onboarding($u),
             'plan' => $this->plan($u),
-            // Envio com IA: o botão Enviar com IA ao lado do Enviar documento (com o motivo quando as leituras acabaram).
-            'ai' => app(AiReadings::class)->state($u),
         ]);
     }
 
@@ -90,7 +89,7 @@ class HomeController extends Controller
         }
         $env = $summary['usage']['envelopes'];
         $near = $env['limit'] !== null && $env['limit'] > 0 && $env['used'] >= 0.8 * $env['limit'];
-        if (! $near && ! in_array($summary['status'], ['trial', 'free', 'free_ended', 'canceled', 'overdue'], true)) {
+        if (! $near && ! in_array($summary['status'], ['trial', 'free', 'free_ended', 'canceled', 'overdue', 'awaiting_plan', 'suspended'], true)) {
             return null;
         }
 

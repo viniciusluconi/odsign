@@ -13,7 +13,9 @@ const open = defineModel<boolean>('open', { default: false });
 const busy = ref(false);
 function confirm() {
     if (!props.envelopeId) return;
-    router.post(route('envelopes.correct', props.envelopeId), {}, { onStart: () => (busy.value = true), onFinish: () => (busy.value = false), onSuccess: () => (open.value = false) });
+    const close = () => (open.value = false);
+    // Recusada, o aviso do canto diz o motivo.
+    router.post(route('envelopes.correct', props.envelopeId), {}, { onStart: () => (busy.value = true), onFinish: () => (busy.value = false), onSuccess: close, onError: close });
 }
 </script>
 

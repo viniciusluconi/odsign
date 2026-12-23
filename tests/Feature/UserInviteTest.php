@@ -3,12 +3,14 @@
 namespace Tests\Feature;
 
 use App\Mail\EnvelopeNotification;
+use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\User;
 use App\Services\Auth\PasswordLinks;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -48,7 +50,7 @@ class UserInviteTest extends TestCase
 
         // Na lista: convite enviado (ainda não entrou).
         $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('linkDays', PasswordLinks::DAYS)
-            ->where('users', fn ($users) => collect($users)->firstWhere('id', $bruno->id)['invite'] === 'sent'));
+            ->where('users.data', fn ($users) => collect($users)->firstWhere('id', $bruno->id)['invite'] === 'sent'));
 
         // A pessoa abre o link (sem sessão), cria a senha e vai ao login com o e-mail preenchido.
         $this->post(route('logout'));
@@ -97,7 +99,7 @@ class UserInviteTest extends TestCase
         $outsider = User::factory()->create();
         $this->actingAs($admin);
 
-        $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('users', fn ($users) => collect($users)->firstWhere('id', $never->id)['invite'] === 'expired'
+        $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('users.data', fn ($users) => collect($users)->firstWhere('id', $never->id)['invite'] === 'expired'
             && collect($users)->firstWhere('id', $entered->id)['invite'] === null));
 
         $this->post(route('settings.users.password-link', $never))->assertSessionHas('success', "Convite reenviado para {$never->email}.");
@@ -127,8 +129,63 @@ class UserInviteTest extends TestCase
         // Excluído (de vez): some da lista e não há convite para reenviar.
         $this->delete(route('settings.users.destroy', $never))->assertSessionMissing('undo');
         $this->assertModelMissing($never);
-        $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('users', fn ($users) => collect($users)->doesntContain('id', $never->id)));
+        $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('users.data', fn ($users) => collect($users)->doesntContain('id', $never->id)));
         $this->post(route('settings.users.password-link', $never->id))->assertNotFound();
+    }
+
+    public function test_a_big_team_has_pages_and_a_search(): void
+    {
+        $admin = User::factory()->create(['name' => 'Aline Administradora']);
+        foreach (range(1, 30) as $i) {
+            User::factory()->role('sender')->create(['account_id' => $admin->account_id, 'name' => sprintf('Pessoa %02d', $i), 'email' => "pessoa{$i}@empresa.test"]);
+        }
+        User::factory()->create(['account_id' => $admin->account_id, 'name' => 'José da Conceição', 'email' => 'zeca@empresa.test', 'phone' => '5511987654321']);
+        User::factory()->create(['name' => 'José de outra conta', 'phone' => '5511987654321']);
+        $this->actingAs($admin);
+        $page = fn (array $query = []) => $this->get(route('settings.users', $query))->assertOk()->viewData('page')['props'];
+
+        $first = $page();
+        $this->assertCount(25, $first['users']['data']);
+        $this->assertSame([32, 32, 2], [$first['total'], $first['users']['meta']['total'], $first['users']['meta']['last_page']]);
+        foreach (['conceicao jose', 'ZECA@', '(11) 98765-4321'] as $q) {
+            $found = $page(['q' => $q]);
+            $this->assertSame([['José da Conceição'], $q, 32], [array_column($found['users']['data'], 'name'), $found['filters']['q'], $found['total']], 'o total segue o da conta');
+        }
+    }
+
+    /** O link leva o endereço: com ele corrigido, só um convite novo serve, e sai na hora, sem o intervalo entre dois envios. */
+    public function test_correcting_the_address_of_an_invite_sends_it_again(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->post(route('settings.users.store'), ['name' => 'Bruno Lima', 'email' => 'bruno@empressa.test', 'role' => 'sender'])->assertSessionHasNoErrors();
+        $bruno = User::where('email', 'bruno@empressa.test')->sole();
+        $old = (string) $this->mailsTo('bruno@empressa.test')->sole()->actionUrl;
+        $save = fn (array $changes = []) => $this->actingAs($admin)->put(route('settings.users.update', $bruno), $changes + ['name' => 'Bruno Lima', 'email' => 'bruno@empresa.test', 'role' => 'sender', 'status' => 'active']);
+        $opens = fn (string $url) => $this->get($url)->viewData('page')['props']['action'] !== null;
+
+        $save()->assertSessionHas('success', 'Usuário atualizado. Enviamos o convite para bruno@empresa.test; o link do anterior não vale mais.');
+        $this->assertSame([false, true], [$opens($old), $opens((string) $this->mailsTo('bruno@empresa.test')->sole()->actionUrl)]);
+        $this->assertSame('sent', PasswordLinks::inviteStatus($bruno->fresh()));
+
+        // Sem trocar o endereço, nada é enviado de novo.
+        $save(['name' => 'Bruno de Lima', 'email' => 'Bruno@Empresa.test'])->assertSessionHas('success', 'Usuário atualizado.');
+        $this->assertCount(1, $this->mailsTo('bruno@empresa.test'));
+
+        // Bloqueado não recebe convite, e a lista não diz que ele foi enviado.
+        $save(['email' => 'bruno.lima@empresa.test', 'status' => 'blocked'])->assertSessionHas('success', 'Usuário atualizado. O convite não foi enviado: desbloqueie a pessoa e envie pelo menu de ações.');
+        $this->assertCount(0, $this->mailsTo('bruno.lima@empresa.test'));
+        $this->assertNull(PasswordLinks::inviteStatus($bruno->fresh()));
+    }
+
+    /** Também quando a equipe corrige o endereço pelo Superadmin. */
+    public function test_the_team_correcting_the_address_of_an_invite_sends_it_again(): void
+    {
+        $admin = User::factory()->create();
+        $bruno = User::factory()->role('sender')->create(['account_id' => $admin->account_id, 'email' => 'bruno@empressa.test', 'email_verified_at' => null, 'invited_at' => now()]);
+        $this->actingAs(User::factory()->superadmin()->create())
+            ->put(route('superadmin.users.update', $bruno), ['name' => 'Bruno', 'email' => 'bruno@empresa.test', 'account_id' => $admin->account_id, 'role' => 'sender', 'status' => 'active'])
+            ->assertSessionHas('success', 'Usuário atualizado. Enviamos o convite para bruno@empresa.test; o link do anterior não vale mais.');
+        $this->assertCount(1, $this->mailsTo('bruno@empresa.test'));
     }
 
     public function test_profile_sends_the_link_to_the_own_email_but_not_while_impersonating(): void
@@ -140,5 +197,26 @@ class UserInviteTest extends TestCase
         $this->assertTrue($this->get((string) $mail->actionUrl)->viewData('page')['props']['action'] !== null, 'abre com a sessão do app aberta');
 
         $this->withSession(['impersonator_id' => User::factory()->superadmin()->create()->id])->post(route('settings.password.link'))->assertForbidden();
+    }
+
+    /** A equipe corrige o endereço do convite e, no mesmo Salvar, muda a conta ou bloqueia: o convite sai de novo, ou a tela diz que não saiu. */
+    #[TestWith(['nada mais'])]
+    #[TestWith(['a conta'])]
+    #[TestWith(['o bloqueio'])]
+    public function test_the_invite_corrected_by_the_team_with_another_change(string $also): void
+    {
+        $admin = User::factory()->create(['last_login_at' => now()]);
+        $this->actingAs($admin)->post(route('settings.users.store'), ['name' => 'Bia', 'email' => 'bia@errado.test', 'role' => 'sender'])->assertSessionHasNoErrors();
+        $bia = User::where('email', 'bia@errado.test')->sole();
+        $account = $also === 'a conta' ? Account::factory()->create(['name' => 'Conta Nova']) : $bia->account;
+        $this->actingAs(User::factory()->superadmin()->create())->put(route('superadmin.users.update', $bia), ['name' => 'Bia', 'email' => 'bia@certo.test', 'role' => 'sender',
+            'account_id' => $account->id, 'status' => $also === 'o bloqueio' ? 'blocked' : 'active'])->assertSessionHasNoErrors()
+            ->assertSessionHas('success', fn (string $m) => str_contains($m, $also === 'o bloqueio' ? 'O convite não foi enviado' : 'Enviamos o convite para bia@certo.test'));
+
+        $mails = $this->mailsTo('bia@certo.test');
+        $this->assertCount($also === 'o bloqueio' ? 0 : 1, $mails);
+        if ($mails->isNotEmpty()) {
+            $this->assertStringContainsString($account->name, json_encode([$mails[0]->heading, $mails[0]->lines, $mails[0]->details], JSON_UNESCAPED_UNICODE));
+        }
     }
 }

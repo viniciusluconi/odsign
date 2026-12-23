@@ -13,7 +13,7 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import HelpLinks from './HelpLinks.vue';
 import { formatDate, formatDateTime } from '@/lib/format';
-import type { ApiDocs, ApiToken } from './types';
+import { docLinks, type ApiDocs, type ApiToken } from './types';
 
 /**
  * Aba Tokens de Configurações › API: tokens pessoais (cada um age em nome de quem o criou, com o mesmo papel), criados
@@ -21,7 +21,7 @@ import type { ApiDocs, ApiToken } from './types';
  * aviso fixo (com Copiar) e revogados com confirmação (sem Desfazer: um token revogado por vazamento não pode voltar). Ao
  * lado, o endereço da API, o cabeçalho de autenticação e a ajuda.
  */
-const props = defineProps<{ tokens: ApiToken[]; newToken: string | null; apiUrl: string; docs: ApiDocs | null }>();
+const props = defineProps<{ tokens: ApiToken[]; newToken: string | null; apiUrl: string; docs: ApiDocs }>();
 const appName = computed(() => usePage().props.app.name);
 
 const createOpen = ref(false);
@@ -54,13 +54,11 @@ function revoke() {
 }
 
 const links = computed(() =>
-    props.docs
-        ? [
-              { label: 'Referência da API', href: props.docs.reference },
-              { label: 'Início rápido da API', href: props.docs.quickstart },
-              { label: 'Criar e usar um token de API', href: props.docs.token },
-          ]
-        : [],
+    docLinks([
+        { label: 'Referência da API', href: props.docs.reference },
+        { label: 'Início rápido da API', href: props.docs.quickstart },
+        { label: 'Criar e usar um token de API', href: props.docs.token },
+    ]),
 );
 const lastUse = (t: ApiToken) => (t.last_used_at ? formatDate(t.last_used_at) : 'Nunca usado');
 // Novo token: o botão fica no cabeçalho da página (Pages/Settings/Api.vue), que abre a janela por aqui.
@@ -79,35 +77,33 @@ defineExpose({ openCreate });
                     <template #icon><KeyRound :size="48" /></template>
                     <UiButton variant="secondary" @click="openCreate"><Plus :size="18" />Novo token</UiButton>
                 </UiEmptyState>
-                <div v-else class="relative overflow-x-auto">
-                    <table class="ods-table">
-                        <thead>
-                            <tr>
-                                <th>Nome</th>
-                                <th class="hidden sm:table-cell">Criado em</th>
-                                <th class="hidden sm:table-cell">Último uso</th>
-                                <th class="w-12"><span class="sr-only">Ações</span></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="t in tokens" :key="t.id">
-                                <td class="w-full max-w-0 sm:w-auto sm:max-w-none">
-                                    <div class="flex items-center gap-3">
-                                        <UiIconAvatar :icon="KeyRound" :color-index="t.id" size="md" />
-                                        <div class="min-w-0">
-                                            <p v-tooltip.truncated="t.name" class="truncate font-medium">{{ t.name }}</p>
-                                            <!-- Celular: datas abaixo do nome (as colunas ficam escondidas). -->
-                                            <p class="text-xs text-on-surface-variant sm:hidden">Criado em {{ formatDate(t.created_at, false) }} · {{ t.last_used_at ? `último uso em ${formatDateTime(t.last_used_at)}` : 'nunca usado' }}</p>
-                                        </div>
+                <table v-else class="ods-table">
+                    <thead>
+                        <tr>
+                            <th>Nome</th>
+                            <th class="hidden sm:table-cell">Criado em</th>
+                            <th class="hidden sm:table-cell">Último uso</th>
+                            <th class="w-12"><span class="sr-only">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="t in tokens" :key="t.id">
+                            <td class="w-full max-w-0">
+                                <div class="flex items-center gap-3">
+                                    <UiIconAvatar :icon="KeyRound" :color-index="t.id" size="md" />
+                                    <div class="min-w-0">
+                                        <p v-tooltip.truncated="t.name" class="truncate font-medium">{{ t.name }}</p>
+                                        <!-- Celular: datas abaixo do nome (as colunas ficam escondidas). -->
+                                        <p class="text-xs text-on-surface-variant sm:hidden">Criado em {{ formatDate(t.created_at, false) }} · {{ t.last_used_at ? `último uso em ${formatDateTime(t.last_used_at)}` : 'nunca usado' }}</p>
                                     </div>
-                                </td>
-                                <td class="hidden whitespace-nowrap sm:table-cell">{{ formatDate(t.created_at, false) }}</td>
-                                <td class="hidden whitespace-nowrap sm:table-cell" :class="{ 'text-on-surface-variant': !t.last_used_at }">{{ lastUse(t) }}</td>
-                                <td class="text-right"><UiButton size="sm" variant="ghost" :aria-label="`Revogar o token ${t.name}`" @click="askRevoke(t)">Revogar</UiButton></td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                                </div>
+                            </td>
+                            <td class="hidden whitespace-nowrap sm:table-cell">{{ formatDate(t.created_at, false) }}</td>
+                            <td class="hidden whitespace-nowrap sm:table-cell" :class="{ 'text-on-surface-variant': !t.last_used_at }">{{ lastUse(t) }}</td>
+                            <td class="text-right"><UiButton size="sm" variant="ghost" :aria-label="`Revogar o token ${t.name}`" @click="askRevoke(t)">Revogar</UiButton></td>
+                        </tr>
+                    </tbody>
+                </table>
             </UiDataTable>
         </div>
 

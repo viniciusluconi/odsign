@@ -1,5 +1,63 @@
 # Histórico de versões
 
+## [1.6.0] — 23/12/2026
+
+### Notas da revisão
+
+Junta o que foi ao ar entre 12 e 22/12/2026, sem troca de versão pelo painel (o menu e as telas novas, o Firebase na entrada, o WhatsApp
+por QR Code e os apps do celular no layout do site), e a revisão completa de 22 e 23/12/2026.
+
+### Alterações realizadas
+
+- Enviar documento sem janela e Aceite via WhatsApp com item e página próprios no menu; Preencher com IA em Preparar, no lugar de Enviar com IA
+- Situações dos envelopes, pastas e Configurações no menu lateral; Início sem os Últimos envelopes no site; ícones no peso 300 e HubSpot Sans nas telas
+- WhatsApp por QR Code (WAHA) como segundo método de conexão e texto comum com a conversa aberta na Cloud API
+- Verificação em duas etapas também pelo código no WhatsApp
+- Entrada pelo Firebase Authentication no site e nos apps, com a sessão conferida pelo servidor
+- Apps do iPhone (1.5.0) e do Android (1.4.0; a 1.4.1 leva as correções da revisão) no layout do site, com a gaveta, Meu perfil e a verificação em duas etapas
+- Rubricas na margem lateral das páginas, só em espaço em branco
+- Selfie com documento só passa com um rosto e um documento identificados, e a recusa diz o que faltou
+- O link do convite continua valendo depois de reenvio, lembrete e aviso de expiração
+- Preparar sugere contatos sem diferença de acentos e quem já recebeu envelopes
+
+### Revisão completa (22 e 23/12/2026)
+
+- Documento assinado: campos, anotações, links e imagens do arquivo enviado aparecem por inteiro no documento final, comparado página a página nos testes; o arquivo que chegou pela metade é recusado, e nenhum link, fonte ou anexo dele impede a conclusão
+- Trilha e comprovante com todas as pessoas e o nome inteiro, também com 50 pessoas e 1.000 eventos
+- Selo ICP-Brasil: a última lista de revogação vale até vencer, e a autoridade fora do ar não deixa o documento sem a assinatura
+- A conclusão do envelope e os avisos dela saem pela fila, com um processo só para o que não pode esperar
+- Situações finais nunca mudam, e nenhuma foto, desenho ou campo entra depois da assinatura
+- Assinatura: o leitor mostra o documento inteiro em qualquer aparelho, o que foi preenchido com a internet lenta chega ao documento, e a página sempre diz se a assinatura foi registrada
+- Câmera do documento e da selfie: a moldura verde é sempre foto aceita, e ninguém fica preso depois de duas recusas
+- Avisos conferidos na hora de sair, na trilha quando o canal aceita e com aviso a quem enviou quando não chegam; Lembrar e Reenviar dizem quando o canal está fora, e o push do celular é tentado de novo
+- O que a pessoa digita para assinar chama-se código em toda parte: telas, trilha, avisos, planos e API
+- Cobrança: pagamento feito sempre vale, sem cobrança em dobro nem plano perdido por falta de resposta do Asaas, e quem pagou nunca é suspenso porque o aviso não chegou
+- Excluir apaga também os dados pessoais das outras tabelas; o cadastro guarda a versão dos Termos aceita
+- Superadmin: cada membro da equipe no que é dele, e toda ação registrada sem o valor de senhas e chaves
+- Telas: nada some em 390 px nem com o maior texto, e tudo funciona pelo teclado e pelo leitor de tela
+- Preparar guarda o que foi digitado quando a sessão vence, a internet cai ou o servidor falha; listas grandes em páginas, com pesquisa; celular de outro país continua o mesmo
+- Apps: o envio repetido não cria outro envelope; na API e nos apps, o limite de 30 MB é dito antes
+- Webhooks em fila própria, com o mesmo X-Delivery em todas as tentativas: o servidor de um cliente que não responde só atrasa as entregas dele
+- Servidor: download lento não segura o site, e o log da aplicação é um arquivo por dia, apagado depois de 14
+- Limites de tentativas por minuto contados por tela: usar uma não bloqueia outra
+- Assinatura sempre da versão que está na tela da pessoa, e só pelo contato atual dela
+- Entrada: os limites contam os erros, por rede e por conta, no site e nos apps; imagens com as medidas conferidas antes de abrir; conversor de Word sem saída para a internet
+- Avisos do envelope vão a quem cuida dele na conta, e não a quem já saiu dela
+- Atendimento e central de ajuda do Libredesk desligados por configuração, com o código mantido
+- Testes num navegador de verdade e a suíte também no PHP 8.5 e no PostgreSQL 19; bibliotecas com falha conhecida atualizadas
+
+### Decisões do dono (23/12/2026)
+
+- Preparar guarda o rascunho sozinho; correção esquecida avisa no sino depois de 2 dias; lembretes automáticos só das 8h às 20h
+- Carimbo e rubricas nunca por cima do conteúdo, aviso no PDF que já tem assinatura digital, e emoji fora só no PDF
+- Quem só visualiza não recusa; baixar o PDF antes de assinar; na terceira foto recusada, a tela diz com quem falar
+- Conta sem plano em dia: só o envio para, 15 dias depois do vencimento e com aviso por e-mail; a verificação pública reconhece o documento de um envelope excluído
+- Troca de plano com aviso dos dias já pagos, plano menor no próximo vencimento, troca do cartão e da forma de pagamento e o arrependimento de 7 dias dito ao cancelar
+- Superadmin: Acessar como só consulta, estorno e contestação avisados, e o limite de um plano mostra quantas contas mudam
+- Webhook tentado por 6 horas, com aviso à conta; envio em massa pelo QR Code sem atrasar os outros; DigiCert também com a FreeTSA desligada
+- Prazos de guarda: fotos de quem não assinou, 30 dias; webhooks, 90 dias; mensagens e atividades, 1 ano; pagamentos de conta excluída, 5 anos
+- iPhone sem nenhuma menção a plano, preço ou compra; contatos ao digitar o nome nos dois apps
+
 ## [1.5.0] — 11/12/2026
 
 ### Notas da revisão

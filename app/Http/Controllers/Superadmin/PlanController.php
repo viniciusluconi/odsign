@@ -10,6 +10,7 @@ use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\Subscription;
+use App\Services\Billing\PlanLimits;
 use App\Services\FeatureManager;
 use App\Services\SignupService;
 use Database\Seeders\PlanCatalogSeeder;
@@ -45,9 +46,13 @@ class PlanController extends Controller
                 'effective' => $p->effectivePrice(),
                 // Plano gratuito de entrada: por quantos dias ele vale para a conta (null nos pagos e no Interno).
                 'free_days' => $p->freeLimited() ? $p->freeDays() : null,
+                // O Interno, da operação: só consulta.
+                'protected' => $p->name === PlanCatalogSeeder::PROTECTED,
+                // Quantas contas cada limite alcança, para dizer antes de salvar.
+                'reach' => $p->accounts_count ? PlanLimits::reach($p) : null,
             ]),
             // base: em todos os planos (FeatureManager::BASE), sem ajuste por plano.
-            'features' => Feature::where('area', 'app')->orderBy('name')->get(['key', 'name', 'default_enabled'])
+            'featureRows' => Feature::where('area', 'app')->orderBy('name')->get(['key', 'name', 'default_enabled'])
                 ->map(fn (Feature $f) => $f->only(['key', 'name', 'default_enabled']) + ['base' => FeatureManager::isBase($f->key)]),
             // Para ligar o anual ao mensal ("Mesmo plano no ciclo mensal").
             'monthlyPlans' => Plan::where('cycle', 'monthly')->orderBy('sort_order')->orderBy('price')->get(['id', 'name', 'price']),
@@ -56,7 +61,7 @@ class PlanController extends Controller
             'signup' => [
                 'plan_id' => ($id = Setting::get('signup.plan_id')) ? (int) $id : null,
                 'default_plan' => app(SignupService::class)->plan()?->name,
-                'plans' => Plan::where('active', true)->orderBy('price')->orderBy('name')->get(['id', 'name', 'price', 'cycle']),
+                'plans' => Plan::where('active', true)->where('name', '<>', PlanCatalogSeeder::PROTECTED)->orderBy('price')->orderBy('name')->get(['id', 'name', 'price', 'cycle']),
             ],
             'view' => $view,
             'counts' => [
@@ -80,7 +85,7 @@ class PlanController extends Controller
      */
     public function signupPlan(Request $request): RedirectResponse
     {
-        $data = $request->validate(['plan_id' => ['nullable', 'integer', Rule::exists('plans', 'id')->where('active', true)]], [], ['plan_id' => 'plano do cadastro']);
+        $data = $request->validate(['plan_id' => ['nullable', 'integer', Rule::exists('plans', 'id')->where('active', true)->whereNot('name', PlanCatalogSeeder::PROTECTED)]], [], ['plan_id' => 'plano do cadastro']);
         $id = $data['plan_id'] ?? null;
         Setting::put('signup.plan_id', $id ? (string) $id : null);
         $name = app(SignupService::class)->plan()?->name;
@@ -92,43 +97,39 @@ class PlanController extends Controller
     protected function validated(Request $request): array
     {
         return $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'price' => ['required', 'numeric', 'min:0'],
+            // O nome do plano da operação identifica o plano que nunca muda (PlanCatalogSeeder::PROTECTED): nenhum outro o usa.
+            'name' => ['required', 'string', 'max:100', Rule::notIn([PlanCatalogSeeder::PROTECTED])],
+            'price' => ['required', 'numeric', 'min:0', 'max:'.Plan::MAX_PRICE],
             // Desconto em % sobre o preço e dias de teste grátis (opcionais: "Tirar de venda" não manda e não apaga).
             'discount_pct' => ['sometimes', 'integer', 'min:0', 'max:99'],
             'trial_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
             'cycle' => ['required', 'in:monthly,yearly'],
-            'max_users' => ['nullable', 'integer', 'min:0'],
-            'max_envelopes_month' => ['nullable', 'integer', 'min:0'],
-            'max_whatsapp_month' => ['nullable', 'integer', 'min:0'],
-            'max_sms_month' => ['nullable', 'integer', 'min:0'],
+            ...array_fill_keys(array_keys(Plan::LIMITS), ['nullable', 'integer', 'min:0', 'max:'.Plan::MAX_LIMIT]),
             'active' => ['boolean'],
             'features' => ['nullable', 'array'],
             // Site e contratação (opcionais: quem não manda, como "Tirar de venda", não apaga os textos).
             'is_public' => ['sometimes', 'boolean'],
             'purchasable' => ['sometimes', 'boolean'],
-            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:65000'],
+            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:32000'],
             'badge' => ['sometimes', 'nullable', 'string', 'max:40'],
             'description' => ['sometimes', 'nullable', 'string', 'max:200'],
             'benefits' => ['sometimes', 'nullable', 'array', 'max:8'],
             'benefits.*' => ['nullable', 'string', 'max:120'],
             'cta_label' => ['sometimes', 'nullable', 'string', 'max:40'],
             'monthly_plan_id' => ['sometimes', 'nullable', 'integer', 'exists:plans,id'],
-        ], [], ['benefits.*' => 'destaque', 'monthly_plan_id' => 'plano mensal correspondente', 'cta_label' => 'texto do botão', 'badge' => 'selo', 'discount_pct' => 'desconto', 'trial_days' => 'teste grátis']);
+        ], ['name.not_in' => 'Este nome é o do plano da operação. Escolha outro.'], Plan::LIMITS + ['sort_order' => 'ordem', 'benefits.*' => 'destaque', 'monthly_plan_id' => 'plano mensal correspondente', 'cta_label' => 'texto do botão', 'badge' => 'selo', 'discount_pct' => 'desconto', 'trial_days' => 'teste grátis']);
     }
 
     /**
      * Plano gratuito não tem desconto. Nele, os dias são a duração (o plano de entrada do cadastro vale esses dias, uma vez
-     * por conta): de 1 a 365. O Interno, da operação, fica de fora.
+     * por conta): de 1 a 365.
      */
     protected function pricingFields(array $data, ?Plan $plan = null): array
     {
-        $name = $data['name'] ?? $plan?->name;
         if ((float) ($data['price'] ?? $plan?->price ?? 0) <= 0) {
             $errors = array_filter([
                 'discount_pct' => (int) ($data['discount_pct'] ?? 0) > 0 ? 'Plano gratuito não tem desconto.' : null,
-                'trial_days' => array_key_exists('trial_days', $data) && (int) $data['trial_days'] < 1 && $name !== PlanCatalogSeeder::PROTECTED
-                    ? 'Informe por quantos dias o plano gratuito vale (de 1 a 365).' : null,
+                'trial_days' => array_key_exists('trial_days', $data) && (int) $data['trial_days'] < 1 ? 'Informe por quantos dias o plano gratuito vale (de 1 a 365).' : null,
             ]);
             if ($errors) {
                 throw ValidationException::withMessages($errors);
@@ -179,13 +180,37 @@ class PlanController extends Controller
         return back()->with('success', 'Plano criado.');
     }
 
+    /**
+     * As novas contas do cadastro (site, apps e aplicativos conectados) nascem neste plano, o escolhido ou, sem escolha, o
+     * gratuito à venda: sem outro no lugar, ele não sai de venda, não é excluído e, sem escolha, não vira pago.
+     */
+    protected function signupRefusal(Plan $plan, string $before): ?string
+    {
+        $signup = (int) Setting::get('signup.plan_id') === $plan->id || app(SignupService::class)->plan()?->is($plan);
+
+        return $signup ? "O plano {$plan->name} é o das novas contas do cadastro: escolha outro antes de {$before}." : null;
+    }
+
     public function update(Request $request, Plan $plan, FeatureManager $fm)
     {
+        if ($plan->name === PlanCatalogSeeder::PROTECTED) {
+            return back()->with('error', 'O plano Interno é só para consulta.');
+        }
         $data = $this->pricingFields($this->siteFields($this->validated($request), $plan), $plan);
+        $refusal = match (true) {
+            $plan->active && ! ($data['active'] ?? true) => ['active' => $this->signupRefusal($plan, 'tirá-lo de venda')],
+            (float) $plan->price <= 0 && (float) $data['price'] > 0 && ! Setting::get('signup.plan_id') => ['price' => $this->signupRefusal($plan, 'torná-lo pago')],
+            default => [],
+        };
+        if ($refusal = array_filter($refusal)) {
+            return back()->withErrors($refusal)->with('error', reset($refusal));
+        }
+        $before = $plan->only(array_keys(Plan::LIMITS));
         $plan->update(collect($data)->except('features')->all());
+        $kept = PlanLimits::lowered($plan, $before);
         $this->syncFeatures($plan, $data['features'] ?? [], $fm);
 
-        return back()->with('success', 'Plano atualizado.');
+        return back()->with('success', 'Plano atualizado.'.($kept ? ' O limite menor vale a partir da renovação para '.($kept === 1 ? '1 conta que já paga.' : "{$kept} contas que já pagam.") : ''));
     }
 
     /**
@@ -196,13 +221,14 @@ class PlanController extends Controller
     {
         abort_if($plan->name === PlanCatalogSeeder::PROTECTED, 422, 'O plano Interno não pode ser excluído.');
         $accounts = $plan->accounts()->count();
-        if ($accounts || Subscription::where('plan_id', $plan->id)->whereIn('status', ['active', 'pending', 'overdue', 'trial'])->exists()) {
+        $live = Subscription::whereIn('status', ['active', 'pending', 'overdue', 'trial'])->where(fn ($q) => $q->where('plan_id', $plan->id)->orWhere('next_plan_id', $plan->id));
+        if ($accounts || $live->exists()) {
             return back()->with('error', $accounts
                 ? "O plano {$plan->name} está em {$accounts} conta(s): mude as contas de plano ou desative o plano."
                 : "O plano {$plan->name} tem assinaturas em vigor: desative o plano em vez de excluí-lo.");
         }
-        if ((int) Setting::get('signup.plan_id') === $plan->id) {
-            return back()->with('error', "O plano {$plan->name} é o das novas contas do cadastro: escolha outro antes de excluí-lo.");
+        if ($refusal = $this->signupRefusal($plan, 'excluí-lo')) {
+            return back()->with('error', $refusal);
         }
         $plan->delete();
 

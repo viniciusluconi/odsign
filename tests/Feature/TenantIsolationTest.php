@@ -10,6 +10,7 @@ use App\Models\Folder;
 use App\Models\IdentityDocument;
 use App\Models\OauthClient;
 use App\Models\OauthConnection;
+use App\Models\Recipient;
 use App\Models\RecipientAttachment;
 use App\Models\User;
 use App\Models\Webhook;
@@ -20,6 +21,7 @@ use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\TestCase;
 
 /**
@@ -27,7 +29,7 @@ use Tests\TestCase;
  * envio em massa, webhook, token, aplicativo conectado, usuário, documento, destinatário, documento pessoal e documento
  * enviado) responde 404 ou 403 quando o registro é de outra conta, inclusive com o envelope da própria conta e o
  * registro filho da outra. Rota nova com registro na URL entra aqui sozinha; parâmetro novo faz o teste falhar até ser
- * incluído em records().
+ * incluído em records(). E quem não tem conta (Superadmin da plataforma) não acha nada de conta nenhuma em tela alguma.
  */
 class TenantIsolationTest extends TestCase
 {
@@ -85,6 +87,58 @@ class TenantIsolationTest extends TestCase
         Tenant::clear();
         $this->assertNotNull(Envelope::withoutGlobalScopes()->find($other['envelope'])?->subject);
         $this->assertSame('active', User::find($other['user'])->status);
+    }
+
+    public function test_who_has_no_account_finds_nothing_of_any_account(): void
+    {
+        $this->withoutMiddleware([ThrottleRequests::class, ThrottleRequestsWithRedis::class]);
+        $owner = User::factory()->create(['email' => 'dono@conta.test']);
+        $other = $this->records($owner);
+        $team = User::factory()->superadmin()->create(['account_id' => null, 'email' => 'equipe@plataforma.test']);
+        $colleague = User::factory()->superadmin()->create(['account_id' => null, 'email' => 'colega@plataforma.test']);
+        // O envelope da conta espera a assinatura de quem não tem conta: ela abre pelo link do convite, não pelas telas.
+        Envelope::withoutGlobalScopes()->whereKey($other['envelope'])->update(['status' => 'sent', 'sent_at' => now()]);
+        Recipient::whereKey($other['recipient'])->update(['status' => 'sent', 'email' => $team->email]);
+        $secrets = ['Contrato da conta '.$owner->account_id, 'Contato '.$owner->id, 'Pasta '.$owner->id, $owner->email, $colleague->email];
+
+        $checked = 0;
+        foreach (Route::getRoutes() as $route) {
+            $name = (string) $route->getName();
+            if (! in_array('auth', $route->gatherMiddleware(), true) || Str::startsWith($name, ['superadmin.', 'dev.', 'logout'])) {
+                continue;
+            }
+            $records = $this->bindsRecords($route);
+            // Os usuários sem conta também não se administram entre si em Configurações › Usuários.
+            $params = collect($route->parameterNames())->mapWithKeys(fn ($p) => [$p => $p === 'user' ? $colleague->id : $other[$p]])->all();
+            foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+                if ($name === 'avatar.show' || (! $records && $method !== 'GET')) {
+                    continue; // a foto dos usuários aparece no Superadmin
+                }
+                $response = $this->actingAs($team->fresh())->call($method, route($name, $params), ['q' => 'conta', 'date' => 'all'], [], [], ['HTTP_ACCEPT' => 'application/json']);
+                $label = "{$method} {$route->uri()} ({$name})";
+                if ($records) {
+                    $this->assertContains($response->getStatusCode(), [403, 404], $label);
+                }
+                $this->assertLessThan(500, $response->getStatusCode(), $label);
+                $content = $response->baseResponse instanceof StreamedResponse ? $response->streamedContent() : (string) $response->getContent();
+                foreach ($secrets as $secret) {
+                    $this->assertStringNotContainsString($secret, $content, $label);
+                }
+                $checked++;
+            }
+        }
+        $this->assertGreaterThan(70, $checked, 'a varredura passou pelas rotas');
+
+        foreach (['envelopes.index', 'envelopes.export', 'reports.index', 'reports.export', 'settings.users', 'settings.account'] as $name) {
+            $this->get(route($name))->assertForbidden();
+        }
+        $this->post(route('envelopes.store'))->assertForbidden();
+        $this->post(route('folders.store'), ['name' => 'Sem conta'])->assertForbidden();
+        $this->get(route('home'))->assertInertia(fn ($p) => $p->where('tasks', [])->where('overview.completed', 0));
+        $this->getJson(route('search', ['q' => 'Contrato']))->assertExactJson(['envelopes' => [], 'templates' => [], 'contacts' => []]);
+
+        $this->assertSame('sent', Envelope::withoutGlobalScopes()->find($other['envelope'])->status);
+        $this->assertModelExists($colleague);
     }
 
     /** A rota recebe algum registro do banco (route model binding)? */

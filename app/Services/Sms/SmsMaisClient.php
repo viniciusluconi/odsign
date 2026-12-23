@@ -126,7 +126,7 @@ class SmsMaisClient implements SmsProvider
         if (! $res->successful()) {
             $status = $res->status();
 
-            throw new SmsException(self::NAME.': '.$this->hide($this->errorMessage($res)), $status, SmsException::outcomeFor($status), SmsException::pauseFor($status));
+            throw new SmsException(self::NAME.': '.$this->hide($this->errorMessage($res)), $status, SmsException::outcomeFor($status), SmsException::pauseFor($status), self::errorCode($res) ?: null);
         }
 
         return $res->json();
@@ -143,16 +143,20 @@ class SmsMaisClient implements SmsProvider
         return is_array($item) ? $item : null;
     }
 
+    /** Código do erro na resposta (invalid_number, insufficient_balance...); vazio quando ela não traz. */
+    protected static function errorCode(Response $res): string
+    {
+        $item = self::first($res->json()) ?? [];
+        $code = collect(['error', 'status'])->map(fn ($k) => $item[$k] ?? null)->first(fn ($v) => is_string($v) && $v !== '');
+
+        return strtolower((string) $code);
+    }
+
     protected function errorMessage(Response $res): string
     {
         $item = self::first($res->json()) ?? [];
-        $code = '';
+        $code = self::errorCode($res);
         $parts = [];
-        foreach (['error', 'status'] as $k) {
-            if (is_string($item[$k] ?? null) && $item[$k] !== '') {
-                $code = $code ?: strtolower($item[$k]);
-            }
-        }
         if ($code !== '') {
             $parts[] = self::ERRORS[$code] ?? $code;
         }
@@ -208,7 +212,7 @@ class SmsMaisClient implements SmsProvider
         if ($status !== null && in_array($status, self::NOT_SENT, true)) {
             $why = self::ERRORS[$status].(is_string($item['message'] ?? null) && $item['message'] !== '' ? ' ('.$this->hide($item['message']).')' : '');
 
-            throw new SmsException(self::NAME.': '.$why, 200, in_array($status, ['busy', 'error'], true) ? SmsException::UNAVAILABLE : SmsException::REJECTED);
+            throw new SmsException(self::NAME.': '.$why, 200, in_array($status, ['busy', 'error'], true) ? SmsException::UNAVAILABLE : SmsException::REJECTED, reason: $status);
         }
         $id = $item['id'] ?? null;
         if (! is_array($item) || ($status === null && ! is_scalar($id) && ($item['sucesso'] ?? $item['success'] ?? null) !== true)) {

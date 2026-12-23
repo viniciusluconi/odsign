@@ -32,7 +32,7 @@
     .ods-frame--focus { width: min(calc(100% - 2rem), calc(100dvh * 4 / 3)); }
 
     /* ------------------------------------------------------------------ menu lateral (navigation drawer) */
-    /* O menu do Firebase: 0 8px, itens de 38 px (6px 14px, raio 16, ícone de 20 a 16 px do texto 14/20 500) com 1 px entre
+    /* O menu do Firebase: 0 8px, itens de 36 px em pílula (4px 14px, ícone de 24 a 8 px do texto 14/20 400) com 1 px entre
        eles; hover e página atual em on-surface a 4%, a atual com o texto e o ícone em on-surface. O grupo (UiNavGroup) tem
        o `chevron_right` à direita e abre o submenu ao lado do menu. */
     .ods-nav {
@@ -96,7 +96,7 @@
     .ods-nav-chevron { margin-left: auto; margin-right: -.375rem; transition: transform var(--motion-standard); }
     .ods-nav-dot { position: absolute; top: .25rem; left: calc(50% + .375rem); width: .375rem; height: .375rem; border-radius: 50%; background: var(--destructive); }
     /* Submenu do grupo, o do Firebase: encostado ao menu, 236 px, raio 16, surface, elevação 1, 12px 4px e os mesmos itens
-       de 38 px a 2 px um do outro. O topo vem do UiNavGroup, que o mantém dentro da janela. */
+       de 36 px a 2 px um do outro. O topo vem do UiNavGroup, que o mantém dentro da janela. */
     .ods-nav-flyout {
         position: fixed;
         left: var(--nav-now);
@@ -115,6 +115,10 @@
     .ods-nav-flyout > * { flex: none; }
     /* Na gaveta do celular, os subitens abrem na própria lista, com o texto na coluna do rótulo do grupo. */
     .ods-subnav { display: grid; gap: 1px; padding: 1px 0 .25rem 2rem; }
+    /* Pastas: quando são muitas, a lista delas rola sozinha, com ao menos cinco à vista e o que sobra da altura da janela
+       depois dos outros itens (47rem). No painel ao lado, quem rola é o painel. */
+    .ods-nav-folders { display: grid; max-height: max(13.25rem, 100dvh - 47rem); gap: 1px; overflow-y: auto; }
+    .ods-nav-flyout > .ods-nav-folders { max-height: none; gap: .125rem; overflow: visible; }
     .ods-subnav-action, .ods-nav-item.ods-subnav-action:hover { color: var(--accent-600); }
     .ods-rail-footer { flex: none; padding: .5rem 0; border-top: 1px solid var(--outline-variant); }
     /* Plano da conta no pé do menu, o do Firebase: o nome 14/20 500, o limite do mês 12/16 e Alterar à direita. */
@@ -145,7 +149,7 @@
     /* Recolhido (68 px): só os ícones, centrados nos itens de 52 × 38. */
     .ods-workspace--mini .ods-nav-brand { justify-content: center; padding: .75rem 0 0; }
     .ods-workspace--mini .ods-rail-send { display: flex; justify-content: center; padding-inline: 0; }
-    .ods-workspace--mini .ods-nav-item:not(.ods-nav-flyout > *) { justify-content: center; padding-inline: 0; }
+    .ods-workspace--mini .ods-nav-item:not(.ods-nav-flyout *) { justify-content: center; padding-inline: 0; }
     .ods-workspace--mini .ods-nav-collapse { justify-content: center; }
 
     /* ------------------------------------------------------------------ barra superior (top app bar) */
@@ -159,9 +163,10 @@
         min-height: var(--topbar-h);
         padding: .25rem var(--page-gutter) .25rem calc(var(--page-gutter) - .75rem);
         background: var(--canvas);
+        container: topo / inline-size;
     }
     /* Seletor da conta, com o texto na margem da página e, com o mouse, só a cor do texto (08/12/2026): 14/20 500 e o `arrow_drop_down` de 24. */
-    .ods-context { flex: none; min-width: 0; max-width: 18rem; }
+    .ods-context { flex: 0 1 auto; min-width: 6rem; max-width: 18rem; }
     .ods-context-trigger {
         display: inline-flex;
         max-width: 100%;
@@ -175,8 +180,8 @@
     }
     .ods-context-trigger > svg { flex: none; }
     .ods-context-trigger:is(:hover, [aria-expanded='true']) { color: var(--on-surface-variant); }
-    /* Busca do topo: a pílula de 40 px em surface-container-high. */
-    .ods-topbar-search { flex: 1 1 auto; min-width: 0; max-width: 45rem; }
+    /* Busca do topo: a pílula de 40 px em surface-container-high. Numa janela estreita, o nome da conta encolhe antes dela. */
+    .ods-topbar-search { flex: 1 1 13.5rem; min-width: 13.5rem; max-width: 45rem; }
     .ods-topbar-search .ods-search-icon { right: 1rem; }
     .ods-topbar-search .ods-search-input { min-height: 2.5rem; padding: 0 3rem 0 1.25rem; border-radius: var(--shape-full); background: var(--surface-container-high); }
     .ods-topbar-search .ods-search-input:focus { background: var(--surface); }
@@ -187,8 +192,11 @@
     .ods-topbar-logo { display: inline-flex; flex: 0 1 auto; min-width: 1.5rem; align-items: center; min-height: 2.5rem; }
     .ods-topbar-logo :is(span, img) { min-width: 0; max-width: 100%; }
     .ods-topbar-actions { display: flex; flex: none; align-items: center; gap: .25rem; margin-left: auto; }
-    /* Indique e ganhe (tonal, 12/12/2026) com 8 px a mais antes dos botões de ícone. */
+    /* Indique e ganhe (tonal, 12/12/2026) com 8 px a mais antes dos botões de ícone; sem espaço na barra, só o ícone. */
     .ods-topbar-actions > .ods-button { margin-right: .5rem; }
+    @container topo (max-width: 44rem) {
+        .ods-topbar-actions > .ods-button { justify-content: flex-start; width: var(--icon-button); padding-inline: calc((var(--icon-button) - 18px) / 2); gap: 1rem; overflow: hidden; }
+    }
 
     /* Perfil: avatar de 32 no botão redondo de 40. */
     .ods-profile-trigger { display: inline-grid; flex: none; place-items: center; width: var(--icon-button); height: var(--icon-button); border-radius: var(--shape-full); }
@@ -306,6 +314,7 @@
         font: var(--type-body-medium);
         text-align: center;
     }
+    .ods-impersonation > span { min-width: 0; }
 
     /* ------------------------------------------------------------------ fluxo em tela cheia (Preparar) */
     .ods-focus { display: flex; min-height: 100dvh; flex-direction: column; }
@@ -342,9 +351,11 @@
     .ods-home-links { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
     .ods-home-links-title { display: flex; align-items: center; gap: .5rem; color: var(--on-surface); font: var(--type-title-large); }
     .ods-home-links-title > svg { flex: none; }
-    .ods-home-links-list { display: grid; gap: .5rem; }
+    .ods-home-links-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
     .ods-home-link { align-items: center; font: var(--type-title-small); font-weight: 600; }
-    .ods-home-link-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ods-home-link-text { flex: 1; min-width: 0; }
+    /* Primeiros passos: com o texto maior no celular, o do botão quebra. */
+    .ods-home-side .ods-button { white-space: normal; }
     .ods-home-link-value { flex: none; padding-right: .25rem; font-variant-numeric: tabular-nums; }
 
     /* Página de apresentação de uma forma de envio (Aceite via WhatsApp, 12/12/2026): no cartão, o texto à esquerda (título
@@ -543,8 +554,8 @@
         .ods-shell { display: block; }
         .ods-main { min-height: 100dvh; }
         .ods-topbar { gap: .25rem; padding: .25rem; }
-        .ods-context { max-width: min(12rem, 40vw); }
-        .ods-topbar-search { display: none; }
+        .ods-context { min-width: 0; max-width: min(12rem, 40vw); }
+        .ods-topbar-search { display: none; min-width: 0; }
         .ods-topbar-search[data-open='true'] { position: absolute; top: 100%; right: 0; left: 0; display: block; max-width: none; padding: .5rem 1rem; background: var(--canvas); box-shadow: var(--elevation-1); }
         /* Gaveta modal do M3: até 360 px, cantos de 16 do lado de dentro, fundo escurecido atrás. */
         .ods-nav {
@@ -558,11 +569,17 @@
             transform: translateX(-105%);
             visibility: hidden;
             transition: transform var(--motion-emphasized), visibility 0s linear .4s;
+            overflow-y: auto;
+            overscroll-behavior: contain;
         }
+        /* A gaveta inteira rola, com o logotipo e o Fechar no topo: com Configurações aberta ou a tela baixa, a lista, o plano e
+           a aparência continuam ao alcance do dedo. */
+        .ods-nav-brand { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+        .ods-rail-nav { flex: 1 0 auto; overflow: visible; }
         .ods-nav[data-open='true'] { transform: none; visibility: visible; transition: transform var(--motion-emphasized), visibility 0s; }
         .ods-nav-scrim { position: fixed; inset: 0; z-index: calc(var(--z-drawer) - 1); background: var(--scrim); }
         .ods-nav-item { min-height: 3.5rem; padding-inline: 1rem; border-radius: var(--shape-full); }
-        .ods-subnav > .ods-nav-item { min-height: 3rem; }
+        .ods-subnav .ods-nav-item { min-height: 3rem; }
     }
     @media (max-width: 639px) {
         /* Nos blocos de duas colunas do celular (Relatórios), 16 px de respiro. */

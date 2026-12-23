@@ -6,7 +6,8 @@ namespace App\Support;
  * Proteção contra SSRF para URLs de saída cadastradas pelos clientes (webhooks): só http/https, sem usuário/senha
  * na URL e com host que resolve apenas para IPs públicos (bloqueia localhost, redes privadas, link-local e
  * metadados de nuvem como 169.254.169.254, CGNAT, faixas reservadas e de documentação, IPv6 local e mapeado).
- * A entrega fixa a conexão no IP conferido (CURLOPT_RESOLVE), para o DNS não trocar o destino depois da checagem.
+ * A entrega fixa a conexão no IP conferido (CURLOPT_RESOLVE), para o DNS não trocar o destino depois da checagem. O endereço
+ * é escrito de um jeito só (normalize) para ser guardado, conferido, fixado e chamado: assim, todos leem o mesmo destino.
  */
 class OutboundUrl
 {
@@ -30,6 +31,29 @@ class OutboundUrl
     }
 
     /**
+     * A URL com o esquema e o host em minúsculas, sem o ponto final do domínio e sem o trecho depois de #.
+     *
+     * @throws \InvalidArgumentException não é uma URL http ou https comum
+     */
+    public static function normalize(string $url): string
+    {
+        $parts = parse_url(trim($url));
+        $scheme = is_array($parts) ? strtolower((string) ($parts['scheme'] ?? '')) : '';
+        if (! in_array($scheme, ['http', 'https'], true) || empty($parts['host']) || ($parts['port'] ?? null) === 0) {
+            throw new \InvalidArgumentException('Use uma URL http ou https.');
+        }
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            throw new \InvalidArgumentException('Não inclua usuário e senha na URL.');
+        }
+        $host = rtrim(strtolower($parts['host']), '.');
+        if (! preg_match('/^(\[[0-9a-f:.]+\]|[a-z0-9_-]+(\.[a-z0-9_-]+)*)$/D', $host)) {
+            throw new \InvalidArgumentException('Não foi possível localizar o servidor da URL.');
+        }
+
+        return "{$scheme}://{$host}".(isset($parts['port']) ? ":{$parts['port']}" : '').($parts['path'] ?? '').(isset($parts['query']) ? "?{$parts['query']}" : '');
+    }
+
+    /**
      * IPs (todos públicos) do host da URL.
      *
      * @return array<int, string>
@@ -39,14 +63,7 @@ class OutboundUrl
      */
     public static function check(string $url): array
     {
-        $parts = parse_url($url);
-        if (! is_array($parts) || ! in_array(strtolower((string) ($parts['scheme'] ?? '')), ['http', 'https'], true) || empty($parts['host'])) {
-            throw new \InvalidArgumentException('Use uma URL http ou https.');
-        }
-        if (isset($parts['user']) || isset($parts['pass'])) {
-            throw new \InvalidArgumentException('Não inclua usuário e senha na URL.');
-        }
-        $host = strtolower(rtrim(trim((string) $parts['host'], '[]'), '.'));
+        $host = trim((string) parse_url(self::normalize($url), PHP_URL_HOST), '[]');
         if ($host === 'localhost' || str_ends_with($host, '.localhost')) {
             throw new \InvalidArgumentException('A URL aponta para um endereço interno ou reservado.');
         }
@@ -66,12 +83,8 @@ class OutboundUrl
     /** @return array<int, string> */
     public static function resolve(string $host): array
     {
-        $host = rtrim(trim($host, '[]'), '.');
         if (filter_var($host, FILTER_VALIDATE_IP)) {
             return [$host];
-        }
-        if ($host === '') {
-            return [];
         }
         if (static::$resolver) {
             return array_values(array_filter((static::$resolver)($host), 'is_string'));
@@ -93,7 +106,15 @@ class OutboundUrl
             $ip = substr($ip, 7);
         }
 
-        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE | FILTER_FLAG_GLOBAL_RANGE) !== false;
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE | FILTER_FLAG_GLOBAL_RANGE) === false) {
+            return false;
+        }
+        $bytes = (string) inet_pton($ip);
+
+        // O que o filtro do PHP deixa passar: o multicast e, no IPv6, tudo o que não é endereço da internet (2000::/3), como as
+        // faixas que levam um IPv4 dentro (::/96, 64:ff9b::/96), e o bloco de documentação 3fff::/20.
+        return strlen($bytes) === 4 ? ord($bytes[0]) < 224 && ! str_starts_with($ip, '192.88.99.')
+            : (ord($bytes[0]) & 0xE0) === 0x20 && ! str_starts_with(bin2hex($bytes), '3fff0');
     }
 
     /**
@@ -104,12 +125,12 @@ class OutboundUrl
      */
     public static function pinOptions(string $url, array $ips): array
     {
-        $parts = parse_url($url);
-        $host = rtrim((string) ($parts['host'] ?? ''), '.');
-        if (! $ips || $host === '' || filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) || ! defined('CURLOPT_RESOLVE')) {
+        $parts = (array) parse_url(self::normalize($url));
+        $host = (string) $parts['host'];
+        if (! $ips || filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) || ! defined('CURLOPT_RESOLVE')) {
             return [];
         }
-        $port = (int) ($parts['port'] ?? (strtolower((string) ($parts['scheme'] ?? '')) === 'https' ? 443 : 80));
+        $port = (int) ($parts['port'] ?? ($parts['scheme'] === 'https' ? 443 : 80));
         $ip = str_contains($ips[0], ':') ? '['.$ips[0].']' : $ips[0];
 
         return ['curl' => [CURLOPT_RESOLVE => ["{$host}:{$port}:{$ip}"]]];

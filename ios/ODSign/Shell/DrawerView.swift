@@ -2,9 +2,8 @@ import ODSignCore
 import SwiftUI
 
 /// O menu lateral do web como gaveta, no estilo do app do Claude (docs/modulos/app-menu-e-configuracoes.md): o logotipo,
-/// Enviar documento, Início, Envelopes (com as situações e as pastas na própria lista), Aceite via WhatsApp, Plano e
-/// cobrança (só o administrador, na página do site), Modelos, Contatos e Relatórios (fora do plano, com o cadeado e o
-/// nome do plano) e, no pé, Configurações e a conta. Cada escolha fecha a gaveta primeiro e só depois troca a página.
+/// Enviar documento, Início, Envelopes (com as situações e as pastas na própria lista), Aceite via WhatsApp,
+/// Modelos, Contatos e Relatórios (com o cadeado no que a conta não tem) e, no pé, Configurações e a conta. Cada escolha fecha a gaveta primeiro e só depois troca a página.
 struct DrawerView: View {
     @Environment(AppModel.self) private var app
     @State private var envelopesExpanded = false
@@ -44,22 +43,17 @@ struct DrawerView: View {
                             .transition(.opacity)
                     }
                     if let me = app.me, me.showsWhatsAppSigning, let item = me.features?.whatsappSigning {
-                        DrawerItem("Aceite via WhatsApp", symbol: "brand-whatsapp", selected: app.destination == .whatsapp, locked: item.available ? nil : item.locked, identifier: "nav-whatsapp") {
-                            if let plan = item.locked, !item.available {
-                                app.explainLocked("O aceite via WhatsApp faz parte do plano \(plan).")
+                        DrawerItem("Aceite via WhatsApp", symbol: "brand-whatsapp", selected: app.destination == .whatsapp, locked: item.isLocked, identifier: "nav-whatsapp") {
+                            if item.isLocked {
+                                app.explainLocked("Aceite via WhatsApp")
                             } else {
                                 app.fromDrawer { app.navigate(to: .whatsapp) }
                             }
                         }
                     }
-                    if app.me?.links.plan != nil {
-                        DrawerItem("Plano e cobrança", symbol: "creditcard", selected: false, external: true, identifier: "nav-plan") {
-                            app.fromDrawer { app.openPlan() }
-                        }
-                    }
-                    feature("Modelos", symbol: "doc.on.doc", state: app.me?.features?.templates, destination: .templates, explanation: "Os modelos fazem", identifier: "nav-templates")
-                    feature("Contatos", symbol: "person.2", state: app.me?.features?.contacts, destination: .contacts, explanation: "Os contatos fazem", identifier: "nav-contacts")
-                    feature("Relatórios", symbol: "chart.bar", state: app.me?.features?.reports, destination: .reports, explanation: "Os relatórios fazem", identifier: "nav-reports")
+                    feature("Modelos", symbol: "doc.on.doc", state: app.me?.features?.templates, destination: .templates, identifier: "nav-templates")
+                    feature("Contatos", symbol: "person.2", state: app.me?.features?.contacts, destination: .contacts, identifier: "nav-contacts")
+                    feature("Relatórios", symbol: "chart.bar", state: app.me?.features?.reports, destination: .reports, identifier: "nav-reports")
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 16)
@@ -101,14 +95,13 @@ struct DrawerView: View {
         }
     }
 
-    /// Modelos, Contatos e Relatórios: disponível abre a página; fora do plano, o cadeado com o nome do plano e o toque
-    /// explica; sem a funcionalidade, o item não aparece.
+    /// Modelos, Contatos e Relatórios: disponível abre a página; com o cadeado, o toque explica; sem a funcionalidade, o item não aparece.
     @ViewBuilder
-    private func feature(_ title: String, symbol: String, state: FeatureState?, destination: AppDestination, explanation: String, identifier: String) -> some View {
+    private func feature(_ title: String, symbol: String, state: FeatureState?, destination: AppDestination, identifier: String) -> some View {
         if let state, state.isListed {
-            DrawerItem(title, symbol: symbol, selected: app.destination == destination, locked: state.available ? nil : state.locked, identifier: identifier) {
-                if let plan = state.locked, !state.available {
-                    app.explainLocked("\(explanation) parte do plano \(plan).")
+            DrawerItem(title, symbol: symbol, selected: app.destination == destination, locked: state.isLocked, identifier: identifier) {
+                if state.isLocked {
+                    app.explainLocked(title)
                 } else {
                     app.fromDrawer { app.navigate(to: destination) }
                 }
@@ -156,8 +149,8 @@ struct DrawerView: View {
     }
 }
 
-/// Item da gaveta: pílula de 48, ícone de 24 a 12 do texto 14/20; o da página atual no contêiner do primary. Fora do
-/// plano, o cadeado e o nome do plano à direita; o que abre fora do app, o ↗.
+/// Item da gaveta: pílula de 48, ícone de 24 a 12 do texto 14/20; o da página atual no contêiner do primary. O que
+/// a conta não tem leva o cadeado à direita.
 struct DrawerItem: View {
     let title: String
     var symbol: String?
@@ -165,12 +158,11 @@ struct DrawerItem: View {
     let selected: Bool
     var chevron: String?
     var indented = false
-    var locked: String?
-    var external = false
+    var locked = false
     var identifier: String
     let action: () -> Void
 
-    init(_ title: String, symbol: String? = nil, count: Int? = nil, selected: Bool, chevron: String? = nil, indented: Bool = false, locked: String? = nil, external: Bool = false, identifier: String, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String? = nil, count: Int? = nil, selected: Bool, chevron: String? = nil, indented: Bool = false, locked: Bool = false, identifier: String, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.count = count
@@ -178,7 +170,6 @@ struct DrawerItem: View {
         self.chevron = chevron
         self.indented = indented
         self.locked = locked
-        self.external = external
         self.identifier = identifier
         self.action = action
     }
@@ -197,16 +188,11 @@ struct DrawerItem: View {
                     .foregroundStyle(selected ? Theme.onPrimaryContainer : Theme.onSurface)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let locked {
-                    HStack(spacing: 4) {
-                        Image(systemName: "lock")
-                            .font(.system(size: 12, weight: .medium))
-                        Text(locked)
-                            .lineLimit(1)
-                    }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.onSurfaceVariant)
-                    .accessibilityHidden(true)
+                if locked {
+                    Image(systemName: "lock")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .accessibilityHidden(true)
                 } else if let count, count > 0 {
                     Text("\(count)")
                         .font(.caption.weight(.medium))
@@ -215,11 +201,6 @@ struct DrawerItem: View {
                 }
                 if let chevron {
                     Image(systemName: chevron)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.onSurfaceVariant)
-                        .accessibilityHidden(true)
-                } else if external {
-                    Image(systemName: "arrow.up.forward")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.onSurfaceVariant)
                         .accessibilityHidden(true)
@@ -233,14 +214,13 @@ struct DrawerItem: View {
         }
         .buttonStyle(DrawerItemStyle())
         .accessibilityLabel(accessibilityText)
-        .accessibilityHint(external ? "Abre a página do site" : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
 
     private var accessibilityText: String {
-        if let locked {
-            return "\(title), disponível no plano \(locked)"
+        if locked {
+            return "\(title), não disponível para esta conta"
         }
         if let count, count > 0 {
             return "\(title), \(count)"

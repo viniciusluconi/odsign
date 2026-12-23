@@ -4,8 +4,9 @@ Carimbo do tempo **independente da ICP-Brasil** sobre o PDF final de cada envelo
 (tipo `freetsa`), sem credenciais: Superadmin › Integrações › FreeTSA › ativar.
 
 ## Reserva: DigiCert (07/12/2026)
-Integração `digicert` (Superadmin › Integrações › DigiCert), sem credenciais e desligada até o Superadmin ligar. Com ela e
-a FreeTSA ligadas, qualquer falha da FreeTSA (fora do ar, recusa ou resposta que não confere) leva o pedido à DigiCert na
+Integração `digicert` (Superadmin › Integrações › DigiCert), sem credenciais, ligada na produção em 22/12/2026. Com ela
+ligada e a FreeTSA desligada, o carimbo sai direto por ela (23/12/2026): há carimbo com ao menos uma das duas ligada
+(`TimestampService::enabled`). Com as duas ligadas, qualquer falha da FreeTSA (fora do ar, recusa ou resposta que não confere) leva o pedido à DigiCert na
 mesma tentativa (`TimestampService::stamp`). Com as duas falhando, a prova segue pendente com os dois motivos.
 - `POST http://timestamp.digicert.com`: o servidor público só atende por HTTP. Só o SHA-256 e o nonce trafegam, e a
   resposta passa pelas mesmas conferências, até a raiz DigiCert Trusted Root G4 (`resources/certs/digicert/cacert.pem`,
@@ -17,6 +18,10 @@ mesma tentativa (`TimestampService::stamp`). Com as duas falhando, a prova segue
 - A DigiCert não publica limite, garantia nem condição de uso desse servidor para quem não é cliente: serve de reserva,
   no máximo 1 requisição por segundo. A Política de privacidade e o Acordo de
   tratamento de dados citam a DigiCert desde a 2.14 (08/12/2026); os Termos de uso (9.2) ainda citam só a FreeTSA.
+
+## Integração desligada com provas na fila (22/12/2026)
+Desligar a FreeTSA, a DigiCert ou o selo não reprova o que está na fila: a prova espera e sai quando religarem, dentro do prazo
+das tentativas. Só o selo sem certificado (removido) falha na hora, com o motivo.
 
 ## Fluxo
 1. `CompletionService` grava o contrato final em `envelopes/{conta}/{envelope}/final-{sha256[0..16]}.pdf` (caminho

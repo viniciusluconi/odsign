@@ -151,11 +151,17 @@ function reloadAll(): void {
     feeds.forEach((load) => void load());
 }
 
-/** Ação do "Desfazer" do toast: devolve o estado anterior e recarrega as listas. */
-function undo(action: Action, ids: number[]): void {
-    send(action, { ids })
-        .then(reloadAll)
-        .catch(() => toast('Não foi possível desfazer. Tente de novo.', 'error'));
+/** Avisos por pedido que o servidor aceita. */
+const PER_REQUEST = 500;
+
+/** Ação do "Desfazer" do toast: devolve o estado anterior, em partes quando são muitos, e recarrega as listas. */
+async function undo(action: Action, ids: number[]): Promise<void> {
+    try {
+        for (let i = 0; i < ids.length; i += PER_REQUEST) await send(action, { ids: ids.slice(i, i + PER_REQUEST) });
+    } catch {
+        toast('Não foi possível desfazer.', 'error', { label: 'Tentar de novo', run: () => void undo(action, ids) });
+    }
+    reloadAll();
 }
 
 /** Cópia do estado das listas para voltar atrás se o servidor recusar. */
@@ -228,7 +234,7 @@ export async function markAllRead(category: string | null = null): Promise<void>
     try {
         const { ids } = await send('read', { all: true, category });
         if (ids.length) {
-            toast(ids.length === 1 ? '1 notificação marcada como lida.' : `${ids.length} notificações marcadas como lidas.`, 'success', { label: 'Desfazer', run: () => undo('unread', ids) });
+            toast(ids.length === 1 ? '1 notificação marcada como lida.' : `${ids.length.toLocaleString('pt-BR')} notificações marcadas como lidas.`, 'success', { label: 'Desfazer', run: () => void undo('unread', ids) });
         }
     } catch (e) {
         failed(e, restore);
@@ -245,7 +251,7 @@ export async function deleteRead(category: string | null = null): Promise<void> 
             toast('Não há notificações lidas para excluir.', 'info');
             return;
         }
-        toast(ids.length === 1 ? '1 notificação excluída.' : `${ids.length} notificações excluídas.`, 'success');
+        toast(ids.length === 1 ? '1 notificação excluída.' : `${ids.length.toLocaleString('pt-BR')} notificações excluídas.`, 'success');
         reloadAll();
     } catch (e) {
         failed(e, restore);

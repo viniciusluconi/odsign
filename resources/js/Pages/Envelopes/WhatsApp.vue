@@ -29,6 +29,11 @@ const mode = computed(() => page.props.sendModes?.modes.find((m) => m.key === 'w
 const lockedPlan = computed(() => locked('whatsapp_signing'));
 const ready = computed(() => !lockedPlan.value && !!mode.value?.available);
 const planIssue = computed(() => !!lockedPlan.value || mode.value?.code === 'plan' || mode.value?.code === 'quota');
+/** O motivo do servidor: do plano e do limite, uma frase inteira; dos outros, o que falta depois de "A assinatura pelo WhatsApp". */
+const why = computed(() => {
+    const reason = mode.value?.reason ?? '';
+    return planIssue.value ? reason.charAt(0).toUpperCase() + reason.slice(1) : `A assinatura pelo WhatsApp ${reason}`;
+});
 
 const dragging = ref(false);
 const uploading = ref(false);
@@ -92,7 +97,7 @@ const steps = [
                 <template v-if="admin" #action><UiButton variant="ghost" :href="route('settings.plan')">Ver planos</UiButton></template>
             </UiAlert>
             <UiAlert v-else-if="mode && !mode.available" :tone="mode.code === 'quota' ? 'warning' : 'info'" class="mb-6" title="O aceite via WhatsApp está indisponível">
-                O aceite via WhatsApp {{ mode.reason }}<template v-if="planIssue && !admin"> Fale com o administrador da conta.</template>
+                {{ why }}<template v-if="planIssue && !admin"> Fale com o administrador da conta.</template>
                 <template v-if="planIssue && admin" #action><UiButton variant="ghost" :href="route('settings.plan')">Ver planos</UiButton></template>
             </UiAlert>
 

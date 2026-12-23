@@ -19,6 +19,8 @@ use Illuminate\Support\Carbon;
  *   que o Asaas cobra automaticamente;
  * - em atraso (inadimplência), nos dias de atraso escolhidos (ex.: 1, 3 e 7), para qualquer forma de pagamento.
  *
+ * Só das cobranças que a conta deve (Payment::owed): a de um pedido que ainda não foi pago não tem lembrete.
+ *
  * Vão para o celular dos administradores da conta (confirmados primeiro). Cada etapa de cada cobrança sai uma
  * vez só (o histórico de SMS guarda a etapa em "reference"). Não contam na cota de SMS do plano.
  */
@@ -53,10 +55,10 @@ class BillingReminders
         Setting::put(self::SETTING, json_encode(array_intersect_key($data, self::DEFAULTS) + self::DEFAULTS));
     }
 
-    /** Assinatura cobrada automaticamente (cartão de crédito): não recebe lembrete antes do vencimento. */
+    /** Mensalidade cobrada automaticamente (cartão de crédito): não recebe lembrete antes do vencimento. A avulsa recebe. */
     public static function automatic(Payment $p): bool
     {
-        if (! $p->subscription_id) {
+        if (! $p->isFee()) {
             return false;
         }
         $type = strtoupper((string) ($p->subscription?->billing_type ?: $p->billing_type));
@@ -77,7 +79,7 @@ class BillingReminders
         $out = ['before' => 0, 'overdue' => 0];
         if ($s['before_enabled'] && $this->sms->ready('billing_reminder')) {
             foreach ($s['before_days'] as $d) {
-                $payments = Payment::with(['account.plan', 'subscription'])->where('status', 'pending')->whereDate('due_date', $today->copy()->addDays($d)->toDateString())->get();
+                $payments = Payment::with(['account.plan', 'subscription'])->owed()->where('status', 'pending')->whereDate('due_date', $today->copy()->addDays($d)->toDateString())->get();
                 foreach ($payments as $p) {
                     if (! self::automatic($p)) {
                         $out['before'] += $this->send($p, 'billing_reminder', "before:{$d}", $d);
@@ -88,7 +90,7 @@ class BillingReminders
         if ($s['overdue_enabled'] && $this->sms->ready('billing_overdue')) {
             foreach ($s['overdue_days'] as $d) {
                 // Cobranças só locais não mudam para "vencida" sozinhas: pendente com vencimento passado também conta.
-                $payments = Payment::with(['account.plan', 'subscription'])->whereIn('status', ['overdue', 'pending'])->whereDate('due_date', $today->copy()->subDays($d)->toDateString())->get();
+                $payments = Payment::with(['account.plan', 'subscription'])->owed()->whereIn('status', ['overdue', 'pending'])->whereDate('due_date', $today->copy()->subDays($d)->toDateString())->get();
                 foreach ($payments as $p) {
                     $out['overdue'] += $this->send($p, 'billing_overdue', "overdue:{$d}", $d);
                 }

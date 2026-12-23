@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Services\Marketing\ConversionDestinations;
 use App\Services\Marketing\ConversionFeeds;
 use App\Services\Marketing\OriginReport;
+use App\Support\Csv;
 use App\Support\SignupOrigin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -43,7 +44,7 @@ class OriginController extends Controller
         ]);
     }
 
-    /** Liga ou desliga a gravação dos identificadores de clique (gclid, fbclid, msclkid...). */
+    /** Liga ou desliga a gravação do clique de anúncio na origem dos cadastros (SignupOrigin::click). */
     public function clickIds(Request $request): RedirectResponse
     {
         $on = $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
@@ -67,16 +68,11 @@ class OriginController extends Controller
         $funnel = $report->funnel($from, $to, $dimension);
         $name = 'origem-'.$dimension.'-'.$from->toDateString().'-a-'.$to->toDateString().'.csv';
 
-        return response()->streamDownload(function () use ($funnel, $dimension) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [OriginReport::DIMENSIONS[$dimension], ...array_values(OriginReport::COLUMNS)], ';');
-            $money = ['revenue', 'mrr', 'spend', 'cpa', 'cac'];
-            foreach ([...$funnel['rows'], $funnel['totals']] as $r) {
-                fputcsv($out, [$r['key'], ...array_map(fn ($c) => $r[$c] === null ? '' : (in_array($c, $money, true) ? number_format((float) $r[$c], 2, ',', '') : $r[$c]), array_keys(OriginReport::COLUMNS))], ';');
-            }
-            fclose($out);
-        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        $money = ['revenue', 'mrr', 'spend', 'cpa', 'cac'];
+        $rows = collect([...$funnel['rows'], $funnel['totals']])
+            ->map(fn (array $r) => [$r['key'], ...array_map(fn ($c) => $r[$c] === null ? '' : (in_array($c, $money, true) ? number_format((float) $r[$c], 2, ',', '') : $r[$c]), array_keys(OriginReport::COLUMNS))]);
+
+        return Csv::download($name, [OriginReport::DIMENSIONS[$dimension], ...array_values(OriginReport::COLUMNS)], $rows);
     }
 
     /** Gasto de uma fonte num mês (zero apaga). */

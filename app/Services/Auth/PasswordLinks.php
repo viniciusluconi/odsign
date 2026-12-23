@@ -81,6 +81,21 @@ class PasswordLinks
         return true;
     }
 
+    /**
+     * O endereço de um convite que ninguém aceitou mudou: o link anterior não vale mais, e o convite sai de novo, na hora, para
+     * o endereço certo. Devolve o que dizer a quem corrigiu.
+     */
+    public function reinvite(User $user, User $by): string
+    {
+        if ($user->status !== 'active') {
+            return 'O convite não foi enviado: desbloqueie a pessoa e envie pelo menu de ações.';
+        }
+        RateLimiter::clear('password-link:'.$user->getKey());
+        $this->send($user, $by);
+
+        return "Enviamos o convite para {$user->email}; o link do anterior não vale mais.";
+    }
+
     protected function invite(User $user, ?User $by): void
     {
         $app = (string) config('app.name');

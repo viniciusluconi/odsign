@@ -5,11 +5,8 @@ import SwiftUI
 /// confirmação), com as regras do site.
 struct ContactsView: View {
     @Environment(AppModel.self) private var app
-    @State private var items: [Contact] = []
-    @State private var meta: PageMeta?
+    @State private var list = PagedList<Contact, String>()
     @State private var search = ""
-    @State private var loading = true
-    @State private var loadingMore = false
     @State private var error: String?
     @State private var editing: EditingContact?
 
@@ -37,19 +34,19 @@ struct ContactsView: View {
                         Task { await load() }
                     }
                 }
-                if loading && items.isEmpty {
-                    LoadingView()
+                if list.isEmpty {
+                    ContentCard {
+                        if search.isEmpty {
+                            EmptyState(symbol: "person.2", title: "Nenhum contato ainda", message: "Adicione as pessoas com quem você assina com frequência.", actionTitle: "Adicionar contato") {
+                                editing = EditingContact(contact: nil)
+                            }
+                        } else {
+                            EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(search)”", message: "Busque pelo nome, pelo e-mail ou pela empresa.")
+                        }
+                    }
                 } else if items.isEmpty {
                     if error == nil {
-                        ContentCard {
-                            if search.isEmpty {
-                                EmptyState(symbol: "person.2", title: "Nenhum contato ainda", message: "Adicione as pessoas com quem você assina com frequência.", actionTitle: "Adicionar contato") {
-                                    editing = EditingContact(contact: nil)
-                                }
-                            } else {
-                                EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(search)”", message: "Busque pelo nome, pelo e-mail ou pela empresa.")
-                            }
-                        }
+                        LoadingView()
                     }
                 } else {
                     ContentCard(padded: false) {
@@ -72,7 +69,7 @@ struct ContactsView: View {
                             }
                         }
                     }
-                    if loadingMore {
+                    if list.loadingMore {
                         ProgressView()
                             .tint(Theme.accent)
                             .frame(maxWidth: .infinity)
@@ -95,7 +92,7 @@ struct ContactsView: View {
         .sheet(item: $editing) { item in
             ContactEditorView(contact: item.contact) { saved, message in
                 if let index = items.firstIndex(where: { $0.id == saved.id }) {
-                    items[index] = saved
+                    list.items[index] = saved
                 } else {
                     Task { await load() }
                 }
@@ -121,7 +118,7 @@ struct ContactsView: View {
         do {
             let message = try await app.api.deleteContact(id: contact.id)
             withAnimation {
-                items.removeAll { $0.id == contact.id }
+                list.items.removeAll { $0.id == contact.id }
             }
             app.show(message: message)
         } catch {
@@ -129,30 +126,39 @@ struct ContactsView: View {
         }
     }
 
+    private var items: [Contact] { list.items }
+
     private func load() async {
-        loading = true
-        defer { loading = false }
+        let search = search
+        list.want(search)
+        if !list.answered {
+            error = nil
+        }
         do {
             let page = try await app.api.contacts(search: search)
             if Task.isCancelled { return }
-            items = page.data
-            meta = page.meta
-            error = nil
+            list.first(search, page.slice)
+            if list.wanted == search {
+                error = nil
+            }
         } catch is CancellationError {
             // Outra busca começou antes desta terminar.
         } catch {
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(search) {
+                self.error = text
+            }
         }
     }
 
+    /// A página seguinte da busca que está na tela (a que chega depois de trocar a busca é descartada).
     private func loadMore() async {
-        guard let meta, meta.hasMore, !loadingMore else { return }
-        loadingMore = true
-        defer { loadingMore = false }
-        if let page = try? await app.api.contacts(search: search, page: meta.page + 1) {
-            let known = Set(items.map(\.id))
-            items.append(contentsOf: page.data.filter { !known.contains($0.id) })
-            self.meta = page.meta
+        guard let search = list.wanted, let cursor = list.nextToAsk, let page = Int(cursor) else { return }
+        list.ask(cursor)
+        do {
+            list.more(search, cursor, try await app.api.contacts(search: search, page: page).slice)
+        } catch {
+            list.fail(search)
         }
     }
 }
@@ -242,7 +248,7 @@ struct ContactEditorView: View {
                     }
                     OutlinedField("Nome", text: $input.name, error: errors["name"], content: .name, capitalization: .words, identifier: "contact-name")
                     OutlinedField("E-mail (opcional)", text: $input.email, error: errors["email"], keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "contact-email")
-                    OutlinedField("Celular com DDD (opcional)", text: Binding(get: { input.phone }, set: { input.phone = PhoneNumber.typing($0) }), error: errors["phone"], keyboard: .phonePad, content: .telephoneNumber, identifier: "contact-phone")
+                    OutlinedField("Celular com DDD (opcional)", text: Binding(get: { input.phone }, set: { input.phone = PhoneNumber.typing($0, previous: input.phone) }), error: errors["phone"], keyboard: .phonePad, content: .telephoneNumber, identifier: "contact-phone")
                     OutlinedField("CPF ou CNPJ (opcional)", text: $input.taxId, error: errors["tax_id"], keyboard: .numbersAndPunctuation, capitalization: .characters, identifier: "contact-tax-id")
                     OutlinedField("Empresa (opcional)", text: $input.company, error: errors["company"], content: .organizationName, capitalization: .words, identifier: "contact-company")
                     if contact != nil {

@@ -10,8 +10,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * "Acessar como": a equipe do Superadmin entra como um usuário de cliente (só leitura nos pontos sensíveis, ver
- * docs/superadmin.md), com o motivo opcional no log, a volta para a tela de onde saiu e o fim sozinho depois de
+ * "Acessar como": a equipe do Superadmin entra como um usuário de cliente, só para consulta
+ * (ReadOnlyImpersonation), com o motivo opcional no log, a volta para a tela de onde saiu e o fim sozinho depois de
  * MINUTES minutos (ExpireImpersonation).
  */
 class ImpersonationController extends Controller
@@ -27,13 +27,27 @@ class ImpersonationController extends Controller
         $admin = $request->user();
         abort_if($user->id === $admin->id, 422);
         abort_if($user->is_superadmin, 422, 'Não é possível acessar como outro Superadmin.');
+        // Quem não pode entrar também não é acessado: a sessão cairia na página seguinte, com a de quem acessa.
+        if ($refusal = self::refusal($user)) {
+            return back()->with('error', $refusal);
+        }
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:300']], [], ['reason' => 'motivo']);
         $return = self::returnPath((string) url()->previous());
         ActivityLog::record('impersonate_start', $user, array_filter(['motivo' => trim((string) ($data['reason'] ?? '')) ?: null]), "{$admin->name} acessou como {$user->name}");
         Auth::login($user);
         $request->session()->put(['impersonator_id' => $admin->id, 'impersonation_started_at' => now()->toIso8601String(), 'impersonation_return' => $return]);
 
-        return redirect()->route('home')->with('success', "Você está acessando como {$user->name}. O acesso termina sozinho em ".self::MINUTES.' minutos.');
+        return redirect()->route('home')->with('success', "Você está acessando como {$user->name}, só para consulta. O acesso termina sozinho em ".self::MINUTES.' minutos.');
+    }
+
+    /** Por que não dá para acessar como a pessoa agora (null: dá). */
+    public static function refusal(User $user): ?string
+    {
+        return match ($user->signInRefusal()) {
+            null => null,
+            'bloqueado' => 'Usuário bloqueado: desbloqueie para acessar como ele.',
+            default => 'Conta suspensa: reative a conta para acessar como quem usa.',
+        };
     }
 
     public function stop(Request $request)
@@ -70,7 +84,7 @@ class ImpersonationController extends Controller
             Auth::login($admin);
         }
 
-        // Sem a tela de origem, o início do Superadmin: o Dashboard com o módulo Sistema; sem ele, o painel Hoje.
+        // Sem a tela de origem, o início do Superadmin: o Painel com o módulo Sistema; sem ele, a página Hoje.
         return redirect()->to(self::returnPath((string) $return) ?? route(feature('superadmin.system', $admin) ? 'superadmin.system.dashboard' : 'superadmin.dashboard'));
     }
 

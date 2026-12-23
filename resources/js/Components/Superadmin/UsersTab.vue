@@ -22,7 +22,7 @@ import SearchInput from './SearchInput.vue';
 import ViewPills from './ViewPills.vue';
 import RemotePicker, { type PickItem } from './RemotePicker.vue';
 import { picked, searchAccounts } from './lookups';
-import { confirmBulkDeleteUsers, userMenu, userStatus } from './userActions';
+import { MOVE_EFFECT, confirmBulkBlock, confirmBulkDeleteUsers, confirmBulkEndSessions, userMenu, userStatus } from './userActions';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import type { UserRow } from './types';
@@ -68,10 +68,11 @@ function open(u?: UserRow) {
     drawer.value = true;
 }
 defineExpose({ create: () => open() });
-/** Excluir (individual e em lote) é definitivo: confirma antes (ConfirmDialog). */
+/** Excluir é definitivo, e Bloquear e Encerrar sessões tiram as pessoas do app na hora: confirmam antes (ConfirmDialog). */
 const { request: confirmRequest, ask } = useConfirm();
+const CONFIRM = { delete: confirmBulkDeleteUsers, block: confirmBulkBlock, logout: confirmBulkEndSessions };
 function bulk(action: string, extra: Record<string, unknown> = {}) {
-    if (action === 'delete') return void ask(confirmBulkDeleteUsers([...selected.value], () => (selected.value = [])));
+    if (action in CONFIRM) return void ask(CONFIRM[action as keyof typeof CONFIRM]([...selected.value], () => (selected.value = [])));
     router.post(route('superadmin.users.bulk'), { action, ids: selected.value, ...extra } as Record<string, any>, { preserveScroll: true, onSuccess: () => ((selected.value = []), (moveOpen.value = false)) });
 }
 const allChecked = computed({ get: () => !!props.users.data.length && selected.value.length === props.users.data.length, set: (v: boolean) => (selected.value = v ? props.users.data.map((u) => u.id) : []) });
@@ -127,9 +128,10 @@ const sorts = [
                             </div>
                         </div>
                     </td>
-                    <td class="hidden whitespace-nowrap md:table-cell">
-                        <Link v-if="u.account && canAccounts" :href="route('superadmin.accounts.show', u.account_id!)" class="hover:underline">{{ u.account }}</Link>
-                        <span v-else>{{ u.account ?? '—' }}</span>
+                    <!-- O nome da conta corta com reticências (inteiro na dica), para sobrar o da pessoa. -->
+                    <td class="hidden md:table-cell">
+                        <Link v-if="u.account && canAccounts" v-tooltip.truncated="u.account" :href="route('superadmin.accounts.show', u.account_id!)" class="block max-w-32 truncate hover:underline xl:max-w-52 2xl:max-w-80">{{ u.account }}</Link>
+                        <span v-else v-tooltip.truncated="u.account ?? ''" class="block max-w-32 truncate xl:max-w-52 2xl:max-w-80">{{ u.account ?? '—' }}</span>
                     </td>
                     <td class="hidden whitespace-nowrap xl:table-cell">{{ roles[u.role] }}</td>
                     <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
@@ -150,7 +152,10 @@ const sorts = [
     <ImpersonateDialog v-model:target="impersonating" />
     <ConfirmDialog v-model:request="confirmRequest" />
     <UiModal v-model:open="moveOpen" title="Mover para outra conta" size="sm">
-        <p class="mb-4 text-sm text-on-surface-variant">{{ plural(selected.length, 'usuário selecionado vai', 'usuários selecionados vão') }} para a conta escolhida.</p>
+        <div class="ods-modal-text mb-4 space-y-2">
+            <p>{{ plural(selected.length, 'usuário selecionado vai', 'usuários selecionados vão') }} para a conta escolhida.</p>
+            <p v-for="effect in MOVE_EFFECT" :key="effect">{{ effect }}</p>
+        </div>
         <RemotePicker id="move-account" v-model:selected="moveTo" variant="field" label="Conta de destino" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" />
         <template #footer>
             <UiButton variant="ghost" @click="moveOpen = false">Cancelar</UiButton>

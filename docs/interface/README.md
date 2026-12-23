@@ -1,4 +1,9 @@
-# Interface (UI/UX) — registro de integridade
+# Interface (UI/UX) — registro de integridade (histórico)
+
+> **Não use para mexer nas telas.** Os arquivos desta pasta param em novembro de 2026, antes do Material 3 (04/12/2026), da
+> HubSpot Sans e do menu lateral atual (12 a 16/12/2026), fora as linhas com data de 22 ou 23/12/2026 em
+> `celular-e-acessibilidade.md` e `painel-superadmin.md`. As regras em vigor estão em
+> [`docs/design-system.md`](../design-system.md).
 
 Um arquivo por área da interface, criado e atualizado pelas **Revisões de IA** (Superadmin › Revisões de IA › Interface)
 até 01/12/2026, quando as revisões saíram por decisão do dono. Os arquivos ficam como histórico do que cada área cobre,

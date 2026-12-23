@@ -57,7 +57,7 @@ class DocxConversionTest extends TestCase
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
 
-        return Envelope::latest()->first();
+        return Envelope::latest()->latest('id')->first();
     }
 
     /** Conversor sem Gotenberg com o LibreOffice local escolhido pelo teste (null = não instalado). */
@@ -87,7 +87,8 @@ class DocxConversionTest extends TestCase
         $this->postJson(route('documents.store', $env), ['files' => [$this->docx()]])
             ->assertOk()->assertJsonPath('documents.0.name', 'Contrato Final.pdf')->assertJsonPath('documents.0.pages', 2);
 
-        Http::assertSent(fn (HttpRequest $r) => $r->url() === self::GOTENBERG.'/forms/libreoffice/convert' && $r->hasFile('files', null, 'documento.docx'));
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === self::GOTENBERG.'/forms/libreoffice/convert' && $r->hasFile('files', null, 'documento.docx')
+            && collect($r->data())->contains(fn ($part) => $part['name'] === 'exportFormFields' && $part['contents'] === 'false'));
         $doc = $env->documents()->first();
         $this->assertStringEndsWith('-original.docx', $doc->original_path);
         $this->assertSame(hash('sha256', Storage::disk('local')->get($doc->pdf_path)), $doc->sha256);
@@ -122,7 +123,8 @@ class DocxConversionTest extends TestCase
         $this->assertSame(['Contrato Final.pdf'], $env->documents()->pluck('name')->all());
 
         // Conversão que falha no segundo arquivo: antes, a ValidationException passava pelo catch (RuntimeException),
-        // voltava ao Início e deixava o rascunho pela metade escondido nos Rascunhos. Agora a pessoa segue para ele.
+        // voltava ao Início e deixava o rascunho pela metade escondido nos Rascunhos. Agora a pessoa segue para ele, com o
+        // nome do arquivo que ficou de fora.
         $calls = 0;
         $reply = function () use (&$calls) {
             return ++$calls === 1 ? Http::response($this->pdfBytes(), 200) : Http::response('erro interno', 500);
@@ -130,7 +132,7 @@ class DocxConversionTest extends TestCase
         $res = $this->post(route('envelopes.store'), ['files' => [$this->docx('Primeiro.docx'), $this->docx('Segundo.docx')]]);
         $draft = Envelope::latest('id')->first();
         $this->assertNotSame($env->id, $draft->id);
-        $res->assertRedirect(route('envelopes.prepare', $draft))->assertSessionHas('error', DocumentConverter::FAILED)->assertSessionHasNoErrors();
+        $res->assertRedirect(route('envelopes.prepare', $draft))->assertSessionHas('error', 'Segundo.docx: '.DocumentConverter::FAILED)->assertSessionHasNoErrors();
         $this->assertSame(['Primeiro.pdf'], $draft->documents()->pluck('name')->all());
     }
 
@@ -227,6 +229,8 @@ class DocxConversionTest extends TestCase
         Process::assertRan(fn (PendingProcess $p) => $p->timeout === DocumentConverter::TIMEOUT
             && $p->command[0] === '/usr/bin/soffice'
             && in_array('-env:UserInstallation=file://'.$p->path.'/perfil', $p->command, true)
+            && str_contains($p->command[4], '"ExportFormFields":{"type":"boolean","value":"false"}')
+            && [$p->environment['http_proxy'], $p->environment['https_proxy'], $p->environment['no_proxy']] === ['http://127.0.0.1:9', 'http://127.0.0.1:9', '']
             && end($p->command) === $p->path.'/documento.docx');
         $this->assertCount(1, $folders);
         $this->assertDirectoryDoesNotExist($folders[0], 'a pasta com a cópia do documento é apagada');
@@ -240,6 +244,23 @@ class DocxConversionTest extends TestCase
         $this->postJson(route('documents.store', $env), ['files' => [$this->docx()]])
             ->assertStatus(422)->assertJsonPath('errors.files.0', DocumentConverter::FAILED);
         $this->assertDirectoryDoesNotExist($folders[1]);
+    }
+
+    public function test_the_converter_container_has_no_way_out(): void
+    {
+        $service = fn (string $name, string $file = 'docker-compose.yml') => preg_match('/^  '.$name.':(?: &\w+)?\\n((?:    .*\\n|\\n)+)/m', (string) file_get_contents(base_path($file)), $m) ? $m[1] : '';
+        $converter = $service('gotenberg');
+        $this->assertStringContainsString("    networks: [conversao]\n", $converter);
+        $this->assertStringContainsString('LIBREOFFICE_DENY_PRIVATE_IPS: "true"', $converter);
+        $this->assertStringContainsString('LIBREOFFICE_DENY_PUBLIC_IPS: "true"', $converter);
+        $this->assertStringNotContainsString('ports:', $converter.$service('gotenberg', 'docker-compose.override.yml'));
+        $this->assertStringContainsString("\n  conversao:\n    internal: true\n", (string) file_get_contents(base_path('docker-compose.yml')));
+        // Quem converte está nas duas redes; os outros serviços, só na de sempre.
+        foreach (['app', 'queue', 'scheduler'] as $name) {
+            $this->assertStringContainsString("    networks: [default, conversao]\n", $service($name), $name);
+        }
+        $this->assertStringContainsString("    <<: *queue\n", $service('queue-fast'), 'a fila rápida herda as redes da outra');
+        $this->assertStringNotContainsString('conversao', $service('postgres').$service('waha').$service('waf', 'docker-compose.override.yml'));
     }
 
     public function test_local_libreoffice_runs_again_once_when_it_only_created_the_profile(): void

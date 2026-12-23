@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Envelope;
+use App\Models\Field;
 
 /**
  * Motor mínimo de variáveis de modelos (roadmap v3, P0.1).
@@ -25,12 +26,23 @@ use App\Models\Envelope;
  *   é automático e nunca é tocado;
  * - `cidade` preenche campos com rótulo "cidade".
  *
- * Campos só de leitura recebem o valor em `default_value` e em `value`; os
- * demais recebem só `default_value` (quem assina confirma ou corrige).
+ * O valor vai para `value` (aparece preenchido para quem assina, que confirma ou
+ * corrige, e sai no documento) e fica também em `default_value`.
  */
 class TemplateVariables
 {
     public const SUPPORTED = ['nome', 'cpf', 'cnpj', 'valor', 'data', 'cidade'];
+
+    /** Campos de texto: assinatura, rubrica, data da assinatura, caixas e anexos nunca são preenchidos por variável. */
+    protected const FILLABLE = ['name', 'company', 'title', 'text', 'number', 'dropdown', 'note'];
+
+    /** As que são da pessoa que assina, e não do contrato: não passam para outra pessoa no lugar dela (syncRecipients). */
+    protected const PERSON = ['nome', 'cpf', 'cnpj'];
+
+    public static function ofPerson(Field $field): bool
+    {
+        return $field->type === 'name' || in_array(self::normalize((string) $field->label), self::PERSON, true);
+    }
 
     public static function normalize(string $value): string
     {
@@ -42,26 +54,17 @@ class TemplateVariables
 
     /**
      * @param  array<string, string>  $variables  variáveis gerais (valem para todos os destinatários)
-     * @param  array<string, array<string, string>>  $byRole  variáveis por papel (chave: `role_name` normalizado)
+     * @param  array<int, array<string, string>>  $byRecipient  variáveis só de um destinatário (chave: o id dele)
      */
-    public function apply(Envelope $envelope, array $variables = [], array $byRole = []): void
+    public function apply(Envelope $envelope, array $variables = [], array $byRecipient = []): void
     {
-        $envelope->loadMissing(['fields.recipient', 'recipients']);
-
-        foreach ($envelope->fields as $field) {
-            if ($field->type === 'date_signed') {
+        foreach ($envelope->fields()->whereIn('type', self::FILLABLE)->get() as $field) {
+            $value = $this->match($field, array_merge($variables, $byRecipient[$field->recipient_id] ?? []));
+            if ($value === null || ($field->type === 'dropdown' && ! in_array($value, (array) $field->options, true))) {
                 continue;
             }
-            $vars = $variables;
-            $role = $field->recipient?->role_name;
-            if ($role !== null && isset($byRole[self::normalize($role)])) {
-                $vars = array_merge($vars, $byRole[self::normalize($role)]);
-            }
-            $value = $this->match($field, $vars);
-            if ($value === null) {
-                continue;
-            }
-            $field->update(['default_value' => $value] + ($field->read_only ? ['value' => $value] : []));
+            $value = mb_substr($value, 0, $field->max_length ?: 4000);
+            $field->update(['default_value' => $value, 'value' => $value, 'filled_at' => now()]);
         }
     }
 

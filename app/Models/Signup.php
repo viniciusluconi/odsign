@@ -32,7 +32,7 @@ class Signup extends Model
     /** Celular sempre só com dígitos e o código do país; inválido vira vazio. */
     protected function phone(): Attribute
     {
-        return Attribute::make(set: fn ($value) => Phone::normalize(is_string($value) ? $value : null));
+        return Attribute::make(set: fn ($value) => Phone::stored(is_string($value) ? $value : null));
     }
 
     /** Nome da pessoa ou, antes dos dados, o e-mail. */

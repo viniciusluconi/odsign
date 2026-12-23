@@ -1,6 +1,7 @@
 /** Fuso de exibição de todo o app (GMT-3). O backend envia ISO 8601 com fuso; datas puras vêm como aaaa-mm-dd. */
 export const TZ = 'America/Sao_Paulo';
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_TIME = { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
 const dateFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' });
 const timeFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const timeSecFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
@@ -18,10 +19,21 @@ export function formatDate(iso: string | null | undefined, withTime = true): str
     return withTime ? `${date} | ${timeFmt.format(d)}` : date;
 }
 
-/** Data e hora para usar dentro de uma frase ("Assinado em 11/11/2026 às 10:17"), sem a barra das tabelas. */
-export function formatDateTime(iso: string | null | undefined): string {
+/**
+ * Data e hora para usar dentro de uma frase ("Assinado em 11/11/2026 às 10:17"), sem a barra das tabelas. Com `tz`, no fuso
+ * dado (a verificação pública usa o da trilha); o navegador que não o conhece mostra o de Brasília.
+ */
+export function formatDateTime(iso: string | null | undefined, tz: string = TZ): string {
     const s = formatDate(iso);
-    return s.includes(' | ') ? s.replace(' | ', ' às ') : s;
+    if (!s.includes(' | ')) return s;
+    if (tz !== TZ && iso) {
+        try {
+            return new Intl.DateTimeFormat('pt-BR', { ...DATE_TIME, timeZone: tz }).format(new Date(iso)).replace(/,?\s+/, ' às ');
+        } catch {
+            // fuso desconhecido
+        }
+    }
+    return s.replace(' | ', ' às ');
 }
 
 /** HH:mm ou HH:mm:ss (24 h, GMT-3) a partir de Date, ISO ou timestamp em ms. */
@@ -56,10 +68,24 @@ export function bytes(n: number): string {
     return `${(n / 1048576).toFixed(1)} MB`;
 }
 
+/** "2, 5 a 7 e 9": páginas em ordem, com as seguidas juntas (como Trail::pageList). */
+export function pageList(pages: number[]): string {
+    const runs: [number, number][] = [];
+    for (const page of pages) {
+        const last = runs[runs.length - 1];
+        if (last && last[1] === page - 1) last[1] = page;
+        else runs.push([page, page]);
+    }
+    const parts = runs.flatMap(([from, to]) => (to - from > 1 ? [`${from} a ${to}`] : from === to ? [`${from}`] : [`${from}`, `${to}`]));
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}` : (parts[0] ?? '');
+}
+
+/** As mesmas de User::initials(). O primeiro caractere inteiro: um emoji ocupa duas posições, e meio emoji não se grava. */
 export function initials(name: string | null | undefined): string {
     const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
     if (!parts.length) return '?';
-    return ((parts[0][0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+    const first = (word: string) => Array.from(word)[0];
+    return (first(parts[0]) + (parts.length > 1 ? first(parts[parts.length - 1]) : '')).toUpperCase();
 }
 
 /** "9+" no contador (sino e botão da Ajuda). */

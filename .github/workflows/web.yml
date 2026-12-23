@@ -1,7 +1,8 @@
-# Portões do app web, do site e da central de ajuda (os mesmos do CLAUDE.md), a cada push e pull request:
-# - PHP: testes (SQLite em memória pelo phpunit.xml, nunca o banco real) e o Pint;
-# - frontend: vue-tsc e ESLint.
-# O app do iPhone tem o próprio fluxo (ios.yml).
+# Portões do app web (os mesmos do CLAUDE.md), a cada push e pull request:
+# - PHP: testes (SQLite em memória pelo phpunit.xml, nunca o banco real), o Pint e as falhas conhecidas das bibliotecas;
+# - frontend: vue-tsc, ESLint e as falhas conhecidas das bibliotecas;
+# - navegador (só no pull request e na main): o fluxo de assinatura num Chrome de verdade (tests/Browser).
+# Os apps do celular têm o próprio fluxo (ios.yml e android.yml).
 name: Web
 
 on:
@@ -19,10 +20,29 @@ permissions:
   contents: read
 
 jobs:
+  # As duas versões do PHP em uso (8.3 na hospedagem compartilhada, 8.5 na produção) e o PostgreSQL 19 da produção: o
+  # SQLite aceita texto maior que a coluna, data errada e transação quebrada, que o PostgreSQL recusa.
   php:
-    name: Testes e Pint (PHP 8.3)
+    name: Testes e Pint (PHP ${{ matrix.php }}${{ matrix.postgres && ', PostgreSQL 19' || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '8.3' }
+          - { php: '8.5' }
+          - { php: '8.5', postgres: 'postgres:19.0' }
+    services:
+      # Banco descartável: sem imagem, o serviço não sobe. O nome começa com odsign_teste, o único que os testes aceitam.
+      postgres:
+        image: ${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: odsign
+          POSTGRES_PASSWORD: odsign
+          POSTGRES_DB: odsign_teste
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U odsign -d odsign_teste" --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -32,9 +52,9 @@ jobs:
 
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
-          extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, bcmath, exif, pcntl, sodium, fileinfo
-          ini-values: memory_limit=1G
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, pdo_pgsql, bcmath, exif, pcntl, sodium, fileinfo
+          ini-values: memory_limit=1G, opcache.jit=disable
           coverage: none
           tools: composer:v2
 
@@ -48,6 +68,11 @@ jobs:
       - name: Dependências
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      # Falha conhecida de gravidade alta numa biblioteca barra o merge; as demais aparecem no registro. Exceção, só com o
+      # motivo escrito em composer.json (config.audit.ignore).
+      - name: Falhas conhecidas nas bibliotecas (Composer)
+        run: composer audit --ignore-severity=low --ignore-severity=medium
+
       - name: Ambiente de teste
         run: |
           cp .env.example .env
@@ -55,9 +80,57 @@ jobs:
 
       - name: Testes
         run: php artisan test
+        env:
+          TEST_PGSQL_DATABASE: ${{ matrix.postgres && 'odsign_teste' || '' }}
 
       - name: Pint
+        if: matrix.php == '8.3'
         run: vendor/bin/pint --test
+
+  # O firewall da produção (docker/waf) na frente de um servidor de mentira: nenhum pedido do dia a dia pode ser barrado.
+  waf:
+    name: Pedidos do app pelo WAF
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pedidos do dia a dia e ataques de exemplo
+        run: python3 docker/waf/teste.py --todos
+
+  word:
+    name: Documento do Word pelo conversor
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Binários do sistema
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qpdf ghostscript poppler-utils
+
+      # O mesmo conversor da produção, com as fontes de docker/gotenberg.
+      - name: Conversor
+        run: docker run -d -p 127.0.0.1:3000:3000 -v "$PWD/docker/gotenberg/fontes.conf:/etc/fonts/conf.d/99-odsign.conf:ro" "$(grep -oE 'gotenberg/gotenberg:[^ ]+' docker-compose.yml)"
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, bcmath, exif, pcntl, sodium, fileinfo
+          ini-values: memory_limit=1G, opcache.jit=disable
+          coverage: none
+          tools: composer:v2
+
+      - name: Dependências
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Ambiente de teste
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://127.0.0.1:3000/health
+
+      - name: Testes
+        run: GOTENBERG_TEST_URL=http://127.0.0.1:3000 php artisan test tests/Feature/WordConversionTest.php
 
   frontend:
     name: vue-tsc e ESLint
@@ -74,8 +147,67 @@ jobs:
       - name: Dependências
         run: npm ci --no-audit --no-fund
 
+      - name: Falhas conhecidas nas bibliotecas (npm)
+        run: npm audit --audit-level=high
+
       - name: vue-tsc
         run: npx vue-tsc --noEmit
 
       - name: ESLint
         run: npx eslint resources/js
+
+  navegador:
+    name: Testes de navegador
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Binários do sistema
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qpdf ghostscript
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, bcmath, exif, pcntl, sodium, fileinfo
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache do Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Dependências do PHP
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+
+      - name: Dependências do front
+        run: npm ci --no-audit --no-fund
+
+      - name: Navegador
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Tipos dos testes
+        run: npx tsc -p tests/Browser
+
+      - name: Testes
+        run: npm run e2e
+
+      - name: Telas e registro das falhas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: navegador
+          path: |
+            tests/Browser/.saida
+            tests/Browser/.app/storage/logs
+          include-hidden-files: true
+          retention-days: 7

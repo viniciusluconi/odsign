@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * Envio com IA: lê o documento do envelope e grava as sugestões de destinatários em envelopes.ai_extraction, que
+ * Preencher com IA: lê o documento do envelope e grava as sugestões de destinatários em envelopes.ai_extraction, que
  * Preparar consulta a cada 1,5 s. Fila padrão (a pessoa espera na tela) e uma tentativa só: falhou, a tela cai no
  * preenchimento manual. Nunca grava o texto do documento nem a resposta bruta, nem no log.
  */
@@ -24,9 +24,14 @@ class ExtractRecipients implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 120;
+    public int $timeout;
 
-    public function __construct(public int $readingId) {}
+    public function __construct(public int $readingId)
+    {
+        // O tempo da leitura e mais um minuto para buscar os documentos e juntar as páginas: o limite do job encerra o processo da
+        // fila, então a leitura desiste sempre antes dele.
+        $this->timeout = (int) config('ai.timeout', 60) + 60;
+    }
 
     public function handle(RecipientExtractor $extractor): void
     {
@@ -49,10 +54,8 @@ class ExtractRecipients implements ShouldQueue
             }
             $out = $extractor->extract($envelope, (string) $integration->credential('api_key'), AiReadings::model($integration));
         } catch (\Throwable $e) {
-            $message = $e instanceof AiReadingFailed ? $e->getMessage() : 'Erro inesperado: '.class_basename($e);
-            Log::warning('Envio com IA: leitura falhou', ['reading' => $reading->id, 'envelope' => $envelope->id, 'error' => Str::limit($message, 300)]);
-            $reading->update(['status' => 'failed', 'error' => Str::limit($message, 500), 'duration_ms' => (int) ((microtime(true) - $started) * 1000)]);
-            $this->store($envelope, $reading, ['status' => 'failed', 'error' => RecipientExtractor::GENERIC_ERROR]);
+            $reading->fill(['duration_ms' => (int) ((microtime(true) - $started) * 1000)]);
+            $this->giveUp($reading, $envelope, $e instanceof AiReadingFailed ? $e->getMessage() : 'Erro inesperado: '.class_basename($e));
 
             return;
         }
@@ -68,6 +71,23 @@ class ExtractRecipients implements ShouldQueue
         $this->store($envelope, $reading, ['status' => 'done', 'finished_at' => now()->toIso8601String()] + $out['result']);
         // Só a contagem: o log de atividades nunca leva nomes nem dados lidos do documento.
         ActivityLog::record('ai_suggested', $envelope, ['suggested' => count($out['result']['recipients'])], 'Destinatários sugeridos pela IA', system: true);
+    }
+
+    /** O processo da fila parou no meio da leitura: o motivo fica registrado, e a tela segue no preenchimento manual. */
+    public function failed(?\Throwable $e): void
+    {
+        $reading = AiReading::find($this->readingId);
+        $envelope = $reading ? Envelope::withoutGlobalScopes()->find($reading->envelope_id) : null;
+        if ($envelope && $reading->status === 'pending') {
+            $this->giveUp($reading, $envelope, 'A fila parou antes de a leitura terminar.');
+        }
+    }
+
+    protected function giveUp(AiReading $reading, Envelope $envelope, string $reason): void
+    {
+        Log::warning('Preencher com IA: leitura falhou', ['reading' => $reading->id, 'envelope' => $envelope->id, 'error' => Str::limit($reason, 300)]);
+        $reading->update(['status' => 'failed', 'error' => Str::limit($reason, 500)]);
+        $this->store($envelope, $reading, ['status' => 'failed', 'error' => RecipientExtractor::GENERIC_ERROR]);
     }
 
     /** Grava o resultado se o envelope ainda espera esta leitura (outra pode ter começado, ou ele pode ter saído). */

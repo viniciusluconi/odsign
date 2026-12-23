@@ -102,6 +102,8 @@ class FirebaseSessions
      * podendo entrar.
      *
      * @return User|null o dono do cookie, ou null se não vale mais
+     *
+     * @throws FirebaseUnavailable sem as chaves do Google não dá para dizer se vale (quem chama mantém a sessão)
      */
     public function owner(?string $cookie): ?User
     {
@@ -111,11 +113,13 @@ class FirebaseSessions
         }
         try {
             $claims = $this->tokens->firebaseSession($cookie, $project);
+        } catch (FirebaseUnavailable $e) {
+            throw $e;
         } catch (RuntimeException) {
             return null;
         }
         $user = FirebaseAuth::userFor((string) $claims['sub']);
-        if (! $user || ! $user->canSignIn()) {
+        if (! $user || ! $user->isActive()) {
             return null;
         }
         $after = $user->tokens_valid_after?->getTimestamp();
@@ -135,15 +139,52 @@ class FirebaseSessions
         $request->session()->forget(self::SESSION_KEY);
     }
 
-    /**
-     * Derruba todas as sessões da pessoa (Superadmin › Encerrar sessões, bloqueio, exclusão, vínculo novo do Google): o
-     * corte vale na hora no ODSign e, pela fila, também no Firebase.
-     */
-    public function revoke(User $user): void
+    /** O cookie deste navegador é o longo, do "Manter conectado"? */
+    public function remembered(Request $request): bool
     {
-        $user->forceFill(['tokens_valid_after' => now()])->saveQuietly();
+        $claims = FirebaseAuth::claimsOf((string) $request->cookie(self::COOKIE));
+
+        return (int) ($claims['exp'] ?? 0) - (int) ($claims['iat'] ?? 0) > self::SHORT;
+    }
+
+    /**
+     * Cookie novo para o navegador que continua depois de um corte (UserSessions). Sem resposta do Firebase, a sessão segue
+     * só no ODSign.
+     *
+     * @return int|null quando a sessão nova nasceu, no relógio do Firebase
+     */
+    public function renew(Request $request, User $user, bool $remember): ?int
+    {
+        if (! $request->session()->has(self::SESSION_KEY)) {
+            return null;
+        }
+        TwoFactor::carry($request, FirebaseAuth::claimsOf((string) $request->cookie(self::COOKIE)));
+        if (! $this->open($request, $user, $remember)) {
+            $this->close($request);
+
+            return null;
+        }
+
+        return self::bornAt(Cookie::queued(self::COOKIE)?->getValue());
+    }
+
+    /** Quando a sessão de um cookie ou ID token nasceu (auth_time), no relógio do Firebase. */
+    public static function bornAt(?string $jwt): ?int
+    {
+        return (int) (FirebaseAuth::claimsOf((string) $jwt)['auth_time'] ?? 0) ?: null;
+    }
+
+    /**
+     * Derruba as sessões do Firebase da pessoa que nasceram antes de $at (sem ele, agora; por App\Services\Auth\UserSessions):
+     * o corte vale na hora no ODSign e, pela fila, também no Firebase.
+     */
+    public function revoke(User $user, ?int $at = null): void
+    {
+        // Um segundo de folga: a sessão aberta logo em seguida nasce no relógio do Firebase, que pode estar um pouco atrás.
+        $at ??= now()->getTimestamp() - 1;
+        $user->forceFill(['tokens_valid_after' => now()->setTimestamp($at)])->saveQuietly();
         if ($user->firebase_uid) {
-            RevokeFirebaseSessions::dispatch((string) $user->firebase_uid)->afterCommit();
+            RevokeFirebaseSessions::dispatch((string) $user->firebase_uid, $at)->afterCommit();
         }
     }
 }

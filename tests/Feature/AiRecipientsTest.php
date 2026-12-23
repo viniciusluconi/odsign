@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use Anthropic\Client;
+use App\Jobs\ExtractRecipients;
 use App\Models\Account;
+use App\Models\ActivityLog;
 use App\Models\AiReading;
 use App\Models\Contact;
 use App\Models\Envelope;
@@ -12,12 +15,20 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Services\Ai\AiReadingFailed;
 use App\Services\Ai\AiReadings;
+use App\Services\Ai\AnthropicReader;
 use App\Services\Ai\DocumentReader;
 use App\Services\FeatureManager;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Sleep;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Tests\TestCase;
 
 /**
- * Envio com IA (11/12/2026, docs/integracoes/anthropic.md): a IA lê o documento e sugere só quem assina; a tela confere
+ * Preencher com IA (11/12/2026, docs/integracoes/anthropic.md): a IA lê o documento e sugere só quem assina; a tela confere
  * e envia. Aqui a Anthropic é trocada por um leitor falso (nenhuma chamada sai do teste).
  */
 class AiRecipientsTest extends TestCase
@@ -279,5 +290,155 @@ class AiRecipientsTest extends TestCase
         $this->assertSame('failed', $env->fresh()->ai_extraction['status']);
         // O limite (2 leituras) segue inteiro: a próxima leitura sai.
         $this->postJson(route('envelopes.ai.start', $env))->assertOk()->assertJsonPath('ai.status', 'done');
+    }
+
+    /** docs/integracoes/anthropic.md › Privacidade: só as sugestões, até aplicar ou enviar; no registro de atividades, a contagem. */
+    public function test_nothing_read_from_the_document_goes_to_the_activity_log(): void
+    {
+        $this->enableAi();
+        $env = $this->draftWithDocument(User::factory()->create());
+        $this->postJson(route('envelopes.ai.start', $env))->assertOk()->assertJsonPath('ai.status', 'done');
+        $this->deleteJson(route('envelopes.ai.discard', $env))->assertOk();
+
+        $log = ActivityLog::query()->get()->toJson(JSON_UNESCAPED_UNICODE);
+        foreach (['ai_extraction', 'Maria da Silva', '52998224725', 'brasileira', 'Carlos Lima'] as $read) {
+            $this->assertStringNotContainsString($read, $log);
+        }
+        $this->assertSame(['suggested' => 3], ActivityLog::where('action', 'ai_suggested')->sole()->changes);
+    }
+
+    public function test_readings_already_in_the_activity_log_are_removed(): void
+    {
+        $env = $this->draftWithDocument(User::factory()->create());
+        $log = fn (array $changes) => ActivityLog::create(['action' => 'updated', 'account_id' => $env->account_id, 'target_type' => 'Envelope', 'target_id' => $env->id, 'changes' => $changes]);
+        $only = $log(['ai_extraction' => ['status' => 'done', 'recipients' => [['name' => 'Maria da Silva']]]]);
+        $both = $log(['subject' => 'Locação “São João”', 'ai_extraction' => ['status' => 'done']]);
+        $other = $log(['subject' => 'Fala de ai_extraction no assunto']);
+
+        (require database_path('migrations/2026_12_23_100001_remove_ai_readings_from_activity_log.php'))->up();
+
+        $this->assertNull($only->fresh()->changes);
+        $this->assertSame(['subject' => 'Locação “São João”'], $both->fresh()->changes);
+        $this->assertSame(['subject' => 'Fala de ai_extraction no assunto'], $other->fresh()->changes);
+    }
+
+    /** Os convites de todos esperam na mesma fila: a leitura desiste no tempo dela, sempre antes do limite que encerra a fila. */
+    public function test_a_reading_without_an_answer_gives_up_in_time(): void
+    {
+        // Um servidor que aceita a conexão e nunca responde.
+        $silent = stream_socket_server('tcp://127.0.0.1:0');
+        putenv('ANTHROPIC_BASE_URL=http://'.stream_socket_get_name($silent, false));
+        try {
+            (new AnthropicReader)->read('sk-ant-teste', 'claude-haiku-5-5', 's', '%PDF-1.4', 'i', ['type' => 'object', 'additionalProperties' => false], 1);
+            $this->fail('sem resposta');
+        } catch (AiReadingFailed $e) {
+            $this->assertSame('Sem resposta da API da Anthropic (tempo esgotado ou falha de conexão).', $e->getMessage());
+        } finally {
+            putenv('ANTHROPIC_BASE_URL');
+        }
+        $asked = 0;
+        while (@stream_socket_accept($silent, 0)) {
+            $asked++;
+        }
+        fclose($silent);
+        $this->assertSame(1, $asked, 'a espera que se esgotou não recomeça');
+
+        foreach ([60, 90] as $seconds) {
+            config(['ai.timeout' => $seconds]);
+            $this->assertGreaterThanOrEqual($seconds + 60, (new ExtractRecipients(1))->timeout);
+        }
+    }
+
+    public function test_an_overloaded_api_gets_a_second_try_within_the_same_time(): void
+    {
+        Sleep::fake();
+        $api = new class implements ClientInterface
+        {
+            public int $requests = 0;
+
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                $answer = ['id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-haiku-5-5', 'content' => [['type' => 'text', 'text' => '{"signers":[]}']], 'stop_reason' => 'end_turn', 'stop_sequence' => null, 'usage' => ['input_tokens' => 10, 'output_tokens' => 5]];
+
+                return ++$this->requests % 2 ? new Response(529, ['Content-Type' => 'application/json'], '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}')
+                    : new Response(200, ['Content-Type' => 'application/json'], (string) json_encode($answer));
+            }
+        };
+        $reader = new class($api) extends AnthropicReader
+        {
+            /** @var list<float> */
+            public array $times = [];
+
+            public function __construct(private ClientInterface $api) {}
+
+            protected function client(string $apiKey, float $timeout): Client
+            {
+                $this->times[] = $timeout;
+
+                return new Client(apiKey: $apiKey, requestOptions: ['transporter' => $this->api, 'maxRetries' => 0]);
+            }
+        };
+        $read = fn (int $timeout) => $reader->read('sk-ant-teste', 'claude-haiku-5-5', 's', '%PDF-1.4', 'i', ['type' => 'object', 'additionalProperties' => false], $timeout);
+
+        $this->assertSame(['signers' => []], $read(60)['data']);
+        $this->assertSame(2, $api->requests);
+        $this->assertLessThanOrEqual(59, $reader->times[1], 'só o tempo que sobrou');
+
+        // Sem tempo para ler de novo, a falha volta na hora.
+        $this->expectException(AiReadingFailed::class);
+        try {
+            $read(10);
+        } finally {
+            $this->assertSame(3, $api->requests);
+        }
+    }
+
+    public function test_a_reading_the_queue_dropped_frees_the_screen_with_the_reason(): void
+    {
+        $this->enableAi();
+        config(['queue.default' => 'database']);
+        $env = $this->draftWithDocument(User::factory()->create());
+        $this->postJson(route('envelopes.ai.start', $env))->assertOk()->assertJsonPath('ai.status', 'reading');
+
+        // O processo parou no meio da única tentativa, e o job volta à fila.
+        DB::table('jobs')->update(['attempts' => 1]);
+        Artisan::call('queue:work', ['connection' => 'database', '--once' => true]);
+
+        $this->assertSame([], $this->calls);
+        $this->assertSame(['failed', 'A fila parou antes de a leitura terminar.'], [AiReading::sole()->status, AiReading::sole()->error]);
+        $this->getJson(route('envelopes.ai.status', $env))->assertJsonPath('ai.status', 'failed')->assertJsonPath('ai.error', 'Não consegui ler os destinatários deste documento. Preencha abaixo.');
+    }
+
+    public function test_everyone_who_fits_the_envelope_comes_and_the_rest_is_counted(): void
+    {
+        $this->enableAi();
+        $this->answer['signers'] = array_map(fn ($i) => ['name' => "Pessoa {$i}", 'email' => "p{$i}@teste.test", 'reason' => 'Parte'] + $this->answer['signers'][2], range(1, 53));
+        $this->answer['signers'][0] = ['name' => str_repeat('á', 160), 'roles' => ['other'], 'role_label' => str_repeat('b', 80)] + $this->answer['signers'][0];
+        $this->answer['signers'][1]['name'] = str_repeat('c', 150);
+        $env = $this->draftWithDocument(User::factory()->create());
+
+        $ai = $this->postJson(route('envelopes.ai.start', $env))->assertOk()->json('ai');
+
+        $this->assertCount(50, $ai['recipients']);
+        $this->assertSame(3, $ai['omitted']);
+        $this->assertSame([str_repeat('á', 149).'…', str_repeat('b', 59).'…'], [$ai['recipients'][0]['name'], $ai['recipients'][0]['role_label']]);
+        $this->assertSame(str_repeat('c', 150), $ai['recipients'][1]['name']);
+        // Como a tela salva: nenhum texto passa dos limites de Preparar.
+        $this->put(route('envelopes.update', $env), ['recipients' => array_map(fn ($r) => ['type' => 'signer', 'name' => $r['name'], 'email' => $r['email'], 'sign_as' => $r['roles'], 'sign_as_label' => $r['role_label'], 'auth_methods' => ['link']], $ai['recipients'])])->assertSessionHasNoErrors();
+        $this->assertSame(50, $env->recipients()->count());
+    }
+
+    /** O Superadmin, o site e a conta usam o nome que está em Preparar (o Enviar com IA saiu em 12/12/2026). */
+    public function test_the_option_has_the_same_name_everywhere(): void
+    {
+        DB::table('features')->where('key', 'envelopes.ai_recipients')->update(['name' => 'Envio com IA']);
+        (require database_path('migrations/2026_12_23_900020_rename_ai_feature.php'))->up();
+        $name = 'Preencher com IA';
+        $this->assertSame($name, DB::table('features')->where('key', 'envelopes.ai_recipients')->value('name'));
+        $this->assertSame($name, collect(FeatureManager::CATALOG)->firstWhere('key', 'envelopes.ai_recipients')['name']);
+        $this->assertSame($name, collect(config('plans.included.highlights'))->firstWhere('feature', 'envelopes.ai_recipients')['label']);
+        foreach (['Settings/Account.vue', 'Superadmin/Integrations.vue', 'Envelopes/Prepare.vue', 'Home.vue'] as $page) {
+            $this->assertDoesNotMatchRegularExpression('/(Enviar|Envio) com IA/i', (string) file_get_contents(resource_path('js/Pages/'.$page)), $page);
+        }
     }
 }

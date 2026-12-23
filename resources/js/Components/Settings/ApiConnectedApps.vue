@@ -45,45 +45,43 @@ const count = computed(() => props.connections.length);
             <UiEmptyState v-if="!count" title="Nenhum aplicativo conectado" :description="`Para conectar, use o botão Conectar com o ${appName} dentro do próprio aplicativo.`">
                 <template #icon><Plug :size="48" /></template>
             </UiEmptyState>
-            <div v-else class="relative overflow-x-auto">
-                <table class="ods-table">
-                    <thead>
-                        <tr>
-                            <th>Aplicativo</th>
-                            <th class="hidden md:table-cell">Conectado por</th>
-                            <th class="hidden xl:table-cell">Permissões</th>
-                            <th class="hidden sm:table-cell">Último uso</th>
-                            <th class="w-12"><span class="sr-only">Ações</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="c in connections" :key="c.id">
-                            <td class="w-full max-w-0 md:w-auto md:max-w-none">
-                                <div class="flex items-center gap-3">
-                                    <img v-if="c.app.logo_url" :src="c.app.logo_url" alt="" referrerpolicy="no-referrer" class="size-10 shrink-0 rounded-md object-contain" />
-                                    <UiIconAvatar v-else :icon="Plug" :color-index="c.id" size="md" />
-                                    <div class="min-w-0">
-                                        <p v-tooltip.truncated="c.app.name ?? ''" class="truncate font-medium">{{ c.app.name }}</p>
-                                        <p class="text-xs text-on-surface-variant">Conectado em {{ formatDateTime(c.connected_at) }}</p>
-                                        <!-- Celular: o essencial das colunas escondidas. -->
-                                        <p v-if="c.connected_by" class="text-xs text-on-surface-variant md:hidden">Por {{ c.connected_by }}</p>
-                                        <p class="text-xs text-on-surface-variant sm:hidden">{{ c.last_used_at ? `Último uso em ${formatDateTime(c.last_used_at)}` : 'Nunca usado' }}</p>
-                                        <p v-if="c.scopes.length" class="text-xs text-on-surface-variant [overflow-wrap:anywhere] xl:hidden">Permissões: {{ c.scopes.map((scope) => scope.label).join(', ') }}</p>
-                                    </div>
+            <table v-else class="ods-table">
+                <thead>
+                    <tr>
+                        <th>Aplicativo</th>
+                        <th class="hidden md:table-cell">Conectado por</th>
+                        <th class="hidden xl:table-cell">Permissões</th>
+                        <th class="hidden sm:table-cell">Último uso</th>
+                        <th class="w-12"><span class="sr-only">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="c in connections" :key="c.id">
+                        <td class="w-full max-w-0">
+                            <div class="flex items-center gap-3">
+                                <img v-if="c.app.logo_url" :src="c.app.logo_url" alt="" referrerpolicy="no-referrer" class="size-10 shrink-0 rounded-md object-contain" />
+                                <UiIconAvatar v-else :icon="Plug" :color-index="c.id" size="md" />
+                                <div class="min-w-0">
+                                    <p v-tooltip.truncated="c.app.name ?? ''" class="truncate font-medium">{{ c.app.name }}</p>
+                                    <p class="text-xs text-on-surface-variant">Conectado em {{ formatDateTime(c.connected_at) }}</p>
+                                    <!-- Celular: o essencial das colunas escondidas. -->
+                                    <p v-if="c.connected_by" class="text-xs text-on-surface-variant md:hidden">Por {{ c.connected_by }}</p>
+                                    <p class="text-xs text-on-surface-variant sm:hidden">{{ c.last_used_at ? `Último uso em ${formatDateTime(c.last_used_at)}` : 'Nunca usado' }}</p>
+                                    <p v-if="c.scopes.length" class="text-xs text-on-surface-variant [overflow-wrap:anywhere] xl:hidden">Permissões: {{ c.scopes.map((scope) => scope.label).join(', ') }}</p>
                                 </div>
-                            </td>
-                            <td class="hidden md:table-cell">{{ c.connected_by ?? '—' }}</td>
-                            <td class="hidden xl:table-cell">
-                                <ul class="space-y-0.5 text-sm text-on-surface-variant">
-                                    <li v-for="s in c.scopes" :key="s.key">{{ s.label }}</li>
-                                </ul>
-                            </td>
-                            <td class="hidden whitespace-nowrap sm:table-cell" :class="{ 'text-on-surface-variant': !c.last_used_at }">{{ lastUse(c) }}</td>
-                            <td class="text-right"><UiButton size="sm" variant="ghost" :aria-label="`Desconectar ${c.app.name}`" @click="ask(c)">Desconectar</UiButton></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+                            </div>
+                        </td>
+                        <td class="hidden max-w-48 md:table-cell"><span v-tooltip.truncated="c.connected_by ?? ''" class="block truncate">{{ c.connected_by ?? '—' }}</span></td>
+                        <td class="hidden xl:table-cell">
+                            <ul class="space-y-0.5 text-sm text-on-surface-variant">
+                                <li v-for="s in c.scopes" :key="s.key" class="whitespace-nowrap">{{ s.label }}</li>
+                            </ul>
+                        </td>
+                        <td class="hidden whitespace-nowrap sm:table-cell" :class="{ 'text-on-surface-variant': !c.last_used_at }">{{ lastUse(c) }}</td>
+                        <td class="text-right"><UiButton size="sm" variant="ghost" :aria-label="`Desconectar ${c.app.name}`" @click="ask(c)">Desconectar</UiButton></td>
+                    </tr>
+                </tbody>
+            </table>
         </UiDataTable>
         <UiModal v-model:open="open" :title="`Desconectar ${target?.app.name ?? ''}?`" size="sm">
             <p class="text-sm text-on-surface-variant">

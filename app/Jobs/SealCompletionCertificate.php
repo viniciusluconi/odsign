@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Jobs\Concerns\ProcessesProof;
 use App\Models\EnvelopeProof;
 use App\Models\Integration;
+use App\Models\SealCertificate;
 use App\Services\Proofs\ProofException;
 use App\Services\Proofs\SealService;
 use App\Support\Queues;
@@ -30,7 +31,8 @@ class SealCompletionCertificate implements ShouldBeUnique, ShouldQueue
     {
         $this->process(function (EnvelopeProof $proof) use ($seals) {
             if (! Integration::active('icp_seal')) {
-                throw new ProofException('Integração do selo eletrônico desligada em Superadmin › Integrações.');
+                // Desligada com o certificado guardado, a prova espera e sai quando religarem; sem o certificado, falha.
+                throw new ProofException('Integração do selo eletrônico desligada em Superadmin › Integrações.', (bool) SealCertificate::current()?->hasSecrets());
             }
             $seals->sealEnvelope($proof);
         });

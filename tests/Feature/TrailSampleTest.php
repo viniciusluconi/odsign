@@ -49,7 +49,7 @@ class TrailSampleTest extends TestCase
 
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $completedAt, 'icp' => $icp])->render();
         foreach (['Concluído</b> em 10/11/2026 11:03:02 · 3 de 3 assinaturas', 'Histórico', 'Validade jurídica', 'Anexos de autenticação',
-            'Token de 6 dígitos enviado por SMS', 'Documento pessoal (CNH)', 'Assinatura desenhada na tela', 'Chrome 130 · Windows', 'Safari 18 · iOS 18', 'alt="ICP-Brasil"'] as $text) {
+            'Código de 6 dígitos enviado por SMS', 'Documento pessoal (tipo informado: CNH)', 'Assinatura desenhada na tela', 'Chrome 130 · Windows', 'Safari 18 · iOS 18', 'alt="ICP-Brasil"'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
 
@@ -81,7 +81,7 @@ class TrailSampleTest extends TestCase
         $account = Account::factory()->create(['name' => 'Horizonte Engenharia Ltda.']);
         $sender = User::factory()->create(['account_id' => $account->id, 'name' => 'Mariana Albuquerque', 'email' => 'mariana.albuquerque@example.com', 'timezone' => $tz]);
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf('Contrato de prestação de serviços — Reforma da sede.pdf')]])->assertOk();
         $doc = $env->documents()->first();
         $env->forceFill([
@@ -111,7 +111,7 @@ class TrailSampleTest extends TestCase
         foreach (['front' => '10:46:20', 'back' => '10:46:37'] as $side => $hms) {
             $jpeg = $this->cardJpeg($side);
             IdentityDocument::create([
-                'envelope_id' => $env->id, 'recipient_id' => $recipients[1]->id, 'side' => $side, 'document_type' => 'cnh', 'recognized_type' => 'cnh',
+                'envelope_id' => $env->id, 'recipient_id' => $recipients[1]->id, 'side' => $side, 'document_type' => 'cnh', 'recognized_type' => null,
                 'path' => $storage->put("identity/{$env->id}-{$side}.bin", Crypt::encryptString($jpeg)), 'sha256' => hash('sha256', $jpeg),
                 'width' => 900, 'height' => 570, 'bytes' => strlen($jpeg), 'analysis' => [], 'ip' => '203.0.113.58', 'created_at' => $at($hms), 'updated_at' => $at($hms),
             ]);
@@ -133,13 +133,13 @@ class TrailSampleTest extends TestCase
         }
         $event('09:31:15', 'opened', "{$thiago->name} abriu o envelope [documentos: {$docs}]", $thiago);
         $event('09:31:40', 'consented', "{$thiago->name} aceitou o termo de uso de assinatura eletrônica", $thiago);
-        $event('09:40:12', 'sms_code_sent', 'Token de assinatura enviado '.SigningService::tokenVia('sms')." a {$thiago->name} [".$thiago->tokenDestinationMasked().']', $thiago);
-        $event('09:40:33', 'signature_token_verified', "Assinatura de {$thiago->name} confirmada com o token enviado ".SigningService::tokenVia('sms').' ['.$thiago->tokenDestinationMasked().']', $thiago);
+        $event('09:40:12', 'sms_code_sent', 'Código de assinatura enviado '.SigningService::tokenVia('sms')." a {$thiago->name} [".$thiago->tokenDestinationMasked().']', $thiago);
+        $event('09:40:33', 'signature_token_verified', "Assinatura de {$thiago->name} confirmada com o código enviado ".SigningService::tokenVia('sms').' ['.$thiago->tokenDestinationMasked().']', $thiago);
         $event('09:40:41', 'signed', "{$thiago->name} assinou o envelope", $thiago);
         $event('10:21:50', 'opened', "{$renata->name} abriu o envelope [documentos: {$docs}]", $renata);
         $event('10:22:05', 'consented', "{$renata->name} aceitou o termo de uso de assinatura eletrônica", $renata);
-        $event('10:46:20', 'identity_document_captured', 'Frente do documento pessoal fotografada pela câmera do navegador (CNH)', $renata);
-        $event('10:46:37', 'identity_document_captured', 'Verso do documento pessoal fotografado pela câmera do navegador (CNH)', $renata);
+        $event('10:46:20', 'identity_document_captured', 'Frente do documento pessoal fotografada pela câmera do navegador (tipo informado: CNH)', $renata);
+        $event('10:46:37', 'identity_document_captured', 'Verso do documento pessoal fotografado pela câmera do navegador (tipo informado: CNH)', $renata);
         $event('10:48:12', 'signed', "{$renata->name} assinou o envelope (documento pessoal)", $renata);
         $event('10:55:04', 'opened', "{$carlos->name} abriu o envelope [documentos: {$docs}]", $carlos);
         $event('10:55:30', 'consented', "{$carlos->name} aceitou o termo de uso de assinatura eletrônica", $carlos);

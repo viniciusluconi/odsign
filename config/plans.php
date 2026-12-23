@@ -16,8 +16,8 @@ return [
         'Uso' => [
             ['limit' => 'envelopes', 'label' => 'Envelopes por mês', 'help' => 'Cada envio para assinatura conta um envelope, com quantos documentos e destinatários precisar.'],
             ['limit' => 'users', 'label' => 'Usuários', 'help' => 'Pessoas da sua equipe com acesso à conta.'],
-            ['limit' => 'whatsapp', 'label' => 'Mensagens de WhatsApp por mês', 'help' => 'Convites, lembretes, avisos e códigos (como o token de assinatura) enviados pelo WhatsApp da plataforma.'],
-            ['limit' => 'sms', 'label' => 'SMS por mês', 'help' => 'Convites, lembretes, avisos e códigos (como o token de assinatura) enviados por SMS.'],
+            ['limit' => 'whatsapp', 'label' => 'Mensagens de WhatsApp por mês', 'help' => 'Convites, lembretes, avisos e códigos (como o de assinatura) enviados pelo WhatsApp da plataforma.'],
+            ['limit' => 'sms', 'label' => 'SMS por mês', 'help' => 'Convites, lembretes, avisos e códigos (como o de assinatura) enviados por SMS.'],
             ['value' => 'Ilimitado', 'label' => 'Armazenamento', 'help' => 'Guarde todos os documentos assinados, sem limite de espaço.'],
         ],
         'Envio e assinatura' => [
@@ -51,9 +51,9 @@ return [
      */
     'included' => [
         'highlights' => [
-            // Envio com IA (11/12/2026): só aparece quando a funcionalidade estiver ligada em todos os planos (de base:
+            // Preencher com IA (11/12/2026): só aparece quando a funcionalidade estiver ligada em todos os planos (de base:
             // segue o padrão global), no mesmo dia em que a IA for ligada.
-            ['feature' => 'envelopes.ai_recipients', 'label' => 'Envio com IA', 'help' => 'Anexe o documento e a IA preenche quem assina, com nome, CPF, celular e e-mail. Você confere tudo antes de enviar.', 'icon' => 'sparkles'],
+            ['feature' => 'envelopes.ai_recipients', 'label' => 'Preencher com IA', 'help' => 'Anexe o documento e a IA preenche quem assina, com nome, CPF, celular e e-mail. Você confere tudo antes de enviar.', 'icon' => 'sparkles'],
             ['limit' => 'users', 'label' => 'Usuários ilimitados', 'help' => 'Toda a equipe na mesma conta, sem pagar por usuário.', 'icon' => 'users'],
             ['limit' => 'whatsapp', 'label' => 'WhatsApp ilimitado', 'help' => 'Convites, lembretes e códigos de assinatura pelo WhatsApp da plataforma, sem cota mensal.', 'icon' => 'message-circle'],
             ['limit' => 'envelopes', 'label' => 'Envelopes ilimitados', 'help' => 'Envie quantos documentos precisar, todo mês.', 'icon' => 'send'],
@@ -65,7 +65,7 @@ return [
                 ['feature' => 'envelopes.send', 'label' => 'Envio de documentos para assinatura', 'help' => 'Vários documentos e destinatários por envelope, com ou sem ordem de assinatura.'],
                 ['label' => 'Assinatura pelo computador ou celular', 'help' => 'Quem assina não precisa de conta nem de aplicativo.'],
                 ['label' => 'Papel na assinatura e testemunhas', 'help' => 'Parte, testemunha, fiador, locador e outros papéis na trilha de assinaturas, ou aprovar e acusar o recebimento.'],
-                ['label' => 'Rubrica em todas as páginas', 'help' => 'A rubrica vai junto com a assinatura, e as iniciais saem no canto de cada página do documento assinado.'],
+                ['label' => 'Rubrica em todas as páginas', 'help' => 'A rubrica vai junto com a assinatura, e as iniciais saem na margem lateral de cada página do documento assinado.'],
                 ['feature' => 'signer_attachments', 'label' => 'Documentos pedidos a quem assina', 'help' => 'RG, comprovante de residência e outros arquivos enviados antes de assinar, só para quem pediu.'],
                 ['feature' => 'templates'],
                 ['feature' => 'reminders'],
@@ -79,7 +79,7 @@ return [
                 ['feature' => 'webhooks'],
             ],
             'Autenticação de quem assina' => [
-                ['label' => 'Link pessoal e token por e-mail', 'help' => 'Quem assina confirma só pelo link pessoal recebido ou com um código de 6 dígitos enviado ao e-mail na hora de assinar.'],
+                ['label' => 'Link pessoal e código por e-mail', 'help' => 'Quem assina confirma só pelo link pessoal recebido ou com um código de 6 dígitos enviado ao e-mail na hora de assinar.'],
                 ['label' => 'Assinatura desenhada na tela', 'help' => 'Desenhada com o dedo, o mouse ou uma caneta, vai para a trilha de assinaturas do documento.'],
                 ['feature' => 'auth_document'],
                 ['feature' => 'auth_selfie'],

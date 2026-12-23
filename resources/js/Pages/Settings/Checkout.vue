@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { BadgePercent, Barcode, Check, CircleCheck, Copy, CreditCard, Download, ExternalLink, Lock, QrCode, ShieldCheck } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
@@ -15,10 +15,11 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import { copyText } from '@/lib/clipboard';
 import { formatDate, money } from '@/lib/format';
 import { http, HttpError } from '@/lib/http';
+import { focusInvalid, scrollToElement } from '@/lib/scroll';
 import { toast } from '@/lib/toast';
-import { BRAND_LABELS, cardBrand, cvvLength, expiryValid, luhn, maskCardNumber, maskExpiry, type CardBrand } from '@/lib/card';
-import { documentValid, maskCep, maskDocument } from '@/lib/document';
-import { normalizePhone } from '@/lib/phone';
+import { BRAND_LABELS, cardBrand, cvvLength, expiryValid, luhn, maskCardNumber, maskCep, maskExpiry, type CardBrand } from '@/lib/card';
+import { normalizePhone, phoneFieldValue } from '@/lib/phone';
+import { maskTaxId, taxIdValid } from '@/lib/taxId';
 
 /**
  * Página de pagamento própria (checkout do app): resumo do pedido fixo ao lado e a forma de pagamento à esquerda.
@@ -52,6 +53,8 @@ interface Order {
     boleto: { line: string; pdf_url: string | null } | null;
     invoice_url: string | null;
     confirming: boolean;
+    /** Dá para pagar de outra forma agora: a cobrança no cartão não está mais com a operadora. */
+    can_replace: boolean;
 }
 
 const props = defineProps<{
@@ -59,14 +62,19 @@ const props = defineProps<{
     payer: { phone: string | null };
     offer: Offer;
     planId: number;
+    // Fora de venda, só dá para pagar ou cancelar o pedido já feito.
+    onSale: boolean;
+    // Quando a renovação começa, por plano e forma de pagamento.
+    renewals: Record<number, Record<Method, string>>;
     currentPlan: { name: string; free: boolean } | null;
+    // Até quando vai o período já pago do plano atual: esses dias não são descontados do novo.
+    paidUntil: string | null;
     order: Order | null;
     otherPending: { plan: string | null; cycle: Cycle | null } | null;
     trial: { plan_id: number; plan: string | null; until: string | null } | null;
     // Cupom vindo de um link (?cupom=): conferido e aplicado ao abrir.
     couponCode: string | null;
     supportUrl: string | null;
-    today: string;
 }>();
 /** Cupom conferido pelo servidor para um plano: valores por ciclo (desconto do cupom sobre o preço já com o do plano). */
 interface CouponQuote {
@@ -93,40 +101,58 @@ const cycleOptions = computed(() => [
     { value: 'yearly', label: 'Anual', hint: props.offer.yearly?.savings_pct ? `−${props.offer.yearly.savings_pct}%` : null },
     { value: 'monthly', label: 'Mensal' },
 ]);
-const renewal = computed(() => {
-    const [y, m, d] = props.today.split('-').map(Number);
-    const date = cycle.value === 'yearly' ? new Date(Date.UTC(y + 1, m - 1, d)) : new Date(Date.UTC(y, m, d));
-    return date.toISOString().slice(0, 10);
-});
 
 // ---- Formulário ----
 const method = ref<Method>('credit_card');
+const renewal = computed(() => props.renewals[planId.value]?.[method.value] ?? null);
 const METHODS: { value: Method; label: string; hint: string; icon: typeof CreditCard }[] = [
     { value: 'credit_card', label: 'Cartão de crédito', hint: 'Ativação imediata', icon: CreditCard },
     { value: 'pix', label: 'Pix', hint: 'Confirmação em segundos', icon: QrCode },
     { value: 'boleto', label: 'Boleto', hint: 'Até 3 dias úteis', icon: Barcode },
 ];
 const form = reactive({
-    document: '',
+    // Um CPF ou CNPJ errado que já estava na conta volta no campo, para corrigir.
+    document: props.account.has_document ? '' : maskTaxId(props.account.document, true),
     card_number: '',
     card_expiry: '',
     card_cvv: '',
     card_name: '',
-    holder_document: maskDocument(props.account.document),
+    holder_document: props.account.has_document ? maskTaxId(props.account.document, true) : '',
     holder_postal_code: '',
     holder_address_number: '',
-    holder_phone: props.payer.phone ?? '',
+    holder_phone: phoneFieldValue(props.payer.phone),
 });
 const errors = reactive<Record<string, string>>({});
 const failure = ref<string | null>(null);
+/** O pagamento pode ter sido feito sem a resposta chegar: o aviso leva a Plano e cobrança. */
+const unanswered = ref(false);
 const processing = ref(false);
+
+// ---- O que muda vem à vista: no celular, o campo com erro, o aviso e o pedido ficam longe do botão tocado. ----
+const panel = useTemplateRef<HTMLElement>('panel');
+const notice = useTemplateRef<HTMLElement>('notice');
+/** Mostra o aviso junto do botão e leva ao primeiro campo com erro ou, sem campo, ao próprio aviso. */
+async function fail(message: string, toField = false) {
+    failure.value = message;
+    await nextTick();
+    if (!toField || !focusInvalid()) scrollToElement(notice.value, 'nearest');
+}
+/** O pedido (ou o formulário de volta) aparece desde o começo, com o foco no título. */
+async function showPanel() {
+    await nextTick();
+    const top = panel.value?.getBoundingClientRect().top ?? 0;
+    if (top < 64 || top > window.innerHeight / 2) scrollToElement(panel.value, 'start');
+    const title = panel.value?.querySelector<HTMLElement>('h2, h3');
+    title?.setAttribute('tabindex', '-1');
+    title?.focus({ preventScroll: true });
+}
 
 const brand = computed<CardBrand>(() => cardBrand(form.card_number));
 const brands = Object.entries(BRAND_LABELS) as [Exclude<CardBrand, null>, string][];
 const onNumber = (v: string) => (form.card_number = maskCardNumber(v));
 const onExpiry = (v: string) => (form.card_expiry = maskExpiry(v, form.card_expiry));
 const onCvv = (v: string) => (form.card_cvv = v.replace(/\D/g, '').slice(0, 4));
-const onDoc = (key: 'document' | 'holder_document', v: string) => (form[key] = maskDocument(v));
+const onDoc = (key: 'document' | 'holder_document', v: string) => (form[key] = maskTaxId(v, true));
 const onCep = (v: string) => (form.holder_postal_code = maskCep(v));
 // O titular costuma ser a própria conta: o CPF/CNPJ digitado na cobrança já vale para o cartão.
 watch(
@@ -196,13 +222,13 @@ const cta = computed(() => {
 
 function clientErrors(): Record<string, string> {
     const e: Record<string, string> = {};
-    if (!props.account.has_document && !documentValid(form.document)) e.document = 'Informe um CPF ou CNPJ válido.';
+    if (!props.account.has_document && !taxIdValid(form.document)) e.document = 'Informe um CPF ou CNPJ válido.';
     if (method.value !== 'credit_card') return e;
     if (!luhn(form.card_number)) e.card_number = 'Confira o número do cartão.';
     if (!expiryValid(form.card_expiry)) e.card_expiry = 'Validade inválida ou vencida (use MM/AA).';
     if (form.card_cvv.length !== cvvLength(brand.value)) e.card_cvv = `O código de segurança tem ${cvvLength(brand.value)} dígitos.`;
     if (form.card_name.trim().length < 3) e.card_name = 'Informe o nome como está no cartão.';
-    if (!documentValid(form.holder_document)) e.holder_document = 'Informe um CPF ou CNPJ válido.';
+    if (!taxIdValid(form.holder_document)) e.holder_document = 'Informe um CPF ou CNPJ válido.';
     if (form.holder_postal_code.replace(/\D/g, '').length !== 8) e.holder_postal_code = 'Informe um CEP válido (8 dígitos).';
     if (!form.holder_address_number.trim()) e.holder_address_number = 'Informe o número.';
     if (!normalizePhone(form.holder_phone)) e.holder_phone = 'Informe um celular válido com DDD.';
@@ -216,20 +242,30 @@ function wipeCard() {
     form.card_expiry = '';
 }
 
+/** Campos do formulário que mostram o próprio erro; o de outra chave (o plano saiu de venda) vai para o aviso. */
+const FIELDS = Object.keys(form);
+const REVIEW = 'Revise os campos destacados.';
+
 async function submit() {
+    if (processing.value) return;
     failure.value = null;
+    unanswered.value = false;
     Object.keys(errors).forEach((k) => delete errors[k]);
     Object.assign(errors, clientErrors());
-    if (Object.keys(errors).length) return;
-    // Código digitado sem clicar em Aplicar: confere antes (recusado, nada é enviado e o erro fica no campo).
-    if (couponOpen.value && couponInput.value.trim() && !applied.value && !(await applyCoupon())) return;
+    if (Object.keys(errors).length) return fail(REVIEW, true);
     processing.value = true;
+    // Código digitado sem clicar em Aplicar: confere antes (recusado, nada é enviado e o erro fica no campo).
+    if (couponOpen.value && couponInput.value.trim() && !applied.value && !(await applyCoupon())) {
+        processing.value = false;
+        return fail(couponError.value ?? REVIEW, true);
+    }
     const card = method.value === 'credit_card';
     try {
         const res = await http<{ order: Order | null }>(route('settings.plan.checkout'), 'POST', {
             plan_id: planId.value,
             method: method.value,
             coupon: applied.value?.code ?? null,
+            total: total.value,
             document: props.account.has_document ? null : form.document,
             ...(card
                 ? {
@@ -245,19 +281,34 @@ async function submit() {
                 : {}),
         });
         if (card) wipeCard();
+        left = null;
         order.value = res.order;
-        if (!res.order) failure.value = 'Não foi possível acompanhar o pedido. Atualize a página.';
+        if (res.order) await showPanel();
+        else await fail('Não foi possível acompanhar o pedido. Atualize a página.');
     } catch (e) {
         if (card) form.card_cvv = '';
-        if (e instanceof HttpError && e.errors.coupon?.length) {
+        if (e instanceof HttpError && e.errors.total?.length) {
+            // O preço mudou com a página aberta: nada foi cobrado, e os valores são recarregados (o cupom, conferido de novo).
+            void fail(e.errors.total[0]);
+            const code = coupon.value?.code;
+            coupon.value = null;
+            router.reload({ only: ['offer', 'renewals'], onSuccess: () => code && void applyCoupon(code) });
+        } else if (e instanceof HttpError && e.errors.coupon?.length) {
             // O cupom deixou de valer entre a conferência e o pagamento (limite, validade): nada foi cobrado.
             coupon.value = null;
             couponOpen.value = true;
             couponError.value = e.errors.coupon[0];
+            void fail(`${e.errors.coupon[0]} Nada foi cobrado: confira o valor sem ele.`, true);
         } else if (e instanceof HttpError && Object.keys(e.errors).length) {
-            for (const [k, v] of Object.entries(e.errors)) errors[k] = v[0];
+            for (const k of FIELDS) if (e.errors[k]) errors[k] = e.errors[k][0];
+            const general = Object.entries(e.errors).find(([k]) => !FIELDS.includes(k));
+            void fail(general?.[1][0] ?? REVIEW, true);
+        } else if (card && e instanceof HttpError && [0, 502, 504].includes(e.status)) {
+            // Sem a resposta, não dá para saber daqui se o cartão foi cobrado.
+            unanswered.value = true;
+            void fail('A conexão caiu antes da resposta, e o cartão pode já ter sido cobrado. Confira em Plano e cobrança antes de pagar de novo.');
         } else {
-            failure.value = e instanceof Error ? e.message : 'Não foi possível concluir agora. Tente de novo.';
+            void fail(e instanceof Error ? e.message : 'Não foi possível concluir agora. Tente de novo.');
         }
     } finally {
         processing.value = false;
@@ -266,21 +317,30 @@ async function submit() {
 
 // ---- Pedido em andamento: acompanha a confirmação sozinho ----
 const order = ref<Order | null>(props.order);
+/** Pedido deixado em Pagar de outra forma: até o novo sair, ele ainda pode ser aprovado, e a página mostra. */
+let left: number | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 const waitingSince = ref(Date.now());
 const slow = ref(false);
 
 async function poll() {
-    if (!order.value) return;
+    const id = order.value?.id ?? left;
+    if (!id) return;
     if (document.hidden) return schedule();
     try {
-        const res = await http<{ order: Order | null }>(route('settings.plan.payment.status', { pedido: order.value.id }));
-        if (!res.order || res.order.state === 'canceled') {
+        const res = await http<{ order: Order | null }>(route('settings.plan.payment.status', { pedido: id }));
+        // A pessoa trocou de forma ou pagou enquanto a resposta vinha.
+        if (id !== (order.value?.id ?? left)) return;
+        const gone = !res.order || res.order.state === 'canceled';
+        if (!order.value) {
+            if (gone) left = null;
+            else if (res.order?.state === 'paid') order.value = res.order;
+        } else if (gone) {
+            if (!props.onSale) return router.visit(route('settings.plan'));
             order.value = null;
-            failure.value = 'O pagamento não foi concluído e nada foi cobrado. Tente de novo ou escolha outra forma de pagamento.';
+            void fail('O pagamento não foi concluído e nada foi cobrado. Tente de novo ou escolha outra forma de pagamento.');
             return;
-        }
-        order.value = res.order;
+        } else order.value = res.order;
     } catch {
         // rede instável: tenta de novo no próximo ciclo
     }
@@ -291,14 +351,18 @@ function schedule() {
     if (timer) clearTimeout(timer);
     timer = null;
     const o = order.value;
-    if (!o || o.state === 'paid' || o.state === 'canceled') return;
-    timer = setTimeout(poll, o.method === 'boleto' ? 15000 : o.state === 'processing' ? 3000 : 5000);
+    if (o ? o.state === 'paid' || o.state === 'canceled' : !left) return;
+    timer = setTimeout(poll, o?.method === 'boleto' ? 15000 : o?.state === 'processing' ? 3000 : 5000);
 }
 watch(
     () => order.value?.state,
     (state, old) => {
         if (state !== old) waitingSince.value = Date.now();
-        if (state === 'paid' && old && old !== 'paid') toast('Pagamento confirmado. Seu novo plano já está ativo.');
+        if (state === 'paid' && (old || left)) {
+            left = null;
+            toast('Pagamento confirmado. Seu novo plano já está ativo.');
+            void showPanel();
+        }
         schedule();
     },
     { immediate: true },
@@ -310,9 +374,11 @@ function otherMethod() {
     const m = order.value.method;
     // O cupom do pedido (também o retomado ao abrir a página) continua no novo pedido.
     const code = order.value.coupon?.code;
-    method.value = m === 'pix' ? 'credit_card' : m === 'boleto' ? 'pix' : 'pix';
+    method.value = m === 'pix' ? 'credit_card' : 'pix';
+    left = order.value.id;
     order.value = null;
     failure.value = null;
+    void showPanel();
     if (code && !applied.value) {
         couponOpen.value = true;
         couponInput.value = code;
@@ -402,8 +468,11 @@ const appName = computed(() => usePage().props.app.name);
                         </dl>
                         <p class="text-xs text-on-surface-variant">
                             Depois, {{ money(shownPrice) }} por {{ per(shownCycle) }}<template v-if="shownCoupon"> (com {{ shownPlanDiscount ? 'os descontos' : 'o cupom' }}, enquanto você mantiver o plano e o ciclo)</template
-                            ><template v-else-if="shownDiscount"> (com o desconto)</template>, com renovação automática<template v-if="!order"> a partir de {{ formatDate(renewal) }}</template>. Dá para cancelar quando quiser, em Plano e cobrança.
+                            ><template v-else-if="shownDiscount"> (com o desconto)</template>, com renovação automática<template v-if="!order && renewal"> a partir de {{ formatDate(renewal) }}</template>. Dá para cancelar quando quiser, em Plano e cobrança.
                         </p>
+                        <UiAlert v-if="paidUntil && currentPlan && order?.state !== 'paid'" tone="warning">
+                            O plano {{ order ? orderPlan : offer.name }} começa assim que você pagar. Os dias já pagos do {{ currentPlan.name }}, até {{ formatDate(paidUntil) }}, não são descontados.
+                        </UiAlert>
                         <p v-if="trial && !order" class="text-xs text-on-surface-variant">
                             Você está no teste grátis do plano {{ trial.plan }} até {{ formatDate(trial.until) }}. Ao pagar, a assinatura começa hoje e o teste termina.
                         </p>
@@ -420,7 +489,7 @@ const appName = computed(() => usePage().props.app.name);
                 </section>
             </aside>
 
-            <div class="min-w-0 space-y-4 lg:order-1">
+            <div ref="panel" class="min-w-0 scroll-mt-24 space-y-4 lg:order-1">
                 <!-- Pagamento confirmado -->
                 <section v-if="order?.state === 'paid'" class="ods-panel p-8 text-center">
                     <CircleCheck :size="48" class="mx-auto text-success-600" />
@@ -437,8 +506,8 @@ const appName = computed(() => usePage().props.app.name);
                     <UiSpinner size="lg" label="Confirmando o pagamento" />
                     <h2 class="mt-4 text-xl font-semibold">Confirmando o pagamento com a operadora do cartão</h2>
                     <p class="mt-2 text-sm text-on-surface-variant">Isso costuma levar poucos segundos. Não feche nem atualize esta página.</p>
-                    <p v-if="slow && order.confirming" class="mt-4 text-sm text-on-surface-variant">Está demorando mais que o normal. Assim que a operadora responder, esta página atualiza sozinha; nenhum valor é cobrado duas vezes.</p>
-                    <div v-else-if="slow" class="mt-6 flex flex-wrap justify-center gap-2">
+                    <p v-if="slow" class="mt-4 text-sm text-on-surface-variant">Está demorando mais que o normal. Assim que a operadora responder, esta página atualiza sozinha; nenhum valor é cobrado duas vezes.</p>
+                    <div v-if="slow && order.can_replace && onSale" class="mt-6 flex flex-wrap justify-center gap-2">
                         <UiButton variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
                     </div>
                 </section>
@@ -467,15 +536,18 @@ const appName = computed(() => usePage().props.app.name);
                             </div>
                         </div>
                     </div>
+                    <UiAlert v-else-if="order.confirming" tone="info">
+                        O sistema de pagamentos está demorando mais que o normal. O QR Code aparece aqui assim que ele responder: não precisa pedir de novo.
+                    </UiAlert>
                     <UiAlert v-else tone="warning">
                         Não conseguimos carregar o QR Code agora.
                         <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener">Abra a cobrança<span class="sr-only"> (abre em outra aba)</span></a
                         ><template v-else>Aguarde alguns segundos</template> ou tente outra forma de pagamento.
                     </UiAlert>
                     <p class="mt-5 border-t border-outline-variant pt-4 text-sm text-on-surface-variant">Assim que o Pix for pago, esta página atualiza sozinha e o plano é ativado na hora.</p>
-                    <template #footer>
+                    <template v-if="!order.confirming" #footer>
                         <UiButton variant="ghost" @click="cancelOrder">Cancelar pedido</UiButton>
-                        <UiButton variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
+                        <UiButton v-if="onSale" variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
                     </template>
                 </UiCard>
 
@@ -494,17 +566,20 @@ const appName = computed(() => usePage().props.app.name);
                             <UiButton v-if="order.boleto.pdf_url" :href="order.boleto.pdf_url" external target="_blank" rel="noopener"><Download :size="18" />Baixar boleto (PDF)<span class="sr-only"> (abre em outra aba)</span></UiButton>
                         </div>
                     </div>
+                    <UiAlert v-else-if="order.confirming" tone="info">
+                        O sistema de pagamentos está demorando mais que o normal. O boleto aparece aqui assim que ele responder: não precisa pedir de novo.
+                    </UiAlert>
                     <UiAlert v-else tone="warning">
                         Não conseguimos carregar o boleto agora.
                         <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener">Abra a cobrança<span class="sr-only"> (abre em outra aba)</span></a
                         ><template v-else>Aguarde alguns segundos</template> ou tente outra forma de pagamento.
                     </UiAlert>
                     <p class="mt-5 border-t border-outline-variant pt-4 text-sm text-on-surface-variant">
-                        O banco leva até 3 dias úteis para confirmar o pagamento. Você pode fechar esta página: o plano é ativado sozinho na confirmação, e o boleto continua em Plano e cobrança.
+                        O banco leva até 3 dias úteis para confirmar o pagamento. Você pode fechar esta página: o plano é ativado sozinho na confirmação, e o boleto continua em Plano e cobrança. Se você já pagou, aguarde: não precisa cancelar nem pagar de outra forma.
                     </p>
-                    <template #footer>
+                    <template v-if="!order.confirming" #footer>
                         <UiButton variant="ghost" @click="cancelOrder">Cancelar pedido</UiButton>
-                        <UiButton variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
+                        <UiButton v-if="onSale" variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
                     </template>
                 </UiCard>
 
@@ -512,7 +587,7 @@ const appName = computed(() => usePage().props.app.name);
                 <UiCard v-else-if="order?.state === 'awaiting'" title="Pedido aguardando pagamento">
                     <p class="text-sm text-on-surface-variant">Este pedido foi criado antes da nova página de pagamento. Pague pela cobrança já emitida ou escolha uma forma de pagamento aqui.</p>
                     <template #footer>
-                        <UiButton @click="otherMethod">Escolher forma de pagamento</UiButton>
+                        <UiButton v-if="onSale" @click="otherMethod">Escolher forma de pagamento</UiButton>
                         <UiButton v-if="order.invoice_url" variant="primary" :href="order.invoice_url" external target="_blank" rel="noopener"><ExternalLink :size="18" />Abrir a cobrança<span class="sr-only"> (abre em outra aba)</span></UiButton>
                     </template>
                 </UiCard>
@@ -524,7 +599,7 @@ const appName = computed(() => usePage().props.app.name);
                     </UiAlert>
 
                     <UiCard title="Dados de cobrança">
-                        <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                        <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                             <UiDetail stacked label="Conta"><span class="font-medium">{{ account.name }}</span></UiDetail>
                             <UiDetail v-if="account.has_document" stacked label="CPF ou CNPJ"><span class="font-medium">{{ account.document }}</span></UiDetail>
                         </dl>
@@ -535,18 +610,18 @@ const appName = computed(() => usePage().props.app.name);
                                 :model-value="form.document"
                                 label="CPF ou CNPJ da conta"
                                 required
-                                inputmode="numeric"
                                 autocomplete="off"
                                 placeholder="000.000.000-00"
                                 :error="errors.document"
-                                help="Vai na cobrança como pagador."
+                                :help="account.document ? 'O número guardado na conta não é válido. Corrija para gerar a cobrança.' : 'Vai na cobrança como pagador.'"
                                 @update:model-value="(v) => onDoc('document', String(v ?? ''))"
                             />
                         </div>
                     </UiCard>
 
                     <UiCard title="Forma de pagamento">
-                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Forma de pagamento">
+                        <!-- Entre 1024 e 1280 px, com o menu e o resumo dos lados, a coluna só tem lugar para uma por linha. -->
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3" role="radiogroup" aria-label="Forma de pagamento">
                             <label v-for="m in METHODS" :key="m.value" class="ods-choice-card">
                                 <input v-model="method" type="radio" name="method" :value="m.value" class="ods-radio-input" />
                                 <span class="ods-choice-card-icon" aria-hidden="true"><component :is="m.icon" :size="20" /></span>
@@ -613,13 +688,12 @@ const appName = computed(() => usePage().props.app.name);
                                 <h3 class="ods-section-title">Titular do cartão</h3>
                                 <p class="ods-card-description">A operadora pede esses dados para aprovar a compra.</p>
                             </div>
-                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                                 <UiInput
                                     id="ck-holder-doc"
                                     :model-value="form.holder_document"
                                     label="CPF ou CNPJ do titular"
                                     required
-                                    inputmode="numeric"
                                     autocomplete="off"
                                     placeholder="000.000.000-00"
                                     :error="errors.holder_document"
@@ -658,7 +732,12 @@ const appName = computed(() => usePage().props.app.name);
                         </div>
                     </UiCard>
 
-                    <UiAlert v-if="failure" tone="danger">{{ failure }}</UiAlert>
+                    <div v-if="failure" ref="notice" class="scroll-my-24">
+                        <UiAlert tone="danger">
+                            {{ failure }}
+                            <template v-if="unanswered" #action><UiButton variant="ghost" :href="route('settings.plan')">Ver Plano e cobrança</UiButton></template>
+                        </UiAlert>
+                    </div>
 
                     <div class="space-y-3">
                         <UiButton type="submit" variant="primary" size="lg" block :loading="processing"><Lock v-if="method === 'credit_card'" :size="18" />{{ cta }}</UiButton>

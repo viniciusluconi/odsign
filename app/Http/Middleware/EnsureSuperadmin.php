@@ -3,15 +3,19 @@
 namespace App\Http\Middleware;
 
 use App\Services\Auth\TwoFactor;
+use App\Support\SuperadminModules;
 use App\Support\Tenant;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Libera a área do Superadmin (e um módulo, se informado) e remove o escopo por conta. */
+/**
+ * Libera a área do Superadmin e remove o escopo por conta. Com módulos (`superadmin:accounts,users`), só para quem tem um
+ * deles.
+ */
 class EnsureSuperadmin
 {
-    public function handle(Request $request, Closure $next, ?string $module = null): Response
+    public function handle(Request $request, Closure $next, string ...$modules): Response
     {
         $user = $request->user();
         abort_unless($user && $user->is_superadmin && ! $request->session()->has('impersonator_id'), 403);
@@ -23,10 +27,14 @@ class EnsureSuperadmin
 
             return redirect()->route('settings.security')->with('error', 'Ative a verificação em duas etapas para abrir o Superadmin.');
         }
-        if ($module) {
-            abort_unless(feature('superadmin.'.$module, $user), 403, 'Módulo desativado.');
+        if ($modules) {
+            abort_unless(SuperadminModules::any($user, ...$modules), 403, 'Módulo desativado.');
         }
         Tenant::clear();
+        // Todo filtro das listas do Superadmin é um texto só: uma lista no lugar dele no endereço é ignorada.
+        if ($request->isMethod('GET')) {
+            $request->query->replace(array_filter($request->query->all(), 'is_scalar'));
+        }
 
         return $next($request);
     }

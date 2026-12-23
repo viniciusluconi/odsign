@@ -10,12 +10,14 @@ use App\Models\Envelope;
 use App\Models\OauthConnection;
 use App\Models\User;
 use App\Models\UserIdentity;
+use App\Models\UserSignature;
 use App\Models\Webhook;
 use App\Services\Ai\AiReadings;
 use App\Services\Auth\EmailChanges;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\PasswordLinks;
 use App\Services\Auth\TwoFactor;
+use App\Services\Auth\UserSessions;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\Erasure;
 use App\Services\Help\HelpCenter;
@@ -26,9 +28,13 @@ use App\Services\OAuth\OAuthServer;
 use App\Services\PhoneVerification;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
+use App\Support\ListPage;
+use App\Support\NameSearch;
 use App\Support\OutboundUrl;
 use App\Support\Phone;
+use App\Support\Raster;
 use App\Support\RecentPassword;
+use App\Support\TaxId;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -168,9 +174,9 @@ class SettingsController extends Controller
     {
         abort_if($request->session()->has('impersonator_id'), 403, 'O e-mail de login é da própria pessoa: não pode ser alterado no "acessar como".');
         $u = $request->user();
-        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
         $data = $request->validate([
-            'email' => ['required', 'email', 'max:190', Rule::unique('users')->ignore($u->id)],
+            'email' => ['required', 'email:filter', 'max:190', Rule::unique('users')->ignore($u->id)],
             'current_password' => ['required', 'string'],
         ], ['current_password.required' => 'Confirme com a sua senha atual.']);
         if (! auth()->guard()->getProvider()->validateCredentials($u, ['password' => $data['current_password']])) {
@@ -218,21 +224,23 @@ class SettingsController extends Controller
         abort_if($request->session()->has('impersonator_id'), 403, 'O celular é da própria pessoa: não pode ser alterado no "acessar como".');
         abort_if(app(PhoneVerification::class)->available(), 422, 'Confirme o novo número pelo código enviado ao celular.');
         $data = $request->validate(['phone' => ['nullable', 'string', 'max:30', Phone::rule()]], [], ['phone' => 'celular']);
-        $request->user()->update(['phone' => $data['phone'] ?? null]);
+        $request->user()->update(['phone' => Phone::normalize($data['phone'] ?? null)]);
 
         return back()->with('success', 'Celular atualizado.');
     }
 
-    public function updatePassword(Request $request)
+    /** Troca da senha com a atual: este navegador continua, e os outros e os aparelhos entram de novo (UserSessions). */
+    public function updatePassword(Request $request, UserSessions $sessions)
     {
+        abort_if($request->session()->has('impersonator_id'), 403, 'A senha é da própria pessoa: não pode ser alterada no "acessar como".');
         $data = $request->validate([
-            'current_password' => ['required', 'current_password'],
+            'current_password' => ['bail', 'required', 'string', 'current_password'],
             'password' => ['required', 'confirmed', Password::defaults()],
         ], ['current_password.current_password' => 'Senha atual incorreta.']);
         $request->user()->update(['password' => $data['password']]);
-        $request->session()->regenerate();
+        $sessions->endOthers($request, $request->user());
 
-        return back()->with('success', 'Senha alterada.');
+        return back()->with('success', 'Senha alterada. Os outros navegadores e aparelhos precisam entrar de novo.');
     }
 
     /**
@@ -250,7 +258,7 @@ class SettingsController extends Controller
         return back()->with('success', "Enviamos para {$u->email} um link para criar uma nova senha. Ele vale por ".PasswordLinks::DAYS.' dias.');
     }
 
-    public function saveSignature(Request $request, DocumentStorage $storage)
+    public function saveSignature(Request $request)
     {
         $data = $request->validate([
             'type' => ['required', 'in:style,draw,upload'],
@@ -259,24 +267,10 @@ class SettingsController extends Controller
             'signature' => ['required', 'string'],
             'initials_image' => ['nullable', 'string'],
             'font' => ['nullable', 'string', 'max:50'],
-        ]);
-        $u = $request->user();
-        $base = "users/{$u->id}/signature-".Str::random(8);
-        $decode = fn ($d) => base64_decode(preg_replace('#^data:image/\w+;base64,#', '', $d), true);
-        $sig = $decode($data['signature']);
-        abort_if(! $sig || strlen($sig) > 3 * 1024 * 1024 || ! @imagecreatefromstring($sig), 422, 'Imagem inválida.');
-        $raw = ! empty($data['initials_image']) ? $decode($data['initials_image']) : null;
-        // Rubrica também precisa ser imagem válida: vai para o PDF final (TCPDF) e não pode quebrar a conclusão.
-        abort_if($raw && (strlen($raw) > 3 * 1024 * 1024 || ! @imagecreatefromstring($raw)), 422, 'Imagem inválida.');
-        $storage->put("{$base}.png", $sig);
-        $ini = null;
-        if ($raw) {
-            $storage->put("{$base}-initials.png", $raw);
-            $ini = "{$base}-initials.png";
-        }
-        $u->signatures()->update(['is_default' => false]);
-        $u->signatures()->create(['full_name' => $data['full_name'], 'initials' => $data['initials'], 'type' => $data['type'], 'font' => $data['font'] ?? null,
-            'signature_path' => "{$base}.png", 'initials_path' => $ini, 'is_default' => true]);
+        ], [], ['full_name' => 'nome completo', 'initials' => 'iniciais']);
+        // As duas vão para o PDF final na assinatura: guardadas só depois de abertas e reduzidas.
+        $image = fn (string $data) => Raster::signature($data) ?? throw ValidationException::withMessages(['signature' => 'Não conseguimos ler a imagem da assinatura (até 3 MB). Tente de novo ou use outra.']);
+        UserSignature::replace($request->user(), $data, $image($data['signature']), ! empty($data['initials_image']) ? $image($data['initials_image']) : null);
 
         return back()->with('success', 'Assinatura salva.');
     }
@@ -294,7 +288,7 @@ class SettingsController extends Controller
                 'plan' => $a->plan?->name,
                 'reminders' => ['enabled' => (bool) $a->setting('reminders.enabled', true), 'delay' => (int) $a->setting('reminders.delay', 1), 'frequency' => (int) $a->setting('reminders.frequency', 2)],
                 'expiration' => ['enabled' => (bool) $a->setting('expiration.enabled', true), 'days' => (int) $a->setting('expiration.days', 120), 'warn' => (int) $a->setting('expiration.warn', 3)],
-                // Envio com IA: o administrador desliga as opções com IA para a conta inteira (quem não aceita mandar
+                // Preencher com IA: o administrador desliga as opções com IA para a conta inteira (quem não aceita mandar
                 // documentos à Anthropic). A opção só aparece com a IA disponível na plataforma.
                 'ai' => ['enabled' => (bool) $a->setting(AiReadings::ACCOUNT_SETTING, true)],
             ],
@@ -306,8 +300,8 @@ class SettingsController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'document' => ['nullable', 'string', 'max:20'],
-            'email' => ['nullable', 'email'],
+            'document' => ['nullable', 'string', 'max:30', TaxId::rule()],
+            'email' => ['nullable', 'email:filter', 'max:190'],
             'reminders.enabled' => ['boolean'],
             'reminders.delay' => ['integer', 'min:1', 'max:60'],
             'reminders.frequency' => ['integer', 'min:1', 'max:60'],
@@ -318,7 +312,7 @@ class SettingsController extends Controller
         ]);
         $a = $request->user()->account;
         $a->update([
-            'name' => $data['name'], 'document' => $data['document'] ?? null, 'email' => $data['email'] ?? null,
+            'name' => $data['name'], 'document' => filled($data['document'] ?? null) ? TaxId::format($data['document']) : null, 'email' => $data['email'] ?? null,
             // O aviso de abertura saiu daqui: é só a preferência de cada remetente (Preferências de notificação).
             'settings' => array_merge($a->settings ?? [], [
                 'reminders' => $data['reminders'] ?? [],
@@ -334,16 +328,26 @@ class SettingsController extends Controller
     public function users(Request $request): Response
     {
         $q = User::where('account_id', $request->user()->account_id);
+        $total = $q->count();
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->search($s);
+        }
+        $page = ListPage::of($q->orderBy('name')->orderBy('id'));
 
         return Inertia::render('Settings/Users', [
-            'users' => $q->orderBy('name')->get(['id', 'name', 'email', 'phone', 'phone_verified_at', 'avatar_path', 'role', 'status', 'last_login_at', 'invited_at'])
-                ->map(fn (User $u) => $u->only(['id', 'name', 'email', 'phone', 'role', 'status', 'last_login_at']) + [
+            'users' => [
+                'data' => collect($page->items())->map(fn (User $u) => $u->only(['id', 'name', 'email', 'phone', 'role', 'status', 'last_login_at']) + [
                     'avatar_url' => $u->avatarUrl(),
                     'phone_verified' => (bool) $u->phone_verified_at,
                     // Quem ainda não entrou: o último convite e se o link dele ainda vale (PasswordLinks::DAYS).
                     'invited_at' => $u->invited_at?->toIso8601String(),
                     'invite' => PasswordLinks::inviteStatus($u),
-                ]),
+                ])->all(),
+                'meta' => ListPage::meta($page),
+            ],
+            // Quantos a conta tem, também durante uma pesquisa: é o número que conta no limite do plano.
+            'total' => $total,
+            'filters' => ['q' => $s],
             'roles' => User::ROLES,
             'limit' => $request->user()->account->limit('max_users'),
             'linkDays' => PasswordLinks::DAYS,
@@ -362,10 +366,10 @@ class SettingsController extends Controller
             return back()->with('error', "Limite de {$limit} usuários do plano atingido.");
         }
         // O e-mail é o login e o destino do convite: sem espaços e em minúsculas.
-        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'email', 'max:190', 'unique:users,email'],
+            'email' => ['required', 'email:filter', 'max:190', 'unique:users,email'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
         ]);
         // Senha aleatória até a pessoa criar a dela pelo link do convite (ninguém a conhece).
@@ -375,30 +379,71 @@ class SettingsController extends Controller
         return back()->with('success', "Convite enviado para {$user->email}.");
     }
 
-    public function updateUser(Request $request, User $user)
+    /** Só usuários da própria conta. Quem é da equipe do ODSign é gerenciado em Equipe, no Superadmin, também quando está nela. */
+    protected function authorizeManaging(Request $request, User $user): void
     {
         abort_unless($user->account_id === $request->user()->account_id, 404);
-        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        abort_if($user->is_superadmin && ! $request->user()->is_superadmin, 403, 'Esta pessoa é da equipe do ODSign e é gerenciada em Superadmin › Equipe.');
+    }
+
+    /**
+     * Nome, papel, situação e contatos de um usuário da conta. O e-mail de login e o celular são canais de entrada e de
+     * recuperação da senha: os próprios trocam só em Meu perfil, e ninguém os troca no "acessar como". O e-mail de outra
+     * pessoa só vale depois que ela confirma pelo link enviado a ele (EmailChanges); o do convite que ninguém aceitou é
+     * corrigido na hora, porque só entra quem abrir o link do convite, que sai de novo para o endereço certo.
+     */
+    public function updateUser(Request $request, User $user, EmailChanges $changes, PasswordLinks $links)
+    {
+        $this->authorizeManaging($request, $user);
+        $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'email', Rule::unique('users')->ignore($user->id)],
+            // O endereço já guardado passa como está: bloquear alguém não depende de corrigi-lo.
+            'email' => ['required', $request->input('email') === $user->email ? 'string' : 'email:filter', 'max:190', Rule::unique('users')->ignore($user->id)],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'status' => ['required', 'in:active,blocked'],
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
         ], [], ['phone' => 'celular']);
-        if ($user->id === $request->user()->id && ($data['role'] !== 'admin' || $data['status'] !== 'active')) {
+        $self = $user->id === $request->user()->id;
+        if ($self && ($data['role'] !== 'admin' || $data['status'] !== 'active')) {
             return back()->with('error', 'Você não pode remover seu próprio acesso de administrador.');
+        }
+        $email = Notifier::sameEmail($data['email'], $user->email) ? null : $data['email'];
+        if (array_key_exists('phone', $data)) {
+            $data['phone'] = Phone::normalize($data['phone']);
+        }
+        $phone = array_key_exists('phone', $data) && $data['phone'] !== $user->phone;
+        abort_if(($email || $phone) && $request->session()->has('impersonator_id'), 403, 'O e-mail de login e o celular são da própria pessoa: não podem ser alterados no "acessar como".');
+        if ($self && ($email || $phone)) {
+            throw ValidationException::withMessages(array_filter([
+                'email' => $email ? 'Troque o seu e-mail de login em Meu perfil.' : null,
+                'phone' => $phone ? 'Troque o seu celular em Meu perfil.' : null,
+            ]));
+        }
+        $message = 'Usuário atualizado.';
+        if ($email && ($user->last_login_at || $user->email_verified_at)) {
+            if ($data['status'] !== 'active') {
+                throw ValidationException::withMessages(['email' => 'Usuário bloqueado não confirma o e-mail novo. Desbloqueie antes de trocar.']);
+            }
+            if (! $changes->request($user, $email, $request->user())) {
+                throw ValidationException::withMessages(['email' => 'Um pedido de troca acabou de ser enviado. Aguarde um minuto para enviar outro.']);
+            }
+            unset($data['email']);
+            $message .= " Enviamos um link para {$email}: o e-mail de login muda quando a pessoa confirmar.";
         }
         // A senha é só da pessoa: no lugar de defini-la, o administrador envia o link para criar uma nova.
         $user->update($data);
+        if ($email && isset($data['email'])) {
+            $message .= ' '.$links->reinvite($user, $request->user());
+        }
 
-        return back()->with('success', 'Usuário atualizado.');
+        return back()->with('success', $message);
     }
 
     /** Reenviar convite (quem nunca entrou) ou "Enviar link para criar nova senha" (quem já entrou). */
     public function sendPasswordLink(Request $request, User $user, PasswordLinks $links)
     {
-        abort_unless($user->account_id === $request->user()->account_id, 404);
+        $this->authorizeManaging($request, $user);
         if ($user->status !== 'active') {
             return back()->with('error', 'Usuário bloqueado não recebe o link. Desbloqueie antes de enviar.');
         }
@@ -413,10 +458,16 @@ class SettingsController extends Controller
     /** Exclusão definitiva: os envelopes, modelos e pastas do usuário passam para quem excluiu (Erasure::user). */
     public function destroyUser(Request $request, User $user, Erasure $erasure)
     {
-        abort_unless($user->account_id === $request->user()->account_id, 404);
+        $this->authorizeManaging($request, $user);
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
-        $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
-        $erasure->user($user, $request->user());
+        // Só os desta conta passam para quem exclui: os que a pessoa deixou em outra ficam com o administrador de lá.
+        $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->where('account_id', $user->account_id)->exists();
+        try {
+            $erasure->user($user, $request->user());
+        } catch (ValidationException) {
+            // O motivo traz o nome da outra conta, que é da equipe do ODSign, e não deste administrador.
+            return back()->with('error', "{$user->name} tem envelopes em outra conta. Bloqueie o acesso e fale com o atendimento para excluir.");
+        }
 
         return back()->with('success', $moved ? "Usuário excluído. Os envelopes e modelos de {$user->name} passaram para você." : 'Usuário excluído.');
     }
@@ -483,11 +534,11 @@ class SettingsController extends Controller
                 'scopes' => collect($c->scopes ?? [])->filter(fn ($s) => isset(OAuthServer::SCOPES[$s]))->map(fn ($s) => ['key' => $s, 'label' => OAuthServer::SCOPES[$s]['label']])->values(),
             ]),
             'webhookTimeout' => min(60, max(1, (int) config('services.webhooks.timeout', 10))),
-            // Central de ajuda (Libredesk) e referência da API (no site); sem DOCS_DOMAIN, sem os links.
-            'docs' => filled(config('site.docs_domain')) ? [
+            // Referência da API, no site, e os guias da central de ajuda, que são nulos com ela desligada.
+            'docs' => [
                 'reference' => HelpCenter::apiReference(), 'quickstart' => HelpCenter::article('inicio-rapido-da-api'), 'token' => HelpCenter::article('token-de-api'),
                 'webhooks' => HelpCenter::article('webhooks'), 'signature' => HelpCenter::article('validar-webhooks'), 'events' => HelpCenter::apiReference('eventos'),
-            ] : null,
+            ],
         ]);
     }
 
@@ -543,7 +594,7 @@ class SettingsController extends Controller
         $accountId = $this->apiAccountId($request);
         $data = $request->validate($this->webhookRules(), [], ['url' => 'URL', 'events' => 'eventos']);
         $secret = 'whsec_'.Str::random(32);
-        Webhook::create(['url' => $data['url'], 'events' => array_values($data['events']), 'account_id' => $accountId, 'secret' => $secret, 'active' => true]);
+        Webhook::create(['url' => OutboundUrl::normalize($data['url']), 'events' => array_values($data['events']), 'account_id' => $accountId, 'secret' => $secret, 'active' => true]);
 
         // Segredo exibido uma única vez, num aviso fixo da página (não em toast, que some antes de copiar).
         return $this->toApi('webhooks')->with('success', 'Webhook criado. Copie o segredo agora: ele não será exibido de novo.')->with('newWebhookSecret', $secret);
@@ -553,7 +604,7 @@ class SettingsController extends Controller
     {
         $this->apiAccountId($request, $webhook);
         $data = $request->validate($this->webhookRules() + ['active' => ['boolean']], [], ['url' => 'URL', 'events' => 'eventos']);
-        $webhook->update(['url' => $data['url'], 'events' => array_values($data['events'])] + (array_key_exists('active', $data) ? ['active' => (bool) $data['active']] : []));
+        $webhook->update(['url' => OutboundUrl::normalize($data['url']), 'events' => array_values($data['events'])] + (array_key_exists('active', $data) ? ['active' => (bool) $data['active']] : []));
 
         return $this->toApi('webhooks')->with('success', 'Webhook atualizado.');
     }

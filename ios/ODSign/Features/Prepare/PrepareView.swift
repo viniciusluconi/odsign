@@ -14,14 +14,57 @@ final class NewEnvelopeModel {
     var error: String?
     var created: EnvelopeDetail?
     var subjectEdited = false
+    /// A última tentativa ficou sem resposta: o envelope pode ter saído.
+    var unanswered = false
+    /// Fotos escolhidas que ainda não entraram na lista, de todas as escolhas.
+    private var photosToRead = 0
+    var readingPhotos: Bool { photosToRead > 0 }
+    @ObservationIgnored private var sendKey = SendKey<EnvelopeDraft>()
+
+    init(files: [UploadFile] = [], mode: SendMode = .standard) {
+        draft.mode = mode
+        for file in files {
+            add(file)
+        }
+    }
 
     var isDirty: Bool { !draft.files.isEmpty || !draft.recipients.isEmpty || !draft.subject.isEmpty }
+
+    var stage: DraftStage {
+        if sending { return .sending }
+        if created != nil { return .none }
+        return isDirty ? .editing : .empty
+    }
+
+    /// O que se perde ao descartar; depois de um envio sem resposta, o envelope pode ter saído.
+    var discardMessage: String {
+        unanswered
+            ? "O envelope pode ter saído na última tentativa: confira em Envelopes. O que está nesta tela será descartado."
+            : "Os documentos e destinatários escolhidos não serão enviados."
+    }
 
     func add(_ file: UploadFile) {
         draft.files.append(file)
         if !subjectEdited && draft.subject.isEmpty {
-            draft.subject = String(file.baseName.prefix(100))
+            draft.subject = PlainText.limited(file.baseName, to: PlainText.subject)
         }
+    }
+
+    /// Uma por vez, e as do iCloud demoram: até a última chegar, Enviar espera, para o envelope não sair sem ela. Devolve
+    /// quantas não puderam ser lidas.
+    func addPhotos(_ photos: [() async -> Data?]) async -> Int {
+        photosToRead += photos.count
+        var lost = 0
+        for photo in photos {
+            if let jpeg = await photo() {
+                let number = draft.files.filter { $0.mimeType == "image/jpeg" }.count + 1
+                add(UploadFile(filename: "Foto \(number).jpg", mimeType: "image/jpeg", data: jpeg))
+            } else {
+                lost += 1
+            }
+            photosToRead -= 1
+        }
+        return lost
     }
 
     func upsert(_ recipient: DraftRecipient) {
@@ -51,16 +94,31 @@ final class NewEnvelopeModel {
     func send(_ app: AppModel) async {
         attempted = true
         error = nil
-        guard draft.problems(capabilities: app.me?.capabilities).isEmpty else { return }
+        guard !sending, !readingPhotos, draft.problems(capabilities: app.me?.capabilities).isEmpty else { return }
         sending = true
-        defer { sending = false }
+        defer {
+            sending = false
+            app.sendingFinished(self)
+        }
         do {
-            created = try await app.api.createEnvelope(draft)
+            created = try await app.api.createEnvelope(draft, key: sendKey.key(for: draft))
+            // Saiu: o que vem agora é só atualizar os contadores, e a tela já é a da confirmação.
+            sending = false
+            // Preparar fechou no meio do envio: a pessoa fica sabendo como terminou.
+            if app.newEnvelope?.model !== self {
+                app.show(message: "Envelope enviado.")
+            }
             app.sentCount += 1
             await app.refreshSummary()
             await app.loadHome()
         } catch {
-            self.error = app.message(for: error)
+            // Uma tentativa sem resposta pode ter saído, seja qual for o erro das seguintes.
+            unanswered = unanswered || (error as? APIError) == APIError.noAnswer
+            let text = app.sendingMessage(for: error)
+            self.error = text
+            if app.state == .signedIn, app.newEnvelope?.model !== self {
+                app.toast = Toast(message: text, isError: true)
+            }
         }
     }
 }
@@ -73,7 +131,7 @@ final class NewEnvelopeModel {
 struct PrepareView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var model = NewEnvelopeModel()
+    @State private var model: NewEnvelopeModel
     @State private var showImporter = false
     @State private var showScanner = false
     @State private var showPhotos = false
@@ -81,8 +139,6 @@ struct PrepareView: View {
     @State private var editing: EditingRecipient?
     @State private var confirmingDiscard = false
     @State private var previewURL: URL?
-    let initialFiles: [UploadFile]
-    let mode: SendMode
 
     struct EditingRecipient: Identifiable {
         let recipient: DraftRecipient
@@ -90,12 +146,11 @@ struct PrepareView: View {
         var id: UUID { recipient.id }
     }
 
-    init(initialFiles: [UploadFile] = [], mode: SendMode = .standard) {
-        self.initialFiles = initialFiles
-        self.mode = mode
+    init(model: NewEnvelopeModel) {
+        _model = State(initialValue: model)
     }
 
-    private var isWhatsApp: Bool { mode == .whatsapp }
+    private var isWhatsApp: Bool { model.draft.isWhatsApp }
 
     var body: some View {
         @Bindable var model = model
@@ -106,15 +161,17 @@ struct PrepareView: View {
                     dismiss()
                     app.open(.envelope(created.id))
                 } onNew: {
-                    let fresh = NewEnvelopeModel()
-                    fresh.draft.mode = mode
+                    let fresh = NewEnvelopeModel(mode: model.draft.mode)
+                    app.newEnvelope?.model = fresh
                     self.model = fresh
                     Task { await self.model.loadRecent(app) }
                 } onClose: {
                     dismiss()
                 }
             } else {
+                // Com o envio em curso, a tela não muda: o que está nela é o que está saindo.
                 form
+                    .disabled(model.sending)
                 bottomBar
             }
         }
@@ -125,8 +182,9 @@ struct PrepareView: View {
             Button("Descartar", role: .destructive) { dismiss() }
             Button("Continuar editando", role: .cancel) {}
         } message: {
-            Text("Os documentos e destinatários escolhidos não serão enviados.")
+            Text(model.discardMessage)
         }
+        .confirmsLink(app, model: model, when: !isCovered)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: UploadTypes.allowed(app.me?.capabilities), allowsMultipleSelection: !isWhatsApp) { result in
             if case .success(let urls) = result {
                 for url in urls {
@@ -151,26 +209,34 @@ struct PrepareView: View {
         .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: isWhatsApp ? 1 : 10, matching: .images)
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
+            // A escolha seguinte começa vazia, mesmo com estas ainda chegando.
+            photoItems = []
             Task { await loadPhotos(items) }
         }
         .quickLookPreview($previewURL)
         .sheet(item: $editing) { item in
-            RecipientEditorView(recipient: item.recipient, isNew: item.isNew, capabilities: app.me?.capabilities, recent: model.recent, whatsappOnly: isWhatsApp) { saved in
+            RecipientEditorView(recipient: item.recipient, isNew: item.isNew, capabilities: app.me?.capabilities, recent: model.recent, whatsappOnly: isWhatsApp, suggest: suggestContacts) { saved in
                 model.upsert(saved)
             } onDelete: {
                 model.remove(item.recipient.id)
             }
+            .confirmsLink(app, model: model, when: true)
         }
         .task {
-            model.draft.mode = mode
-            if !initialFiles.isEmpty && model.draft.files.isEmpty {
-                for file in initialFiles {
-                    model.add(file)
-                }
-            }
             await model.loadRecent(app)
         }
         .toast(Binding(get: { app.toast }, set: { app.toast = $0 }))
+    }
+
+    /// Outra tela por cima de Preparar: a pergunta do link espera ela fechar (no destinatário, aparece sobre ele).
+    private var isCovered: Bool {
+        editing != nil || showImporter || showScanner || showPhotos || previewURL != nil
+    }
+
+    /// Os contatos da conta com o nome digitado; sem resposta, a pessoa segue digitando.
+    private func suggestContacts(_ text: String) async -> [Contact] {
+        guard app.me?.features?.contacts.available ?? false else { return [] }
+        return (try? await app.api.suggestedContacts(for: text)) ?? []
     }
 
     private var problems: [String] {
@@ -189,6 +255,8 @@ struct PrepareView: View {
                     dismiss()
                 }
             }
+            .disabled(model.sending)
+            .opacity(model.sending ? 0.38 : 1)
             Text(model.created == nil ? (isWhatsApp ? "Aceite via WhatsApp" : "Enviar documento") : "Enviado")
                 .font(.title3)
                 .foregroundStyle(Theme.onSurface)
@@ -213,15 +281,16 @@ struct PrepareView: View {
                 }
             }
             .pill(.text)
+            .disabled(model.sending)
             .accessibilityIdentifier("prepare-discard")
             Spacer(minLength: 0)
             Button {
                 Task { await model.send(app) }
             } label: {
-                ButtonLabel("Enviar para assinatura", symbol: "paperplane.fill", loading: model.sending)
+                ButtonLabel("Enviar para assinatura", symbol: "paperplane.fill", loading: model.sending || model.readingPhotos)
             }
             .pill(.filled)
-            .disabled(model.sending)
+            .disabled(model.sending || model.readingPhotos)
             .accessibilityIdentifier("send-envelope")
         }
         .padding(.horizontal, Theme.pageMargin)
@@ -237,6 +306,9 @@ struct PrepareView: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let notice = app.waitingNotice {
+                    Callout(notice, tone: .accent)
+                }
                 if !problems.isEmpty {
                     Callout(problems.joined(separator: "\n"), title: "Antes de enviar")
                         .accessibilityIdentifier("prepare-problems")
@@ -350,7 +422,7 @@ struct PrepareView: View {
     private var filesHint: String {
         let caps = app.me?.capabilities
         let types = (caps?.fileTypes ?? UploadTypes.defaults).filter { $0 != "jpeg" }.map { $0.uppercased() }
-        return "\(types.joined(separator: ", ")), até \(caps?.maxFileMb ?? 25) MB cada."
+        return "\(types.joined(separator: ", ")), até \(caps?.maxFileMb ?? 25) MB cada e \(caps?.totalMb ?? 30) MB no total."
     }
 
     // MARK: Destinatários
@@ -424,7 +496,7 @@ struct PrepareView: View {
         @Bindable var model = model
         return ContentCard("Mensagem") {
             VStack(spacing: 16) {
-                OutlinedField("Assunto", text: Binding(get: { model.draft.subject }, set: { model.draft.subject = String($0.prefix(100)); model.subjectEdited = true }), supporting: "\(model.draft.subject.count)/100", identifier: "subject")
+                OutlinedField("Assunto", text: Binding(get: { model.draft.subject }, set: { model.draft.subject = PlainText.limited($0, to: PlainText.subject); model.subjectEdited = true }), supporting: "\(PlainText.count(model.draft.subject))/100", identifier: "subject")
                 OutlinedField("Mensagem para os destinatários (opcional)", text: $model.draft.message, lines: 3...8, identifier: "message")
             }
         }
@@ -441,15 +513,35 @@ struct PrepareView: View {
     }
 
     private func loadPhotos(_ items: [PhotosPickerItem]) async {
-        var number = model.draft.files.filter { $0.mimeType == "image/jpeg" }.count
-        for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data), let jpeg = image.jpegData(compressionQuality: 0.85) else {
-                continue
+        let lost = await model.addPhotos(items.map { item in
+            {
+                guard let data = try? await item.loadTransferable(type: Data.self) else { return nil }
+                return UIImage(data: data)?.jpegData(compressionQuality: 0.85)
             }
-            number += 1
-            model.add(UploadFile(filename: "Foto \(number).jpg", mimeType: "image/jpeg", data: jpeg))
+        })
+        if lost > 0 {
+            app.show(message: lost == 1 ? "Uma foto não pôde ser lida e ficou de fora." : "\(lost) fotos não puderam ser lidas e ficaram de fora.")
         }
-        photoItems = []
+    }
+}
+
+private extension View {
+    /// Um aviso ou um link tocado com o envelope em montagem: pergunta antes de descartar.
+    func confirmsLink(_ app: AppModel, model: NewEnvelopeModel, when active: Bool) -> some View {
+        confirmationDialog(
+            "Descartar este envelope?",
+            isPresented: Binding(get: { active && app.linkToConfirm != nil }, set: { if !$0 { app.linkToConfirm = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Descartar e abrir", role: .destructive) { [link = app.linkToConfirm] in
+                if let link {
+                    app.discardAndOpen(link)
+                }
+            }
+            Button("Continuar editando", role: .cancel) {}
+        } message: {
+            Text(model.discardMessage)
+        }
     }
 }
 

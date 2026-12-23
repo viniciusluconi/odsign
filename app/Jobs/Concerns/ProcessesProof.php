@@ -4,6 +4,7 @@ namespace App\Jobs\Concerns;
 
 use App\Models\EnvelopeProof;
 use App\Services\Notifications\PlatformAlerts;
+use App\Services\Proofs\CompletionCertificate;
 use App\Services\Proofs\ProofException;
 use Illuminate\Support\Str;
 
@@ -29,6 +30,9 @@ trait ProcessesProof
     {
         $proof = EnvelopeProof::withoutGlobalScopes()->find($this->proofId);
         if (! $proof || $proof->status !== 'pending') {
+            // Já resolvida: falta só o comprovante que não pôde ser refeito na hora.
+            $proof?->next_attempt_at && $this->updateCertificate($proof);
+
             return;
         }
         $proof->forceFill(['attempts' => $proof->attempts + 1, 'last_attempt_at' => now()])->save();
@@ -47,11 +51,27 @@ trait ProcessesProof
             }
             $proof->forceFill([
                 'status' => 'failed',
-                'last_error' => $transient ? "Sem sucesso após {$proof->attempts} tentativas. Último motivo: {$message}" : $message,
+                // Cabe na coluna (500) com o número de tentativas na frente.
+                'last_error' => Str::limit($transient ? "Sem sucesso após {$proof->attempts} tentativas. Último motivo: {$message}" : $message, 490),
                 'next_attempt_at' => null,
             ])->save();
-            // Falhou de vez: a equipe (módulo Sistema) é avisada no sino para reemitir no Dashboard.
+            // Falhou de vez: a equipe (módulo Sistema) é avisada no sino para reemitir no Painel.
             app(PlatformAlerts::class)->proofFailed($proof);
         }
+        $this->updateCertificate($proof);
+    }
+
+    /**
+     * Emitida ou falhou de vez: o comprovante sem selo passa a dizer isso. A prova já está gravada e não depende dele: se não der
+     * agora (armazenamento fora do ar), a rotina tenta de novo (ProofManager::sweep).
+     */
+    protected function updateCertificate(EnvelopeProof $proof): void
+    {
+        $done = rescue(function () use ($proof) {
+            app(CompletionCertificate::class)->refresh($proof);
+
+            return true;
+        }, false);
+        $proof->forceFill(['next_attempt_at' => $done ? null : now()->addMinutes(10)])->save();
     }
 }

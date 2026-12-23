@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
+use App\Models\Concerns\PrunesMessages;
+use App\Support\Dates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +16,8 @@ use Illuminate\Support\Str;
  */
 class SmsMessage extends Model
 {
+    use HasNumericKey, PrunesMessages;
+
     public const STATUS_LABELS = [
         'queued' => 'Na fila',
         'uncertain' => 'Sem confirmação',
@@ -59,7 +64,7 @@ class SmsMessage extends Model
     public function scopeCountingQuota(Builder $q, int $accountId): Builder
     {
         return $q->where('account_id', $accountId)->where('counts_quota', true)
-            ->whereNotIn('status', ['failed', 'skipped', 'canceled'])->where('created_at', '>=', now()->startOfMonth());
+            ->whereNotIn('status', ['failed', 'skipped', 'canceled'])->where('created_at', '>=', Dates::monthStart());
     }
 
     /** Mesma regra do scopeCountingQuota para uma mensagem já carregada (selo "conta na cota" no histórico). */

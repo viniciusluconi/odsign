@@ -1,9 +1,8 @@
 # Privacidade do app (App Store Connect › Privacidade do app)
 
 Respostas do questionário de "etiquetas de privacidade", iguais ao `ios/ODSign/Resources/PrivacyInfo.xcprivacy`.
-Iguais à Política de privacidade 2.7 (seção 3.1, **App para iPhone**, e as linhas da Apple nas seções 6 e 7) e ao
-Acordo de tratamento de dados (Apple como suboperadora das notificações a partir de 14/12/2026; até lá o push leva só o
-tipo do aviso). Revisar com o encarregado (DPO) antes de publicar.
+Iguais à Política de privacidade em vigor (2.18, de 16/12/2026) e ao Acordo de tratamento de dados (a Apple é suboperadora das
+notificações desde 14/12/2026, e o push leva o texto do aviso). Revisar com o encarregado (DPO) antes de publicar.
 
 **Rastreamento:** não. O app não usa SDK de terceiros, anúncios nem medição.
 
@@ -12,6 +11,7 @@ tipo do aviso). Revisar com o encarregado (DPO) antes de publicar.
 | Nome (usuário e destinatários) | Sim | Sim | Não | Funcionalidade do app |
 | E-mail (usuário e destinatários) | Sim | Sim | Não | Funcionalidade do app |
 | Telefone (destinatários com WhatsApp ou SMS) | Sim | Sim | Não | Funcionalidade do app |
+| Outros dados (categoria Other Data: CPF ou CNPJ dos contatos da conta, na tela Contatos, desde a 1.5.0) | Sim | Sim | Não | Funcionalidade do app |
 | Outro conteúdo do usuário (documentos enviados) | Sim | Sim | Não | Funcionalidade do app |
 | ID do dispositivo (token do push) | Sim | Sim | Não | Funcionalidade do app |
 | Fotos (digitalização e fotos escolhidas viram o documento enviado) | Contam como "outro conteúdo" | Sim | Não | Funcionalidade do app |

@@ -95,6 +95,76 @@ final class APIClientTests: XCTestCase {
         }
     }
 
+    /// O pedido que não saiu é falta de rede; a resposta que não chegou é outra coisa: o envelope pode ter saído.
+    func testNoAnswerIsNotLackOfConnection() async {
+        func failure(_ code: URLError.Code) async -> APIError? {
+            let client = APIClient(baseURL: base, transport: FailingTransport(error: URLError(code)), token: { "t" })
+            do {
+                _ = try await client.createEnvelope(EnvelopeDraft(subject: "Contrato"))
+                return nil
+            } catch {
+                return error as? APIError
+            }
+        }
+        for code in [URLError.Code.timedOut, .networkConnectionLost] {
+            let error = await failure(code)
+            XCTAssertEqual(error, .noAnswer)
+            XCTAssertEqual(error?.sendingMessage.contains("o envelope pode ter saído. Confira em Envelopes"), true)
+            XCTAssertEqual(error?.message.contains("Sem conexão"), false)
+        }
+        for code in [URLError.Code.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost] {
+            let error = await failure(code)
+            XCTAssertEqual(error, .offline)
+            XCTAssertEqual(error?.sendingMessage, APIError.offline.message, "nada saiu do aparelho: o texto do envio é o de sempre")
+        }
+    }
+
+    /// 413: a recusa vem antes do app, em HTML ou com um texto que não é para a pessoa.
+    func testRequestTooLargeSaysWhatToDo() async {
+        for body in ["<html><h1>413 Request Entity Too Large</h1></html>", #"{"message":"The POST data is too large."}"#] {
+            let client = APIClient(baseURL: base, transport: RecordingTransport(status: 413, body: body), token: { "t" })
+            do {
+                _ = try await client.createEnvelope(EnvelopeDraft())
+                XCTFail("esperava erro")
+            } catch {
+                XCTAssertEqual((error as? APIError)?.sendingMessage, "Os documentos passam do tamanho aceito num envio. Escolha arquivos menores ou envie menos arquivos por vez.")
+            }
+        }
+    }
+
+    /// O envio espera 3 minutos em qualquer tamanho (o Word pequeno também é convertido); o resto, 30 segundos.
+    func testSendsWaitLongerThanTheOtherRequests() async {
+        let transport = RecordingTransport(status: 422)
+        let client = APIClient(baseURL: base, transport: transport, token: { "t" })
+        _ = try? await client.createEnvelope(EnvelopeDraft(files: [UploadFile(filename: "a.docx", mimeType: "", data: Data(count: 10))]))
+        _ = try? await client.useTemplate(id: "m1", TemplateUse(recipients: []))
+        _ = try? await client.sendDraft(id: "e1")
+        _ = try? await client.resend(id: "e1")
+        XCTAssertEqual(transport.requests.map(\.timeoutInterval), [180, 180, 180, 30])
+    }
+
+    /// A nova tentativa do mesmo envelope leva a mesma chave; mudou alguma coisa, é outro envio.
+    func testSendKeyIsTheSameWhileTheEnvelopeDoesNotChange() async {
+        var sendKey = SendKey<EnvelopeDraft>()
+        let draft = EnvelopeDraft(subject: "Contrato", files: [UploadFile(filename: "a.pdf", mimeType: "application/pdf", data: Data(count: 10))])
+        let first = sendKey.key(for: draft)
+        XCTAssertEqual(sendKey.key(for: draft), first)
+        var other = draft
+        other.recipients = [DraftRecipient(name: "Ana")]
+        let changed = sendKey.key(for: other)
+        XCTAssertNotEqual(changed, first)
+        XCTAssertNotEqual(sendKey.key(for: draft), first, "voltou ao que era, mas é outro envio")
+        var another = SendKey<EnvelopeDraft>()
+        XCTAssertNotEqual(another.key(for: draft), first, "outro envelope igual, outra chave")
+
+        let transport = RecordingTransport(status: 422)
+        let client = APIClient(baseURL: base, transport: transport, token: { "t" })
+        _ = try? await client.createEnvelope(draft, key: first)
+        _ = try? await client.useTemplate(id: "m1", TemplateUse(recipients: []), key: changed)
+        _ = try? await client.createEnvelope(draft)
+        XCTAssertEqual(transport.requests.map { $0.value(forHTTPHeaderField: "Idempotency-Key") }, [first, changed, nil])
+    }
+
     func testMultipartFormOfANewEnvelope() {
         var draft = EnvelopeDraft(subject: " Contrato ", message: "Olá", signingOrder: true)
         draft.files = [UploadFile(filename: "Contrato \"final\".pdf", mimeType: "application/pdf", data: Data("PDF".utf8))]
@@ -166,15 +236,44 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(fill.problems(capabilities: nil), ["Informe o nome de quem fica como Cliente."])
         fill.name = "Bruno"
         XCTAssertTrue(fill.problems(capabilities: nil).isEmpty)
-        XCTAssertEqual(fill.body, TemplateUseRecipient(name: "Bruno", email: nil, phone: "+5511987654321", channel: "whatsapp"))
+        XCTAssertEqual(fill.body, TemplateUseRecipient(id: 1, name: "Bruno", email: nil, phone: "+5511987654321", channel: "whatsapp"))
         fill.channel = .email
         XCTAssertEqual(fill.problems(capabilities: nil), ["Informe um e-mail válido para Bruno."])
+        // Só o campo da forma de envio aparece: o pedaço que ficou no outro não vai nem trava o envio, e o que está inteiro continua indo.
+        fill.email = "bruno@x.test"
+        XCTAssertEqual(fill.body.phone, "+5511987654321")
+        fill.phone = "(11) 9876"
+        XCTAssertTrue(fill.problems(capabilities: nil).isEmpty)
+        XCTAssertNil(fill.body.phone)
+        fill.channel = .whatsapp
+        fill.phone = "(11) 98765-4321"
+        XCTAssertEqual(fill.body.email, "bruno@x.test")
+        fill.email = "bruno@"
+        XCTAssertTrue(fill.problems(capabilities: nil).isEmpty)
+        XCTAssertNil(fill.body.email)
+    }
+
+    /// O modelo só com o documento, sem papéis, começa com uma pessoa em branco; quem não tem papel vai sem o `id`, que o
+    /// servidor leria como o de um papel.
+    func testTemplateWithoutRolesAsksWhoReceives() throws {
+        let role = TemplateRole(id: 7, role: "Cliente", type: "signer", name: nil, email: nil, phone: nil, channel: "email", authMethod: "link", routingOrder: 1)
+        func template(_ roles: [TemplateRole]) -> TemplateDetail {
+            TemplateDetail(id: "modelo", name: "Regulamento", description: nil, owner: nil, roles: [], documents: 1, uses: 0, updatedAt: nil, subject: nil, message: nil, signingOrder: false, documentsList: [], recipients: roles)
+        }
+        XCTAssertEqual(template([role]).fills(capabilities: nil).map(\.body.id), [7])
+        var fill = try XCTUnwrap(template([]).fills(capabilities: nil).first)
+        XCTAssertEqual(fill.problems(capabilities: nil), ["Informe o nome de quem recebe.", "Informe um e-mail válido para quem recebe."])
+        fill.name = "Ana Souza"
+        fill.email = "ana@x.test"
+        XCTAssertEqual(fill.problems(capabilities: nil), [])
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONCoding.encoder().encode(fill.body)) as? [String: Any])
+        XCTAssertEqual(json["name"] as? String, "Ana Souza")
+        XCTAssertNil(json["id"])
     }
 
     func testMockServerSettingsAndLibrary() async throws {
         let client = APIClient(baseURL: base, transport: MockTransport(), token: { "ods_exemplo_do_app" })
         let me = try await client.me()
-        XCTAssertNotNil(me.links.plan)
         XCTAssertTrue(me.showsWhatsAppSigning)
 
         // Duas etapas: ativa pelo app autenticador, recebe os códigos, gera novos e desativa com o código atual.
@@ -289,5 +388,39 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(update.data.unread, 0)
         let message = try await client.requestAccountDeletion(reason: nil)
         XCTAssertTrue(message.contains("15 dias"))
+    }
+
+    /// As respostas levam os dados da conta: o cache do sistema não as guarda no aparelho.
+    func testAnswersAreNotKeptInTheSystemCache() {
+        XCTAssertNil(URLSessionTransport().session.configuration.urlCache)
+    }
+
+    /// O rascunho continua no site, para quem pode enviar; os demais envelopes não têm esse caminho.
+    func testOnlyADraftContinuesOnTheSite() async throws {
+        let client = APIClient(baseURL: base, transport: MockTransport(), token: { "ods_exemplo_do_app" })
+        let web = try await client.me().links.web
+        let rows = try await client.envelopes(scope: .situation(.all), search: "", page: 1).data
+        for row in rows {
+            let detail = try await client.envelope(id: row.id)
+            XCTAssertEqual(detail.draftAddress(web: web), row.envelopeStatus == .created ? "https://app.odsign.com.br/envelopes/\(row.id)/preparar" : nil, row.subject)
+        }
+        XCTAssertTrue(rows.contains { $0.envelopeStatus == .created })
+    }
+
+    /// As recusas do servidor chegam sem falar em plano; o nome de um arquivo fica como está.
+    func testServerMessagesDoNotMentionThePlan() {
+        for (site, app) in [
+            ("Limite de 5 envelopes por mês do seu plano atingido.", "Limite de 5 envelopes por mês atingido."),
+            ("O limite mensal de SMS do seu plano não comporta os convites deste envelope.", "O limite mensal de SMS não comporta os convites deste envelope."),
+            ("O limite mensal de mensagens por WhatsApp do plano foi atingido.", "O limite mensal de mensagens por WhatsApp foi atingido."),
+            ("Funcionalidade não disponível no seu plano.", "Funcionalidade não disponível para esta conta."),
+            ("O documento pessoal de Ana está indisponível: não está incluída no seu plano. Escolha outra.", "O documento pessoal de Ana está indisponível: não está disponível para esta conta. Escolha outra."),
+            ("Arquivos do Word fazem parte do plano Business. Veja em Configurações › Plano e cobrança. Por enquanto, envie o documento em PDF.", "Arquivos do Word não estão disponíveis para esta conta. Por enquanto, envie o documento em PDF."),
+            ("Não foi possível ler o arquivo Plano de saúde.pdf.", "Não foi possível ler o arquivo Plano de saúde.pdf."),
+        ] {
+            let body = try! JSONSerialization.data(withJSONObject: ["message": site, "errors": ["envelope": [site]]])
+            XCTAssertEqual(APIClient.error(status: 422, data: body).message, app)
+            XCTAssertEqual(APIClient.error(status: 403, data: body), .forbidden(app))
+        }
     }
 }

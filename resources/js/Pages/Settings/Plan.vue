@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Check, Clock, ExternalLink, Package, Send, Sms, Users, WhatsApp } from '@/icons';
+import { Barcode, Check, Clock, CreditCard, ExternalLink, Package, QrCode, Send, Sms, Users, WhatsApp } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import PlanCompare from '@/Components/Plans/PlanCompare.vue';
 import PlanIncluded from '@/Components/Plans/PlanIncluded.vue';
@@ -17,6 +17,7 @@ import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiProgress from '@/Components/ui/UiProgress.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, money } from '@/lib/format';
 import { scrollToElement } from '@/lib/scroll';
@@ -44,13 +45,17 @@ interface Offer {
 }
 type Cycle = 'yearly' | 'monthly';
 
+type PayMethod = 'credit_card' | 'pix' | 'boleto';
+
 const props = defineProps<{
     account: { name: string; has_document: boolean };
     plan: { id: number; name: string; cycle: string; price: number; free: boolean } | null;
     // coupon: cupom da contratação (vale em todas as renovações enquanto plano e ciclo forem mantidos).
-    subscription: { status: string; status_label: string; value: number; next_due_date: string | null; courtesy: boolean; coupon: { code: string; pct: number; discount: number } | null } | null;
-    pending: { id: number; plan: string | null; cycle: string | null; value: number; coupon: { code: string; pct: number; discount: number } | null; created_at: string | null; invoice_url: string | null } | null;
+    subscription: { status: string; status_label: string; value: number; next_due_date: string | null; courtesy: boolean; method: PayMethod | 'other' | null; coupon: { code: string; pct: number; discount: number } | null } | null;
+    pending: { id: number; plan: string | null; cycle: string | null; method: 'credit_card' | 'pix' | 'boleto' | 'other'; value: number; coupon: { code: string; pct: number; discount: number } | null; created_at: string | null; invoice_url: string | null } | null;
     usage: Record<'envelopes' | 'users' | 'whatsapp' | 'sms', { used: number; limit: number | null }>;
+    /** A cobrança vencida mais antiga, com o último dia para pagar antes de os envios pararem (null com a regra desligada) ou se eles já pararam. */
+    overdue: { count: number; value: number; due_date: string | null; last_day: string | null; paused: boolean; invoice_url: string | null } | null;
     payments: { id: number; description: string | null; value: number; due_date: string | null; status: string; status_label: string; invoice_url: string | null; checkout: boolean }[];
     // included/comparison: "Incluído em todos os planos" e o comparativo (só o que muda), os mesmos do site.
     catalog: { offers: Offer[]; max_savings_pct: number | null; comparison?: PlanComparison; included?: Included; unlimited?: PlanUnlimited };
@@ -59,7 +64,14 @@ const props = defineProps<{
     coupon: string | null;
     checkoutAvailable: boolean;
     supportUrl: string | null;
+    /** Hoje, no horário de Brasília (aaaa-mm-dd). */
+    today: string;
     trial: { plan_id: number; plan: string | null; cycle: string | null; until: string | null; days_left: number | null; fallback: string | null } | null;
+    // Plano menor: começa em `on`, o próximo vencimento, sem pagar agora (preço por plano; `open`: abre a confirmação), e a mudança já marcada.
+    change: { on: string; plans: Record<number, number>; open: number | null } | null;
+    scheduled: { plan_id: number; plan: string; on: string; value: number } | null;
+    // Trocar o cartão ou a forma de pagamento; `card_fee`: a mensalidade que se paga com o cartão novo (sem ela, o cartão espera).
+    methodChange: { card_fee: { value: number; due_date: string | null } | null } | null;
     trialEnded: { plan: string | null } | null;
     trialAvailable: boolean;
     /** Chegou por uma indicação: no primeiro pagamento de um plano pago, a mensalidade seguinte sai grátis. */
@@ -67,7 +79,8 @@ const props = defineProps<{
     freePeriod: { until: string; days_left: number | null; ended: boolean } | null;
     awaitingPlan: { reason: string | null; plan: string | null } | null;
     // Cancelar plano: até quando o plano segue (o vencimento já pago; com a mensalidade vencida, hoje) e o que vem depois.
-    cancellation: { ends_at: string; unpaid: boolean; fallback: string | null; pending: string | null } | null;
+    // refund: nos 7 dias do arrependimento, até quando pedir o valor de volta, e onde.
+    cancellation: { ends_at: string; unpaid: boolean; fallback: string | null; pending: string | null; refund: { until: string; url: string } | null } | null;
     // Plano já cancelado, ainda em vigor até `until` (sem renovação); `resumable`: dá para desfazer (até o último dia), com a
     // próxima cobrança de `value` em `resume_due`.
     canceled: { plan: string | null; until: string | null; canceled_at: string | null; fallback: string | null; resumable: boolean; resume_due: string; value: number } | null;
@@ -95,8 +108,9 @@ function planFor(o: Offer): { id: number; cycle: Cycle; price: number; trial_day
 const isCurrent = (o: Offer) => !!props.plan && [o.monthly?.plan_id, o.yearly?.plan_id].includes(props.plan.id);
 // No teste grátis (ou com ele encerrado sem assinatura) o plano atual também se contrata: é assim que o teste vira assinatura.
 const buysCurrent = computed(() => !!props.trial || !!props.trialEnded);
-// Envios pausados até assinar um plano pago (teste grátis ou dias grátis encerrados), quando a conta ainda não foi suspensa.
+// Envios pausados até assinar um plano pago (teste grátis ou dias grátis encerrados), antes de a rotina da noite rodar.
 const paused = computed(() => !props.awaitingPlan && (!!props.trialEnded || !!props.freePeriod?.ended));
+const sendingPaused = computed(() => paused.value || !!props.awaitingPlan || !!props.overdue?.paused);
 const isCurrentExact = (o: Offer) => !!props.plan && planFor(o)?.id === props.plan.id && !buysCurrent.value;
 const isSelected = (o: Offer) => !!props.selected && [o.monthly?.plan_id, o.yearly?.plan_id].includes(props.selected.plan_id);
 const paidNow = computed(() => !!props.plan && !props.plan.free && !buysCurrent.value);
@@ -122,8 +136,38 @@ function startTrial() {
 /** Contratar leva à página de pagamento do app (cartão, Pix ou boleto), com o plano e o ciclo escolhidos. */
 function choose(o: Offer) {
     const p = planFor(o);
-    if (p) router.visit(route('settings.plan.payment', props.coupon ? { plano: p.id, cupom: props.coupon } : { plano: p.id }));
+    if (p && props.change && p.id in props.change.plans) changeTo.value = { id: p.id, name: o.name };
+    else if (p) router.visit(route('settings.plan.payment', props.coupon ? { plano: p.id, cupom: props.coupon } : { plano: p.id }));
 }
+
+// Plano menor: a confirmação diz quando ele começa e quanto custa; nada é cobrado agora.
+const opened = props.change?.open ? offers.value.find((o) => [o.monthly?.plan_id, o.yearly?.plan_id].includes(props.change!.open!)) : undefined;
+const changeTo = ref<{ id: number; name: string } | null>(opened && props.change!.open! in props.change!.plans ? { id: props.change!.open!, name: opened.name } : null);
+const changeOpen = computed({ get: () => !!changeTo.value, set: (v) => !v && (changeTo.value = null) });
+const changing = ref(false);
+const busyChanging = { preserveScroll: true, onStart: () => (changing.value = true), onFinish: () => ((changing.value = false), (changeTo.value = null)) };
+const changePlan = () => changeTo.value && router.post(route('settings.plan.change'), { plan_id: changeTo.value.id }, busyChanging);
+const keepPlan = () => router.post(route('settings.plan.keep'), {}, busyChanging);
+const isScheduled = (o: Offer) => !!props.scheduled && planFor(o)?.id === props.scheduled.plan_id;
+
+
+// Trocar a forma de pagamento: Pix e boleto valem na hora; o cartão se informa na página do Asaas, ao pagar a próxima cobrança.
+const METHODS: { value: PayMethod; label: string; icon: typeof CreditCard }[] = [
+    { value: 'credit_card', label: 'Cartão de crédito', icon: CreditCard },
+    { value: 'pix', label: 'Pix', icon: QrCode },
+    { value: 'boleto', label: 'Boleto', icon: Barcode },
+];
+const methodLabel = computed(() => METHODS.find((m) => m.value === props.subscription?.method)?.label ?? 'Link de pagamento');
+const methodOpen = ref(false);
+const method = ref<PayMethod | null>(null);
+const savingMethod = ref(false);
+function openMethod() {
+    method.value = null;
+    methodOpen.value = true;
+}
+const saveMethod = () =>
+    router.post(route('settings.plan.method'), { method: method.value }, { preserveScroll: true, onStart: () => (savingMethod.value = true), onSuccess: () => (methodOpen.value = false), onFinish: () => (savingMethod.value = false) });
+
 const cancelingPending = ref(false);
 function cancelPending() {
     router.post(route('settings.plan.cancel'), {}, { preserveScroll: true, onStart: () => (cancelingPending.value = true), onFinish: () => (cancelingPending.value = false) });
@@ -187,11 +231,19 @@ const usageCards = computed(() =>
     ).map(([key, label, icon]) => {
         const { used, limit } = props.usage[key];
         const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
-        return { key, label, icon, used, limit, pct, note: limit === null ? 'ilimitado' : limit === 0 ? 'não incluído' : `${pct}% usado` };
+        return { key, label, icon, used, limit, pct, note: limit === null ? 'ilimitado' : limit === 0 ? (key === 'envelopes' && sendingPaused.value ? 'envios parados' : 'não incluído') : `${pct}% usado` };
     }),
 );
 /** "Mudar de plano" / "Ver planos": desce até os planos. */
 const showPlans = () => scrollToElement(document.getElementById('planos-titulo'), 'start');
+
+// Mensalidade vencida: até quando pagar (a data que já passou vira "agora"; os envios estão para parar).
+const payBy = computed(() => {
+    const day = props.overdue?.last_day;
+    if (!day) return null;
+    return day > props.today ? `até ${formatDate(day)}` : day === props.today ? 'hoje' : 'agora';
+});
+const dueLabel = computed(() => ((props.subscription?.next_due_date ?? '') < props.today ? 'Venceu em' : 'Próximo vencimento'));
 
 // Cobranças: as 3 mais recentes e as que esperam pagamento; o resto abre em "Ver todas".
 const PAYMENTS_SHOWN = 3;
@@ -207,9 +259,20 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
     <Head title="Plano e cobrança" />
     <SettingsLayout title="Plano e cobrança">
         <div class="grid grid-cols-1 gap-6">
+            <UiAlert v-if="overdue" tone="danger" :title="overdue.count === 1 ? 'Cobrança vencida' : `${overdue.count.toLocaleString('pt-BR')} cobranças vencidas`">
+                {{ overdue.count === 1 ? 'A cobrança' : 'A mais antiga' }} de <b>{{ money(overdue.value) }}</b> venceu em {{ formatDate(overdue.due_date) }}.
+                <template v-if="overdue.paused">O envio de envelopes está parado e volta assim que {{ overdue.count === 1 ? 'ela for paga' : 'todas forem pagas' }}. Os documentos continuam disponíveis.</template>
+                <template v-else-if="payBy">Pague <b>{{ payBy }}</b> para o envio de envelopes não parar.</template>
+                <template v-if="!overdue.invoice_url"> Para pagar, fale com o suporte.</template>
+                <template v-if="overdue.invoice_url || supportUrl" #action>
+                    <UiButton v-if="overdue.invoice_url" variant="ghost" external :href="overdue.invoice_url" target="_blank" rel="noopener">Pagar agora<span class="sr-only"> (abre em outra aba)</span></UiButton>
+                    <UiButton v-else variant="ghost" external :href="supportUrl!" target="_blank" rel="noopener">Falar com o suporte<span class="sr-only"> (abre em outra aba)</span></UiButton>
+                </template>
+            </UiAlert>
+
             <UiAlert v-if="pending" tone="warning" title="Aguardando pagamento">
                 Pedido do plano <b>{{ pending.plan }}</b> ({{ cycleLabel(pending.cycle) }}) de <b>{{ money(pending.value) }}</b><template v-if="pending.coupon">, com o cupom {{ pending.coupon.code }}</template>. O novo plano é ativado assim que o pagamento for confirmado; até lá
-                seu plano atual continua valendo.
+                seu plano atual continua valendo.<template v-if="pending.method === 'boleto'"> Se você já pagou o boleto, aguarde: o banco leva até 3 dias úteis para confirmar.</template>
                 <template #action>
                     <UiButton variant="ghost" :loading="cancelingPending" @click="cancelPending">Cancelar pedido</UiButton>
                     <UiButton variant="ghost" :href="route('settings.plan.payment')">Pagar agora</UiButton>
@@ -220,11 +283,18 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 <p>
                     Você continua com o plano <b>{{ canceled.plan }}</b>, com todos os recursos, até <b>{{ formatDate(canceled.until) }}</b>. A cobrança recorrente já foi cancelada:
                     nenhuma nova cobrança será feita.
-                    {{ canceled.fallback ? `Depois dessa data, a conta vai para o plano ${canceled.fallback}.` : 'Depois dessa data, a conta fica suspensa até contratar um plano; seus envelopes, documentos e modelos continuam guardados.' }}
+                    {{ canceled.fallback ? `Depois dessa data, a conta vai para o plano ${canceled.fallback}.` : 'Depois dessa data, o envio de envelopes para até você contratar um plano; seus envelopes, documentos e modelos continuam disponíveis.' }}
                 </p>
                 <p v-if="canceled.resumable && !impersonating" class="mt-2">Mudou de ideia? Desfaça o cancelamento até {{ formatDate(canceled.until) }}: a renovação volta como antes, sem perder nenhum dia.</p>
                 <template v-if="canceled.resumable && !impersonating" #action>
                     <UiButton variant="ghost" @click="resumeOpen = true">Desfazer cancelamento</UiButton>
+                </template>
+            </UiAlert>
+
+            <UiAlert v-if="scheduled" tone="info" title="Mudança de plano marcada">
+                O plano <b>{{ scheduled.plan }}</b> começa em <b>{{ formatDate(scheduled.on) }}</b>, por {{ money(scheduled.value) }}. Até lá, você continua com o {{ plan?.name }}, com todos os recursos.
+                <template v-if="!impersonating" #action>
+                    <UiButton variant="ghost" :loading="changing" @click="keepPlan">Continuar no {{ plan?.name }}</UiButton>
                 </template>
             </UiAlert>
 
@@ -239,17 +309,19 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     <UiButton variant="ghost" :href="route('settings.plan.payment', { plano: trial.plan_id })">Assinar agora</UiButton>
                 </template>
             </UiAlert>
-            <UiAlert v-else-if="awaitingPlan" tone="danger" title="Conta suspensa">
+            <UiAlert v-else-if="awaitingPlan" tone="danger" title="Envios parados">
                 <p>
                     {{
                         awaitingPlan.reason === 'trial'
                             ? 'O teste grátis terminou sem um plano pago.'
-                            : awaitingPlan.reason === 'canceled'
-                              ? `O plano ${awaitingPlan.plan ?? ''} foi cancelado e o período pago terminou.`
-                              : `Os dias grátis do plano ${awaitingPlan.plan ?? 'gratuito'} terminaram.`
+                            : awaitingPlan.reason === 'refunded'
+                              ? `O pagamento do plano ${awaitingPlan.plan ?? ''} foi estornado, e ele terminou.`
+                              : awaitingPlan.reason === 'canceled'
+                                ? `O plano ${awaitingPlan.plan ?? ''} foi cancelado e o período pago terminou.`
+                                : `Os dias grátis do plano ${awaitingPlan.plan ?? 'gratuito'} terminaram.`
                     }}
-                    Para reativar a conta, contrate um dos planos pagos abaixo: assim que o pagamento for confirmado, tudo volta a funcionar. Seus envelopes, documentos e
-                    modelos continuam guardados.
+                    Para voltar a enviar envelopes, contrate um dos planos pagos abaixo. Tudo o que você já enviou continua disponível, e quem recebeu um envelope ainda pode
+                    assinar.
                 </p>
             </UiAlert>
             <UiAlert v-else-if="paused" tone="warning" :title="trialEnded ? 'Seu teste grátis terminou' : 'Seus dias grátis terminaram'">
@@ -261,7 +333,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
             <UiAlert v-else-if="freePeriod && (freePeriod.days_left ?? 99) <= 7" tone="info" title="Seus dias grátis estão acabando">
                 <p>
                     O plano {{ plan?.name }} é grátis até <b>{{ formatDate(freePeriod.until) }}</b><template v-if="freePeriod.days_left === 1"> (hoje é o último dia)</template> e
-                    não é renovado. Contrate um plano para continuar: sem ele, a conta é suspensa no dia seguinte.
+                    não é renovado. Contrate um plano para continuar: sem ele, o envio de envelopes para no dia seguinte.
                 </p>
             </UiAlert>
 
@@ -284,7 +356,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                             <p class="ods-plan-tile-label">Plano atual</p>
                             <p class="ods-plan-tile-name">{{ plan?.name ?? 'Sem plano' }}</p>
                             <p v-if="plan" class="ods-plan-tile-detail">
-                                <template v-if="awaitingPlan">Conta suspensa até contratar um plano pago</template>
+                                <template v-if="awaitingPlan">Envios parados até contratar um plano pago</template>
                                 <template v-else-if="plan.free && freePeriod?.ended">Dias grátis encerrados: contrate um plano para continuar</template>
                                 <template v-else-if="plan.free && freePeriod">Grátis até {{ formatDate(freePeriod.until) }}<template v-if="freePeriod.days_left"> ({{ freePeriod.days_left === 1 ? 'último dia' : `${freePeriod.days_left} dias restantes` }})</template></template>
                                 <template v-else-if="plan.free">Gratuito</template>
@@ -299,7 +371,11 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                         </UiDetail>
                         <UiDetail v-if="trial" stacked label="Teste grátis até"><span class="font-medium">{{ formatDate(trial.until) }}</span></UiDetail>
                         <UiDetail v-else-if="canceled" stacked label="Acesso até"><span class="font-medium">{{ formatDate(canceled.until) }}</span></UiDetail>
-                        <UiDetail v-else-if="subscription.next_due_date && !subscription.courtesy" stacked label="Próximo vencimento"><span class="font-medium">{{ formatDate(subscription.next_due_date) }}</span></UiDetail>
+                        <UiDetail v-else-if="subscription.next_due_date && !subscription.courtesy" stacked :label="dueLabel"><span class="font-medium">{{ formatDate(subscription.next_due_date) }}</span></UiDetail>
+                        <UiDetail v-if="methodChange && subscription.method" stacked label="Pagamento">
+                            <span class="font-medium">{{ methodLabel }}</span>
+                            <UiButton v-if="!impersonating" variant="link" class="ml-2" @click="openMethod">Trocar<span class="sr-only"> forma de pagamento</span></UiButton>
+                        </UiDetail>
                         <UiDetail v-if="subscription.coupon && !trial" stacked label="Cupom">
                             <span class="font-medium">{{ subscription.coupon.code }} ({{ subscription.coupon.pct }}% de desconto)</span>
                             <span class="block text-xs text-on-surface-variant">Vale em todas as renovações deste plano e ciclo.</span>
@@ -323,7 +399,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
 
             <!-- Cobranças logo abaixo do plano atual: as recentes e as que esperam pagamento à vista, o resto em "Ver todas". -->
             <UiCard v-if="payments.length" title="Cobranças" :padded="false">
-                <div class="relative overflow-x-auto">
+                <UiTableScroll label="Cobranças">
                     <table class="ods-table">
                         <thead>
                             <tr>
@@ -336,8 +412,8 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                         </thead>
                         <tbody>
                             <tr v-for="p in visiblePayments" :key="p.id">
-                                <td class="w-full max-w-0 sm:w-auto sm:max-w-none">
-                                    <p v-tooltip.truncated="p.description ?? ''" class="truncate sm:whitespace-normal">{{ p.description ?? '—' }}</p>
+                                <td class="w-full max-w-0">
+                                    <p v-tooltip.truncated="p.description ?? ''" class="truncate sm:break-words sm:whitespace-normal">{{ p.description ?? '—' }}</p>
                                     <!-- Celular e tablet: vencimento e situação abaixo da descrição (as colunas ficam escondidas). -->
                                     <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-on-surface-variant md:hidden">
                                         <span class="sm:hidden">Vence em {{ formatDate(p.due_date) }}</span>
@@ -356,9 +432,9 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </UiTableScroll>
                 <template v-if="morePayments" #footer>
-                    <UiButton variant="ghost" :aria-expanded="allPayments" @click="allPayments = !allPayments">{{ allPayments ? 'Mostrar menos' : `Ver todas as ${payments.length} cobranças` }}</UiButton>
+                    <UiButton variant="ghost" :aria-expanded="allPayments" @click="allPayments = !allPayments">{{ allPayments ? 'Mostrar menos' : `Ver todas as ${payments.length.toLocaleString('pt-BR')} cobranças` }}</UiButton>
                 </template>
             </UiCard>
 
@@ -432,6 +508,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
 
                         <div class="mt-4">
                             <UiButton v-if="isCurrentExact(o)" block disabled>Plano atual</UiButton>
+                            <UiButton v-else-if="isScheduled(o)" block disabled>Começa em {{ formatDate(scheduled!.on) }}</UiButton>
                             <UiButton v-else-if="o.free" block disabled>Só no cadastro</UiButton>
                             <UiButton v-else-if="!o.purchasable && supportUrl" block :href="supportUrl" external target="_blank" rel="noopener">Fale com a gente<span class="sr-only"> (abre em outra aba)</span></UiButton>
                             <UiButton v-else-if="!o.purchasable" block disabled>Fale com a gente</UiButton>
@@ -499,13 +576,54 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     <b>{{ formatDate(cancellation.ends_at) }}</b>, o vencimento do período já pago.
                 </p>
                 <p class="text-on-surface-variant">
-                    {{ cancellation.fallback ? `Depois dessa data, a conta vai para o plano ${cancellation.fallback}.` : 'Depois dessa data, a conta fica suspensa até você contratar um plano. Seus envelopes, documentos e modelos continuam guardados.' }}
+                    {{ cancellation.fallback ? `Depois dessa data, a conta vai para o plano ${cancellation.fallback}.` : 'Depois dessa data, o envio de envelopes para até você contratar um plano. Seus envelopes, documentos e modelos continuam disponíveis.' }}
                 </p>
+                <p v-if="cancellation.refund">
+                    Contratou há menos de 7 dias e se arrependeu? Você tem direito ao valor de volta: peça até {{ formatDate(cancellation.refund.until) }} no
+                    <UiButton variant="link" external :href="cancellation.refund.url" target="_blank" rel="noopener">Fale conosco<span class="sr-only"> (abre em outra aba)</span></UiButton>.
+                </p>
+                <p v-if="scheduled" class="text-on-surface-variant">A mudança marcada para o plano {{ scheduled.plan }} também é cancelada.</p>
                 <p v-if="cancellation.pending" class="text-on-surface-variant">O pedido do plano {{ cancellation.pending }} que aguarda pagamento também é cancelado.</p>
             </div>
             <template #footer>
                 <UiButton variant="ghost" :disabled="canceling" @click="cancelOpen = false">Manter o plano</UiButton>
                 <UiButton variant="danger" :loading="canceling" @click="cancelPlan">Cancelar plano</UiButton>
+            </template>
+        </UiModal>
+
+        <UiModal v-model:open="changeOpen" :title="`Mudar para o plano ${changeTo?.name ?? ''}?`" size="md">
+            <div v-if="changeTo && change" class="space-y-3 text-sm">
+                <p>
+                    O plano {{ changeTo.name }} começa em <b>{{ formatDate(change.on) }}</b>, o seu próximo vencimento, por <b>{{ money(change.plans[changeTo.id]) }}</b> por {{ plan?.cycle === 'yearly' ? 'ano' : 'mês' }}. Nada é cobrado agora.
+                </p>
+                <p class="text-on-surface-variant">Até lá, você continua com o {{ plan?.name }}, que já está pago, e pode desistir da mudança quando quiser.</p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" :disabled="changing" @click="changeTo = null">Voltar</UiButton>
+                <UiButton variant="primary" :loading="changing" @click="changePlan">Mudar de plano</UiButton>
+            </template>
+        </UiModal>
+
+        <UiModal v-model:open="methodOpen" title="Trocar forma de pagamento" size="md">
+            <div v-if="methodChange" class="space-y-4 text-sm">
+                <div class="grid grid-cols-1 gap-3" role="radiogroup" aria-label="Forma de pagamento">
+                    <label v-for="m in METHODS" :key="m.value" class="ods-choice-card">
+                        <input v-model="method" type="radio" name="method" :value="m.value" class="ods-radio-input" :disabled="m.value === 'credit_card' && !methodChange.card_fee" />
+                        <span class="ods-choice-card-icon" aria-hidden="true"><component :is="m.icon" :size="20" /></span>
+                        <span class="ods-choice-card-text">
+                            <span class="ods-choice-card-title">{{ m.value === 'credit_card' && subscription?.method === 'credit_card' ? 'Outro cartão de crédito' : m.label }}</span>
+                            <span v-if="m.value === 'credit_card' && !methodChange.card_fee" class="ods-choice-card-detail">Disponível quando a próxima cobrança for gerada, até 40 dias antes do vencimento</span>
+                        </span>
+                    </label>
+                </div>
+                <p v-if="method === 'credit_card' && methodChange.card_fee" class="text-on-surface-variant">
+                    Você informa o cartão na página segura do Asaas, ao pagar a cobrança de {{ money(methodChange.card_fee.value) }} que vence em {{ formatDate(methodChange.card_fee.due_date) }}. As seguintes saem nele.
+                </p>
+                <p v-else-if="method" class="text-on-surface-variant">Vale para as próximas cobranças, com o mesmo valor e o mesmo vencimento. Você paga cada uma pelo link, em Cobranças.</p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" :disabled="savingMethod" @click="methodOpen = false">Voltar</UiButton>
+                <UiButton variant="primary" :disabled="!method" :loading="savingMethod" @click="saveMethod">{{ method === 'credit_card' ? 'Ir para o Asaas' : 'Trocar' }}</UiButton>
             </template>
         </UiModal>
 
@@ -531,7 +649,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 </p>
                 <p class="text-on-surface-variant">
                     O teste grátis vale uma vez por conta. Sem assinatura, no fim do teste a conta volta ao plano gratuito, se os seus dias grátis ainda estiverem valendo; senão,
-                    é suspensa até contratar um plano.
+                    para de enviar envelopes até contratar um plano.
                 </p>
             </div>
             <template #footer>

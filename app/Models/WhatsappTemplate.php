@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use App\Services\Notifications\PlatformAlerts;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** Modelo de mensagem (template) da conta WhatsApp Business da plataforma, espelho do que está na Meta. */
 class WhatsappTemplate extends Model
 {
-    use LogsActivity;
+    use HasNumericKey, LogsActivity;
 
     public const STATUS_LABELS = [
         'APPROVED' => 'Aprovado',
@@ -46,10 +47,13 @@ class WhatsappTemplate extends Model
 
     protected static function booted(): void
     {
-        // Rejeitado, pausado ou desativado pela Meta (webhook ou sincronização): aviso no sino da equipe.
+        // Rejeitado, pausado, desativado ou reclassificado pela Meta (webhook ou sincronização): aviso no sino da equipe.
         static::updated(function (WhatsappTemplate $t) {
             if ($t->wasChanged('status')) {
                 app(PlatformAlerts::class)->whatsappTemplate($t);
+            }
+            if ($t->wasChanged('category')) {
+                app(PlatformAlerts::class)->whatsappTemplateReclassified($t);
             }
         });
     }
@@ -61,7 +65,7 @@ class WhatsappTemplate extends Model
 
     public function activityLabel(): string
     {
-        return 'Modelo WhatsApp '.$this->name.' ('.$this->language.')';
+        return $this->name.' ('.$this->language.')';
     }
 
     public function isApproved(): bool

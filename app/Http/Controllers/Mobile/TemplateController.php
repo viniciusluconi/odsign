@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Mobile;
 
+use App\Http\Middleware\SendOnce;
 use App\Models\Envelope;
 use App\Models\Recipient;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -21,12 +24,12 @@ class TemplateController extends EnvelopeController
     public function templates(Request $request): JsonResponse
     {
         $this->allowed($request);
+        $request->validate(['q' => ['nullable', 'string']]);
         $q = Envelope::templates()->with(['sender', 'recipients', 'documents']);
-        if (($s = trim((string) $request->input('q'))) !== '') {
-            $like = '%'.addcslashes(mb_substr($s, 0, 100), '%_\\').'%';
-            $q->where(fn ($w) => $w->whereLike('template_name', $like)->orWhereLike('template_description', $like));
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->templatesMatching($s);
         }
-        $page = $q->orderByDesc('updated_at')->paginate(self::PER_PAGE);
+        $page = $q->orderByDesc('updated_at')->orderByDesc('id')->paginate(self::PER_PAGE);
 
         return response()->json([
             'data' => collect($page->items())->map(fn (Envelope $t) => self::row($t))->values(),
@@ -43,7 +46,7 @@ class TemplateController extends EnvelopeController
         return response()->json(['data' => self::row($template) + [
             'subject' => $template->subject,
             'message' => $template->message,
-            'signing_order' => (bool) $template->signing_order,
+            'signing_order' => (bool) $template->signing_order_enabled,
             'documents_list' => $template->documents->sortBy('order')->map(fn ($d) => ['id' => $d->id, 'name' => $d->name, 'pages' => $d->pages])->values(),
             'recipients' => self::roles($template)->map(fn (Recipient $r) => [
                 'id' => $r->id,
@@ -59,7 +62,18 @@ class TemplateController extends EnvelopeController
         ]]);
     }
 
-    /** Usar modelo: o envelope do modelo, com cada papel preenchido (na ordem do modelo), enviado em seguida. */
+    /** Modelo sem assunto: o app não o pergunta, e vale o nome do modelo ou, sem ele, o do documento. */
+    protected static function subjectFor(Envelope $template): string
+    {
+        $name = $template->template_name === 'Modelo sem título' ? '' : (string) $template->template_name;
+
+        return Str::limit($name ?: (string) $template->documents()->orderBy('order')->first()?->baseName(), 100, '');
+    }
+
+    /**
+     * Usar modelo: o envelope do modelo, com cada papel preenchido, enviado em seguida. Cada pessoa vem com o `id` do papel que
+     * ela ocupa; nas versões do app que ainda não o mandam, vale a ordem do modelo.
+     */
     public function useTemplate(Request $request, Envelope $template): JsonResponse
     {
         $this->allowed($request);
@@ -73,7 +87,9 @@ class TemplateController extends EnvelopeController
         $data = $request->validate([
             'subject' => ['nullable', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
-            'recipients' => ['required', 'array', 'size:'.$roles->count()],
+            // Modelo só com o documento, sem papéis: quem recebe é dito aqui, como em Preparar.
+            'recipients' => ['required', 'array', ...($roles->isEmpty() ? ['min:1', 'max:50'] : ['size:'.$roles->count()])],
+            'recipients.*.id' => ['nullable', 'integer'],
             'recipients.*.name' => ['required', 'string', 'max:150'],
             'recipients.*.email' => ['nullable', 'email', 'max:190'],
             'recipients.*.phone' => ['nullable', 'string', 'max:30', Phone::rule()],
@@ -91,12 +107,31 @@ class TemplateController extends EnvelopeController
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
+        $people = collect($data['recipients'])->values();
+        if ($roles->isNotEmpty() && $people->pluck('id')->filter()->isNotEmpty()) {
+            $byRole = $people->keyBy('id');
+            // Editado depois de aberto no app, com outros papéis: ninguém pode cair no papel de outra pessoa.
+            if ($roles->pluck('id')->diff($byRole->keys())->isNotEmpty()) {
+                throw ValidationException::withMessages(['recipients' => 'O modelo mudou depois que você o abriu. Volte, abra o modelo de novo e confira quem fica em cada papel.']);
+            }
+            $people = $roles->map(fn (Recipient $r) => $byRole[$r->id]);
+        }
 
         $envelope = $this->service->duplicate($template, $user, fromTemplate: true);
+        SendOnce::began($request, $envelope);
         try {
-            $envelope->update(array_filter(['subject' => $data['subject'] ?? null, 'message' => $data['message'] ?? null], fn ($v) => $v !== null));
-            foreach (self::roles($envelope)->values() as $i => $recipient) {
-                $r = $data['recipients'][$i];
+            $envelope->update(array_filter([
+                'subject' => $data['subject'] ?? ($template->subject ? null : self::subjectFor($template)),
+                'message' => $data['message'] ?? null,
+            ], fn ($v) => $v !== null));
+            if ($roles->isEmpty()) {
+                $this->service->syncRecipients($envelope, $people->map(fn (array $r, int $i) => [
+                    'type' => 'signer', 'name' => $r['name'], 'email' => $r['email'] ?? null, 'phone' => $r['phone'] ?? null,
+                    'channel' => $r['channel'] ?? 'email', 'routing_order' => $i + 1, 'auth_methods' => ['link'], 'require_tax_id' => false,
+                ])->all(), false);
+            }
+            foreach ($roles->isEmpty() ? [] : self::roles($envelope)->values() as $i => $recipient) {
+                $r = $people[$i];
                 $recipient->forceFill([
                     'name' => trim($r['name']),
                     'email' => filled($r['email'] ?? null) ? mb_strtolower(trim($r['email'])) : null,
@@ -105,9 +140,10 @@ class TemplateController extends EnvelopeController
                 ])->save();
             }
             $this->service->send($envelope->fresh());
-        } catch (ValidationException $e) {
-            $this->service->discardDraft($envelope->fresh());
-            throw self::neutral($e);
+        } catch (\Throwable $e) {
+            // Como no envio de um documento: o app não recebeu o envelope, então nada fica pela metade.
+            $this->service->discardDraft($envelope);
+            throw $e instanceof ValidationException ? self::neutral($e) : $e;
         }
 
         return response()->json(['data' => $this->present($user, $envelope->fresh())], 201);

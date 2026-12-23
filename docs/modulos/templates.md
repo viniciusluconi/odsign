@@ -3,8 +3,8 @@
 Modelos guardam documentos, funções (papéis) dos destinatários e as formas de envio e de autenticação, para reenviar em
 segundos. Um modelo é um `envelopes` com `is_template = true`: usa a mesma tela Preparar e o mesmo `EnvelopeService`
 dos envelopes. Destinatário de modelo usa `role_name` (a função), e o nome e o e-mail podem ficar em branco para quem
-usa preencher. Funcionalidade do plano `templates` (desde o Team no catálogo à venda; cadeado com o plano mais barato
-quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`FeatureManager::REQUIRES`) e está em
+usa preencher. Funcionalidade `templates` (em todos os planos na produção, em 22/12/2026; quando falta no plano, cadeado com o
+mais barato que tem, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`FeatureManager::REQUIRES`) e está em
 [bulk-send.md](bulk-send.md).
 
 ## Pontos de entrada
@@ -16,6 +16,8 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
   - `templates.use` (`POST /modelos/{template}/usar`, portão `send`): cria o envelope a partir do modelo
     (`EnvelopeService::duplicate` com `fromTemplate`) e soma o uso.
   - `templates.duplicate` (`POST /modelos/{template}/copiar`, portão `send`): cópia do modelo com "(cópia)" no nome.
+  - `envelopes.duplicate` com o id de um modelo também exige `feature:templates` (403 com o plano que tem Modelos): o modelo
+    que sobrou de um plano maior continua guardado e pode ser excluído, mas não vira envelope.
   - `templates.destroy`: exclui de vez (02/12/2026), com confirmação antes; sem Lixeira, Restaurar nem Desfazer. O
     modelo sai com documentos, destinatários, campos e arquivos (`App\Services\Erasure::envelope`).
   - `envelopes.save-template` (`POST /envelopes/{envelope}/salvar-modelo`, `feature:templates` e portão `send`):
@@ -26,7 +28,7 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
 - **Controller**: `App\Http\Controllers\TemplateController`; a busca do cabeçalho em `SearchController`.
 - **Serviço**: `EnvelopeService::createDraft(template: true)`, `duplicate(asTemplate|fromTemplate)`.
 - **Telas**: `resources/js/Pages/Templates/Index.vue`; Preparar (`Pages/Envelopes/Prepare.vue`) para editar; o atalho
-  "Usar modelo" no Início (`Home.vue`), o menu lateral (`AppLayout.vue`), a busca do cabeçalho (`GlobalSearch.vue`) e
+  o menu lateral (`AppLayout.vue`), a busca do cabeçalho (`GlobalSearch.vue`) e
   "Salvar como modelo" no menu do envelope (`EnvelopeActions.ts`).
 - **API v1** (`App\Http\Controllers\Api\TemplateApiController`, roadmap v3 P0.1): modelos expostos com os escopos dos
   envelopes (`envelopes:read` para listar e detalhar, `envelopes:write` para criar a partir do modelo) e a
@@ -37,7 +39,8 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
   - `POST /api/v1/templates/{template}/envelopes`: cria o envelope a partir do modelo (cópia com `duplicate`
     `fromTemplate`), com os destinatários por `role_name` e as variáveis mínimas de `App\Services\TemplateVariables`
     (`nome`, `cpf`, `cnpj`, `valor`, `data`, `cidade`, por rótulo ou tipo do campo). Com `send=true`, envia em seguida.
-  - O app do iPhone continua sem expor modelos (404).
+- **Apps do celular** (`App\Http\Controllers\Mobile\TemplateController`, 16/12/2026): lista, modelo e Usar modelo, com o
+  envio em seguida (`docs/modulos/app-menu-e-configuracoes.md`).
 
 ## Regras importantes
 
@@ -53,13 +56,19 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
   de autenticação, lembretes e prazo; o número digitado do CPF ou CNPJ e os arquivos enviados por quem assinou, nunca.
 - **Usos** (`template_use_count`, `template_last_used_at`) somam sem mexer na "Última alteração" (`updated_at`), que
   é a data mostrada e a ordenação padrão da lista.
-- **Variáveis** (API, roadmap v3 P0.1): `TemplateVariables` só preenche campos em branco do envelope criado, pelo rótulo
-  ou pelo tipo do campo; não há substituição de texto dentro do PDF (sem o editor de campos não há como saber onde o
-  texto está no documento). O CPF/CNPJ da variável só vai para o campo: o `tax_id` digitado por quem assina nunca é
-  preenchido por variável.
+- **Papéis pela API** (22/12/2026): o papel é casado pelo nome (`role_name`; sem ele, o nome da pessoa, como na lista) e,
+  entre papéis iguais (duas testemunhas), na ordem do modelo. Papel não enviado continua como está: o envio parcial nunca
+  tira ninguém. O contato é sempre o do pedido: o e-mail, o celular e a ligação com a agenda de quem estava no modelo não
+  passam para a pessoa nova, e a forma de envio do modelo só vale quando há o celular para ela (a mesma regra do envio em
+  massa).
+- **Variáveis** (API, roadmap v3 P0.1): `TemplateVariables` só preenche campos de texto em branco do envelope criado, pelo
+  rótulo ou pelo tipo do campo; não há substituição de texto dentro do PDF (sem o editor de campos não há como saber onde o
+  texto está no documento). O valor aparece preenchido para quem assina, que confirma ou corrige, e sai no documento. O
+  CPF/CNPJ da variável só vai para o campo: o `tax_id` digitado por quem assina nunca é preenchido por variável.
 - **Excluir** é definitivo (02/12/2026): o modelo deixa de existir (404 em usar, duplicar ou abrir) e só volta pelo
   backup (`docs/backup.md`). Os envelopes já criados a partir dele não mudam.
-- **Pesquisa** em nome e descrição, com `%` e `_` tratados como texto (como na busca do cabeçalho).
+- **Pesquisa** em nome e descrição (`Envelope::templatesMatching`, a mesma na lista, no cabeçalho, na API v1 e nos apps):
+  todas as palavras, em qualquer ordem, sem diferença de acentos, com `%` e `_` tratados como texto (22/12/2026).
 - **Busca do cabeçalho**: quem pode editar o modelo abre Preparar; os demais vão para a lista já filtrada pelo nome
   (Preparar daria 403).
 

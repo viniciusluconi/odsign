@@ -18,9 +18,11 @@ export interface PaymentRow {
     invoice_url: string | null;
     /** Espelhada no Asaas (a baixa e o cancelamento também acontecem lá). */
     asaas: boolean;
+    /** Mandada ao Asaas e ainda sem resposta: não se sabe se ela existe lá. */
+    unconfirmed?: boolean;
     /** 1ª cobrança de um pedido da contratação online (aguardando pagamento): o plano do pedido. */
     order_plan?: string | null;
-    /** A conta está suspensa pela suspensão automática por inadimplência. */
+    /** A conta está com os envios parados por inadimplência. */
     suspended_by_billing?: boolean;
 }
 
@@ -42,9 +44,9 @@ const details = (p: PaymentRow) => [
     ...(p.description ? [{ label: 'Descrição', value: p.description }] : []),
 ];
 
-/** Quitar uma vencida: a assinatura volta a ativa e, na suspensão automática, a conta volta a funcionar. */
+/** Quitar uma vencida: a assinatura volta a ativa e, se os envios pararam por atraso, voltam. */
 const settles = (p: PaymentRow) =>
-    p.status === 'overdue' ? [`Se não restar outra cobrança vencida, a assinatura volta a ativa${p.suspended_by_billing ? ' e a conta, suspensa por inadimplência, é reativada' : ''}.`] : [];
+    p.status === 'overdue' ? [`Se não restar outra cobrança vencida, a assinatura volta a ativa${p.suspended_by_billing ? ' e a conta, com os envios parados por inadimplência, volta a enviar' : ''}.`] : [];
 
 /** Marcar como paga: o que o BillingService::markPaid faz, escrito para quem confirma. */
 export function confirmPaid(p: PaymentRow, done?: () => void): ConfirmRequest {

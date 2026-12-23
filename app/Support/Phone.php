@@ -41,6 +41,17 @@ final class Phone
     }
 
     /**
+     * Número que já passou por normalize() (dígitos com o DDI), para gravar de novo ou enviar. Passar outra vez por lá leria
+     * o de outro país como brasileiro (51 9… do Peru viraria 55 51 9…) ou o recusaria.
+     */
+    public static function stored(?string $value): ?string
+    {
+        $value = trim((string) $value);
+
+        return preg_match('/^[1-9]\d{7,14}$/', $value) ? $value : self::normalize($value);
+    }
+
+    /**
      * Número como vai para a Cloud API: celular brasileiro sem o 9 inicial (55 11 99234-5678 → 55 11 9234-5678),
      * o formato que o WhatsApp usa para contas brasileiras. Outros números seguem como estão.
      */
@@ -117,7 +128,8 @@ final class Phone
     public static function rule(): \Closure
     {
         return function (string $attribute, mixed $value, \Closure $fail) {
-            if ($value !== null && trim((string) $value) !== '' && ! self::normalize((string) $value)) {
+            // Uma lista no lugar do texto já é recusada pela regra string.
+            if (is_scalar($value) && trim((string) $value) !== '' && ! self::normalize((string) $value)) {
                 $fail('Informe um celular válido com DDD (fora do Brasil, comece com + e o código do país).');
             }
         };

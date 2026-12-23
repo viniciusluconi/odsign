@@ -11,6 +11,7 @@ use App\Models\OauthRefreshToken;
 use App\Models\User;
 use App\Services\Auth\AppLogins;
 use App\Services\Auth\LoginHandoffs;
+use App\Services\Firebase\FirebaseSessions;
 use App\Services\Help\HelpCenter;
 use App\Services\PhoneVerification;
 use Illuminate\Http\Request;
@@ -67,7 +68,7 @@ class OAuthServer
     ];
 
     /** Por que a pessoa não pode autorizar (chaves de refusalInfo). */
-    public const REFUSALS = ['impersonating', 'conta', 'bloqueado', 'suspensa', 'plano', 'celular', 'role'];
+    public const REFUSALS = ['impersonating', 'conta', 'bloqueado', 'suspensa', 'celular', 'role'];
 
     public function __construct(protected OAuthConnections $connections) {}
 
@@ -224,7 +225,7 @@ class OAuthServer
         return match (true) {
             ! $user->account_id => 'conta',
             $user->status === 'blocked' => 'bloqueado',
-            ! $user->isActive() => $user->account?->awaitingPlan() ? 'plano' : 'suspensa',
+            ! $user->isActive() => 'suspensa',
             ! $user->phone_verified_at && app(PhoneVerification::class)->required() => 'celular',
             $user->role !== 'admin' => 'role',
             default => null,
@@ -245,7 +246,6 @@ class OAuthServer
             'conta' => ['Este usuário não pertence a uma conta', "Entre com o usuário de uma conta do {$app} para conectar o {$client->name}.", null],
             'bloqueado' => ['Seu usuário está bloqueado', 'Fale com um administrador da conta para voltar a usar o '.$app.'.', null],
             'suspensa' => ['A conta está suspensa', "Enquanto a conta estiver suspensa, nenhum aplicativo pode ser conectado. Fale com a equipe do {$app}.", null],
-            'plano' => ['A conta está aguardando um plano', 'Contrate um plano para voltar a enviar documentos e conectar aplicativos.', ['label' => 'Ir para Plano e cobrança', 'href' => route('settings.plan')]],
             'celular' => ['Confirme seu celular', "Antes de conectar o {$client->name}, confirme o seu celular.", ['label' => 'Confirmar celular', 'href' => route('phone.show')]],
             default => ['Só um administrador pode conectar', 'Seu perfil na conta '.($account?->name ?? '').' é '.(User::ROLES[$user->role] ?? $user->role).". Peça a um administrador da conta para conectar o {$client->name}.", null],
         };
@@ -297,11 +297,13 @@ class OAuthServer
     {
         $basicId = $request->getUser();
         $basic = is_string($basicId) && $basicId !== '';
+        // Lido inteiro: get() falha quando vem uma lista no lugar do texto, e a resposta é a de sempre, a de aplicativo não autenticado.
+        $body = $request->request->all();
         if ($basic && ($request->request->has('client_secret') || $request->request->has('client_id'))) {
             throw OAuthError::token('invalid_request', 'Autentique o aplicativo de um jeito só: pelo cabeçalho Authorization ou pelo corpo.');
         }
-        $id = $basic ? urldecode($basicId) : $request->request->get('client_id');
-        $secret = $basic ? urldecode((string) $request->getPassword()) : $request->request->get('client_secret');
+        $id = $basic ? urldecode($basicId) : $body['client_id'] ?? null;
+        $secret = $basic ? urldecode((string) $request->getPassword()) : $body['client_secret'] ?? null;
         $client = is_string($id) && $id !== '' ? OauthClient::where('client_id', $id)->first() : null;
         if (! $client || ! $client->active || ! is_string($secret) || $secret === '' || ! $client->verifySecret($secret)) {
             throw OAuthError::client($basic);
@@ -499,21 +501,6 @@ class OAuthServer
         ];
     }
 
-    /** Conexão do access token OAuth da requisição (para o limitador da API), sem depender da ordem dos middlewares. */
-    public static function connectionIdFor(Request $request): ?int
-    {
-        if ($connection = $request->attributes->get('oauth_connection')) {
-            return (int) $connection->id;
-        }
-        $bearer = $request->bearerToken();
-        if (! is_string($bearer) || ! str_starts_with($bearer, 'odat_')) {
-            return null;
-        }
-        $id = ApiToken::where('kind', 'oauth')->where('token_hash', hash('sha256', $bearer))->value('oauth_connection_id');
-
-        return $id !== null ? (int) $id : null;
-    }
-
     /** Metadados do servidor (RFC 8414), em /.well-known/oauth-authorization-server. */
     public function metadata(): array
     {
@@ -535,9 +522,13 @@ class OAuthServer
         ];
     }
 
-    /** Sai do app (Entrar com outra conta, prompt=login) mantendo a sessão para guardar o pedido de autorização. */
+    /**
+     * Sai do app (Entrar com outra conta, prompt=login) mantendo a sessão para guardar o pedido de autorização. O cookie do
+     * Firebase sai junto: ele é da conta que saiu.
+     */
     public static function logout(Request $request): void
     {
+        app(FirebaseSessions::class)->close($request);
         Auth::guard('web')->logout();
         $request->session()->forget(['impersonator_id']);
         $request->session()->regenerate(true);

@@ -266,7 +266,7 @@ class ReferralTest extends TestCase
         // Assinou depois: a mensalidade seguinte chega pelo webhook e sai grátis.
         $next = $this->paying($referrer, $this->team, 'sub_acme');
         $next->update(['asaas_payment_id' => 'pay_sub_acme_novo']);
-        $this->open['sub_acme'] = [];
+        $this->open['sub_acme'][0]['id'] = 'pay_sub_acme_novo';
         $this->postJson(route('webhooks.asaas'), ['event' => 'PAYMENT_CREATED', 'payment' => [
             'id' => 'pay_sub_acme_next', 'status' => 'PENDING', 'value' => 29.9, 'subscription' => 'sub_acme', 'customer' => 'cus_acme', 'dueDate' => '2027-01-20',
         ]], ['asaas-access-token' => 'tok-123'])->assertOk();

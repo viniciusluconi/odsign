@@ -218,6 +218,12 @@ class PlanCatalog
         return null;
     }
 
+    /** O cartão de um plano que saiu de venda, só com ele: o pedido feito antes ainda pode ser pago. */
+    public function single(Plan $plan): array
+    {
+        return $plan->cycle === 'yearly' ? $this->offer(null, $plan) : $this->offer($plan, null);
+    }
+
     protected function offer(?Plan $monthly, ?Plan $yearly): array
     {
         $base = $monthly ?? $yearly;

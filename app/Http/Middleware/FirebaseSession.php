@@ -5,6 +5,8 @@ namespace App\Http\Middleware;
 use App\Models\User;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\Firebase\FirebaseSessions;
+use App\Services\Firebase\FirebaseUnavailable;
+use App\Support\ErrorPage;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,14 +36,19 @@ class FirebaseSession
         $uid = $session->get(FirebaseSessions::SESSION_KEY);
         $guard = Auth::guard('web');
 
+        try {
+            $owner = $cookie !== null && ((is_string($uid) && $uid !== '') || ! $guard->check()) ? $this->sessions->owner($cookie) : null;
+        } catch (FirebaseUnavailable) {
+            // O Google não responde e não há como conferir o cookie agora: vale a sessão do site, até a próxima página.
+            return $next($request);
+        }
+
         if (is_string($uid) && $uid !== '') {
-            $owner = $this->sessions->owner($cookie);
             $expected = $session->has('impersonator_id') ? User::find($session->get('impersonator_id')) : $guard->user();
             if (! $owner || ! $expected || ! $owner->is($expected) || $owner->firebase_uid !== $uid) {
                 return $this->end($request);
             }
         } elseif ($cookie !== null && ! $guard->check()) {
-            $owner = $this->sessions->owner($cookie);
             if ($owner && $this->sessions->wanted($owner)) {
                 app(LoginHandoffs::class)->resume($request, $owner);
             } else {
@@ -62,6 +69,9 @@ class FirebaseSession
         $request->session()->regenerateToken();
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json(['message' => 'Sua sessão terminou. Entre de novo.'], 401);
+        }
+        if (ErrorPage::keepsScreen($request)) {
+            return ErrorPage::sessionEnded();
         }
 
         // Página inteira, como o Sair (LoginController::destroy): as telas do Superadmin com o HMR deixam de valer.

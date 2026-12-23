@@ -15,6 +15,7 @@ use App\Services\IntegrationConfigurator;
 use App\Services\SigningService;
 use App\Support\Branding;
 use App\Support\Dates;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /** Integração de e-mail (SMTP/SES): sempre com Mail::fake ou mock, nunca um servidor real. */
@@ -43,7 +45,7 @@ class MailNotificationTest extends TestCase
     protected function sentEnvelope(User $sender, array $recipients, bool $order = true, array $settings = []): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Contrato de e-mail',
@@ -80,9 +82,10 @@ class MailNotificationTest extends TestCase
 
     protected function sign(string $token, string $name): void
     {
-        $this->post(route('signing.consent', $token));
-        $this->postJson(route('signing.adopt', $token), ['type' => 'draw', 'full_name' => $name, 'initials' => 'XX', 'signature' => self::PNG, 'initials_image' => self::PNG])->assertOk();
-        $this->post(route('signing.finish', $token))->assertRedirect();
+        $page = ['X-Signing-Version' => app(SigningService::class)->version(Recipient::findByToken($token))];
+        $this->post(route('signing.consent', $token), [], $page);
+        $this->postJson(route('signing.adopt', $token), ['type' => 'draw', 'full_name' => $name, 'initials' => 'XX', 'signature' => self::PNG, 'initials_image' => self::PNG], $page)->assertOk();
+        $this->post(route('signing.finish', $token), [], $page)->assertRedirect();
     }
 
     public function test_invitation_goes_once_to_current_routing_order_with_own_token_from_app_url(): void
@@ -127,6 +130,7 @@ class MailNotificationTest extends TestCase
         ]);
         $first = $this->tokenFrom($this->mailsTo('um@teste.test')[0]);
 
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
         $mails = $this->mailsTo('um@teste.test');
         $this->assertCount(2, $mails);
@@ -136,6 +140,7 @@ class MailNotificationTest extends TestCase
         $this->assertNotNull(Recipient::findByToken($first), 'o link do primeiro convite continua valendo');
         $this->assertCount(0, $this->mailsTo('dois@teste.test'));
         // Reenviar de novo repete o link, e as três mensagens abrem o documento.
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
         $this->assertSame($new, $this->tokenFrom($this->mailsTo('um@teste.test')[2]));
         $this->get(route('signing.show', $first))->assertOk();
@@ -153,21 +158,26 @@ class MailNotificationTest extends TestCase
         $this->get(route('signing.show', $first))->assertOk();
         $this->get(route('signing.show', $this->tokenFrom($corrected[0])))->assertOk();
 
-        // Anulado: nenhum dos links vale.
+        // Anulado: os links só dizem o que houve, sem dar acesso ao documento.
         $this->post(route('envelopes.void', $env), ['reason' => 'Teste'])->assertSessionHasNoErrors();
-        $this->assertNull(Recipient::findByToken($first));
-        $this->assertNull(Recipient::findByToken($new));
+        foreach ([$first, $new] as $t) {
+            $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('state', 'voided')->where('documents', []));
+            $this->get(route('signing.document', [$t, $env->documents()->first()]))->assertForbidden();
+        }
     }
 
-    public function test_resend_issues_a_new_link_when_the_invitation_expired(): void
+    /** Com o envelope em curso, o prazo que conta é o dele: a validade antiga guardada no link não barra ninguém. */
+    public function test_link_works_while_the_envelope_is_in_progress(): void
     {
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]]);
         $first = $this->tokenFrom($this->mailsTo('um@teste.test')[0]);
         $env->recipients()->first()->update(['token_expires_at' => now()->subDay()]);
-        $this->get(route('signing.show', $first))->assertStatus(410);
+        $this->get(route('signing.show', $first))->assertOk();
 
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
+        $this->get(route('signing.show', $first))->assertOk();
         $this->get(route('signing.show', $this->tokenFrom($this->mailsTo('um@teste.test')[1])))->assertOk();
     }
 
@@ -272,6 +282,7 @@ class MailNotificationTest extends TestCase
 
     public function test_reminders_and_expiration_warning_are_sent_once_to_current_signers(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, [
             ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
@@ -303,6 +314,7 @@ class MailNotificationTest extends TestCase
 
     public function test_reminder_waits_for_the_latest_invitation_of_the_current_order_and_resend(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, [
             ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
@@ -326,6 +338,7 @@ class MailNotificationTest extends TestCase
         $this->assertNotNull(Recipient::findByToken($this->tokenFrom($invite[0])), 'o link do convite continua valendo');
 
         // Reenvio também conta como convite: o lembrete espera o prazo inicial a partir dele.
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->actingAs($sender)->post(route('envelopes.resend', $env))->assertSessionHas('success');
         auth()->logout();
         $resent = $this->mailsTo('dois@teste.test');
@@ -344,6 +357,7 @@ class MailNotificationTest extends TestCase
 
     public function test_expiration_warning_does_not_replace_an_invitation_sent_inside_the_warning_window(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]],
             settings: ['reminder_enabled' => false, 'expire_enabled' => true, 'expire_after_days' => 2, 'expire_warn_days' => 3]);
@@ -358,6 +372,27 @@ class MailNotificationTest extends TestCase
         $this->assertCount(0, $this->mailsTo('um@teste.test', 'Expira em breve: '), 'o convite já trouxe a data limite');
         $this->assertNotNull(Recipient::findByToken($this->tokenFrom($invite[0])), 'o link do convite continua valendo');
         $this->assertTrue((bool) $env->fresh()->expire_warned);
+    }
+
+    /** "Expira em breve" sai às 9h de Brasília, uma vez, e nunca no dia em que a pessoa foi convidada: o convite já diz a data. */
+    #[TestWith([10, 2, '2026-12-30 09:00'])]
+    #[TestWith([3, 3, null])]
+    #[TestWith([4, 3, '2026-12-23 09:00'])]
+    public function test_the_expiration_warning_leaves_in_the_morning(int $days, int $before, ?string $when): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-22 14:30', 'America/Sao_Paulo'));
+        $sender = User::factory()->create();
+        $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]],
+            settings: ['reminder_enabled' => false, 'expire_enabled' => true, 'expire_after_days' => $days, 'expire_warn_days' => $before]);
+        $left = [];
+        for ($hour = Carbon::parse('2026-12-22 15:00', 'America/Sao_Paulo'); $env->fresh()->status !== 'expired'; $hour->addHour()) {
+            $this->travelTo($hour->copy());
+            $this->artisan('envelopes:process-schedules')->assertSuccessful();
+            for ($i = count($left), $n = $this->mailsTo('um@teste.test', 'Expira em breve: ')->count(); $i < $n; $i++) {
+                $left[] = $hour->format('Y-m-d H:i');
+            }
+        }
+        $this->assertSame($when ? [$when] : [], $left);
     }
 
     public function test_queued_mail_is_encrypted_so_links_and_tokens_are_not_readable_in_the_jobs_table(): void

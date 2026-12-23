@@ -9,6 +9,7 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Support\SignupOrigin;
 use Database\Seeders\PlanCatalogSeeder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -33,6 +34,15 @@ class ConversionTracker
         'cancelamento' => 'Plano cancelado, teste ou período grátis encerrado',
         'estorno' => 'Pagamento estornado',
     ];
+
+    /** Motivo da linha que não vai (marketing_conversions.last_response). */
+    public const OPPOSED = 'Oposição ao envio registrada na conta.';
+
+    /** Contas em que alguém se opôs à medição de anúncios (Meu perfil › Medição de anúncios), para as consultas. */
+    public static function opposed(): Builder
+    {
+        return User::whereNotNull('ad_tracking_opt_out_at')->whereNotNull('account_id')->select('account_id');
+    }
 
     /** Roda a gravação sem nunca interromper quem chamou. */
     public static function safely(callable $fn): void
@@ -86,7 +96,8 @@ class ConversionTracker
     /**
      * Saída para o Google Ads ligado (ConversionDestinations): uma linha quando a conta chegou por um clique do anúncio
      * (gclid guardado) e o marco está dentro de 90 dias dele. Com a oposição de alguém da conta ao envio
-     * (users.ad_tracking_opt_out_at), a linha nasce "skipped" e nada sai. Sai no arquivo de importação (ConversionFeeds).
+     * (users.ad_tracking_opt_out_at), a linha nasce "skipped" e nada sai. Sai no arquivo de importação (ConversionFeeds),
+     * que confere a oposição de novo.
      */
     protected function queue(MarketingEvent $event, Account $account): void
     {
@@ -94,14 +105,14 @@ class ConversionTracker
             return;
         }
         $origin = SignupOrigin::normalize($account->settings['signup']['origin'] ?? null);
-        $optedOut = User::where('account_id', $account->id)->whereNotNull('ad_tracking_opt_out_at')->exists();
+        $optedOut = self::opposed()->where('account_id', $account->id)->exists();
         foreach (array_keys(ConversionDestinations::TYPES) as $destination) {
             if (! ConversionDestinations::conversionName($destination, $event->event) || ! ConversionDestinations::eligible($destination, $origin, $event, $account->created_at)) {
                 continue;
             }
             MarketingConversion::firstOrCreate(
                 ['marketing_event_id' => $event->id, 'destination' => $destination],
-                ['status' => $optedOut ? 'skipped' : 'pending', 'last_response' => $optedOut ? 'Oposição ao envio registrada na conta.' : null],
+                ['status' => $optedOut ? 'skipped' : 'pending', 'last_response' => $optedOut ? self::OPPOSED : null],
             );
         }
     }

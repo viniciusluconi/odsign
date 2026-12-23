@@ -14,7 +14,7 @@ const uid = useId();
 </script>
 
 <template>
-    <div :class="grid ? 'ods-radio-group--grid' : ['flex gap-4', inline ? 'flex-row flex-wrap' : 'flex-col']" role="radiogroup">
+    <div :class="grid ? 'ods-radio-group--grid' : ['flex gap-4 pointer-coarse:gap-6', inline ? 'flex-row flex-wrap' : 'flex-col']" role="radiogroup">
         <label v-for="(o, i) in options" :key="o.value" class="ods-choice">
             <input
                 v-model="model"

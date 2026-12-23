@@ -28,7 +28,7 @@ Liga o código do aplicativo (o diretório do projeto montado no container, um r
 
 ## Testes
 
-- O `tests/Feature/GitAssistantTest.php` saiu com o `GitAssistant` em 01/12/2026. As revisões abaixo descrevem o commit e o push pelo painel, que não existem mais, e ficam como histórico.
+- As revisões abaixo descrevem o commit e o push pelo painel, que não existem mais, e ficam como histórico.
 
 ## Integridade
 

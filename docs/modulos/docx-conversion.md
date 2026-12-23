@@ -3,7 +3,7 @@
 Funcionalidade da área app (clientes). Com ela, quem envia carrega documentos de texto (DOC, DOCX, ODT, RTF e TXT na
 tela; DOC e DOCX na API e no app do iPhone) e o ODSign converte para PDF antes de guardar. O PDF convertido é o
 documento do envelope: dele saem as páginas, os tamanhos de página e o SHA-256 do original. O arquivo enviado fica
-guardado ao lado (`documents.original_path`, download `original`). Sem a funcionalidade, a conta aceita só PDF e imagens
+guardado ao lado (`documents.original_path`); o download "Documento original" é o PDF convertido. Sem a funcionalidade, a conta aceita só PDF e imagens
 (JPG, JPEG e PNG), que não dependem dela.
 
 ## Pontos de entrada
@@ -11,14 +11,14 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
 | Onde | O quê |
 |---|---|
 | `Envelopes/Prepare.vue` (Preparar, envelopes e modelos) | `docxEnabled` (de `EnvelopeController::prepare`) monta o `accept` do seletor (`.doc,.docx,.odt,.rtf,.txt` só com a funcionalidade) e o texto da área de envio ("PDF, imagens, DOCX · até 25 MB"). Um arquivo por requisição; o erro do servidor vai num toast com o nome do arquivo. |
-| `POST /envelopes/{envelope}/documentos` → `DocumentController::store` (`documents.store`) | Só o remetente ou um administrador. Validação em `App\Support\DocumentUploads::validate`: formatos `pdf` + `DocumentConverter::IMAGES` + (`feature('docx_conversion')` ? `DocumentConverter::OFFICE`), conferidos pelo conteúdo (`mimes`) **e** pela extensão do nome (`extensions`); até 10 arquivos de 25 MB. Word fora do plano: a mensagem diz o plano mais barato que o tem (`PlanLocks::sentence`, "Arquivos do Word fazem parte do plano X. ... Por enquanto, envie o documento em PDF."). |
-| `Home.vue` (arquivo solto ou escolhido no Início) → `POST /envelopes` → `EnvelopeController::store` | O seletor usa `envelopeFileAccept(has('docx_conversion'))` (`resources/js/lib/envelopeFiles.ts`, o mesmo de Preparar); acima de 10 arquivos ou de 25 MB por arquivo, o aviso vem antes de subir. A mesma `DocumentUploads::validate` roda antes de criar o rascunho (formato recusado: nada é criado, o erro vai num toast). Falha depois de criado (conversão, PDF que não se lê, armazenamento): a pessoa segue para Preparar do rascunho com o erro (flash `error`) e os arquivos que entraram. |
+| `POST /envelopes/{envelope}/documentos` → `DocumentController::store` (`documents.store`) | Só o remetente ou um administrador. Validação em `App\Support\DocumentUploads::validate`: formatos `pdf` + `DocumentConverter::IMAGES` + (`feature('docx_conversion')` ? `DocumentConverter::OFFICE`), conferidos pela extensão do nome (`extensions`) **e** pelo conteúdo (`mimes`); até 10 arquivos de 25 MB. As regras e as mensagens de cada arquivo (`rules()`, `messages()`) são as mesmas na API v1 e nos apps, uma de cada vez: formato, vazio, tamanho e conteúdo (22/12/2026). Word fora do plano: a mensagem diz o plano mais barato que o tem (`PlanLocks::sentence`, "Arquivos do Word fazem parte do plano X. ... Por enquanto, envie o documento em PDF."). |
+| `Home.vue` (arquivo solto ou escolhido no Início) → `POST /envelopes` → `EnvelopeController::store` | O seletor usa `envelopeFileAccept(has('docx_conversion'))` (`resources/js/lib/envelopeFiles.ts`, o mesmo de Preparar); acima de 10 arquivos ou de 25 MB por arquivo, o aviso vem antes de subir. Um arquivo por requisição (22/12/2026): o primeiro que serve cria o envelope (`envelopes.store` em JSON, que devolve o endereço de Preparar) e os demais vão por `documents.store`. O que não entra vira um toast com o nome do arquivo, e os outros seguem. A mesma `DocumentUploads::validate` roda antes de criar o rascunho (só arquivos recusados: nada é criado). Falha depois de criado (conversão, PDF que não se lê, armazenamento): a pessoa segue para Preparar do rascunho com o erro e os arquivos que entraram. |
 | `POST /api/v1/envelopes` → `Api\EnvelopeApiController::store` | `EnvelopeApiController::FILE_TYPES` + `doc`/`docx` só com `feature('docx_conversion', dono do token)`, pelo conteúdo e pelo nome. Arquivo recusado (422) ou armazenamento fora do ar (503): o rascunho pela metade é apagado. Contrato em `OpenApiSpec` (`files[]`) e `docs/openapi.yaml`. |
-| `POST /api/app/envelopes` → `Mobile\EnvelopeController::store`; `GET /api/app/me` → `Mobile\AccountController::payload` | Mesma regra (`AccountController::FILE_TYPES` + `doc`/`docx`); `capabilities.file_types` diz ao app o que oferecer (`NewEnvelopeView.swift`). Nada fica salvo se algo falha. |
+| `POST /api/app/envelopes` → `Mobile\EnvelopeController::store`; `GET /api/app/me` → `Mobile\AccountController::payload` | Mesma regra (`AccountController::FILE_TYPES` + `doc`/`docx`); `capabilities.file_types` diz ao app o que oferecer (`ios/ODSign/Features/Prepare`). Nada fica salvo se algo falha. |
 | `EnvelopeService::addDocument` | Converte (`DocumentConverter::toPdf`), lê as páginas (`PdfService::inspect`) e grava original e PDF. Falha de conversão ou PDF que não se lê viram erro de validação em `files` (nunca 500), nos três canais. |
-| `App\Services\Pdf\DocumentConverter` | Escolhe o caminho pela extensão do nome: PDF → `PdfService::normalize` (qpdf); imagem → `imageToPdf`; texto (`OFFICE`) → Gotenberg (`GOTENBERG_URL`, `POST /forms/libreoffice/convert`) ou, sem ele, o LibreOffice local (`soffice`), e depois `normalize`. |
-| Catálogo e site | `FeatureManager::CATALOG` (padrão ligado), `PlanCatalogSeeder` (desligada no Rubrica), `config/site.php` (comparativo e destaques do site). |
-| Superadmin › Sistema | `SystemInfo` mostra se `GOTENBERG_URL` está configurada (`SystemPanel.vue`). |
+| `App\Services\Pdf\DocumentConverter` | Reconhece o PDF e a foto pelo conteúdo e o texto pela extensão do nome: PDF → `PdfService::prepare` (qpdf, com os campos e as anotações já dentro da página, `provas-do-envelope.md`); imagem → `imageToPdf`; texto (`OFFICE`) → Gotenberg (`GOTENBERG_URL`, `POST /forms/libreoffice/convert`) ou, sem ele, o LibreOffice local (`soffice`), e depois `prepare` (o Word com campos de formulário vira PDF com campos). |
+| Catálogo e site | `FeatureManager::CATALOG` (padrão ligado), em todos os planos desde 23/11/2026, `config/plans.php` ("Incluído em todos os planos" no site). |
+| Superadmin › Painel | `SystemInfo` mostra se `GOTENBERG_URL` está configurada (`SystemPanel.vue`). |
 | Central de ajuda | `envelopes/criar-envelope`, `solucao-de-problemas/problemas-com-arquivos`, `conta/funcionalidades-do-plano`, `integracoes/endpoints-da-api`. |
 
 ## Regras importantes
@@ -28,19 +28,46 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
   (contrato publicado e seletor do iPhone).
 - **A funcionalidade vale em todos os canais**: tela, API v1 e app do iPhone conferem `docx_conversion` do usuário
   (usuário > conta > plano > global). Até 15/11/2026, a API aceitava DOC e DOCX sem conferir.
-- **Conteúdo e nome**: o conversor escolhe o caminho pela extensão do nome, então a validação confere as duas coisas.
-  Um PDF chamado `.docx` não chega ao conversor com a funcionalidade desligada, e um arquivo com conteúdo de outro
-  formato não passa por PDF.
+- **Conteúdo e nome**: a validação confere os dois, e o conversor abre o arquivo pelo que ele é (22/12/2026): um PDF chamado
+  `contrato.jpg` ou `contrato.docx` segue como PDF, e uma foto chamada `foto.pdf`, como foto. Só os formatos de texto vão
+  pela extensão, e nenhum nome leva um arquivo ao conversor com a funcionalidade desligada.
+- **Fotos e imagens** (`PdfService::imageToPdf`, 22/12/2026): numa folha A4, de pé como o celular mostra (orientação EXIF, por
+  um giro no PDF). O JPEG e o PNG comum entram como vieram, sem abrir os pontos: a memória não cresce com a foto. Do JPEG saem
+  só o lugar, o aparelho e os comentários que a câmera grava nele (`ImageMetadata`): o documento vai para todos os participantes. O PNG com
+  transparência ou entrelaçado é redesenhado sobre o branco, com 300 pontos por polegada. Limites: 20.000 pontos de lado e, no
+  PNG, 50 milhões de pontos, o que quem assina consegue abrir no celular. Imagem que não abre é recusada, nunca vira página em
+  branco.
+- **PDF protegido** (`PdfService::protection`, 22/12/2026): o que pede senha para abrir é recusado com o que fazer
+  (`DocumentConverter::PROTECTED`). O que só não deixa editar, copiar ou imprimir entra, e Preparar avisa, embaixo do nome,
+  que a restrição não vai para o documento assinado (`documents.restricted`, também no documento da API v1). O app não
+  mostra o aviso: ele envia os arquivos junto com o envelope.
+- **Arquivo incompleto** (`PdfService::isComplete`, 23/12/2026): o PDF ou a foto cortados no caminho (um download interrompido)
+  são recusados (`PdfService::INCOMPLETE`). Eles ainda abrem, e o qpdf 12 remonta o PDF só com as páginas que chegaram, sem
+  aviso; o qpdf 11 recusa. Por isso a conferência é pelo próprio arquivo, e não pela versão do qpdf.
 - **O nome digitado não sai do servidor nem vai ao disco**: o conversor recebe `documento.<ext>`; o nome do documento
   no envelope é o do arquivo com `.pdf`.
 - **Falhas**: o conversor recusou ou devolveu algo que não é PDF → `DocumentConverter::FAILED` ("Falha ao converter o
   documento para PDF..."). Gotenberg fora do ar, ou nenhum conversor no servidor → `DocumentConverter::UNAVAILABLE` ("A
   conversão de DOCX para PDF está indisponível no momento..."). PDF que não se lê → "Não foi possível ler o arquivo
   ...". As mensagens não citam nomes internos (Gotenberg, variáveis do `.env`); o detalhe vai para o log (`Log::warning`).
+- **O que foi preenchido no Word fica no texto** (22/12/2026): o PDF sai sem campos de formulário (`exportFormFields=false` no
+  Gotenberg, `ExportFormFields` no LibreOffice local). Com eles, o valor de um controle de conteúdo aparecia numa caixa por
+  cima do texto vizinho.
+- **Comentários do documento não chegam a quem assina** (22/12/2026): vêm na conversão como anotações do PDF, que a tela não
+  mostra, e `PdfService::prepare` as tira (também dos PDFs enviados, com os anexos e as anotações ocultas). O arquivo enviado
+  fica guardado como veio (`original_path`), e nenhum download o entrega.
+- **Fontes** (22/12/2026): `docker/gotenberg/fontes.conf`, montado no contêiner, diz qual fonte da imagem usar no lugar das do
+  Word que ela não tem (Aptos e Calibri Light → Carlito, Segoe UI e Tahoma → Noto Sans, Verdana → DejaVu Sans…). Sem ele, o
+  LibreOffice troca todas por uma com serifa. Mudou o arquivo: `docker compose up -d --force-recreate gotenberg`.
 - **Tempo limite**: 120 s por conversão (`DocumentConverter::TIMEOUT`), no Gotenberg e no LibreOffice local.
 - **LibreOffice local** (só sem `GOTENBERG_URL`): roda sem shell (`Process` com a lista de argumentos), numa pasta
   temporária própria com o perfil dentro (`-env:UserInstallation`: duas conversões simultâneas com o perfil padrão
   falham) e `HOME` nela. A pasta, com a cópia do documento do cliente, é apagada no fim, com sucesso ou falha.
+- **O conversor não busca nada fora do arquivo** (22/12/2026): imagem ou estilo que o documento só cita por endereço (comum
+  em contratos gerados por outros sistemas, com um pedaço em HTML dentro) não entra no PDF, e a pessoa vê isso em Preparar; a
+  imagem que está dentro do arquivo entra como sempre. No Docker, o `gotenberg` tem as opções `LIBREOFFICE_DENY_*` e fica na
+  rede `conversao`, sem saída e sem porta publicada, só com o `app`, a `queue` e o `scheduler` (serviço novo que converta
+  documento precisa entrar nela); no LibreOffice local, o processo roda com o proxy numa porta fechada.
 - Temporários: o PDF convertido e o normalizado são apagados por `addDocument` depois de lidos; só o original e o PDF
   final ficam no armazenamento de documentos (`DocumentStorage`).
 - Documentos só mudam no rascunho, no modelo e na correção sem assinaturas (`assertDocumentsEditable`), antes de
@@ -55,6 +82,11 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
   resposta que não é PDF, conexão recusada), PDF ilegível como 422, sem nenhum conversor, LibreOffice local (tempo
   limite, perfil próprio, pasta apagada no sucesso e na falha, nova tentativa única no código 81), API (a funcionalidade
   conferida, sem rascunho pela metade) e app do iPhone (`file_types`, a funcionalidade pelo conteúdo e pelo nome).
+- `tests/Feature/UploadedFilesTest.php`: o conteúdo acima do nome, a foto de pé nas oito orientações, imagem grande,
+  transparente ou com defeito, o arquivo incompleto e o PDF com senha ou só com restrição.
+- `tests/Feature/WordConversionTest.php`: um `.docx` de verdade pelo conversor de verdade (controle de conteúdo, comentário e
+  fontes). Roda no CI (job "Documento do Word pelo conversor"); aqui, com o contêiner no ar e
+  `GOTENBERG_TEST_URL=http://127.0.0.1:3000`. Nos outros lugares, é ignorado.
 - Arquivo solto no Início com PDF: `EnvelopeUxTest::test_dropping_a_file_on_home_starts_the_envelope_and_a_blank_draft_is_discarded`.
 - Upload de PDF nos fluxos gerais: `EnvelopeFlowTest`, `S3StorageTest::test_upload_failure_shows_clear_error_and_creates_no_document`.
 

@@ -3,14 +3,17 @@
 namespace App\Models;
 
 use App\Jobs\RevokeAppleSignIn;
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use App\Services\Firebase\FirebaseMirror;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
 use App\Support\Avatar;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,7 +25,7 @@ use Illuminate\Support\Facades\DB;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, LogsActivity, Notifiable;
+    use HasFactory, HasNumericKey, LogsActivity, Notifiable;
 
     public const ROLES = ['admin' => 'Administrador', 'sender' => 'Remetente', 'viewer' => 'Visualizador'];
 
@@ -92,15 +95,20 @@ class User extends Authenticatable
                 ->each(fn (UserIdentity $i) => RevokeAppleSignIn::dispatch($i->secret)->afterCommit());
         });
 
-        // Número trocado por quem não confirmou o código (admin, Superadmin): precisa ser confirmado de novo.
+        // Número ou e-mail trocado sem o código (admin, Superadmin): precisa ser confirmado de novo.
         static::updating(function (User $u) {
-            if ($u->isDirty('phone') && ! $u->isDirty('phone_verified_at')) {
-                $u->phone_verified_at = null;
+            foreach (['phone' => 'phone_verified_at', 'email' => 'email_verified_at'] as $contact => $verified) {
+                if ($u->isDirty($contact) && ! $u->isDirty($verified)) {
+                    $u->{$verified} = null;
+                }
+            }
+            // O convite foi para o endereço antigo, e o link dele não vale mais (PasswordLinks::stamp).
+            if ($u->isDirty('email') && ! $u->isDirty('invited_at')) {
+                $u->invited_at = null;
             }
         });
     }
 
-    /** Celular (WhatsApp) sempre gravado só com dígitos e o código do país; inválido vira vazio. */
     /** E-mail de login (e o pedido de troca) sempre sem espaços e em minúsculas: "Ana@Empresa.test" é a mesma conta. */
     protected function email(): Attribute
     {
@@ -112,9 +120,22 @@ class User extends Authenticatable
         return Attribute::make(set: fn ($value) => is_string($value) ? mb_strtolower(trim($value)) : $value);
     }
 
+    /**
+     * Celular (WhatsApp) gravado só com dígitos e o código do país; inválido vira vazio. O que a pessoa digitou é lido uma vez
+     * só, no formulário (Phone::normalize): aqui já chega com o código do país, que pode ser outro.
+     */
     protected function phone(): Attribute
     {
-        return Attribute::make(set: fn ($value) => Phone::normalize(is_string($value) ? $value : null));
+        return Attribute::make(set: fn ($value) => Phone::stored(is_string($value) ? $value : null));
+    }
+
+    /** Pesquisa de Usuários, como a de Contatos: o nome sem diferença de acentos, o e-mail e, sem letras, o celular. */
+    public function scopeSearch(Builder $q, string $text): Builder
+    {
+        $digits = (string) preg_replace('/\D+/', '', $text);
+
+        return $q->where(fn ($w) => $w->where(fn ($n) => NameSearch::apply($n, $text))->orWhereLike('email', '%'.addcslashes($text, '%_\\').'%')
+            ->when(strlen($digits) >= 3 && ! preg_match('/[\p{L}@_]/u', $text), fn ($p) => $p->orWhereLike('phone', "%{$digits}%")));
     }
 
     public function account(): BelongsTo
@@ -148,27 +169,18 @@ class User extends Authenticatable
         return in_array($this->role, ['admin', 'sender'], true) || $this->is_superadmin;
     }
 
+    /** Entra no site e nos apps e usa a API. A conta só com os envios parados (falta de pagamento ou de plano) entra. */
     public function isActive(): bool
     {
-        return $this->status === 'active' && (! $this->account || $this->account->status === 'active' || $this->is_superadmin);
+        return $this->status === 'active' && (! $this->account?->blocked() || $this->is_superadmin);
     }
 
-    /**
-     * Pode entrar no app: ativo ou administrador de conta suspensa aguardando um plano pago (entra só para contratar, ver
-     * SetTenant). A API continua usando isActive: conta suspensa não usa token.
-     */
-    public function canSignIn(): bool
-    {
-        return $this->isActive() || ($this->status === 'active' && $this->role === 'admin' && (bool) $this->account?->awaitingPlan());
-    }
-
-    /** Por que não entra (chave de LoginController::NOTICES) ou null: bloqueado, plano (conta aguardando plano) ou suspensa. */
+    /** Por que não entra (chave de LoginController::NOTICES) ou null: bloqueado ou suspensa (pela equipe). */
     public function signInRefusal(): ?string
     {
         return match (true) {
-            $this->canSignIn() => null,
+            $this->isActive() => null,
             $this->status === 'blocked' => 'bloqueado',
-            (bool) $this->account?->awaitingPlan() => 'plano',
             default => 'suspensa',
         };
     }
@@ -193,7 +205,7 @@ class User extends Authenticatable
             'Criar nova senha',
             Notifier::url('password.reset', ['token' => $token, 'email' => $this->email]),
             'Se você não pediu a troca de senha, ignore este e-mail: a senha atual continua valendo. Não encaminhe este e-mail nem o link para outras pessoas.',
-            ['icon' => 'codigo', 'lead' => "Use o botão abaixo para escolher uma nova senha. O link vale por {$minutes} minutos.", 'noteTitle' => 'Não foi você?'],
+            ['icon' => 'codigo', 'lead' => "Use o botão abaixo para escolher uma nova senha. O link vale por {$minutes} minutos.", 'noteTitle' => 'Não foi você?', 'validUntil' => now()->addMinutes($minutes)->getTimestamp()],
         );
     }
 

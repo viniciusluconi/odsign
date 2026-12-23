@@ -76,6 +76,7 @@ class HomeModel {
     val list = LazyListState()
 
     suspend fun load(app: AppModel) {
+        app.launch { app.ensureAccount() }
         loading = data == null
         try {
             data = app.api.home()
@@ -132,8 +133,12 @@ fun HomePage(app: AppModel, model: HomeModel) {
     Refreshable(model.refreshing, onRefresh = {
         scope.launch {
             model.refreshing = true
-            model.load(app)
-            model.refreshing = false
+            try {
+                model.load(app)
+            } finally {
+                // Também quando a pessoa sai da tela antes da resposta.
+                model.refreshing = false
+            }
         }
     }) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -180,8 +185,8 @@ fun HomePage(app: AppModel, model: HomeModel) {
                         item {
                             ContentCard(
                                 title = "Aguardando você",
-                                actions = if (data.tasks.size >= 5) {
-                                    { OdsButton("Ver todos", { app.showEnvelopes(EnvelopeFilter.ACTION) }, kind = ButtonKind.GHOST) }
+                                actions = if (data.offersAllTasks) {
+                                    { OdsButton("Ver todos", { app.showEnvelopes(EnvelopeFilter.ACTION) }, kind = ButtonKind.GHOST, testTag = "home-all-tasks") }
                                 } else {
                                     null
                                 },

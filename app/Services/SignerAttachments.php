@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Recipient;
 use App\Models\RecipientAttachment;
+use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\ImageMetadata;
+use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -114,7 +116,7 @@ class SignerAttachments
 
     /**
      * Guarda um arquivo enviado por quem assina. Fotos perdem os metadados (EXIF, localização do celular) antes do
-     * SHA-256; PDFs ficam como vieram.
+     * SHA-256; PDFs ficam como vieram, com o cabeçalho no começo do arquivo (os primeiros 1.024 bytes, como nos leitores).
      *
      * @throws ValidationException
      */
@@ -132,22 +134,24 @@ class SignerAttachments
         $bytes = (string) file_get_contents($file->getRealPath());
         if ($mime !== 'application/pdf') {
             $bytes = ImageMetadata::strip($bytes, $mime);
-        } elseif (! str_starts_with($bytes, '%PDF-')) {
-            throw ValidationException::withMessages(['file' => 'O arquivo não é um PDF válido.']);
+        } elseif (! str_contains(substr($bytes, 0, 1024), '%PDF-')) {
+            throw ValidationException::withMessages(['file' => 'O arquivo não é um PDF válido. Envie outro PDF ou uma foto do documento.']);
+        } elseif (PdfService::qpdf() && app(PdfService::class)->protection($file->getRealPath()) === 'password') { // quem pediu não o leria; sem o qpdf não há como saber
+            throw ValidationException::withMessages(['file' => 'Este PDF pede senha para abrir. Envie uma cópia sem senha ou uma foto do documento.']);
         }
         $e = $r->envelope;
         $ext = $mime === 'application/pdf' ? 'pdf' : ($mime === 'image/png' ? 'png' : 'jpg');
         $path = "envelopes/{$e->account_id}/{$e->id}/attachments/{$r->id}-".Str::random(16).".{$ext}.enc";
         $name = self::fileName($file->getClientOriginalName(), $ext);
-        // Contagem e gravação sob a trava da linha do destinatário: dois envios ao mesmo tempo não passam do limite.
-        $attachment = DB::transaction(function () use ($r, $requestId, $path, $name, $mime, $bytes) {
-            Recipient::whereKey($r->id)->lockForUpdate()->first();
-            $this->assertRoom($r, $requestId);
-            $this->storage->put($path, Crypt::encryptString($bytes));
-            try {
-                return $r->attachments()->create([
+        $this->storage->put($path, Crypt::encryptString($bytes));
+        try {
+            // Contagem e gravação com o envelope travado: dois envios ao mesmo tempo não passam do limite, e nada entra depois
+            // da assinatura.
+            return app(SigningService::class)->whileSigning($r, function () use ($r, $request, $path, $name, $mime, $bytes) {
+                $this->assertRoom($r, $request['id']);
+                $attachment = $r->attachments()->create([
                     'envelope_id' => $r->envelope_id,
-                    'request_id' => $requestId,
+                    'request_id' => $request['id'],
                     'path' => $path,
                     'name' => $name,
                     'mime' => $mime,
@@ -155,15 +159,15 @@ class SignerAttachments
                     'sha256' => hash('sha256', $bytes),
                     'ip' => request()?->ip(),
                 ]);
-            } catch (\Throwable $ex) {
-                $this->storage->delete($path); // sem registro, o arquivo cifrado não fica sem dono
+                $this->audit->log($r->envelope, 'attachment_uploaded', "{$r->name} enviou o documento pedido “{$request['name']}” ({$name}, SHA-256 ".substr($attachment->sha256, 0, 16).'…)', $r, ['request_id' => $request['id'], 'attachment_id' => $attachment->id]);
 
-                throw $ex;
-            }
-        });
-        $this->audit->log($e, 'attachment_uploaded', "{$r->name} enviou o documento pedido “{$request['name']}” ({$name}, SHA-256 ".substr($attachment->sha256, 0, 16).'…)', $r, ['request_id' => $requestId, 'attachment_id' => $attachment->id]);
+                return $attachment;
+            });
+        } catch (\Throwable $ex) {
+            $this->storage->delete($path); // sem registro, o arquivo cifrado não fica sem dono
 
-        return $attachment;
+            throw $ex;
+        }
     }
 
     /** @throws ValidationException quando o pedido já tem o máximo de arquivos */
@@ -179,9 +183,11 @@ class SignerAttachments
     {
         abort_unless($attachment->recipient_id === $r->id, 404);
         $request = collect(self::requests($r))->firstWhere('id', $attachment->request_id);
-        $attachment->delete();
+        app(SigningService::class)->whileSigning($r, function () use ($r, $attachment, $request) {
+            $attachment->delete();
+            $this->audit->log($r->envelope, 'attachment_removed', "{$r->name} retirou o arquivo {$attachment->name} do documento pedido “".($request['name'] ?? 'documento').'”', $r);
+        });
         $this->storage->delete($attachment->path);
-        $this->audit->log($r->envelope, 'attachment_removed', "{$r->name} retirou o arquivo {$attachment->name} do documento pedido “".($request['name'] ?? 'documento').'”', $r);
     }
 
     public function read(RecipientAttachment $attachment): string
@@ -215,7 +221,7 @@ class SignerAttachments
      */
     public static function fileName(?string $original, string $ext): string
     {
-        $base = pathinfo((string) $original, PATHINFO_FILENAME);
+        $base = pathinfo((string) Text::nfc($original), PATHINFO_FILENAME);
         $base = trim((string) preg_replace('/[\p{Cc}\p{Cf}"\\\\\/:*?<>|]+/u', ' ', $base));
         $base = Str::limit($base !== '' ? $base : 'documento', 120, '');
 

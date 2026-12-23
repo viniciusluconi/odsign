@@ -17,7 +17,9 @@ final class EnvelopeDetailModel {
 
     func load(_ app: AppModel) async {
         do {
-            detail = try await app.api.envelope(id: id)
+            let fresh = try await app.api.envelope(id: id)
+            detail = fresh
+            app.saw(fresh)
             error = nil
         } catch {
             self.error = app.message(for: error)
@@ -28,7 +30,9 @@ final class EnvelopeDetailModel {
         busy = label
         defer { busy = nil }
         do {
-            detail = try await action()
+            let fresh = try await action()
+            detail = fresh
+            app.saw(fresh)
             app.show(message: success)
         } catch {
             app.show(error)
@@ -69,6 +73,12 @@ struct EnvelopeDetailView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await model.load(app) }
+        .onChange(of: app.webPage == nil) { _, closed in
+            // Voltou do site: o rascunho pode ter mudado ou saído.
+            if closed {
+                Task { await model.load(app) }
+            }
+        }
         .quickLookPreview($previewURL)
         .sheet(item: $sharedFile) { file in
             ShareSheet(items: [file.url])
@@ -88,6 +98,12 @@ struct EnvelopeDetailView: View {
     private func content(_ detail: EnvelopeDetail) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let error = model.error {
+                    // A atualização falhou: o que está embaixo é de antes.
+                    Callout(error, actionTitle: "Tentar de novo") {
+                        Task { await model.load(app) }
+                    }
+                }
                 header(detail)
                 primaryAction(detail)
                 notices(detail)
@@ -242,6 +258,11 @@ struct EnvelopeDetailView: View {
 
     @ViewBuilder
     private func notices(_ detail: EnvelopeDetail) -> some View {
+        if let web = app.me?.links.web, let address = detail.draftAddress(web: web) {
+            Callout("Continue este rascunho no site.", tone: .accent, actionTitle: "Abrir no site") {
+                app.openWeb(address)
+            }
+        }
         switch detail.envelopeStatus {
         case .voided:
             Callout(Self.endedLine(detail), title: "Envelope anulado", tone: .neutral)
@@ -537,7 +558,7 @@ struct VoidSheet: View {
                         .font(.subheadline)
                         .foregroundStyle(Theme.onSurfaceVariant)
                         .fixedSize(horizontal: false, vertical: true)
-                    OutlinedField("Motivo", text: Binding(get: { reason }, set: { reason = String($0.prefix(200)) }), supporting: "\(reason.count)/200", lines: 3...6, identifier: "void-reason")
+                    OutlinedField("Motivo", text: Binding(get: { reason }, set: { reason = PlainText.limited($0, to: 200) }), supporting: "\(PlainText.count(reason))/200", lines: 3...6, identifier: "void-reason")
                     HStack {
                         Spacer()
                         Button("Cancelar") { dismiss() }

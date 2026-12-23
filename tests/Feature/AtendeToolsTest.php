@@ -185,7 +185,7 @@ class AtendeToolsTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $envelope = Envelope::where('sender_id', $sender->id)->latest()->first();
+        $envelope = Envelope::where('sender_id', $sender->id)->latest()->latest('id')->first();
         auth()->logout();
         Tenant::clear();
 

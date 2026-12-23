@@ -2,8 +2,10 @@
 
 namespace App\Services\Notifications;
 
+use App\Jobs\SendWhatsAppQrMessage;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Models\WhatsappTemplate;
 use App\Services\SignupService;
 use App\Support\Dates;
 use Carbon\Carbon;
@@ -29,7 +31,7 @@ class NotificationCatalog
      * @var array<string, array{label: string, short: string, description: string}>
      */
     public const CATEGORIES = [
-        'action' => ['label' => 'Para você', 'short' => 'Para você', 'description' => 'Documentos da conta que aguardam a sua assinatura ou visualização e as respostas da equipe no painel Ajuda.'],
+        'action' => ['label' => 'Para você', 'short' => 'Para você', 'description' => 'Documentos da conta que aguardam a sua assinatura ou visualização.'],
         'envelopes' => ['label' => 'Envelopes que você enviou', 'short' => 'Envelopes', 'description' => 'O andamento dos envelopes que você enviou: aberturas, assinaturas, recusas, prazos e convites que não chegaram.'],
         'account' => ['label' => 'Conta e plano', 'short' => 'Conta e plano', 'description' => 'Limites do plano, cotas de WhatsApp e SMS e cobranças. Só para administradores da conta.'],
         'platform' => ['label' => 'Plataforma', 'short' => 'Plataforma', 'description' => 'Avisos da equipe do Superadmin: novas contas, pagamentos e saúde das integrações.'],
@@ -57,10 +59,12 @@ class NotificationCatalog
             'label' => 'Prazo acabando', 'description' => 'Quando os destinatários recebem o aviso de que o prazo do envelope está acabando.'],
         'envelope.expired' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Clock', 'tone' => 'warning',
             'label' => 'Envelope expirado', 'description' => 'O prazo acabou sem todas as assinaturas.'],
+        'envelope.correction_waiting' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'FilePen', 'tone' => 'warning',
+            'label' => 'Correção parada', 'description' => 'Quando um envelope seu fica 2 dias em correção. Enquanto as correções não são enviadas, ninguém consegue assinar.'],
         'envelope.voided' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Ban', 'tone' => 'danger',
             'label' => 'Envelope anulado por outra pessoa', 'description' => 'Quando um administrador da conta anula um envelope que você enviou.'],
         'envelope.delivery_failed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'TriangleAlert', 'tone' => 'danger',
-            'label' => 'Convite não entregue', 'description' => 'O convite ou o lembrete pelo WhatsApp ou SMS não chegou ao destinatário (número inválido, cota do plano esgotada...).'],
+            'label' => 'Convite não entregue', 'description' => 'O convite, o lembrete ou o documento concluído não chegou ao destinatário por e-mail, WhatsApp ou SMS (endereço ou número inválido, cota do plano esgotada...).'],
         'envelope.batch_done' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Send', 'tone' => 'success',
             'label' => 'Envio em massa concluído', 'description' => 'Quando um envio em massa por planilha termina, com quantos envelopes saíram e quantos ficaram de fora.'],
         'plan.limit_warning' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'BarChart3', 'tone' => 'warning',
@@ -74,21 +78,23 @@ class NotificationCatalog
         'billing.payment_confirmed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Receipt', 'tone' => 'success', 'silent' => true,
             'label' => 'Pagamento confirmado', 'description' => 'Cada cobrança paga. Informativo: entra na lista já lido, sem acender o sino.'],
         'account.app_connected' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'accent',
-            'label' => 'Aplicativo conectado', 'description' => 'Quando outro administrador conecta um aplicativo à conta, pelo botão Conectar do próprio aplicativo. A lista fica em Configurações › API › Aplicativos conectados.'],
+            'label' => 'Aplicativo conectado', 'description' => 'Quando outro administrador conecta um aplicativo à conta, pelo botão Conectar do próprio aplicativo. A lista fica em Configurações › API e automações › Aplicativos conectados.'],
         'account.app_disconnected' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'warning',
             'label' => 'Aplicativo desconectado', 'description' => 'Quando um aplicativo deixa de ter acesso à conta: desconectado por um administrador, pelo próprio aplicativo ou por segurança.'],
+        'account.webhook_failed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'danger',
+            'label' => 'Webhook sem resposta', 'description' => 'Quando um evento não chega ao seu sistema depois de 6 horas de tentativas. No máximo um aviso por dia para cada webhook.'],
         'account.legal_changed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Info', 'tone' => 'accent', 'locked' => true,
             'label' => 'Mudança na Política de privacidade', 'description' => 'Mudanças relevantes na Política de privacidade e no Acordo de tratamento de dados. Aviso obrigatório.'],
-        'billing.payment_overdue' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'danger', 'locked' => true,
-            'label' => 'Cobrança vencida', 'description' => 'Uma cobrança venceu sem pagamento. Aviso obrigatório: a conta pode ser suspensa.'],
+        'billing.payment_overdue' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'danger', 'email' => true, 'locked' => true,
+            'label' => 'Cobrança vencida', 'description' => 'Uma cobrança venceu sem pagamento. Aviso obrigatório no app; o e-mail sai 3 dias antes de os envios da conta pararem e quando eles param.'],
         'billing.trial_ending' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Clock', 'tone' => 'warning', 'email' => true,
             'label' => 'Teste grátis acabando', 'description' => 'Três dias antes do fim do teste grátis do plano, para assinar sem interrupção.'],
         'billing.trial_ended' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Package', 'tone' => 'warning', 'email' => true,
-            'label' => 'Teste grátis encerrado', 'description' => 'O teste grátis terminou sem assinatura: a conta voltou ao plano gratuito (nos dias grátis) ou foi suspensa até contratar um plano.'],
+            'label' => 'Teste grátis encerrado', 'description' => 'O teste grátis terminou sem assinatura: a conta voltou ao plano gratuito (nos dias grátis) ou parou de enviar envelopes até contratar um plano.'],
         'billing.free_ending' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Clock', 'tone' => 'warning', 'email' => true,
             'label' => 'Dias grátis acabando', 'description' => 'Três dias antes do fim do período grátis do plano de entrada, que vale só no cadastro e não é renovado.'],
         'billing.free_ended' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Ban', 'tone' => 'danger', 'email' => true,
-            'label' => 'Conta suspensa no fim dos dias grátis', 'description' => 'O período grátis terminou sem um plano pago: a conta fica suspensa até contratar um plano.'],
+            'label' => 'Dias grátis encerrados', 'description' => 'O período grátis terminou sem um plano pago: a conta para de enviar envelopes até contratar um plano.'],
         'billing.plan_canceled' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Ban', 'tone' => 'warning', 'email' => true, 'locked' => true,
             'label' => 'Plano cancelado', 'description' => 'Quando um administrador cancela o plano: a cobrança recorrente para na hora e o plano segue até o fim do período pago. Aviso obrigatório no app; o e-mail serve de comprovante.'],
         'billing.plan_resumed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Package', 'tone' => 'success', 'email' => true,
@@ -96,11 +102,15 @@ class NotificationCatalog
         'billing.plan_ending' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Clock', 'tone' => 'warning', 'email' => true,
             'label' => 'Plano cancelado acabando', 'description' => 'Três dias antes do último dia do plano cancelado, para contratar de novo sem interrupção.'],
         'billing.plan_ended' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Ban', 'tone' => 'danger', 'email' => true,
-            'label' => 'Plano cancelado encerrado', 'description' => 'O período pago do plano cancelado terminou: a conta foi para o plano gratuito (nos dias grátis) ou ficou suspensa até contratar um plano.'],
+            'label' => 'Plano cancelado encerrado', 'description' => 'O período pago do plano cancelado terminou ou o pagamento foi estornado: a conta foi para o plano gratuito (nos dias grátis) ou parou de enviar envelopes até contratar um plano.'],
         'platform.signup' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Building2', 'tone' => 'accent',
             'label' => 'Nova conta pelo cadastro', 'description' => 'Cada conta criada pelo cadastro público.'],
         'platform.checkout_paid' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Package', 'tone' => 'success',
             'label' => 'Plano contratado', 'description' => 'Uma conta pagou a contratação online e o plano foi ativado.'],
+        'platform.payment_review' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Receipt', 'tone' => 'danger',
+            'label' => 'Pagamento para conferir', 'description' => 'Um pagamento que não liberou nada na conta: de um pedido ou plano já cancelado, por exemplo. A equipe devolve o valor ou acerta com o cliente.'],
+        'platform.payment_reversed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Receipt', 'tone' => 'danger',
+            'label' => 'Estorno ou contestação', 'description' => 'Um pagamento foi estornado, inteiro ou em parte, ou o cliente contestou a compra no cartão. O estorno total encerra o plano; a contestação, não.'],
         'platform.coupon_exhausted' => ['category' => 'platform', 'audience' => 'team', 'module' => 'plans', 'icon' => 'BadgePercent', 'tone' => 'warning',
             'label' => 'Cupom esgotado', 'description' => 'O pagamento que fechou o limite de usos de um cupom (Planos › Cupons). Quem já usou continua com o desconto.'],
         'platform.plan_canceled' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'warning',
@@ -108,7 +118,9 @@ class NotificationCatalog
         'platform.plan_resumed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Package', 'tone' => 'success',
             'label' => 'Cancelamento desfeito por uma conta', 'description' => 'Quando uma conta desfaz o cancelamento do plano em Plano e cobrança.'],
         'platform.account_suspended' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'danger',
-            'label' => 'Conta suspensa por inadimplência', 'description' => 'A suspensão automática por cobrança vencida.'],
+            'label' => 'Envios parados por inadimplência', 'description' => 'Uma conta parou de enviar envelopes por cobrança vencida.'],
+        'platform.asaas' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'danger',
+            'label' => 'Cobrança pelo Asaas com problema', 'description' => 'Avisos de pagamento do Asaas recusados, contas em atraso que ele não confirma ou cancelamentos que esperam a integração ser ligada.'],
         'platform.contact' => ['category' => 'platform', 'audience' => 'team', 'icon' => 'Mail', 'tone' => 'accent',
             'label' => 'Mensagem pelo Fale conosco', 'description' => 'Cada mensagem enviada pelo formulário do site.'],
         'platform.account_deletion' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Trash2', 'tone' => 'danger',
@@ -116,7 +128,7 @@ class NotificationCatalog
         'platform.sms_paused' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageSquareText', 'tone' => 'warning',
             'label' => 'Provedor de SMS pausado', 'description' => 'Um provedor de SMS foi pausado por erro ou falta de saldo (no máximo um aviso por hora).'],
         'platform.whatsapp_template' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageCircle', 'tone' => 'danger',
-            'label' => 'Modelo de WhatsApp reprovado ou pausado', 'description' => 'A Meta rejeitou, pausou ou desativou um modelo de mensagem.'],
+            'label' => 'Modelo de WhatsApp reprovado ou pausado', 'description' => 'A Meta rejeitou, pausou ou desativou um modelo de mensagem, mudou a categoria dele ou avisou que vai mudar.'],
         'platform.whatsapp_quality' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'warning',
             'label' => 'Qualidade do número de WhatsApp em queda', 'description' => 'A Meta baixou a classificação de qualidade de um número da plataforma (de alta para média ou baixa). Com a qualidade baixa, a Meta pode limitar os envios.'],
         'platform.whatsapp_qr' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'warning',
@@ -262,16 +274,17 @@ class NotificationCatalog
         $many = count($actors) > 1;
         $who = self::people(array_reverse($actors));
         $pending = self::people((array) ($v['pending'] ?? []), 2);
+        $asked = $v['asked'] ?? (! empty($v['viewer']) ? 'visualizar' : 'assinar');
 
         return match ($type) {
             'envelope.action_required' => ! empty($v['self']) ? [
                 // O remetente que também assina: a vez dele chegou depois de outra pessoa.
-                'title' => 'Chegou a sua vez de '.(! empty($v['viewer']) ? 'visualizar' : 'assinar')." {$doc}",
+                'title' => "Chegou a sua vez de {$asked} {$doc}",
                 'body' => ! empty($v['expires_at']) ? 'Disponível até '.Dates::date((string) $v['expires_at']).'.' : null,
                 'url' => $envelopeUrl,
             ] : [
                 'actor' => $v['actor'] ?? null,
-                'title' => ($v['actor'] ?? 'Alguém').(! empty($v['corrected']) ? " corrigiu {$doc}" : " enviou {$doc}").' para você '.(! empty($v['viewer']) ? 'visualizar' : 'assinar'),
+                'title' => ($v['actor'] ?? 'Alguém').(! empty($v['corrected']) ? " corrigiu {$doc}" : " enviou {$doc}").' para você '.$asked,
                 'body' => self::join([
                     ! empty($v['message']) ? 'Mensagem: '.self::sentence(self::clip((string) $v['message'], 140)) : null,
                     ! empty($v['expires_at']) ? 'Disponível até '.Dates::date((string) $v['expires_at']).'.' : null,
@@ -285,7 +298,7 @@ class NotificationCatalog
                 'body' => self::waiting((array) ($v['pending'] ?? [])),
                 'url' => $envelopeUrl,
             ],
-            'envelope.completed' => ['title' => "{$doc} foi concluído", 'body' => 'Todos assinaram. O documento assinado já pode ser baixado.', 'url' => $envelopeUrl],
+            'envelope.completed' => ['title' => "{$doc} foi concluído", 'body' => empty($v['unsigned']) ? 'Todos assinaram. O documento assinado já pode ser baixado.' : 'O documento já pode ser baixado.', 'url' => $envelopeUrl],
             'envelope.declined' => [
                 'actor' => $v['actor'] ?? null,
                 'title' => ($v['actor'] ?? 'Um destinatário')." recusou {$doc}",
@@ -302,23 +315,18 @@ class NotificationCatalog
                 'body' => ($pending ? "Não concluíram: {$pending}. " : '').'Para enviar de novo, faça uma cópia do envelope.',
                 'url' => $envelopeUrl,
             ],
+            'envelope.correction_waiting' => [
+                'title' => "A correção de {$doc} ainda não foi enviada",
+                'body' => 'Em correção desde '.(Dates::date((string) ($v['since'] ?? '')) ?? '2 dias').'. Até você enviar as correções, ninguém consegue assinar.',
+                'url' => $envelopeUrl,
+            ],
             'envelope.voided' => [
                 'actor' => $v['actor'] ?? null,
                 'title' => ($v['actor'] ?? 'Um administrador')." anulou {$doc}",
                 'body' => 'Motivo: '.self::sentence(self::clip((string) ($v['reason'] ?? '') ?: 'não informado', 160)),
                 'url' => $envelopeUrl,
             ],
-            'envelope.delivery_failed' => [
-                'actor' => $v['actor'] ?? null,
-                'title' => ($v['action'] ?? '') === 'signing_reminder'
-                    ? 'O lembrete de '.$doc.' não chegou a '.($v['actor'] ?? 'um destinatário')
-                    : 'O convite de '.$doc.' não chegou a '.($v['actor'] ?? 'um destinatário'),
-                'body' => self::join([
-                    'Pelo '.self::channel($v['channel'] ?? '').': '.(! empty($v['quota']) ? 'a cota mensal do plano acabou.' : self::sentence(self::clip((string) ($v['reason'] ?? '') ?: 'a mensagem não foi entregue', 140))),
-                    ! empty($v['quota']) ? 'Corrija a forma de envio para e-mail ou fale com o administrador da conta.' : 'Confira o celular e reenvie pelo envelope.',
-                ]),
-                'url' => $envelopeUrl,
-            ],
+            'envelope.delivery_failed' => self::undelivered($v, $doc, $who, $subjectId, $envelopeUrl),
             'envelope.batch_done' => [
                 'title' => 'Envio em massa concluído: '.(int) ($v['sent'] ?? 0).' de '.(int) ($v['total'] ?? 0).' '.((int) ($v['total'] ?? 0) === 1 ? 'envelope enviado' : 'envelopes enviados'),
                 'body' => (int) ($v['failed'] ?? 0) > 0
@@ -332,6 +340,11 @@ class NotificationCatalog
                 'title' => ($v['by'] ?? 'Um administrador').' conectou o aplicativo '.($v['app'] ?? ''),
                 'body' => 'Ele age em nome de quem autorizou, só com as permissões aceitas. Para tirar o acesso, use Desconectar.',
                 'url' => self::path('settings.api', ['tab' => 'aplicativos']),
+            ],
+            'account.webhook_failed' => [
+                'title' => 'Um evento não chegou a '.($v['host'] ?? 'um webhook'),
+                'body' => 'O '.($v['event'] ?? 'evento').' não foi recebido em 6 horas de tentativas. '.self::sentence((string) ($v['error'] ?? 'Sem resposta do servidor')).' Os próximos eventos continuam saindo.',
+                'url' => self::path('settings.api', ['tab' => 'webhooks']),
             ],
             'account.app_disconnected' => [
                 'actor' => $v['by'] ?? null,
@@ -364,26 +377,38 @@ class NotificationCatalog
                 'body' => 'Convites e lembretes pelo '.self::channel($v['channel'] ?? '').' não saem até o dia 1º de '.self::month($v['month'] ?? null, 1).'. Use o e-mail como forma de envio ou contrate um plano maior.',
                 'url' => self::path('settings.plan'),
             ],
-            'billing.plan_activated' => ['title' => 'Plano '.($v['plan'] ?? '').' ativado', 'body' => 'O pagamento foi confirmado e os novos limites já valem para a conta.', 'url' => self::path('settings.plan')],
+            'billing.plan_activated' => [
+                'title' => 'Plano '.($v['plan'] ?? '').' ativado',
+                'body' => match (true) {
+                    ! empty($v['until']) => 'O pagamento do pedido cancelado foi confirmado, e o plano vale até '.Dates::date((string) $v['until']).', sem renovação. Para continuar com ele, use Desfazer cancelamento em Plano e cobrança.',
+                    ! empty($v['scheduled']) => 'A mudança que a conta marcou começou hoje, com os limites do novo plano.',
+                    default => 'O pagamento foi confirmado e os novos limites já valem para a conta.',
+                },
+                'url' => self::path('settings.plan'),
+            ],
             'billing.payment_confirmed' => ['title' => 'Pagamento de '.self::money($v['value'] ?? 0).' confirmado', 'body' => self::clip((string) ($v['description'] ?? ''), 140) ?: null, 'url' => self::path('settings.plan')],
             'billing.payment_overdue' => [
                 'title' => 'A cobrança de '.self::money($v['value'] ?? 0).' venceu em '.(Dates::date((string) ($v['due_date'] ?? '')) ?? '—'),
-                'body' => 'Pague para manter a conta ativa: depois de alguns dias em atraso, ela é suspensa.',
+                'body' => match (true) {
+                    ! empty($v['paused']) => 'O envio de envelopes está parado e volta assim que ela for paga. Os documentos continuam disponíveis.',
+                    ! empty($v['until']) => 'Pague até '.Dates::date((string) $v['until']).': no dia seguinte, o envio de envelopes para. Os documentos continuam disponíveis.',
+                    default => 'Pague para continuar enviando: depois de alguns dias em atraso, o envio de envelopes para.',
+                },
                 'url' => self::path('settings.plan'),
             ],
             'billing.trial_ending' => [
                 'title' => 'Seu teste grátis do plano '.($v['plan'] ?? '').' vai até '.(Dates::date((string) ($v['until'] ?? '')) ?? '—'),
-                'body' => 'Assine para continuar com os recursos do plano sem interrupção. '.(! empty($v['fallback']) ? 'Sem assinatura, a conta volta ao plano '.$v['fallback'].'.' : 'Sem assinatura, a conta é suspensa até contratar um plano.'),
+                'body' => 'Assine para continuar com os recursos do plano sem interrupção. '.(! empty($v['fallback']) ? 'Sem assinatura, a conta volta ao plano '.$v['fallback'].'.' : 'Sem assinatura, o envio de envelopes para até contratar um plano.'),
                 'url' => self::path('settings.plan'),
             ],
             'billing.free_ending' => [
                 'title' => 'Seus dias grátis vão até '.(Dates::date((string) ($v['until'] ?? '')) ?? '—'),
-                'body' => 'O plano '.($v['plan'] ?? 'gratuito').' não é renovado. Contrate um plano para continuar: sem ele, a conta é suspensa no dia seguinte.',
+                'body' => 'O plano '.($v['plan'] ?? 'gratuito').' não é renovado. Contrate um plano para continuar: sem ele, o envio de envelopes para no dia seguinte.',
                 'url' => self::path('settings.plan'),
             ],
             'billing.free_ended' => [
-                'title' => 'Sua conta foi suspensa',
-                'body' => 'Os dias grátis do plano '.($v['plan'] ?? 'gratuito').' terminaram. Para reativar a conta, contrate um plano em Plano e cobrança.',
+                'title' => 'Seus dias grátis terminaram',
+                'body' => 'O envio de envelopes está parado. Para voltar a enviar, contrate um plano em Plano e cobrança. Os documentos continuam disponíveis.',
                 'url' => self::path('settings.plan'),
             ],
             'billing.plan_canceled' => [
@@ -400,17 +425,17 @@ class NotificationCatalog
             ],
             'billing.plan_ending' => [
                 'title' => 'Seu plano '.($v['plan'] ?? '').' vai até '.(Dates::date((string) ($v['until'] ?? '')) ?? '—'),
-                'body' => 'O plano foi cancelado e não é renovado. '.(! empty($v['fallback']) ? 'Depois, a conta vai para o plano '.$v['fallback'].'.' : 'Depois, a conta fica suspensa até contratar um plano.').' Para continuar com ele, desfaça o cancelamento em Plano e cobrança.',
+                'body' => 'O plano foi cancelado e não é renovado. '.(! empty($v['fallback']) ? 'Depois, a conta vai para o plano '.$v['fallback'].'.' : 'Depois, o envio de envelopes para até contratar um plano.').' Para continuar com ele, desfaça o cancelamento em Plano e cobrança.',
                 'url' => self::path('settings.plan'),
             ],
             'billing.plan_ended' => [
                 'title' => 'O plano '.($v['plan'] ?? '').' terminou',
-                'body' => 'O período pago do plano cancelado acabou'.(! empty($v['fallback']) ? ' e a conta foi para o plano '.$v['fallback'].'.' : ' e a conta foi suspensa até contratar um plano em Plano e cobrança.'),
+                'body' => (! empty($v['refunded']) ? 'O pagamento foi estornado' : 'O período pago do plano cancelado acabou').(! empty($v['fallback']) ? ' e a conta foi para o plano '.$v['fallback'].'.' : ', e o envio de envelopes está parado até contratar um plano em Plano e cobrança.'),
                 'url' => self::path('settings.plan'),
             ],
             'billing.trial_ended' => [
                 'title' => 'O teste grátis do plano '.($v['plan'] ?? '').' terminou',
-                'body' => ! empty($v['fallback']) ? 'A conta voltou ao plano '.$v['fallback'].'. Assine o '.($v['plan'] ?? 'plano').' quando quiser em Plano e cobrança.' : 'A conta foi suspensa até contratar um plano em Plano e cobrança.',
+                'body' => ! empty($v['fallback']) ? 'A conta voltou ao plano '.$v['fallback'].'. Assine o '.($v['plan'] ?? 'plano').' quando quiser em Plano e cobrança.' : 'O envio de envelopes está parado até contratar um plano em Plano e cobrança.',
                 'url' => self::path('settings.plan'),
             ],
             'platform.signup' => [
@@ -424,6 +449,27 @@ class NotificationCatalog
                 'title' => ($v['account'] ?? 'Uma conta').' contratou o plano '.($v['plan'] ?? ''),
                 'body' => 'Pagamento confirmado'.(isset($v['value']) ? ': '.self::money($v['value']) : '').(! empty($v['coupon']) ? ', com o cupom '.$v['coupon'] : '').'.',
                 'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
+            ],
+            'platform.payment_review' => [
+                'actor' => $v['account'] ?? null,
+                'title' => ($v['account'] ?? 'Uma conta').' pagou '.self::money($v['value'] ?? 0).' '.($v['of'] ?? ''),
+                'body' => 'O pagamento não mudou nada na conta'.(! empty($v['plan']) ? ', que está no plano '.$v['plan'] : '').'. Devolva o valor no Asaas ou acerte com o cliente.',
+                'url' => $subjectId ? self::path('superadmin.accounts.show', ['account' => $subjectId, 'tab' => 'billing']) : null,
+            ],
+            'platform.payment_reversed' => [
+                'actor' => $v['account'] ?? null,
+                'title' => match ($v['kind'] ?? null) {
+                    'disputed' => ($v['account'] ?? 'Uma conta').' contestou no cartão o pagamento de '.self::money($v['value'] ?? 0),
+                    'partial' => 'Parte do pagamento de '.self::money($v['value'] ?? 0).' de '.($v['account'] ?? 'uma conta').' foi estornada',
+                    default => 'O pagamento de '.self::money($v['value'] ?? 0).' de '.($v['account'] ?? 'uma conta').' foi estornado',
+                },
+                'body' => match (true) {
+                    ($v['kind'] ?? null) === 'disputed' => 'O plano continua valendo. Responda à contestação no Asaas, dentro do prazo, ou acerte com o cliente.',
+                    ($v['kind'] ?? null) === 'partial' => 'O plano continua valendo.',
+                    ! empty($v['ended']) => 'O plano '.$v['ended'].' terminou, e a cobrança recorrente foi cancelada. Para manter o plano mesmo assim, dê uma cortesia em Cobranças.',
+                    default => 'O estorno não mudou o plano da conta.',
+                },
+                'url' => $subjectId ? self::path('superadmin.accounts.show', ['account' => $subjectId, 'tab' => 'billing']) : null,
             ],
             'platform.coupon_exhausted' => [
                 'title' => 'O cupom '.($v['coupon'] ?? '').' esgotou',
@@ -445,10 +491,11 @@ class NotificationCatalog
             ],
             'platform.account_suspended' => [
                 'actor' => $v['account'] ?? null,
-                'title' => ($v['account'] ?? 'Uma conta').' foi suspensa por inadimplência',
-                'body' => 'A conta volta sozinha quando as cobranças vencidas forem pagas.',
+                'title' => ($v['account'] ?? 'Uma conta').' está com os envios parados por inadimplência',
+                'body' => 'Eles voltam sozinhos quando as cobranças vencidas forem pagas.',
                 'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
             ],
+            'platform.asaas' => self::asaas($v),
             'platform.account_deletion' => [
                 'actor' => $v['actor'] ?? null,
                 'title' => ($v['actor'] ?? 'Um usuário').' pediu pelo app a exclusão da conta',
@@ -466,7 +513,7 @@ class NotificationCatalog
                 'body' => self::clip((string) ($v['reason'] ?? ''), 160) ?: 'Os envios seguem pelo próximo provedor da ordem.',
                 'url' => self::path('superadmin.sms.index'),
             ],
-            'platform.whatsapp_template' => [
+            'platform.whatsapp_template' => ! empty($v['category']) ? self::templateCategory($v) : [
                 'title' => 'Modelo de WhatsApp “'.($v['name'] ?? '').'” '.mb_strtolower((string) ($v['status_label'] ?? 'alterado')),
                 'body' => self::join([! empty($v['reason']) ? 'Motivo: '.self::sentence(self::clip((string) $v['reason'], 140)) : null, 'As ações que usam este modelo deixam de enviar até ele ser aprovado de novo.']),
                 'url' => self::path('superadmin.whatsapp.index', ['tab' => 'templates']),
@@ -495,7 +542,7 @@ class NotificationCatalog
             ],
             'platform.release_finished' => [
                 'title' => ($v['status'] ?? '') === 'success' ? 'Versão '.($v['version'] ?? '').' publicada' : 'A troca para a versão '.($v['version'] ?? '').' falhou',
-                'body' => ($v['status'] ?? '') === 'success' ? 'A nova versão já está no ar.' : 'O app segue na versão anterior. Veja o log da troca no Dashboard.',
+                'body' => ($v['status'] ?? '') === 'success' ? 'A nova versão já está no ar.' : 'O app segue na versão anterior. Veja o log da troca em Painel › Versões.',
                 'url' => self::path('superadmin.system.dashboard'),
                 'tone' => ($v['status'] ?? '') === 'success' ? 'success' : 'danger',
             ],
@@ -503,7 +550,8 @@ class NotificationCatalog
                 'title' => (int) ($v['count'] ?? 1) > 1 ? (int) $v['count'].' provas de envelopes falharam' : 'O '.($v['kind'] ?? 'carimbo do tempo').' de um envelope falhou',
                 'body' => self::join([
                     ! empty($v['account']) ? 'Última: '.$v['account'].(! empty($v['error']) ? ' — '.self::sentence(self::clip((string) $v['error'], 140)) : '.') : null,
-                    'Reemita no Dashboard.',
+                    // O documento já concluído nunca muda: sem o selo na conclusão, ele fica sem.
+                    ! empty($v['final']) ? 'O documento saiu sem ele e não muda mais. Confira o certificado do selo.' : 'Reemita no Painel.',
                 ]),
                 'url' => ($url = self::path('superadmin.system.dashboard')) ? $url.'#provas' : null,
             ],
@@ -519,12 +567,37 @@ class NotificationCatalog
                 'title' => (int) ($v['total'] ?? 1) === 1 ? '1 job com falha na fila' : (int) ($v['total'] ?? 0).' jobs com falha na fila',
                 'body' => self::join([
                     ! empty($v['job']) ? 'Último: '.$v['job'].(! empty($v['queue']) ? ' (fila '.$v['queue'].')' : '').'.' : null,
-                    'Reprocesse ou descarte no Dashboard.',
+                    'Reprocesse ou descarte no Painel.',
                 ]),
                 'url' => ($url = self::path('superadmin.system.dashboard')) ? $url.'#jobs' : null,
             ],
             default => ['title' => 'Notificação'],
         };
+    }
+
+    /**
+     * Modelo do WhatsApp que a Meta mudou de categoria ou, com "before", avisou que vai mudar ou recusar.
+     *
+     * @param  array<string, mixed>  $v
+     * @return array{title: string, body: string, url: string|null, tone: string}
+     */
+    protected static function templateCategory(array $v): array
+    {
+        $category = WhatsappTemplate::CATEGORY_LABELS[$v['category']] ?? $v['category'];
+        $model = 'o modelo de WhatsApp “'.($v['name'] ?? '').'”';
+        $url = self::path('superadmin.whatsapp.index', ['tab' => 'templates']);
+
+        return ! empty($v['before']) ? [
+            'title' => 'A Meta vai '.($v['category'] === 'AUTHENTICATION' ? 'recusar ou ' : '')."reclassificar {$model}",
+            'body' => "Para ela, o texto é da categoria {$category}. Mude o texto antes".(! empty($v['at']) ? ' de '.Dates::dateTime((string) $v['at']) : '').', para as ações que usam o modelo não pararem.',
+            'url' => $url,
+            'tone' => 'warning',
+        ] : [
+            'title' => "A Meta reclassificou {$model}",
+            'body' => "Agora ele é da categoria {$category}. Confira as ações que usam o modelo.",
+            'url' => $url,
+            'tone' => 'warning',
+        ];
     }
 
     /** Caminho relativo da rota (o front navega pelo Inertia); rota que não existe mais vira aviso sem link. */
@@ -535,6 +608,107 @@ class NotificationCatalog
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /** Por que um aviso não chegou (EnvelopeAlerts::problem) e o que o remetente faz. */
+    protected const PROBLEMS = [
+        'quota' => ['a cota do mês acabou.', 'Corrija a forma de envio para e-mail ou fale com o administrador da conta.'],
+        'address' => ['o endereço foi recusado.', 'Confira o e-mail e corrija o destinatário no envelope.'],
+        'number' => ['este número não recebe mensagens.', 'Confira o celular e corrija o destinatário no envelope.'],
+        'opt_out' => ['a pessoa pediu para não receber mensagens.', 'Corrija a forma de envio ou copie o link de assinatura no envelope e mande a ela.'],
+        'undelivered' => ['a mensagem não foi entregue a este número.', 'Confira o celular. Se estiver certo, corrija a forma de envio ou copie o link de assinatura no envelope.'],
+        'unconfirmed' => ['não recebemos a confirmação do envio.', 'Se a pessoa não recebeu, reenvie pelo envelope.'],
+        'service' => ['não conseguimos enviar agora.', 'Reenvie mais tarde, corrija a forma de envio ou copie o link de assinatura no envelope.'],
+    ];
+
+    /**
+     * Convite, lembrete ou documento concluído que não chegou, ou que ainda espera para sair (waiting).
+     *
+     * @param  array<string, mixed>  $v
+     * @return array{title: string, actor?: string|null, body: string, url: string|null}
+     */
+    protected static function undelivered(array $v, string $doc, string $who, ?string $subjectId, ?string $envelopeUrl): array
+    {
+        $action = (string) ($v['action'] ?? '');
+        $who = $who ?: 'um destinatário';
+        // Avisos gravados antes de 22/12/2026 só diziam se era a cota.
+        $problem = $v['problem'] ?? (empty($v['quota']) ? 'service' : 'quota');
+        if ($problem === 'waiting') {
+            $stopped = self::stopped($v['channel'] ?? '', ! empty($v['bulk']));
+
+            return ! empty($v['batch'])
+                ? ['title' => 'Os convites do envio em massa “'.self::clip((string) $v['batch'], 90).'” ainda não saíram', 'body' => $stopped, 'url' => $subjectId ? self::path('batches.show', $subjectId) : null]
+                : ['title' => ($action === 'signing_reminder' ? 'O lembrete' : 'O convite')." de {$doc} ainda não saiu para {$who}",
+                    'body' => $stopped.' Se tiver pressa, corrija a forma de envio ou copie o link de assinatura no envelope.', 'url' => $envelopeUrl];
+        }
+        $done = in_array($action, QueuedNotices::DONE, true);
+        [$why, $do] = self::PROBLEMS[$problem] ?? self::PROBLEMS['service'];
+
+        return [
+            'actor' => $v['actor'] ?? null,
+            'title' => ($done ? "O documento concluído {$doc}" : ($action === 'signing_reminder' ? 'O lembrete' : 'O convite')." de {$doc}").($problem === 'unconfirmed' ? ' pode não ter chegado a ' : ' não chegou a ').$who,
+            'body' => 'Por '.self::channel($v['channel'] ?? '').": {$why} ".($done ? 'Baixe o documento no envelope e mande a essa pessoa.' : $do),
+            'url' => $envelopeUrl,
+        ];
+    }
+
+    /**
+     * Cobrança pelo Asaas com problema (PlatformAlerts::asaas): o que parou e o que a equipe faz.
+     *
+     * @param  array<string, mixed>  $v
+     * @return array{actor: string|null, title: string, body: string, url: string|null}
+     */
+    protected static function asaas(array $v): array
+    {
+        $many = (int) ($v['total'] ?? 1) > 1;
+        $account = $many ? null : ($v['account'] ?? null);
+        $status = $v['status'] ?? null;
+        [$title, $body] = match ($v['problem'] ?? null) {
+            'webhook' => ['O Asaas não consegue avisar os pagamentos', 'Um aviso de pagamento foi recusado: '.(! empty($v['off'])
+                ? 'a integração está desligada ou sem o token do webhook, e nenhum pagamento entra. Depois de ligar, reative a fila de webhooks no painel do Asaas se ela tiver parado.'
+                : 'o token do webhook daqui é diferente do que está no Asaas. Deixe os dois iguais e, no painel do Asaas, reative a fila de webhooks se ela tiver parado.')],
+            'unconfirmed' => [
+                $many ? (int) $v['total'].' contas em atraso sem confirmação do Asaas' : ($account ?? 'Uma conta').' está em atraso, e o Asaas não confirma',
+                'Desde '.(Dates::date((string) ($v['since'] ?? '')) ?? '—').' não dá para saber se '.($many ? 'elas pagaram, e nada muda nelas' : 'a conta pagou, e nada muda nela').' até ele responder. '.match (true) {
+                    $status === null => 'A integração está desligada: ligue em Integrações › Asaas.',
+                    in_array($status, [401, 403], true) => 'A chave da API foi recusada: confira em Integrações › Asaas.',
+                    $status === 404 => 'A cobrança não existe lá: se ela não é devida, cancele em Cobranças.',
+                    default => 'Ele não está respondendo: use Testar conexão em Integrações › Asaas.',
+                },
+            ],
+            'cancel' => [($account ?? 'Uma conta').' tentou cancelar o plano, e o Asaas não respondeu', 'A tela pediu para tentar de novo, mas a renovação pode ter parado lá. Confira a assinatura no painel do Asaas: inativa, ela não cobra mais, e o plano segue valendo aqui.'],
+            'removals' => ['Cancelamentos esperando o Asaas', 'A integração está desligada, e o que foi cancelado aqui continua cobrando lá. Ligue em Integrações › Asaas: os cancelamentos saem sozinhos em até uma hora.'],
+            default => ['Cobrança pelo Asaas com problema', 'Confira em Integrações › Asaas.'],
+        };
+
+        return ['actor' => $account, 'title' => $title, 'body' => $body, 'url' => self::path('superadmin.integrations.index', ['tab' => 'asaas'])];
+    }
+
+    /** O canal parado, com o aviso esperando na fila (os de um envio em massa pelo QR Code esperam bem mais: SendWhatsAppQrMessage). */
+    protected static function stopped(string $channel, bool $bulk = false): string
+    {
+        return 'O envio por '.self::channel($channel).' está parado. '.($bulk ? 'Os convites saem sozinhos, aos poucos, quando ele voltar.' : 'A mensagem sai sozinha se ele voltar em até '.SendWhatsAppQrMessage::WAIT_HOURS.' horas.');
+    }
+
+    /**
+     * Resposta de Lembrar e de Reenviar quando o canal não envia agora: a quem o aviso não chegou, por quê e o que fazer, como no
+     * sino.
+     *
+     * @param  array<string, array<string, list<string>>>  $held  canal => motivo (QueuedNotices::obstacle) => nomes
+     * @param  string|null  $resent  o assunto, quando o convite saiu para mais alguém
+     */
+    public static function held(array $held, bool $reminder = false, ?string $resent = null): string
+    {
+        $out = [];
+        foreach ($held as $channel => $problems) {
+            foreach ($problems as $problem => $names) {
+                $start = $resent !== null && ! $out ? "\"{$resent}\" foi reenviado, mas" : ($reminder ? 'O lembrete' : 'O convite');
+                $out[] = $start.($problem === 'waiting' ? ' ainda' : '').' não saiu para '.self::people($names, 2).'. '
+                    .($problem === 'waiting' ? self::stopped($channel) : 'Por '.self::channel($channel).': '.implode(' ', self::PROBLEMS[$problem]));
+            }
+        }
+
+        return implode(' ', $out);
     }
 
     /** "Ana", "Ana e João", "Ana, João e mais 2 pessoas". */
@@ -593,7 +767,7 @@ class NotificationCatalog
 
     protected static function channel(string $channel): string
     {
-        return $channel === 'sms' ? 'SMS' : 'WhatsApp';
+        return ['sms' => 'SMS', 'email' => 'e-mail'][$channel] ?? 'WhatsApp';
     }
 
     /** Nome do mês de "aaaa-mm" (+ $add meses). */

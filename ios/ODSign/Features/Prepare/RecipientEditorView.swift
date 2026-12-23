@@ -3,6 +3,41 @@ import ODSignCore
 import SwiftUI
 import UIKit
 
+/// As sugestões do campo Nome: os contatos da conta com o que a pessoa digitou, até ela escolher um ou seguir para o e-mail ou
+/// o celular.
+@Observable
+@MainActor
+final class NameSuggestions {
+    private(set) var items: [Contact] = []
+    /// O nome que não pede sugestão: o que já estava, o do contato escolhido e o de quem seguiu adiante.
+    @ObservationIgnored private var settled: String
+
+    init(name: String) {
+        settled = name
+    }
+
+    func settle(_ name: String) {
+        settled = name
+        items = []
+    }
+
+    /// O nome mudou. As que já estão na tela e ainda servem ficam enquanto as novas não chegam.
+    func typed(_ name: String, suggest: (String) async -> [Contact]) async {
+        guard name != settled, name.trimmingCharacters(in: .whitespaces).count >= 2 else {
+            items = []
+            return
+        }
+        settled = ""
+        items = ContactSuggestions.best(items, for: name)
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        if Task.isCancelled { return }
+        let found = await suggest(name)
+        if !Task.isCancelled, name != settled {
+            items = found
+        }
+    }
+}
+
 /// Um destinatário de Preparar, numa folha (raio 28, no card): Nome; Forma de envio em botões segmentados; e-mail ou
 /// celular; Papel; Forma de autenticação em lista com uma escolha (as indisponíveis ficam fora); Pedir CPF/CNPJ; os
 /// contatos e os recentes para preencher; Remover. No Aceite via WhatsApp, só o nome e o celular (a pessoa assina pelo
@@ -12,19 +47,23 @@ struct RecipientEditorView: View {
     @State private var recipient: DraftRecipient
     @State private var attempted = false
     @State private var confirmRemove = false
+    @State private var suggestions: NameSuggestions
     let isNew: Bool
     let capabilities: Capabilities?
     let recent: [RecentRecipient]
     let whatsappOnly: Bool
+    let suggest: (String) async -> [Contact]
     let onSave: (DraftRecipient) -> Void
     let onDelete: () -> Void
 
-    init(recipient: DraftRecipient, isNew: Bool, capabilities: Capabilities?, recent: [RecentRecipient], whatsappOnly: Bool = false, onSave: @escaping (DraftRecipient) -> Void, onDelete: @escaping () -> Void) {
+    init(recipient: DraftRecipient, isNew: Bool, capabilities: Capabilities?, recent: [RecentRecipient], whatsappOnly: Bool = false, suggest: @escaping (String) async -> [Contact] = { _ in [] }, onSave: @escaping (DraftRecipient) -> Void, onDelete: @escaping () -> Void) {
         _recipient = State(initialValue: recipient)
+        _suggestions = State(initialValue: NameSuggestions(name: recipient.name))
         self.isNew = isNew
         self.capabilities = capabilities
         self.recent = whatsappOnly ? recent.filter { $0.phone != nil } : recent
         self.whatsappOnly = whatsappOnly
+        self.suggest = suggest
         self.onSave = onSave
         self.onDelete = onDelete
     }
@@ -48,9 +87,14 @@ struct RecipientEditorView: View {
                     if !problems.isEmpty {
                         Callout(problems.joined(separator: "\n"), title: "Falta acertar")
                     }
-                    OutlinedField("Nome completo", text: $recipient.name, content: .name, capitalization: .words, identifier: "recipient-name")
+                    VStack(spacing: 8) {
+                        OutlinedField("Nome completo", text: $recipient.name, content: .name, capitalization: .words, identifier: "recipient-name")
+                        if !suggested.isEmpty {
+                            suggestionList
+                        }
+                    }
                     if whatsappOnly {
-                        OutlinedField("Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0) }), supporting: "O documento chega no WhatsApp deste número.", keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
+                        OutlinedField("Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0, previous: recipient.phone) }), supporting: "O documento chega no WhatsApp deste número.", keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
                     } else {
                         standardFields
                     }
@@ -99,6 +143,12 @@ struct RecipientEditorView: View {
                 Button("Cancelar", role: .cancel) {}
             }
             .sensoryFeedback(.error, trigger: problems.count) { old, new in new > old }
+            .task(id: recipient.name) {
+                await suggestions.typed(recipient.name, suggest: suggest)
+            }
+            .onChange(of: recipient.email + "\n" + recipient.phone) { _, _ in
+                suggestions.settle(recipient.name)
+            }
             .onChange(of: recipient.channel) { _, channel in
                 // O código por e-mail só vale com o envio por e-mail.
                 if channel != .email && recipient.authMethod == .email {
@@ -111,13 +161,61 @@ struct RecipientEditorView: View {
         .presentationBackground(Theme.card)
     }
 
+    /// No Aceite via WhatsApp, só quem tem celular.
+    private var suggested: [Contact] {
+        whatsappOnly ? suggestions.items.filter { $0.phone != nil } : suggestions.items
+    }
+
+    /// Os contatos com o nome digitado: o nome e, embaixo, o e-mail e o celular, que distinguem homônimos.
+    private var suggestionList: some View {
+        VStack(spacing: 0) {
+            ForEach(suggested) { contact in
+                if contact.id != suggested.first?.id {
+                    RowDivider(leading: 60)
+                }
+                Button {
+                    recipient.fill(with: contact, capabilities: capabilities)
+                    suggestions.settle(contact.name)
+                } label: {
+                    HStack(spacing: 12) {
+                        Avatar(contact.name, colorIndex: Avatar.colorIndex(for: contact.name), size: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(contact.name)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Theme.onSurface)
+                            if !contact.subtitle.isEmpty {
+                                Text(contact.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.onSurfaceVariant)
+                                    .lineLimit(2)
+                            }
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(RowButtonStyle())
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("suggestion-\(contact.id)")
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+                .strokeBorder(Theme.outlineVariant, lineWidth: 1)
+        )
+    }
+
     /// O envio padrão: a forma de envio, o e-mail e o celular, o papel, a forma de autenticação e o CPF.
     @ViewBuilder
     private var standardFields: some View {
         channelSection
         VStack(spacing: 16) {
             OutlinedField(recipient.channel == .email ? "E-mail" : "E-mail (opcional)", text: $recipient.email, keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "recipient-email")
-            OutlinedField(recipient.channel == .email ? "Celular com DDD (opcional)" : "Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0) }), keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
+            OutlinedField(recipient.channel == .email ? "Celular com DDD (opcional)" : "Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0, previous: recipient.phone) }), keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
         }
         section("Papel") {
             VStack(spacing: 0) {
@@ -206,11 +304,12 @@ struct RecipientEditorView: View {
                     ContactPicker.present { picked in
                         guard let picked else { return }
                         recipient.name = picked.name
+                        suggestions.settle(picked.name)
                         if let email = picked.email {
                             recipient.email = email
                         }
                         if let phone = picked.phone, let normalized = PhoneNumber.normalize(phone) {
-                            recipient.phone = normalized.hasPrefix("55") ? PhoneNumber.typing(String(normalized.dropFirst(2))) : "+" + normalized
+                            recipient.phone = PhoneNumber.editable(normalized)
                         }
                         // Contato só com e-mail: o convite vai pelo e-mail.
                         if recipient.channel.needsPhone && recipient.phone.isEmpty && picked.email != nil {
@@ -229,6 +328,7 @@ struct RecipientEditorView: View {
                                 Button {
                                     let filled = DraftRecipient(recent: item)
                                     recipient = DraftRecipient(id: recipient.id, name: filled.name, email: filled.email, phone: filled.phone, kind: recipient.kind, channel: filled.channel, authMethod: filled.authMethod, requireTaxId: recipient.requireTaxId)
+                                    suggestions.settle(filled.name)
                                 } label: {
                                     HStack(spacing: 8) {
                                         Avatar(item.name, colorIndex: Avatar.colorIndex(for: item.name), size: 24)

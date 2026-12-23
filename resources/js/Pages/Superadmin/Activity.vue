@@ -18,12 +18,12 @@ import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import RemotePicker from '@/Components/Superadmin/RemotePicker.vue';
 import { picked, searchAccounts, searchPeople } from '@/Components/Superadmin/lookups';
-import { TARGET_LABELS, actionLabel, actionTone, hidesTarget } from '@/Components/Superadmin/activityLabels';
+import { TARGET_LABELS, actionLabel, actionTone, hidesTarget, targetWord } from '@/Components/Superadmin/activityLabels';
 import { useFeature } from '@/composables/useFeature';
 import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 
-interface Log { id: number; user: string; user_id: number | null; email: string | null; avatar_url: string | null; action: string; target_type: string | null; target_id: number | null; description: string | null; account_id: number | null; impersonated: boolean; ip: string | null; created_at: string; changes: Record<string, unknown> | null }
+interface Log { id: number; user: string; user_id: number | null; email: string | null; avatar_url: string | null; action: string; target_type: string | null; target_id: number | null; target_team: boolean; description: string | null; account_id: number | null; impersonated: boolean; ip: string | null; created_at: string; changes: Record<string, unknown> | null }
 const props = defineProps<{
     logs: Paginated<Log>;
     filters: { q: string; type: string; period: string; actor: number | null; actor_name: string | null; account: number | null; account_name: string | null };
@@ -44,6 +44,8 @@ const draft = ref(criteria());
 const advanced = ref(criteria());
 const filtersOpen = ref(false);
 watch(() => props.filters, () => { draft.value = criteria(); });
+// Como no servidor (SearchController): pessoas só com Contas ou Usuários; contas também com Cobranças.
+const canPickPerson = computed(() => has('superadmin.accounts') || has('superadmin.users') || !!props.filters.actor);
 const canPickAccount = computed(() => has('superadmin.accounts') || has('superadmin.users') || has('superadmin.billing') || !!props.filters.account);
 const advancedCount = computed(() => Number(!!props.filters.actor) + Number(!!props.filters.account));
 const filtered = computed(() => !!props.filters.q || props.filters.type !== 'all' || !!advancedCount.value || props.filters.period !== '7d');
@@ -88,6 +90,7 @@ function show(l: Log) {
 function targetHref(l: Log): string | null {
     if (!l.target_id || l.action === 'deleted') return null;
     if (l.target_type === 'Account' && has('superadmin.accounts')) return route('superadmin.accounts.show', l.target_id);
+    if (l.target_type === 'User' && l.target_team) return has('superadmin.team') ? route('superadmin.team.index', { user: l.target_id }) : null;
     if (l.target_type === 'User' && has('superadmin.users')) return route('superadmin.users.show', l.target_id);
     return null;
 }
@@ -119,7 +122,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                 <SearchInput caption="Pesquisa" v-model="advanced.q" placeholder="Ação, alvo, descrição ou IP" />
                 <ViewPills v-model="advanced.type" :views="views" label="Tipo" />
                 <UiFilterMenu label="Período" default-value="7d" :model-value="advanced.period" :options="periods" @update:model-value="advanced.period = String($event)" />
-                <RemotePicker id="activity-person" v-model:selected="advanced.actor" variant="field" label="Pessoa" search-placeholder="Nome, e-mail ou celular" :fetcher="searchPeople" />
+                <RemotePicker v-if="canPickPerson" id="activity-person" v-model:selected="advanced.actor" variant="field" label="Pessoa" search-placeholder="Nome, e-mail ou celular" :fetcher="searchPeople" />
                 <RemotePicker v-if="canPickAccount" id="activity-account" v-model:selected="advanced.account" variant="field" label="Conta" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" />
             </form>
             <template #footer>
@@ -159,9 +162,9 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                             <template v-if="!hidesTarget(l.action)">
                                 <!-- Endereço longo (ex.: URL de webhook) quebra a linha em vez de alargar a tabela. -->
                                 <p class="max-w-xs min-w-48 [overflow-wrap:anywhere] xl:min-w-64">
-                                    <span class="text-on-surface-variant">{{ l.target_type ? (TARGET_LABELS[l.target_type] ?? l.target_type) : '' }}</span>
-                                    <Link v-if="targetHref(l)" :href="targetHref(l)!" class="ml-1 font-medium hover:underline" @click.stop>{{ l.description }}</Link>
-                                    <span v-else class="ml-1 font-medium">{{ l.description }}</span>
+                                    <span v-if="targetWord(l.target_type, l.description)" class="mr-1 text-on-surface-variant">{{ targetWord(l.target_type, l.description) }}</span>
+                                    <Link v-if="targetHref(l)" :href="targetHref(l)!" class="font-medium hover:underline" @click.stop>{{ l.description }}</Link>
+                                    <span v-else class="font-medium">{{ l.description }}</span>
                                 </p>
                                 <p v-if="l.changes" v-tooltip.truncated="Object.keys(l.changes).join(', ')" class="mt-0.5 max-w-xs truncate font-mono text-xs text-on-surface-variant">{{ Object.keys(l.changes).join(', ') }}</p>
                             </template>
@@ -182,7 +185,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                 <div class="ods-detail-summary mb-5 flex items-center gap-3">
                     <UiAvatar :name="detail.user" :src="detail.avatar_url" :color-index="detail.user_id ?? 0" />
                     <div>
-                        <p class="text-sm"><b class="font-medium">{{ detail.user }}</b> {{ actionLabel(detail.action) }} {{ detail.target_type ? (TARGET_LABELS[detail.target_type] ?? detail.target_type) : '' }} <b v-if="!hidesTarget(detail.action)" class="font-medium">{{ detail.description }}</b></p>
+                        <p class="text-sm"><b class="font-medium">{{ detail.user }}</b> {{ actionLabel(detail.action) }} {{ targetWord(detail.target_type, detail.description) }} <b v-if="!hidesTarget(detail.action)" class="font-medium">{{ detail.description }}</b></p>
                         <p class="text-xs text-on-surface-variant">{{ formatDateTime(detail.created_at) }} · {{ relativeTime(detail.created_at) }}</p>
                     </div>
                 </div>

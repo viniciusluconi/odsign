@@ -1,10 +1,9 @@
 import type { PageTab } from '@/Components/ui/UiPageTabs.vue';
 
 /**
- * Abas de Superadmin > Configurações (cada uma com rota própria): as gerais e a VPS com o módulo Sistema e, desde
- * 01/12/2026, a Equipe Superadmin (antes item do menu) com o módulo Equipe e, desde 02/12/2026, o Log de atividades
- * (antes item do menu, sem módulo: vale para toda a equipe; o endereço /superadmin/atividades continua). A antiga aba
- * Sistema virou o Dashboard. Apps do celular (16/12/2026): a versão mínima dos apps, com o módulo Sistema.
+ * Abas de Superadmin › Configurações (cada uma com rota própria): as gerais, a VPS e os Apps do celular (a versão mínima)
+ * com o módulo Sistema, e a Equipe Superadmin com o módulo Equipe. Atividades fica no botão da barra superior, sem módulo, e
+ * a antiga aba Sistema é o Painel.
  */
 export const settingsTabs = (has: (key: string) => boolean): PageTab[] => [
     ...(has('superadmin.system')

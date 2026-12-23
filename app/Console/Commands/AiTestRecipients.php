@@ -10,7 +10,7 @@ use App\Support\TaxId;
 use Illuminate\Console\Command;
 
 /**
- * Teste do Envio com IA com documentos reais (docs/integracoes/anthropic.md, "Teste com documentos reais"), antes de
+ * Teste do Preencher com IA com documentos reais (docs/integracoes/anthropic.md, "Teste com documentos reais"), antes de
  * ligar a funcionalidade para qualquer cliente. Roda o mesmo pedido e o mesmo esquema da função em cada PDF da pasta e
  * compara com o gabarito marcado à mão (gabarito.json na mesma pasta):
  *

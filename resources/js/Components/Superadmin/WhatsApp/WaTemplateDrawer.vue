@@ -122,6 +122,11 @@ const preview = computed<WaPreviewData>(() =>
           },
 );
 
+/** "Código" num aviso, fora do código de acesso ({{codigo}}): a mesma regra e o mesmo texto do servidor (TemplateBuilder::CODE_WORD). */
+const codeHint = (text: string) =>
+    form.category === 'UTILITY' && !/\{\{\s*codigo\s*\}\}/i.test(form.header + form.body) && /\bc[oó]digos?\b/i.test(text.replace(/\{\{[^}]*\}\}/g, ''))
+        ? 'A Meta lê "código" como código de acesso, da categoria Autenticação, e pode recusar ou reclassificar o modelo. Use outra palavra, como "identificação".'
+        : undefined;
 /** Mesmas regras da Meta conferidas no servidor, mostradas enquanto digita. */
 const bodyHint = computed(() => {
     const t = form.body.trim();
@@ -205,19 +210,19 @@ function categoryKey(e: KeyboardEvent, i: number) {
             </template>
 
             <template v-else>
-                <UiInput v-model="form.header" label="Cabeçalho (opcional)" maxlength="60" :counter="60" :error="form.errors.header" />
+                <UiInput v-model="form.header" label="Cabeçalho (opcional)" maxlength="60" :counter="60" :error="form.errors.header || codeHint(form.header)" />
                 <div>
                     <p id="wa-variables" class="ods-label">Inserir no texto</p>
                     <div class="mb-4 flex flex-wrap gap-2" role="group" aria-labelledby="wa-variables">
                         <UiChip v-for="v in textVariables" :key="v.key" v-tooltip="`Exemplo: ${v.example}`" @click="insert(v.key)"><Plus :size="18" aria-hidden="true" />{{ v.label }}</UiChip>
                     </div>
-                    <UiTextarea id="wa-body" v-model="form.body" label="Texto" required :rows="6" maxlength="1024" :counter="1024" :error="form.errors.body || bodyHint" help="*negrito*, _itálico_ e ~riscado~ como no WhatsApp." />
+                    <UiTextarea id="wa-body" v-model="form.body" label="Texto" required :rows="6" maxlength="1024" :counter="1024" :error="form.errors.body || bodyHint || codeHint(form.body)" help="*negrito*, _itálico_ e ~riscado~ como no WhatsApp." />
                 </div>
                 <UiAlert v-if="usesCode" tone="warning">Código em modelo de Utilidade: a Meta exige a categoria Autenticação para códigos e pode recusar ou reclassificar este modelo. Prefira a categoria Autenticação; use Utilidade só se ela não estiver disponível para a sua conta.</UiAlert>
-                <UiInput v-model="form.footer" label="Rodapé (opcional)" maxlength="60" :counter="60" :error="form.errors.footer" />
+                <UiInput v-model="form.footer" label="Rodapé (opcional)" maxlength="60" :counter="60" :error="form.errors.footer || codeHint(form.footer)" />
 
                 <div>
-                    <UiInput v-model="form.button_text" label="Texto do botão (opcional)" maxlength="25" :counter="25" :error="form.errors.button_text" />
+                    <UiInput v-model="form.button_text" label="Texto do botão (opcional)" maxlength="25" :counter="25" :error="form.errors.button_text || codeHint(form.button_text)" />
                     <p class="mt-1 flex items-start gap-1.5 text-xs break-all text-on-surface-variant">
                         <Link2 :size="16" class="shrink-0" />
                         <span>O botão abre o link pessoal de assinatura: {{ linkBase }}<b v-text="'{{1}}'" />. Em branco, a mensagem sai sem botão.</span>

@@ -7,7 +7,6 @@ use App\Models\Envelope;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
-use App\Services\Billing\BillingService;
 use App\Services\Billing\FreePlanService;
 use App\Services\Billing\TrialService;
 use App\Support\Dates;
@@ -61,7 +60,7 @@ class AccountSignals
             // A suspensão automática só acontece (e só continua) com cobrança vencida: ela já entra aqui.
             'overdue' => $q->where(fn ($w) => $w
                 ->whereIn('id', Subscription::where('status', 'overdue')->select('account_id'))
-                ->orWhereIn('id', self::countingOverdue()->select('account_id'))),
+                ->orWhereIn('id', Payment::where('status', 'overdue')->owed()->select('account_id'))),
             'courtesy' => $q->whereIn('id', Subscription::where(fn ($c) => $c->where('status', 'courtesy')->orWhere(fn ($x) => $x->where('courtesy', true)->whereNotIn('status', ['pending', 'canceled'])))->select('account_id')),
             'canceled' => $q->whereIn('id', Subscription::whereNotNull('canceled_at')->whereIn('status', ['active', 'overdue'])->select('account_id')),
             'near_limit' => $q->whereIn('id', $this->nearLimitIds() ?: [0]),
@@ -79,12 +78,6 @@ class AccountSignals
     public static function freePlanIds(): array
     {
         return Plan::query()->where('price', '<=', 0)->where('name', '<>', PlanCatalogSeeder::PROTECTED)->pluck('id')->all();
-    }
-
-    /** Cobranças vencidas que contam como inadimplência (a de pedido não pago fica fora, como na suspensão automática). */
-    protected static function countingOverdue(): Builder
-    {
-        return Payment::where('status', 'overdue')->where(fn ($q) => $q->whereNull('subscription_id')->orWhereHas('subscription', fn ($s) => $s->where('status', '<>', 'pending')));
     }
 
     /**
@@ -115,7 +108,7 @@ class AccountSignals
     /** @return array<int, int> envelopes enviados no mês por conta */
     public static function envelopesThisMonth(): array
     {
-        return Envelope::withoutGlobalScopes()->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', now()->startOfMonth())
+        return Envelope::withoutGlobalScopes()->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', Dates::monthStart())
             ->selectRaw('account_id, count(*) as c')->groupBy('account_id')->pluck('c', 'account_id')->map(fn ($c) => (int) $c)->all();
     }
 
@@ -127,6 +120,9 @@ class AccountSignals
      */
     public static function situation(Account $a): array
     {
+        if ($a->sendingPaused()) {
+            return ['label' => 'Envios parados', 'tone' => 'warning', 'reason' => self::suspensionReason($a)];
+        }
         if ($a->status === 'suspended') {
             return ['label' => 'Suspensa', 'tone' => 'danger', 'reason' => self::suspensionReason($a)];
         }
@@ -144,7 +140,7 @@ class AccountSignals
         return ['label' => 'Ativa', 'tone' => 'success', 'reason' => $reason];
     }
 
-    /** Por que a conta está suspensa: aguardando plano (e por quê), inadimplência ou à mão pela equipe. */
+    /** Por que os envios estão parados (aguardando plano, e por quê, ou inadimplência) ou que a equipe suspendeu a conta. */
     public static function suspensionReason(Account $a): string
     {
         $awaiting = $a->setting(Account::AWAITING_PLAN);
@@ -153,10 +149,11 @@ class AccountSignals
                 'free' => 'aguardando plano: fim dos dias grátis',
                 'trial' => 'aguardando plano: fim do teste grátis',
                 'canceled' => 'aguardando plano: fim do plano cancelado',
+                'refunded' => 'aguardando plano: pagamento estornado',
                 default => 'aguardando plano',
             };
         }
-        if ($a->suspended_at && $a->setting(BillingService::SUSPENSION_MARK) === $a->suspended_at->toIso8601String()) {
+        if ($a->pausedForDebt()) {
             return 'inadimplência (automática)';
         }
 

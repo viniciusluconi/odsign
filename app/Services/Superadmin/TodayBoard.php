@@ -77,12 +77,12 @@ class TodayBoard
             function () {
                 $suspended = $this->signals->apply(Account::query(), 'overdue')->where('status', 'suspended')->count();
 
-                return $suspended ? ($suspended === 1 ? '1 suspensa por inadimplência' : "{$suspended} suspensas por inadimplência") : 'nenhuma suspensa ainda';
+                return $suspended ? ($suspended === 1 ? '1 com os envios parados' : "{$suspended} com os envios parados") : 'nenhuma com os envios parados';
             });
         $add($accounts, 'awaiting_plan', 'Contas aguardando plano',
             fn () => $this->signals->apply(Account::query(), 'awaiting_plan')->count(),
             fn () => route('superadmin.accounts.index', ['view' => 'awaiting_plan']), 'warning', 'Clock',
-            fn () => 'suspensas até contratar um plano pago');
+            fn () => 'envios parados até contratar um plano pago');
         $add($accounts, 'ending', 'Testes e dias grátis acabando',
             fn () => $this->signals->apply(Account::query(), 'ending')->count(),
             fn () => route('superadmin.accounts.index', ['view' => 'ending']), 'warning', 'AlarmClock',

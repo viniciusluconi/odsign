@@ -31,6 +31,9 @@ class ChainValidator
         28 => 'certificado recusado',
     ];
 
+    /** Códigos do OpenSSL para LCR ausente, ainda não válida e vencida: a revogação não foi confirmada, nem negada. */
+    protected const STALE_CRL = [3, 11, 12];
+
     public function __construct(protected OpenSsl $openssl, protected CertificateInspector $inspector) {}
 
     public static function devTrustAllowed(): bool
@@ -64,13 +67,14 @@ class ChainValidator
      * @param  list<string>  $pool  certificados DER disponíveis (cadeia do PFX ou do CMS)
      * @param  bool  $fetchIssuers  buscar intermediárias ausentes pelo AIA. Desligado na verificação de arquivos de
      *                              terceiros (página pública): os endereços viriam de um certificado escolhido por quem enviou o arquivo.
-     * @return array{ok: bool, error: string|null, chain: list<array{subject: string, fingerprint: string}>,
+     * @return array{ok: bool, error: string|null, transient: bool, chain: list<array{subject: string, fingerprint: string}>,
      *   root: string|null, development: bool, revocation: string, revocation_error: string|null, intermediates: list<string>}
+     *   transient: a AC não respondeu ou ainda não publicou a LCR nova; vale tentar de novo
      */
     public function validate(string $leaf, array $pool = [], bool $checkRevocation = true, ?int $atTime = null, bool $fetchIssuers = true): array
     {
         $anchors = $this->anchors();
-        $result = ['ok' => false, 'error' => null, 'chain' => [], 'root' => null, 'development' => false, 'revocation' => 'not_checked', 'revocation_error' => null, 'intermediates' => []];
+        $result = ['ok' => false, 'error' => null, 'transient' => false, 'chain' => [], 'root' => null, 'development' => false, 'revocation' => 'not_checked', 'revocation_error' => null, 'intermediates' => []];
         if (! $anchors) {
             $result['error'] = 'Raízes da ICP-Brasil ausentes no servidor (resources/certs/icp-brasil).';
 
@@ -81,6 +85,7 @@ class ChainValidator
         $chain = [$leaf];
         $pool = array_values(array_filter($pool, fn ($d) => ! isset($anchors[hash('sha256', $d)])));
         $root = null;
+        $unreachable = null;
         $current = $this->inspector->inspect($leaf);
         for ($depth = 0; $depth < 8; $depth++) {
             foreach ($anchors as $fp => $a) {
@@ -101,7 +106,9 @@ class ChainValidator
             }
             if (! $issuer && $fetchIssuers) {
                 foreach ($current['ca_issuers'] as $url) {
-                    foreach ($this->fetchCertificates($url) as $cand) {
+                    $found = $this->fetchCertificates($url);
+                    $unreachable = $found === null ? $url : $unreachable;
+                    foreach ($found ?? [] as $cand) {
                         if ($this->issuedBy($current, $cand)) {
                             $issuer = $cand;
                             break 2;
@@ -122,7 +129,10 @@ class ChainValidator
             $result['chain'][] = ['subject' => (string) ($i['subject']['commonName'] ?? $i['subject_name']), 'fingerprint' => $i['fingerprint']];
         }
         if (! $root) {
-            $result['error'] = 'A cadeia do certificado não chega a uma raiz oficial da ICP-Brasil.';
+            $result['transient'] = $unreachable !== null;
+            $result['error'] = $unreachable
+                ? "Não foi possível baixar o certificado da AC emissora ({$unreachable})."
+                : 'A cadeia do certificado não chega a uma raiz oficial da ICP-Brasil.';
 
             return $result;
         }
@@ -132,38 +142,81 @@ class ChainValidator
         $result['development'] = $root['dev'];
 
         // LCR de cada nível abaixo da raiz (folha e intermediárias).
-        $crls = [];
-        if ($checkRevocation) {
-            foreach ($chain as $der) {
-                $i = $this->inspector->inspect($der);
-                $crl = null;
-                foreach ($i['crl_urls'] as $url) {
-                    if ($crl = $this->fetchCrl($url)) {
-                        break;
-                    }
-                }
-                if (! $crl) {
-                    $result['revocation'] = 'unknown';
-                    $result['revocation_error'] = $i['crl_urls']
-                        ? 'Não foi possível baixar a LCR de '.($i['subject']['commonName'] ?? 'um certificado da cadeia').' ('.implode(', ', $i['crl_urls']).').'
-                        : 'O certificado '.($i['subject']['commonName'] ?? '').' não informa onde está a LCR.';
-                    $result['error'] = 'Situação de revogação não confirmada: '.$result['revocation_error'];
+        $crls = $checkRevocation ? $this->crls($chain) : [];
+        [$code, $level, $reason] = is_string($crls) ? [null, null, null] : $this->verify($leaf, $intermediates, $root['der'], $crls, $atTime);
+        if (in_array($code, self::STALE_CRL, true)) {
+            // A LCR guardada em cache venceu: a AC já pode ter publicado a seguinte.
+            $crls = $this->crls($chain, fresh: true);
+            [$code, $level, $reason] = is_string($crls) ? [null, null, null] : $this->verify($leaf, $intermediates, $root['der'], $crls, $atTime);
+        }
+        if (is_string($crls) || in_array($code, self::STALE_CRL, true)) {
+            $result['transient'] = true;
+            $result['revocation'] = 'unknown';
+            $result['revocation_error'] = is_string($crls) ? $crls : ucfirst(self::ERRORS[$code]).' (nível '.$level.'). A AC ainda não publicou a lista atual.';
+            $result['error'] = 'Situação de revogação não confirmada: '.$result['revocation_error'];
 
-                    return $result;
+            return $result;
+        }
+        if ($code === 0) {
+            $result['ok'] = true;
+            $result['revocation'] = $checkRevocation ? 'good' : 'not_checked';
+
+            return $result;
+        }
+        if ($code === 23) {
+            $result['revocation'] = 'revoked';
+        }
+        $result['error'] = 'Cadeia recusada: '.$reason.($level !== null ? ' (nível '.$level.')' : '').'.';
+
+        return $result;
+    }
+
+    /**
+     * LCR de cada certificado da cadeia, em DER, ou o motivo de não ter alguma.
+     *
+     * @param  list<string>  $chain
+     * @return list<string>|string
+     */
+    protected function crls(array $chain, bool $fresh = false): array|string
+    {
+        $crls = [];
+        foreach ($chain as $der) {
+            $i = $this->inspector->inspect($der);
+            $crl = null;
+            foreach ($i['crl_urls'] as $url) {
+                if ($crl = $this->fetchCrl($url, $fresh)) {
+                    break;
                 }
-                $crls[] = $crl;
             }
+            if (! $crl) {
+                return $i['crl_urls']
+                    ? 'Não foi possível baixar a LCR de '.($i['subject']['commonName'] ?? 'um certificado da cadeia').' ('.implode(', ', $i['crl_urls']).').'
+                    : 'O certificado '.($i['subject']['commonName'] ?? '').' não informa onde está a LCR.';
+            }
+            $crls[] = $crl;
         }
 
-        $res = $this->openssl->withTempDir(function (string $dir) use ($leaf, $intermediates, $root, $crls, $checkRevocation, $atTime) {
+        return $crls;
+    }
+
+    /**
+     * `openssl verify` da folha até a raiz, com as LCRs quando há.
+     *
+     * @param  list<string>  $intermediates
+     * @param  list<string>  $crls
+     * @return array{0: int|null, 1: string|null, 2: string} código do OpenSSL (0 = válida), nível da cadeia e motivo
+     */
+    protected function verify(string $leaf, array $intermediates, string $root, array $crls, ?int $atTime): array
+    {
+        $res = $this->openssl->withTempDir(function (string $dir) use ($leaf, $intermediates, $root, $crls, $atTime) {
             file_put_contents("{$dir}/leaf.pem", Der::derToPem($leaf));
-            file_put_contents("{$dir}/anchor.pem", Der::derToPem($root['der']));
+            file_put_contents("{$dir}/anchor.pem", Der::derToPem($root));
             $args = ['verify', '-CAfile', "{$dir}/anchor.pem", '-purpose', 'any'];
             if ($intermediates) {
                 file_put_contents("{$dir}/chain.pem", implode('', array_map(fn ($d) => Der::derToPem($d), $intermediates)));
                 array_push($args, '-untrusted', "{$dir}/chain.pem");
             }
-            if ($checkRevocation) {
+            if ($crls) {
                 file_put_contents("{$dir}/crls.pem", implode('', array_map(fn ($d) => Der::derToPem($d, 'X509 CRL'), $crls)));
                 array_push($args, '-crl_check_all', '-CRLfile', "{$dir}/crls.pem");
             }
@@ -176,18 +229,11 @@ class ChainValidator
         });
         $out = $res['stdout'].$res['stderr'];
         if ($res['code'] === 0 && str_contains($out, ': OK')) {
-            $result['ok'] = true;
-            $result['revocation'] = $checkRevocation ? 'good' : 'not_checked';
-
-            return $result;
+            return [0, null, ''];
         }
         $code = preg_match('/error (\d+) at (\d+) depth/', $out, $m) ? (int) $m[1] : null;
-        if ($code === 23) {
-            $result['revocation'] = 'revoked';
-        }
-        $result['error'] = 'Cadeia recusada: '.(self::ERRORS[$code] ?? OpenSsl::reason($out)).(isset($m[2]) ? ' (nível '.$m[2].')' : '').'.';
 
-        return $result;
+        return [$code, $m[2] ?? null, self::ERRORS[$code] ?? OpenSsl::reason($out)];
     }
 
     /** O certificado $child foi emitido por $issuer (nome e assinatura conferidos). */
@@ -202,12 +248,12 @@ class ChainValidator
         return $key && openssl_x509_verify(Der::derToPem($child['der']), $key) === 1;
     }
 
-    /** Certificados de um endereço AIA (DER, PEM ou PKCS#7). @return list<string> */
-    protected function fetchCertificates(string $url): array
+    /** Certificados de um endereço AIA (DER, PEM ou PKCS#7); null quando ele não responde. @return list<string>|null */
+    protected function fetchCertificates(string $url): ?array
     {
         $body = $this->fetch($url, 'aia');
         if ($body === null) {
-            return [];
+            return null;
         }
         if (str_contains($body, '-----BEGIN CERTIFICATE-----')) {
             return Der::pemBlocks($body);
@@ -220,13 +266,13 @@ class ChainValidator
         return $res['code'] === 0 ? Der::pemBlocks($res['stdout']) : [];
     }
 
-    protected function fetchCrl(string $url): ?string
+    protected function fetchCrl(string $url, bool $fresh = false): ?string
     {
-        $body = $this->fetch($url, 'crl');
+        $body = $this->fetch($url, 'crl', $fresh);
         if ($body === null) {
             return null;
         }
-        $der = str_contains($body, '-----BEGIN X509 CRL-----') ? (Der::pemBlocks($body, 'X509 CRL')[0] ?? '') : $body;
+        $der = self::crlDer($body);
         try {
             Der::parse($der);
         } catch (\Throwable) {
@@ -236,26 +282,71 @@ class ChainValidator
         return $der;
     }
 
-    protected function fetch(string $url, string $kind): ?string
+    protected static function crlDer(string $body): string
+    {
+        return str_contains($body, '-----BEGIN X509 CRL-----') ? (Der::pemBlocks($body, 'X509 CRL')[0] ?? '') : $body;
+    }
+
+    /**
+     * As datas da LCR: a emissão e, quando ela diz, o vencimento (nextUpdate).
+     *
+     * @return list<int>|null null quando não é uma LCR (uma página de manutenção que responde 200, por exemplo)
+     */
+    protected static function crlDates(string $body): ?array
+    {
+        try {
+            $fields = Der::children(Der::children(Der::parse(self::crlDer($body))['content'])[0]['content']);
+            $dates = array_filter($fields, fn (array $f) => in_array($f['tag'], [0x17, 0x18], true));
+
+            return array_map(fn (array $f) => (int) \DateTimeImmutable::createFromFormat($f['tag'] === 0x17 ? 'ymdHis\Z' : 'YmdHis\Z', $f['content'], new \DateTimeZone('UTC'))->getTimestamp(), array_values($dates)) ?: null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    protected function fetch(string $url, string $kind, bool $fresh = false): ?string
     {
         if (! preg_match('#^https?://#i', $url)) {
             return null;
         }
         $key = "proofs:seal:{$kind}:".hash('sha256', $url);
-        $cached = Cache::get($key);
+        $cached = $fresh ? null : Cache::get($key);
         if (is_string($cached)) {
             return base64_decode($cached);
         }
+        $body = $this->download($url);
+        if ($kind !== 'crl') {
+            $body === null || Cache::put($key, base64_encode($body), 60 * 1440);
+
+            return $body;
+        }
+        $dates = $body === null ? null : self::crlDates($body);
+        if ($dates === null) {
+            // A última LCR baixada vale até o vencimento dela, e a autoridade fora do ar não deixa o documento sem selo. Por
+            // alguns minutos, o próximo selo nem tenta de novo.
+            $last = Cache::get("{$key}:last");
+            is_string($last) && Cache::put($key, $last, 300);
+
+            return is_string($last) ? base64_decode($last) : null;
+        }
+        $left = ($dates[1] ?? null) === null ? null : $dates[1] - time();
+        $seconds = 60 * (int) config('proofs.seal.crl_cache_minutes', 60);
+        if (($seconds = $left === null ? $seconds : min($seconds, $left)) > 0) {
+            Cache::put($key, base64_encode($body), $seconds);
+            $left && Cache::put("{$key}:last", base64_encode($body), $left);
+        }
+
+        return $body;
+    }
+
+    protected function download(string $url): ?string
+    {
         try {
             $res = Http::timeout(max(1, (int) config('proofs.seal.http_timeout', 15)))->connectTimeout(5)->get($url);
         } catch (\Throwable) {
             return null;
         }
-        if (! $res->successful() || $res->body() === '' || strlen($res->body()) > 20 * 1024 * 1024) {
-            return null;
-        }
-        Cache::put($key, base64_encode($res->body()), now()->addMinutes($kind === 'crl' ? (int) config('proofs.seal.crl_cache_minutes', 60) : 1440));
 
-        return $res->body();
+        return $res->successful() && $res->body() !== '' && strlen($res->body()) <= 20 * 1024 * 1024 ? $res->body() : null;
     }
 }

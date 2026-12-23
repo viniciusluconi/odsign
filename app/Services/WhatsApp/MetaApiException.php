@@ -6,21 +6,22 @@ use RuntimeException;
 
 /**
  * Erro da Graph API da Meta. getMessage() é a mensagem para o Superadmin (com o código da Meta, sem o token);
- * publicMessage() é a versão para usuários e signatários, sem detalhes técnicos.
+ * publicMessage() é a versão para usuários e signatários, sem detalhes técnicos. $unconfirmed: a Meta recebeu o pedido e não
+ * respondeu, ou respondeu sem o ID da mensagem; ela pode ter saído e não é mandada de novo.
  */
 class MetaApiException extends RuntimeException
 {
     /** Códigos de limite de envio/volume: vale tentar de novo depois. */
     public const TRANSIENT = [1, 2, 4, 17, 341, 613, 80007, 80008, 130429, 131000, 131016, 131056, 131057, 133004, 2494100];
 
-    public function __construct(string $message, public readonly ?int $metaCode = null, public readonly ?int $subcode = null, public readonly ?string $details = null, public readonly int $httpStatus = 0)
+    public function __construct(string $message, public readonly ?int $metaCode = null, public readonly ?int $subcode = null, public readonly ?string $details = null, public readonly int $httpStatus = 0, public readonly bool $unconfirmed = false)
     {
         parent::__construct($message);
     }
 
     public function transient(): bool
     {
-        return $this->metaCode === null ? $this->httpStatus === 0 || $this->httpStatus >= 500 : in_array($this->metaCode, self::TRANSIENT, true);
+        return ! $this->unconfirmed && ($this->metaCode === null ? $this->httpStatus === 0 || $this->httpStatus >= 500 : in_array($this->metaCode, self::TRANSIENT, true));
     }
 
     public function publicMessage(): string

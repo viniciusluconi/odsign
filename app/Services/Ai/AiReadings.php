@@ -10,11 +10,12 @@ use App\Models\Envelope;
 use App\Models\Integration;
 use App\Models\User;
 use App\Services\FeatureManager;
+use App\Support\Dates;
 use App\Support\Hosting;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Envio com IA (11/12/2026, docs/integracoes/anthropic.md): quando a leitura do documento pela IA aparece, o limite de
+ * Preencher com IA (11/12/2026, docs/integracoes/anthropic.md): quando a leitura do documento pela IA aparece, o limite de
  * leituras do mês e o começo de uma leitura. A leitura nunca bloqueia nada: sem ela, Preparar é o envio de sempre.
  *
  * Aparece quando a funcionalidade `envelopes.ai_recipients` vale para a pessoa (de base: o plano não decide), a
@@ -63,7 +64,7 @@ class AiReadings
     {
         $stale = now()->subMinutes((int) config('ai.stale_minutes', 5));
 
-        return AiReading::where('account_id', $accountId)->where('created_at', '>=', now()->startOfMonth())
+        return AiReading::where('account_id', $accountId)->where('created_at', '>=', Dates::monthStart())
             ->where(fn ($q) => $q->where('status', 'done')->orWhereNotNull('input_tokens')
                 ->orWhere(fn ($p) => $p->where('status', 'pending')->where('created_at', '>=', $stale)))
             ->count();
@@ -113,7 +114,7 @@ class AiReadings
     {
         $state = $this->state($user);
         if (! $state['shown']) {
-            throw ValidationException::withMessages(['ai' => 'O envio com IA não está disponível nesta conta.']);
+            throw ValidationException::withMessages(['ai' => 'O Preencher com IA não está disponível nesta conta.']);
         }
         if (! $state['available']) {
             throw ValidationException::withMessages(['ai' => $state['reason']]);
@@ -166,6 +167,7 @@ class AiReadings
             'status' => $x['status'],
             'document_type' => $x['document_type'] ?? null,
             'recipients' => $x['recipients'] ?? [],
+            'omitted' => (int) ($x['omitted'] ?? 0),
             'mentioned' => $x['mentioned'] ?? [],
             'error' => $x['error'] ?? null,
             'finished_at' => $x['finished_at'] ?? null,

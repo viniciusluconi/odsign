@@ -23,11 +23,32 @@ final class ImageAnalyzer
     public const BLUR_FILTER = 11;
 
     /**
+     * Faixas em que se procura a borda do cartão, a partir da margem do recorte: a larga acha o documento menor que a
+     * moldura; a estreita, só em volta da linha dela, o que tem muito texto junto da borda (RG e passaporte abertos).
+     */
+    public const BANDS = [0.24, 0.155];
+
+    /**
+     * Critérios da borda: trechos do lado com pico (de 8), pico mínimo, quantas vezes a mediana da faixa ele tem e o
+     * menor valor contado como mediana.
+     */
+    public const STRICT = [5, 14, 2.2, 2];
+
+    public const TOLERANT = [4, 10, 1.8, 2];
+
+    public const FAINT = [5, 4, 2.0, 0.8];
+
+    /** Largura do recorte em pé, em alturas da foto: os lados do RG e do passaporte abertos caem nas faixas dele. */
+    public const STANDING_RATIO = 0.9;
+
+    /**
      * As bordas do cartão são procuradas junto às margens (o recorte do documento pessoal tem só 5% de folga; o da selfie
      * é procurado pelo CardFinder). $tolerant: bordas pelo critério tolerante da análise ao vivo, que acha também a borda
-     * suave do cartão claro sobre a mesa clara.
+     * suave do cartão claro sobre a mesa clara. A luz (`light`) é o ponto claro da foto (percentil 97), e não a média: um
+     * documento preto com boa luz não é uma foto escura. A página mede o mesmo recorte com a mesma conta (`measureShot` em
+     * idCapture.ts): mudou aqui, mude lá.
      *
-     * @return array{brightness: float, contrast: float, sharpness: float, glare: float, density: float, sides: int, side_flags: array<string, bool>, coverage: int}
+     * @return array{light: int, brightness: float, contrast: float, sharpness: float, glare: float, density: float, sides: int, side_flags: array<string, bool>, coverage: int}
      */
     public function analyze(GdImage $img, bool $tolerant = false): array
     {
@@ -44,10 +65,12 @@ final class ImageAnalyzer
         $edges = 0;
         $lap = 0;
         $lapSq = 0;
+        $levels = array_fill(0, 256, 0);
         for ($y = $y0; $y < $y1; $y++) {
             $row = $y * $w;
             for ($x = $x0; $x < $x1; $x++) {
                 $v = $l[$row + $x];
+                $levels[$v]++;
                 $n++;
                 $sum += $v;
                 $sq += $v * $v;
@@ -69,9 +92,14 @@ final class ImageAnalyzer
         $n = max(1, $n);
         $mean = $sum / $n;
         $lapMean = $lap / $n;
-        $flags = $this->cardSides($l, $w, $h, tolerant: $tolerant);
+        $light = 255;
+        for ($above = $levels[$light]; $light > 0 && $above <= $n * 0.03;) {
+            $above += $levels[--$light];
+        }
+        $flags = $tolerant ? $this->sides($l, $w, $h, self::TOLERANT) : $this->sides($l, $w, $h, self::STRICT, [self::BANDS[0]]);
 
         return [
+            'light' => $light,
             'brightness' => round($mean, 1),
             'contrast' => round(sqrt(max(0, $sq / $n - $mean * $mean)), 1),
             'sharpness' => round(max(0, $lapSq / $n - $lapMean * $lapMean), 1),
@@ -231,34 +259,64 @@ final class ImageAnalyzer
         return $cells;
     }
 
+    /** Lados com uma borda reta bem fraca: o documento gasto ou da cor da mesa, visto de novo depois de duas recusas. */
+    public function faintSides(GdImage $img): int
+    {
+        ['w' => $w, 'h' => $h, 'l' => $l] = $this->luma($img);
+
+        return count(array_filter($this->sides($l, $w, $h, self::FAINT)));
+    }
+
     /**
-     * Bordas retas do cartão em cada lado, procuradas na faixa entre $from e $to (fração da altura ou da largura,
-     * medida a partir da margem).
+     * Documento em pé no meio da moldura, que é deitada (o RG ou o passaporte aberto): os dois lados compridos dele, também com a
+     * borda bem fraca, num recorte em pé da foto.
+     */
+    public function standing(GdImage $img): bool
+    {
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        $part = (int) min($w, self::STANDING_RATIO * $h);
+        $crop = imagecrop($img, ['x' => intdiv($w - $part, 2), 'y' => 0, 'width' => $part, 'height' => $h]);
+        if (! $crop) {
+            return false;
+        }
+        ['w' => $w, 'h' => $h, 'l' => $l] = $this->luma($crop);
+        $sides = $this->sides($l, $w, $h, self::FAINT);
+
+        return $sides['left'] && $sides['right'];
+    }
+
+    /**
+     * Bordas retas do cartão em cada lado, em qualquer uma das faixas junto à margem.
      *
      * @param  list<int>  $l
+     * @param  array{0: int, 1: int, 2: float, 3: float}  $rule
+     * @param  list<float>  $bands
      * @return array{top: bool, bottom: bool, left: bool, right: bool}
      */
-    public function cardSides(array $l, int $w, int $h, float $from = 0.0, float $to = 0.24, bool $tolerant = false): array
+    protected function sides(array $l, int $w, int $h, array $rule, array $bands = self::BANDS): array
     {
-        return [
-            'top' => $this->edge($l, $w, $h, true, (int) ($h * $from), (int) ($h * $to), $tolerant),
-            'bottom' => $this->edge($l, $w, $h, true, (int) ($h * (1 - $to)), (int) ($h * (1 - $from)), $tolerant),
-            'left' => $this->edge($l, $w, $h, false, (int) ($w * $from), (int) ($w * $to), $tolerant),
-            'right' => $this->edge($l, $w, $h, false, (int) ($w * (1 - $to)), (int) ($w * (1 - $from)), $tolerant),
-        ];
+        $sides = ['top' => false, 'bottom' => false, 'left' => false, 'right' => false];
+        foreach ($bands as $band) {
+            $sides['top'] = $sides['top'] || $this->edge($l, $w, $h, true, 0, (int) ($h * $band), $rule);
+            $sides['bottom'] = $sides['bottom'] || $this->edge($l, $w, $h, true, (int) ($h * (1 - $band)), $h, $rule);
+            $sides['left'] = $sides['left'] || $this->edge($l, $w, $h, false, 0, (int) ($w * $band), $rule);
+            $sides['right'] = $sides['right'] || $this->edge($l, $w, $h, false, (int) ($w * (1 - $band)), $w, $rule);
+        }
+
+        return $sides;
     }
 
     /**
      * Há uma borda reta paralela ao lado? O lado é dividido em 8 trechos; em cada um, a linha (ou coluna) da faixa com
-     * o maior gradiente médio é o pico. Conta como borda quando ao menos 5 trechos têm pico nítido (forte e bem acima
-     * da mediana da faixa) e os picos estão alinhados (admite o documento levemente inclinado). $tolerant: o critério da
-     * análise ao vivo (`edge` em idCapture.ts), com 4 trechos, pico de 10 e 1,8 vez a mediana.
+     * o maior gradiente médio é o pico. Conta como borda quando trechos bastantes têm pico nítido (forte e bem acima da
+     * mediana da faixa, conforme $rule) e os picos estão alinhados (admite o documento levemente inclinado).
      *
      * @param  list<int>  $l
+     * @param  array{0: int, 1: int, 2: float, 3: float}  $rule
      */
-    protected function edge(array $l, int $w, int $h, bool $horizontal, int $from, int $to, bool $tolerant = false): bool
+    protected function edge(array $l, int $w, int $h, bool $horizontal, int $from, int $to, array $rule): bool
     {
-        [$minSegments, $minPeak, $ratio] = $tolerant ? [4, 10, 1.8] : [5, 14, 2.2];
+        [$minSegments, $minPeak, $ratio, $floor] = $rule;
         $from = max(1, $from);
         $to = min(($horizontal ? $h : $w) - 2, $to);
         if ($to - $from < 3) {
@@ -285,7 +343,7 @@ final class ImageAnalyzer
             $sorted = array_values($values);
             sort($sorted);
             $median = $sorted[intdiv(count($sorted), 2)];
-            if ($max >= $minPeak && $max >= $ratio * max($median, 2)) {
+            if ($max >= $minPeak && $max >= $ratio * max($median, $floor)) {
                 $peaks[] = (int) array_search($max, $values, true);
             }
         }

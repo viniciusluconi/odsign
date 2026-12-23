@@ -14,12 +14,13 @@
  * - A cada ~150 ms: o rosto (resources/js/lib/faceDetect.ts) é medido contra a oval (longe, perto, fora do centro, luz),
  *   com folga: o rosto pode passar um pouco da oval. O documento conta quando há perto da moldura dele o retângulo de um
  *   cartão (resources/js/lib/cardFinder.ts) ou a foto do titular impressa nele (um rosto pequeno, achado pelo mesmo
- *   detector). São as mesmas contas do servidor, para a moldura verde não ser recusada depois. Mensagens na ordem do que mais atrapalha; as molduras ficam verdes quando estão
- *   boas, mas a foto só sai pelo botão Tirar a foto.
+ *   detector). O foco é o do recorte que seria enviado. São as mesmas contas do servidor, para a moldura verde não ser
+ *   recusada depois. Mensagens na ordem do que mais atrapalha; as molduras ficam verdes quando estão boas, mas a foto só
+ *   sai pelo botão Tirar a foto.
  * - A foto é o recorte das duas molduras, do quadro do vídeo SEM espelhar (o texto do documento fica legível), com a
  *   posição das molduras (`guides`) em frações da foto. O servidor refaz tudo (app/Services/Identity).
  */
-import { CARD_RATIO, FrameAnalyzer, expand, toVideoRect, type FrameReport, type Rect } from '@/lib/idCapture';
+import { CARD_RATIO, FrameAnalyzer, LIVE, expand, toVideoRect, type FrameReport, type Rect } from '@/lib/idCapture';
 import { CARD_MARGIN_X, CARD_MARGIN_Y, CARD_WIDTH, findCard } from '@/lib/cardFinder';
 import { FACE_INPUT, loadFaceDetector, type Face, type FaceDetector } from '@/lib/faceDetect';
 
@@ -92,9 +93,15 @@ export const SELFIE_LIVE = {
     /** Distância do centro do rosto ao centro da oval, em frações da oval. */
     maxOffsetX: 0.3,
     maxOffsetY: 0.28,
-    /** Luz no rosto (0–255) e diferença para o fundo que indica luz forte atrás da pessoa. */
-    faceDark: 55,
+    /**
+     * Luz no rosto (0–255), baixa de propósito: a mesma luz mede menos na pele escura, e só o rosto no escuro de verdade
+     * volta (IdDocumentService::SELFIE_FACE_LIGHT_MIN). Com o fundo claro assim, a luz está atrás da pessoa.
+     */
+    faceDark: 15,
     backlight: 55,
+    /** Foto borrada: pouca nitidez e muito desfoque ao mesmo tempo (IdDocumentService: abaixo de 12 e acima de 0,75). */
+    minSharpness: 14,
+    maxBlur: 0.72,
     /** Cartão: pontuação do retângulo (um pouco acima do mínimo do servidor, IdDocumentService::CARD_MIN_SCORE) e reflexo. */
     cardScore: 0.3,
     cardGlare: 0.12,
@@ -128,7 +135,12 @@ export interface SelfieReport {
     docPhoto: boolean;
     faceOk: boolean;
     cardOk: boolean;
+    /** O recorte que seria enviado está nítido. */
+    sharp: boolean;
 }
+
+/** Na moldura do documento, rosto a partir desta fração da largura da foto enviada é o da pessoa. */
+const FACE_IN_CARD = 0.25;
 
 const NO_FACE: FaceReport = { found: false, x: 0, y: 0, size: 0, ratio: 0, dx: 0, dy: 0, brightness: 0, frame: 0, move: 0 };
 
@@ -202,10 +214,11 @@ export class SelfieAnalyzer {
             face.ratio <= L.maxFace &&
             Math.abs(face.dx) <= L.maxOffsetX &&
             Math.abs(face.dy) <= L.maxOffsetY &&
-            face.brightness >= L.faceDark &&
-            !(face.brightness < 75 && face.frame - face.brightness > L.backlight);
+            face.brightness >= L.faceDark;
         const cardOk = card.glare <= L.cardGlare && (cardScore >= L.cardScore || docPhoto);
-        return { face, card, cardScore: score, docPhoto, faceOk, cardOk };
+        const shot = this.card.shot(video, selfieCrop(video, guides, mirrored));
+        const sharp = shot.light >= LIVE.minLight && (shot.sharpness >= L.minSharpness || shot.blur <= L.maxBlur);
+        return { face, card, cardScore: score, docPhoto, faceOk, cardOk, sharp };
     }
 
     /** O retângulo de um documento perto da moldura, medido como no servidor (CardFinder::find). */
@@ -226,8 +239,9 @@ export class SelfieAnalyzer {
 
     /**
      * Rosto no quadro todo, desenhado espelhado como na tela (as medidas já saem no sentido da tela). Entre os rostos
-     * achados, o da pessoa é o mais perto da oval, fora da moldura do documento (a foto do titular impressa nele também é
-     * um rosto) e com pelo menos 30% da oval (rostos pequenos ao fundo ficam de fora).
+     * achados, o da pessoa é o mais perto da oval e com pelo menos 30% dela (rostos pequenos ao fundo ficam de fora). Dentro
+     * da moldura do documento, só conta um rosto grande demais para ser a foto do titular impressa nele: a pessoa segura o
+     * documento com a outra mão (a regra do servidor, IdDocumentService::SELFIE_FACE_IN_CARD).
      */
     private face(video: HTMLVideoElement, guides: SelfieGuides, mirrored: boolean, area: Rect): FaceReport {
         if (!this.detect || !area.w || !area.h) return NO_FACE;
@@ -241,8 +255,9 @@ export class SelfieAnalyzer {
         const toScreen = (f: Face) => ({ x: area.x + f.x / k, y: area.y + f.y / k });
         const ocx = guide.x + guide.w / 2;
         const ocy = guide.y + guide.h / 2;
+        const inCard = ((FACE_IN_CARD * selfieCrop(video, guides, mirrored).w) / video.videoWidth) * area.w * k;
         const found = this.detect(px, w, h)
-            .filter((f) => f.size >= ovalW * 0.3 && !inside(toScreen(f).x, toScreen(f).y, guides.card))
+            .filter((f) => f.size >= ovalW * 0.3 && (f.size >= inCard || !inside(toScreen(f).x, toScreen(f).y, guides.card)))
             .map((f) => ({ f, d: Math.hypot((toScreen(f).x - ocx) / guide.w, (toScreen(f).y - ocy) / guide.h) }))
             .sort((a, b) => a.d - b.d)[0]?.f;
         let frame = 0;
@@ -287,8 +302,7 @@ export function selfieGuidance(r: SelfieReport | null, detector: boolean): strin
     const f = r.face;
     if (detector) {
         if (!f.found) return 'Encaixe seu rosto na moldura oval, olhando para a câmera';
-        if (f.brightness < 75 && f.frame - f.brightness > L.backlight) return 'Luz forte atrás de você: fique de frente para a luz';
-        if (f.brightness < L.faceDark) return 'Pouca luz no rosto: procure um lugar mais claro';
+        if (f.brightness < L.faceDark) return f.frame - f.brightness > L.backlight ? 'Luz forte atrás de você: fique de frente para a luz' : 'Pouca luz no rosto: procure um lugar mais claro';
         if (f.ratio < L.minFace) return 'Aproxime o celular do rosto';
         if (f.ratio > L.maxFace) return 'Afaste um pouco o celular';
         if (Math.abs(f.dx) > L.maxOffsetX || Math.abs(f.dy) > L.maxOffsetY) return 'Centralize o rosto na moldura oval';
@@ -296,12 +310,36 @@ export function selfieGuidance(r: SelfieReport | null, detector: boolean): strin
     const c = r.card;
     if (c.glare > L.cardGlare || c.brightness > 250) return 'Reflexo no documento: incline-o um pouco';
     if (!r.cardOk) return 'Segure o documento inteiro na moldura ao lado do rosto';
-    if (f.move > L.maxMove || c.motion > 22) return 'Segure firme…';
+    if (!r.sharp || f.move > L.maxMove || c.motion > 22) return 'Segure firme…';
     return detector ? 'Tudo certo: toque em Tirar a foto' : 'Rosto e documento nas molduras? Toque em Tirar a foto';
 }
 
+/** Menor lado do recorte enviado, com folga sobre os 360 px que o servidor pede. */
+const MIN_SIDE = 380;
+
 /**
- * Recorte das duas molduras (com folga) do quadro atual, sem espelhar, em JPEG de até `maxSide` pixels no lado maior.
+ * Recorte enviado, em pixels do vídeo: as duas molduras com folga. Webcam simples em janela grande deixa a moldura com
+ * poucos pixels do vídeo: a folga cresce até o menor lado chegar a MIN_SIDE, sem mudar nada na tela.
+ */
+export function selfieCrop(video: HTMLVideoElement, guides: SelfieGuides, mirrored: boolean): Rect {
+    const f = toVideoRect(video, guides.face, mirrored, 'contain', VIDEO_POS_Y);
+    const c = toVideoRect(video, guides.card, mirrored, 'contain', VIDEO_POS_Y);
+    const x0 = Math.min(f.x, c.x);
+    const y0 = Math.min(f.y, c.y);
+    const union = { x: x0, y: y0, w: Math.max(f.x + f.w, c.x + c.w) - x0, h: Math.max(f.y + f.h, c.y + c.h) - y0 };
+    const crop = expand(union, 0.1, 0.12, video.videoWidth, video.videoHeight);
+    const w = Math.max(crop.w, Math.min(MIN_SIDE, video.videoWidth));
+    const h = Math.max(crop.h, Math.min(MIN_SIDE, video.videoHeight));
+    return {
+        x: Math.min(Math.max(0, crop.x - (w - crop.w) / 2), video.videoWidth - w),
+        y: Math.min(Math.max(0, crop.y - (h - crop.h) / 2), video.videoHeight - h),
+        w,
+        h,
+    };
+}
+
+/**
+ * Recorte das duas molduras (selfieCrop) do quadro atual, sem espelhar, em JPEG de até `maxSide` pixels no lado maior.
  * `guides` vai em frações da foto, já no sentido da foto (o cartão que estava à esquerda da tela fica à direita).
  */
 export async function captureSelfie(
@@ -312,10 +350,7 @@ export async function captureSelfie(
 ): Promise<{ blob: Blob; width: number; height: number; guides: { face: number[]; card: number[] } }> {
     const f = toVideoRect(video, guides.face, mirrored, 'contain', VIDEO_POS_Y);
     const c = toVideoRect(video, guides.card, mirrored, 'contain', VIDEO_POS_Y);
-    const x0 = Math.min(f.x, c.x);
-    const y0 = Math.min(f.y, c.y);
-    const union = { x: x0, y: y0, w: Math.max(f.x + f.w, c.x + c.w) - x0, h: Math.max(f.y + f.h, c.y + c.h) - y0 };
-    const crop = expand(union, 0.1, 0.12, video.videoWidth, video.videoHeight);
+    const crop = selfieCrop(video, guides, mirrored);
     const scale = Math.min(1, maxSide / Math.max(crop.w, crop.h));
     const width = Math.max(1, Math.round(crop.w * scale));
     const height = Math.max(1, Math.round(crop.h * scale));

@@ -20,7 +20,7 @@ class DownloadNamesTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
 
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf('Contrato de Locação: Ana.pdf')]])
             ->assertOk()->assertJsonPath('subject', 'Contrato de Locação: Ana');
@@ -30,7 +30,7 @@ class DownloadNamesTest extends TestCase
 
         // Nome já escolhido fica; nos modelos, nada é sugerido.
         $this->post(route('envelopes.store'));
-        $named = Envelope::query()->whereKeyNot($env->id)->latest('created_at')->first();
+        $named = Envelope::query()->whereKeyNot($env->id)->latest('created_at')->latest('id')->first();
         $named->update(['subject' => 'Locação do apartamento 12']);
         $this->postJson(route('documents.store', $named), ['files' => [$this->fixturePdf('contrato.pdf')]])->assertOk();
         $this->assertSame('Locação do apartamento 12', $named->fresh()->subject);
@@ -43,7 +43,7 @@ class DownloadNamesTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf('Contrato de Locação: Ana.pdf'), $this->fixturePdf('Anexo I.pdf')]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Locação do apartamento 12',
@@ -62,6 +62,7 @@ class DownloadNamesTest extends TestCase
         $this->get(route('signing.download', [$t, 'signed']))->assertOk()->assertHeader('content-disposition', $disposition);
         $this->actingAs($sender)->get(route('envelopes.download', [$env, 'signed']))->assertOk()->assertHeader('content-disposition', $disposition);
         $this->get(route('envelopes.download', [$env, 'original']))->assertOk()->assertHeader('content-disposition', 'attachment; filename="locacao-do-apartamento-12-original.pdf"');
+        $this->get(route('envelopes.download', [$env, 'certificate']))->assertOk()->assertHeader('content-disposition', 'attachment; filename="locacao-do-apartamento-12-comprovante.pdf"');
 
         $zip = $this->get(route('envelopes.download', [$env, 'package']))->assertOk()->assertHeader('content-disposition', 'attachment; filename="locacao-do-apartamento-12-trilha-completa.zip"')->getContent();
         $path = tempnam(sys_get_temp_dir(), 'zip');
@@ -69,6 +70,7 @@ class DownloadNamesTest extends TestCase
         $archive = new \ZipArchive;
         $this->assertTrue($archive->open($path));
         $this->assertNotFalse($archive->locateName('Contrato de Locação Ana-ODSign.pdf'));
+        $this->assertNotFalse($archive->locateName('locacao-do-apartamento-12-comprovante.pdf'), 'o mesmo nome do download sozinho');
         $this->assertStringContainsString("sha256sum './Contrato de Locação Ana-ODSign.pdf'", $archive->getFromName('LEIA-ME.txt'));
         $archive->close();
         @unlink($path);

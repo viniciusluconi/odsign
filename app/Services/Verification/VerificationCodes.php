@@ -61,12 +61,24 @@ abstract class VerificationCodes
         return max(0, static::RESEND_SECONDS - (int) $last->created_at->diffInSeconds(now()));
     }
 
+    /** Canal por onde o último código saiu de verdade: o próprio ou, no WhatsApp, a reserva por SMS (WhatsAppCodes). */
+    public function sentVia(string $purpose, Model $subject): string
+    {
+        return $this->channel();
+    }
+
     /** Último código ainda utilizável (para a tela mostrar o passo "digite o código"). */
     public function pending(string $purpose, Model $subject): ?Model
     {
         $code = $this->query($purpose, $subject)->whereNull('consumed_at')->latest('id')->first();
 
         return $code?->usable() ? $code : null;
+    }
+
+    /** Os códigos já enviados deixam de valer (o contato mudou). */
+    public function cancel(string $purpose, Model $subject): void
+    {
+        $this->query($purpose, $subject)->whereNull('consumed_at')->update(['consumed_at' => now()]);
     }
 
     /**
@@ -160,7 +172,11 @@ abstract class VerificationCodes
         if (! hash_equals($row->code_hash, $this->hash($purpose, $subject, $digits))) {
             $left = static::MAX_ATTEMPTS - $row->attempts;
 
-            throw new RuntimeException($left > 0 ? "Código incorreto. Você ainda tem {$left} tentativa(s)." : 'Tentativas esgotadas. Peça um novo código.');
+            throw new RuntimeException(match (true) {
+                $left <= 0 => 'Tentativas esgotadas. Peça um novo código.',
+                $left === 1 => 'Código incorreto. Você ainda tem 1 tentativa.',
+                default => "Código incorreto. Você ainda tem {$left} tentativas.",
+            });
         }
         // Uso único: só um pedido consome o código (outro, simultâneo, recebe o pedido de um novo).
         if (! $model::whereKey($row->id)->whereNull('consumed_at')->update(['consumed_at' => now()])) {

@@ -10,21 +10,14 @@ class Installation
 {
     protected static ?bool $done = null;
 
+    /** Com o banco fora do ar, a falha segue: sem ele não dá para saber, e uma queda não é uma instalação nova. */
     public static function done(): bool
     {
         if (static::$done === true) {
             return true;
         }
-        try {
-            if (! Schema::hasTable('users')) {
-                return false;
-            }
-            static::$done = Setting::get('installed_at') !== null || User::query()->where('is_superadmin', true)->exists();
-        } catch (\Throwable) {
-            return false;
-        }
 
-        return static::$done;
+        return static::$done = Schema::hasTable('users') && (Setting::get('installed_at') !== null || User::query()->where('is_superadmin', true)->exists());
     }
 
     public static function reset(): void

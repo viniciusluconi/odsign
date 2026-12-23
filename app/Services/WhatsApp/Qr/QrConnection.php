@@ -2,12 +2,14 @@
 
 namespace App\Services\WhatsApp\Qr;
 
+use App\Jobs\SendWhatsAppQrMessage;
 use App\Models\Integration;
 use App\Models\Setting;
 use App\Models\WhatsappMessage;
 use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -128,20 +130,26 @@ class QrConnection
     // ---------------------------------------------------------------- situação conhecida
 
     /**
-     * @return array{status: string, number: string|null, name: string|null, checked_at: string|null, paused_until: string|null, pause_reason: string|null, capping: array<string, mixed>|null, error: string|null}
+     * @return array{status: string, number: string|null, name: string|null, checked_at: string|null, paused_until: string|null, pause_reason: string|null, capping: array<string, mixed>|null, stores: bool|null, error: string|null}
      */
     public function state(): array
     {
         $raw = Setting::get(self::STATE_KEY);
         $s = is_string($raw) ? (json_decode($raw, true) ?: []) : (is_array($raw) ? $raw : []);
 
-        return array_merge(['status' => 'MISSING', 'number' => null, 'name' => null, 'checked_at' => null, 'paused_until' => null, 'pause_reason' => null, 'capping' => null, 'error' => null], $s);
+        return array_merge(['status' => 'MISSING', 'number' => null, 'name' => null, 'checked_at' => null, 'paused_until' => null, 'pause_reason' => null, 'capping' => null, 'stores' => null, 'error' => null], $s);
     }
 
-    /** @param  array<string, mixed>  $changes */
+    /**
+     * Junta a mudança ao que está gravado agora, e não ao que este processo leu antes: enquanto a conferência esperava o WAHA, um
+     * envio pode ter pausado o número, ou a equipe, retomado.
+     *
+     * @param  array<string, mixed>  $changes
+     */
     public function remember(array $changes): array
     {
-        $state = array_merge($this->state(), $changes);
+        $now = json_decode((string) Setting::query()->whereKey(self::STATE_KEY)->value('value'), true) ?: [];
+        $state = array_merge($this->state(), $now, $changes);
         Setting::put(self::STATE_KEY, json_encode($state, JSON_UNESCAPED_UNICODE));
 
         return $state;
@@ -199,9 +207,16 @@ class QrConnection
         app(PlatformAlerts::class)->whatsappQr($reason.' Os envios pelo QR Code ficam parados até '.Dates::dateTime($until).'; os códigos saem pela reserva.', "pause:{$code}");
     }
 
+    /** Retomar agora (Superadmin): os avisos que dormiam na fila até o fim da pausa também acordam, no ritmo de sempre (QrSender::claimTurn). */
     public function resume(): void
     {
         $this->remember(['paused_until' => null, 'pause_reason' => null]);
+        $queue = (array) config('queue.connections.'.config('queue.default'));
+        if (($queue['driver'] ?? null) === 'database') {
+            $now = now()->getTimestamp();
+            DB::connection($queue['connection'] ?? null)->table($queue['table'] ?? 'jobs')->whereNull('reserved_at')->where('available_at', '>', $now)
+                ->where('payload', 'like', '%'.class_basename(SendWhatsAppQrMessage::class).'%')->update(['available_at' => $now]);
+        }
     }
 
     /**
@@ -218,7 +233,7 @@ class QrConnection
         }
         try {
             $info = $this->client()->sessionInfo();
-            $changes = ['status' => (string) ($info['status'] ?? 'MISSING'), 'error' => null, 'checked_at' => now()->toIso8601String()];
+            $changes = ['status' => (string) ($info['status'] ?? 'MISSING'), 'stores' => $info ? WahaClient::storesMessages($info) : null, 'error' => null, 'checked_at' => now()->toIso8601String()];
             if ($me = $info['me'] ?? null) {
                 $changes['number'] = preg_replace('/\D+/', '', explode('@', (string) ($me['id'] ?? ''))[0]) ?: null;
                 $changes['name'] = $me['pushName'] ?? null;

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Mobile;
 use App\Http\Controllers\ContactController as WebContacts;
 use App\Http\Controllers\Controller;
 use App\Models\Contact;
+use App\Support\NameSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -20,8 +21,12 @@ class ContactController extends Controller
     {
         $this->allowed($request);
         $q = Contact::query();
-        if (($s = trim((string) $request->input('q'))) !== '') {
-            $q->search(mb_substr($s, 0, 100));
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->search($s);
+            // As sugestões do nome em Preparar: antes, os que começam com o texto.
+            if ($request->boolean('suggest')) {
+                NameSearch::rank($q, $s);
+            }
         }
         $page = $q->orderBy('name')->orderBy('id')->paginate(self::PER_PAGE);
 

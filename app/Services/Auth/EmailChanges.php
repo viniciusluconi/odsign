@@ -14,8 +14,11 @@ use Illuminate\Support\Facades\RateLimiter;
  * de senha, então o endereço novo só vale depois que a pessoa digita o código de 6 dígitos enviado a ele (CODE_MINUTES
  * minutos, MAX_ATTEMPTS tentativas, uso único). O código fica no cache, preso à marca do pedido (HMAC do e-mail atual,
  * do pendente e do momento): cancelar ou pedir outra troca invalida o código já enviado. O e-mail atual não recebe aviso
- * (decisão do dono). Os links dos pedidos antigos (rota assinada email.confirm) seguem valendo até vencer.
- * Quem pede já confirmou a senha (App\Support\RecentPassword) e nunca é o "acessar como".
+ * (decisão do dono). Quem pede já confirmou a senha (App\Support\RecentPassword) e nunca é o "acessar como".
+ *
+ * Quando o administrador troca o e-mail de outro usuário (Configurações › Usuários), a pessoa confirma pelo link enviado
+ * ao endereço novo (rota assinada email.confirm, HOURS horas, uso único), que vale sem ela estar conectada. Abrir o link
+ * só mostra o endereço; quem troca é o botão da tela.
  */
 class EmailChanges
 {
@@ -49,8 +52,11 @@ class EmailChanges
         return Notifier::signedUrl('email.confirm', now()->addHours(self::HOURS), ['user' => $user->getKey(), 'stamp' => self::stamp($user)]);
     }
 
-    /** Guarda o endereço novo e envia o código para ele. Falso quando um pedido acabou de sair (COOLDOWN): nada é enviado. */
-    public function request(User $user, string $email): bool
+    /**
+     * Guarda o endereço novo e envia para ele o código ou, quando quem pede ($by) é o administrador da conta, o link.
+     * Falso quando um pedido acabou de sair (COOLDOWN): nada é enviado.
+     */
+    public function request(User $user, string $email, ?User $by = null): bool
     {
         $key = 'email-change:'.$user->getKey();
         if (RateLimiter::tooManyAttempts($key, 1)) {
@@ -58,9 +64,16 @@ class EmailChanges
         }
         RateLimiter::hit($key, self::COOLDOWN);
         $user->forceFill(['pending_email' => $email, 'pending_email_at' => now()])->save();
+        ActivityLog::record('email_change_requested', $user, [], $user->activityLabel().' ('.$user->email.' → '.$email.')');
+        $by && ! $by->is($user) ? $this->sendLink($user, $email, $by) : $this->sendCode($user, $email);
+
+        return true;
+    }
+
+    protected function sendCode(User $user, string $email): void
+    {
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         Cache::put(self::codeKey($user), ['hash' => hash_hmac('sha256', $code, (string) config('app.key')), 'stamp' => self::stamp($user), 'attempts' => 0], now()->addMinutes(self::CODE_MINUTES));
-        ActivityLog::record('email_change_requested', $user, [], $user->activityLabel().' ('.$user->email.' → '.$email.')');
         $app = (string) config('app.name');
         $minutes = self::CODE_MINUTES;
         $this->notifier->plainNow(
@@ -75,10 +88,29 @@ class EmailChanges
             null,
             null,
             'Se você não pediu esta troca, ignore este e-mail: nada muda sem o código.',
-            ['icon' => 'codigo', 'code' => $code, 'lead' => "Digite o código para usar este endereço no login. Ele vale por {$minutes} minutos.", 'noteTitle' => 'Não foi você?'],
+            ['icon' => 'codigo', 'code' => $code, 'lead' => "Digite o código para usar este endereço no login. Ele vale por {$minutes} minutos.", 'noteTitle' => 'Não foi você?', 'validUntil' => now()->addMinutes($minutes)->getTimestamp()],
         );
+    }
 
-        return true;
+    protected function sendLink(User $user, string $email, User $by): void
+    {
+        Cache::forget(self::codeKey($user));
+        $app = (string) config('app.name');
+        $hours = self::HOURS;
+        $this->notifier->plainNow(
+            $email,
+            "Confirme o seu novo e-mail — {$app}",
+            'Confirme o seu novo e-mail',
+            [
+                "Olá, {$user->name}.",
+                "{$by->name}, administrador da conta".($user->account?->name ? " {$user->account->name}" : '').", pediu para trocar o seu e-mail de login do {$app} para {$email}.",
+                "Até você confirmar, o login continua no e-mail atual. O link vale por {$hours} horas e só pode ser usado uma vez.",
+            ],
+            'Confirmar e-mail',
+            self::url($user),
+            'Se você não esperava esta troca, ignore este e-mail: nada muda sem a confirmação.',
+            ['icon' => 'codigo', 'lead' => "Use o botão abaixo para entrar no {$app} com este endereço.", 'noteTitle' => 'Não esperava esta troca?'],
+        );
     }
 
     /**
@@ -113,12 +145,14 @@ class EmailChanges
      */
     public function confirm(User $user, string $stamp): string
     {
-        if (! $user->pending_email || $user->status !== 'active' || ! hash_equals(self::stamp($user), $stamp)
-            || $user->pending_email_at?->copy()->addHours(self::HOURS)->isPast()) {
-            return 'invalid';
-        }
+        return $this->awaits($user, $stamp) ? $this->apply($user) : 'invalid';
+    }
 
-        return $this->apply($user);
+    /** O link ainda vale: é o do último pedido, dentro do prazo e de um usuário ativo. */
+    public function awaits(User $user, string $stamp): bool
+    {
+        return $user->pending_email && $user->status === 'active' && hash_equals(self::stamp($user), $stamp)
+            && ! $user->pending_email_at?->copy()->addHours(self::HOURS)->isPast();
     }
 
     /** Troca o e-mail pelo pendente: 'ok' ou 'taken' (o endereço passou a ser de outra pessoa; a troca é desfeita). */
@@ -133,6 +167,8 @@ class EmailChanges
             }
             $old = $user->email;
             $user->forceFill(['email' => $email, 'pending_email' => null, 'pending_email_at' => null])->save();
+            // O código ou o link chegou nele: o endereço novo já entra confirmado.
+            $user->forceFill(['email_verified_at' => now()])->saveQuietly();
             ActivityLog::record('email_changed', $user, [], $user->activityLabel().' ('.$old.' → '.$email.')');
 
             return 'ok';
@@ -150,9 +186,9 @@ class EmailChanges
         ActivityLog::record('email_change_canceled', $user, [], $user->activityLabel().' ('.$email.')');
     }
 
-    /** Endereço pendente que ainda vale (some sozinho da tela quando o código vence). */
+    /** Endereço à espera do código (some sozinho da tela quando ele vence). O que espera o link é confirmado pelo e-mail. */
     public static function pending(User $user): ?string
     {
-        return $user->pending_email && ! $user->pending_email_at?->copy()->addMinutes(self::CODE_MINUTES)->isPast() ? $user->pending_email : null;
+        return $user->pending_email && Cache::has(self::codeKey($user)) ? $user->pending_email : null;
     }
 }

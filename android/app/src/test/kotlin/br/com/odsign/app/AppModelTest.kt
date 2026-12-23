@@ -6,6 +6,7 @@ import br.com.odsign.core.api.HttpTransport
 import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.auth.TwoFactorMode
 import br.com.odsign.core.domain.EnvelopeFilter
+import br.com.odsign.core.mock.MockTransport
 import br.com.odsign.core.mock.SampleData
 import br.com.odsign.app.auth.AuthSheet
 import br.com.odsign.app.auth.AuthStep
@@ -658,6 +659,28 @@ class AppModelTest {
         app.start()
         assertEquals(SessionState.Inactive("Acesso suspenso."), app.state)
         assertEquals("ativo", tokens.token)
+    }
+
+    /** Abaixo da versão mínima, com ou sem conta no aparelho: a tela é a de atualizar, e a sessão continua guardada. */
+    @Test
+    fun appBelowTheMinimumVersionKeepsTheSession() = runTest(UnconfinedTestDispatcher()) {
+        val refused = HttpResponse(403, """{"message":"Atualize o app no Google Play.","code":"inactive","update":true}""".toByteArray())
+        for (stored in listOf("ativo", null)) {
+            var outdated = true
+            val mock = MockTransport()
+            val tokens = MemoryTokens(stored)
+            val app = model(backgroundScope, mock = false, transport = { if (outdated) refused else mock.send(it) }, tokens = tokens)
+            app.start()
+            if (stored == null) app.auth.loadOptions()
+            assertEquals(SessionState.UpdateRequired("Atualize o app no Google Play."), app.state)
+            assertNull("a tela já diz o que fazer", app.toast)
+            app.retryInactive()
+            assertEquals(SessionState.UpdateRequired("Atualize o app no Google Play."), app.state)
+            assertEquals(stored, tokens.token)
+            outdated = false
+            app.retryInactive()
+            assertEquals(if (stored == null) SessionState.SignedOut else SessionState.SignedIn, app.state)
+        }
     }
 
     @Test

@@ -160,7 +160,7 @@ class EnvelopeFlowTest extends TestCase
         $this->get(route('signing.show', $t2))->assertNotFound();
         $this->get(route('signing.show', $fresh))->assertOk();
         // Link revogado (anulação/expiração/correção) apaga também o anterior.
-        $kept = $r1->fresh()->issueToken(30, keepCurrent: true);
+        $kept = $r1->fresh()->issueToken(now()->addDays(30), keepCurrent: true);
         $r1->fresh()->update(['token_hash' => null]);
         $this->assertNull($r1->fresh()->previous_token_hash);
         $this->get(route('signing.show', $kept))->assertNotFound();
@@ -189,6 +189,7 @@ class EnvelopeFlowTest extends TestCase
         $env->refresh();
         $this->assertSame('sent', $env->recipients[1]->status, 'sem ordem, todos recebem juntos');
 
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'resent')->exists());
 
@@ -206,7 +207,7 @@ class EnvelopeFlowTest extends TestCase
         $this->post(route('envelopes.void', $env2), ['reason' => 'Erro no contrato'])->assertSessionHas('success');
         $env2->refresh();
         $this->assertSame('voided', $env2->status);
-        $this->assertNull($env2->recipients[0]->token_hash, 'links invalidados');
+        $this->get(route('signing.show', $this->tokenFor($env2->recipients[0])))->assertInertia(fn ($p) => $p->where('state', 'voided')->where('documents', []));
     }
 
     public function test_access_code_is_required_when_configured(): void
@@ -237,7 +238,7 @@ class EnvelopeFlowTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->delete(route('envelopes.destroy', $env))->assertSessionMissing('undo');
         $this->assertModelMissing($env);
         $this->get(route('envelopes.show', $env->id))->assertNotFound();
@@ -247,18 +248,18 @@ class EnvelopeFlowTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
 
         $this->from(route('envelopes.prepare', $env))->delete(route('envelopes.destroy', $env))->assertRedirect(route('envelopes.index'));
         $this->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->from(route('envelopes.editor', $env))->delete(route('envelopes.destroy', $env))->assertRedirect(route('envelopes.index'));
         $this->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->from(route('envelopes.index'))->delete(route('envelopes.destroy', $env))->assertRedirect(route('envelopes.index'));
 
         $this->post(route('templates.store'));
-        $tpl = Envelope::where('is_template', true)->latest()->first();
+        $tpl = Envelope::where('is_template', true)->latest()->latest('id')->first();
         $this->from(route('envelopes.prepare', $tpl))->delete(route('envelopes.destroy', $tpl))->assertRedirect(route('templates.index'));
     }
 
@@ -267,7 +268,7 @@ class EnvelopeFlowTest extends TestCase
         $sender = User::factory()->create();
         $env = $this->draftWithTwoSigners($sender);
         $this->post(route('envelopes.save-template', $env))->assertRedirect();
-        $tpl = Envelope::templates()->latest()->first();
+        $tpl = Envelope::templates()->latest()->latest('id')->first();
         $this->assertNotNull($tpl);
         $this->assertCount(4, $tpl->fields);
         $this->assertSame('Primeiro Signatário', $tpl->recipients[0]->role_name);
@@ -281,6 +282,7 @@ class EnvelopeFlowTest extends TestCase
 
     public function test_reminders_and_expiration_command(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->draftWithTwoSigners($sender);
         $env->update(['reminder_enabled' => true, 'reminder_delay_days' => 1]);
@@ -289,7 +291,7 @@ class EnvelopeFlowTest extends TestCase
         $this->artisan('envelopes:process-schedules')->assertSuccessful();
         $this->assertSame(1, $env->fresh()->reminders_sent);
 
-        $env->update(['expires_at' => now()->subMinute()]);
+        $env->update(['expires_at' => now()->subDay()]);
         $this->artisan('envelopes:process-schedules')->assertSuccessful();
         $this->assertSame('expired', $env->fresh()->status);
     }

@@ -14,7 +14,7 @@ withDefaults(defineProps<{ title?: string; description?: string; padded?: boolea
     <section class="ods-panel">
         <header v-if="title || $slots.actions" class="ods-card-header">
             <div class="min-w-0 flex-auto">
-                <h3 v-if="title" class="ods-section-title break-words">{{ title }}</h3>
+                <h2 v-if="title" class="ods-section-title break-words">{{ title }}</h2>
                 <p v-if="description" class="ods-card-description">{{ description }}</p>
             </div>
             <div v-if="$slots.actions" class="ods-card-actions"><slot name="actions" /></div>

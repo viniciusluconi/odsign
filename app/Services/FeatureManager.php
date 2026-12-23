@@ -45,9 +45,9 @@ class FeatureManager
         ['key' => 'folders', 'name' => 'Pastas', 'area' => 'app'],
         ['key' => 'signer_attachments', 'name' => 'Documentos pedidos a quem assina', 'area' => 'app'],
         ['key' => 'bulk_send', 'name' => 'Envio em massa por planilha', 'area' => 'app'],
-        // Envio com IA (11/12/2026): de base (grátis em todos os planos, dentro do limite de leituras de AiReadings), ligada
+        // Preencher com IA (11/12/2026): de base (grátis em todos os planos, dentro do limite de leituras de AiReadings), ligada
         // pelo dono no mesmo dia com a Política 2.17; só aparece com a integração Anthropic ligada e com a chave.
-        ['key' => 'envelopes.ai_recipients', 'name' => 'Envio com IA', 'area' => 'app'],
+        ['key' => 'envelopes.ai_recipients', 'name' => 'Preencher com IA', 'area' => 'app'],
         // Programa de indicação (02/12/2026): nasce desligado (recurso novo), ligado no padrão global quando o dono decidir.
         ['key' => 'referral', 'name' => 'Indique e ganhe', 'area' => 'app', 'default_enabled' => false],
         // Assinatura feita toda pelo WhatsApp (11/12/2026): ligada pelo dono no mesmo dia com a Política 2.17; só aparece
@@ -211,13 +211,14 @@ class FeatureManager
 
     public function flush(): void
     {
-        Cache::forget('features.data');
+        Cache::memo()->forget('features.data');
     }
 
     protected function data(): array
     {
         try {
-            return Cache::remember('features.data', 300, fn () => [
+            // memo: uma leitura do cache (que fica no banco) por requisição, e não uma por funcionalidade conferida.
+            return Cache::memo()->remember('features.data', 300, fn () => [
                 'features' => Feature::pluck('default_enabled', 'key')->map(fn ($v) => (bool) $v)->all(),
                 'overrides' => FeatureOverride::all()->mapWithKeys(fn ($o) => ["{$o->scope}:{$o->scope_id}:{$o->feature_key}" => (bool) $o->enabled])->all(),
             ]);

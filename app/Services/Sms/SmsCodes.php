@@ -106,14 +106,12 @@ class SmsCodes extends VerificationCodes
         }
         $def = SmsActions::get($action) ?? [];
         $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
-        if (! empty($def['quota']) && empty($def['force']) && ! $this->sms->hasQuota($account)) {
-            throw new RuntimeException('O limite mensal de SMS do plano foi atingido.');
-        }
+        $this->sms->assertQuota($action, $def, $account, $context);
         $this->guard($purpose, $subject);
 
         $message = new SmsMessage([
             'action' => $action,
-            'to' => Phone::normalize($phone) ?? (string) preg_replace('/\D+/', '', $phone),
+            'to' => Phone::stored($phone) ?? (string) preg_replace('/\D+/', '', $phone),
             'account_id' => $context['account_id'] ?? null,
             'user_id' => $context['user_id'] ?? null,
             'recipient_id' => $context['recipient_id'] ?? null,

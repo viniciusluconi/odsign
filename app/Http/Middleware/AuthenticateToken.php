@@ -17,8 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
  * do outro.
  *
  * O token OAuth vale até `expires_at`, só com a conexão ativa e enquanto quem autorizou for administrador da conta; os
- * escopos e a conexão ficam na requisição (EnsureTokenScope e o limitador da API). Conta ou usuário parados respondem
- * 403 com `code` (inactive ou awaiting_plan), sem invalidar a conexão; token inválido, vencido ou revogado, 401 com
+ * escopos e a conexão ficam na requisição (EnsureTokenScope e o limitador da API). Conta suspensa pela equipe ou usuário
+ * bloqueado respondem 403 com `code: inactive`, sem invalidar a conexão; token inválido, vencido ou revogado, 401 com
  * `WWW-Authenticate: Bearer error="invalid_token"`. O pessoal e o do aparelho seguem como antes.
  */
 class AuthenticateToken
@@ -38,11 +38,7 @@ class AuthenticateToken
                 return self::unauthorized(true);
             }
             if (! $token->user->isActive()) {
-                $awaiting = (bool) $token->user->account?->awaitingPlan();
-
-                return response()->json($awaiting
-                    ? ['message' => 'A conta está aguardando a contratação de um plano no '.config('app.name').'. Um administrador da conta precisa contratar um plano para voltar a usar a API.', 'code' => 'awaiting_plan']
-                    : ['message' => 'O acesso a esta conta está suspenso no momento. Fale com um administrador da conta.', 'code' => 'inactive'], 403);
+                return response()->json(['message' => 'O acesso a esta conta está suspenso no momento. Fale com um administrador da conta.', 'code' => 'inactive'], 403);
             }
             // O uso da conexão (Aplicativos conectados) é gravado no máximo uma vez por minuto, sem eventos.
             if (! $connection->last_used_at || $connection->last_used_at->lt(now()->subMinute())) {

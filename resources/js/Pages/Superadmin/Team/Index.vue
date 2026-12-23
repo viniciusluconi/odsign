@@ -33,7 +33,7 @@ interface Member { id: number; name: string; email: string; avatar_url: string |
 interface Module { key: string; name: string; description: string }
 interface Candidate { id: number; name: string; email: string; avatar_url: string | null; account: string | null }
 const { has } = useFeature();
-const props = defineProps<{ members: Member[]; modules: Module[]; stats: { members: number; active_7d: number; impersonations_30d: number }; selected: number | null }>();
+const props = defineProps<{ members: Member[]; modules: Module[]; stats: { members: number; active_7d: number; impersonations_30d: number }; selected: number | null; candidate: Candidate | null }>();
 
 /** Perfis prontos de acesso, como os "roles" de painéis SaaS; qualquer ajuste vira "Personalizado". */
 const PRESETS: AccessPreset[] = [
@@ -86,17 +86,20 @@ const search = ref('');
 const picked = ref<Candidate | null>(null);
 const addMods = ref<Record<string, boolean>>({});
 const form = useForm({ name: '', email: '', phone: '', password: '' });
-function openAdd() {
+/** Começa sem nenhum módulo: o acesso é sempre uma escolha. `candidate`: a pessoa de Promover à equipe (perfil do usuário). */
+function openAdd(candidate: Candidate | null = null) {
     addMode.value = 'promote';
     search.value = '';
-    picked.value = null;
-    addMods.value = Object.fromEntries(props.modules.map((m) => [m.key, true]));
+    picked.value = candidate;
+    addMods.value = {};
     form.reset();
     form.clearErrors();
     addOpen.value = true;
 }
 const { results, loading, failed, retry } = useRemoteSearch(search, (q) => http<Candidate[]>(route('superadmin.team.candidates', { q })));
 const addList = computed(() => Object.keys(addMods.value).filter((k) => addMods.value[k]));
+/** O que falta para adicionar (a dica do botão desabilitado). */
+const addMissing = computed(() => (addMode.value === 'promote' && !picked.value ? 'Busque e escolha o usuário que entra na equipe.' : !addList.value.length ? 'Escolha o perfil de acesso ou ao menos um módulo.' : null));
 function submitAdd() {
     const o = { preserveScroll: true, onSuccess: () => (addOpen.value = false) };
     if (addMode.value === 'promote') {
@@ -110,13 +113,14 @@ function submitAdd() {
 onMounted(() => {
     const m = props.members.find((x) => x.id === props.selected);
     if (m) openPerms(m);
+    else if (props.candidate) openAdd(props.candidate);
 });
 </script>
 
 <template>
     <Head title="Equipe Superadmin" />
     <SuperadminLayout title="Configurações">
-        <template #actions><UiButton variant="primary" @click="openAdd"><Plus :size="18" />Adicionar membro</UiButton></template>
+        <template #actions><UiButton variant="primary" @click="openAdd()"><Plus :size="18" />Adicionar membro</UiButton></template>
         <PageTabs model-value="team" :tabs="settingsTabs(has)" label="Configurações" />
         <StatGrid :columns="3">
             <StatCard label="Membros da equipe" :value="stats.members" />
@@ -219,8 +223,8 @@ onMounted(() => {
             </div>
             <template #footer>
                 <UiButton variant="ghost" @click="addOpen = false">Cancelar</UiButton>
-                <UiTooltip :text="addMode === 'promote' && !picked ? 'Busque e escolha o usuário que entra na equipe.' : null">
-                    <UiButton variant="primary" class="max-sm:w-full" :disabled="addMode === 'promote' && !picked" :loading="form.processing" @click="submitAdd">Adicionar à equipe</UiButton>
+                <UiTooltip :text="addMissing">
+                    <UiButton variant="primary" class="max-sm:w-full" :disabled="!!addMissing" :loading="form.processing" @click="submitAdd">Adicionar à equipe</UiButton>
                 </UiTooltip>
             </template>
         </UiDrawer>

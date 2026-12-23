@@ -42,7 +42,8 @@ class Presenter
             'sender_avatar_url' => $e->sender?->avatarUrl(),
             'folder_id' => $e->folder_id,
             'updated_at' => self::date($e->updated_at),
-            'expires_at' => self::date($e->expires_at),
+            // O fim do dia do prazo: o envelope enviado até 22/12/2026 guarda a hora do envio, e os apps o davam por vencido nela.
+            'expires_at' => self::date($e->deadline()),
             // A exclusão é definitiva (02/12/2026): o campo fica na API v1 só pela compatibilidade.
             'deleted' => false,
         ];
@@ -106,7 +107,7 @@ class Presenter
             'completed_at' => self::date($e->completed_at),
             'voided_at' => self::date($e->voided_at),
             'declined_at' => self::date($e->declined_at),
-            'expires_at' => self::date($e->expires_at),
+            'expires_at' => self::date($e->deadline()),
             'updated_at' => self::date($e->updated_at),
             'deleted_at' => null,
             'documents' => $e->documents->map(fn (Document $d) => self::document($d))->values(),
@@ -119,7 +120,7 @@ class Presenter
     public static function template(Envelope $e): array
     {
         return self::envelope($e) + [
-            'roles' => $e->recipients->map(fn (Recipient $r) => $r->role_name)->filter()->values()->all(),
+            'roles' => $e->recipients->map(fn (Recipient $r) => $r->roleLabel())->filter()->values()->all(),
             'uses' => $e->template_use_count,
             'last_used_at' => self::date($e->template_last_used_at),
         ];
@@ -132,7 +133,7 @@ class Presenter
             'id' => $e->id,
             'name' => $e->template_name ?: 'Modelo sem título',
             'description' => $e->template_description,
-            'roles' => $e->recipients->map(fn (Recipient $r) => $r->role_name ?: $r->name)->filter()->values()->all(),
+            'roles' => $e->recipients->map(fn (Recipient $r) => $r->roleLabel())->filter()->values()->all(),
             'documents' => $e->documents->count(),
             'uses' => $e->template_use_count,
             'sender' => $e->sender?->name,
@@ -161,7 +162,7 @@ class Presenter
                 'verified_at' => self::date($p->verified_at),
                 'attempts' => $p->attempts,
                 'last_attempt_at' => self::date($p->last_attempt_at),
-                'next_attempt_at' => self::date($p->next_attempt_at),
+                'next_attempt_at' => $p->status === 'pending' ? self::date($p->next_attempt_at) : null,
                 'last_error' => $p->status === 'issued' ? null : $p->last_error,
                 'sha256' => $p->sha256,
                 'serial' => $p->kind === 'timestamp' ? $p->meta('serial') : $p->meta('serial_hex'),
@@ -187,6 +188,8 @@ class Presenter
             'pages' => $d->pages,
             'page_sizes' => $d->page_sizes,
             'size' => $d->size,
+            'restricted' => (bool) $d->restricted,
+            'digitally_signed' => (bool) $d->digitally_signed,
             'url' => $url ?? route('documents.show', [$d->envelope_id, $d->id]),
         ];
     }
@@ -263,13 +266,17 @@ class Presenter
 
     public static function audit(AuditEvent $a): array
     {
+        // Pelo link, quem agiu é o destinatário. Até 22/12/2026 o registro levava a sessão do ODSign aberta no navegador dele, que
+        // pode ser de outra conta.
+        $signer = $a->user_id && in_array($a->action, Trail::PARTICIPANT_ACTIONS, true) ? $a->recipient : null;
+
         return [
             'id' => $a->id,
             'action' => $a->action,
             'action_label' => AuditEvent::ACTION_LABELS[$a->action] ?? $a->action,
-            'description' => $a->description,
-            'actor_name' => $a->actor_name,
-            'actor_email' => $a->actor_email,
+            'description' => $a->action === 'downloaded' ? Trail::downloadName((string) $a->description) : $a->description,
+            'actor_name' => $signer ? $signer->name : $a->actor_name,
+            'actor_email' => $signer ? $signer->email : $a->actor_email,
             'source' => $a->source,
             'ip' => $a->ip,
             'envelope_status' => $a->envelope_status,

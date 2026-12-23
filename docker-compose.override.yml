@@ -35,8 +35,6 @@ services:
     stop_grace_period: 2m
   gotenberg:
     container_name: odsign-prod-gotenberg
-    ports: !override
-      - "127.0.0.1:3000:3000"
     restart: unless-stopped
   waf:
     container_name: odsign-prod-waf
@@ -46,10 +44,14 @@ services:
       BACKEND: http://app:8000
       RESOLVERS: 127.0.0.11
       RESOLVER_CONFIG: "valid=5s ipv6=off"
-      NGINX_WORKER_PROCESSES: "2"
+      # Um envelope com milhares de valores ocupa um processo por alguns segundos: com quatro, os outros pedidos seguem (+4 MB).
+      NGINX_WORKER_PROCESSES: "4"
       MODSEC_RULE_ENGINE: "On"
-      MODSEC_REQ_BODY_LIMIT: "30000000"
-      MODSEC_REQ_BODY_NOFILES_LIMIT: "30000000"
+      # 30 MB, como o nginx (client_max_body_size) e o PHP (post_max_size): quem passa recebe o 413 deles, e não um 403 daqui.
+      MODSEC_REQ_BODY_LIMIT: "31457280"
+      MODSEC_REQ_BODY_NOFILES_LIMIT: "31457280"
+      # Valores por pedido, como o max_input_vars do PHP: um envelope cheio (50 pessoas e 500 campos) passa do padrão (1.000).
+      MODSEC_ARGUMENTS_LIMIT: "10000"
       MODSEC_RESP_BODY_ACCESS: "Off"
       MODSEC_AUDIT_ENGINE: "Off"
       ALLOWED_METHODS: "GET HEAD POST PUT PATCH DELETE OPTIONS"
@@ -99,6 +101,8 @@ services:
     restart: unless-stopped
   queue:
     container_name: odsign-prod-queue
+  queue-fast:
+    container_name: odsign-prod-queue-fast
   scheduler:
     container_name: odsign-prod-scheduler
   waha:

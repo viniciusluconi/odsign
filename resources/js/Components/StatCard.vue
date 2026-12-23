@@ -19,6 +19,7 @@ const props = withDefaults(
     { tone: undefined, detail: null, href: undefined },
 );
 
+const shown = computed(() => (typeof props.value === 'number' ? props.value.toLocaleString('pt-BR') : props.value));
 const toneClass = computed(() => (props.tone ? { warning: 'text-warning-600', danger: 'text-danger-600' }[props.tone] : undefined));
 // Valor em palavras ("Não conectado", "nunca", "Mail API"): no título 24/32, para caber numa linha como no Firebase; números
 // e valores curtos seguem no display.
@@ -27,7 +28,7 @@ const wordy = computed(() => typeof props.value === 'string' && /\p{L}{3,}/u.tes
 
 <template>
     <UiMetricCard :label="label" :href="href" :icon="tone ? CircleAlert : undefined">
-        <p class="ods-metric-value break-words" :class="[toneClass, { 'ods-metric-value--text': wordy }]">{{ value }}</p>
+        <p class="ods-metric-value break-words" :class="[toneClass, { 'ods-metric-value--text': wordy }]">{{ shown }}</p>
         <p v-if="detail" class="mt-1 text-xs leading-4 text-on-surface-variant">{{ detail }}</p>
     </UiMetricCard>
 </template>

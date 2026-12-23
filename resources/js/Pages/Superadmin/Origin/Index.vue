@@ -14,6 +14,7 @@ import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import { formatDate, formatDateTime, money } from '@/lib/format';
 
 /**
@@ -51,7 +52,6 @@ const props = defineProps<{
     conversions: { click_ids: boolean; destinations: { key: string; enabled: boolean; counts: Record<string, number> }[] };
 }>();
 
-// Identificadores de clique e Google Ads: ligar só depois de publicada a Política de privacidade 2.12.
 const DESTINATION: Record<string, string> = { google: 'Google Ads' };
 const countsLabel = (c: Record<string, number>) =>
     [
@@ -173,12 +173,12 @@ function saveSpend() {
                 <template #footer><UiButton type="submit" form="spend-form" variant="primary" :loading="spendForm.processing">Salvar gasto</UiButton></template>
             </UiCard>
 
-            <UiCard title="Identificadores de clique e Google Ads" description="Desligado até publicar a Política de privacidade 2.12 (docs/legal/privacidade-2.12.md).">
+            <UiCard title="Identificadores de clique e Google Ads" description="Ligam o cadastro ao anúncio de onde ele veio, como diz a Política de privacidade. Quem se opõe em Meu perfil não vai ao Google Ads.">
                 <UiSwitch
                     :model-value="conversions.click_ids"
                     :disabled="togglingIds"
                     label="Guardar os identificadores de clique"
-                    description="gclid, gbraid e wbraid (Google), fbclid (Meta) e msclkid (Microsoft) na origem dos cadastros. Desligado, eles seguem no endereço, mas não são guardados."
+                    description="Na origem dos cadastros, o gclid do Google Ads e, nos outros anúncios, só o nome da plataforma. Desligado, nada do clique é guardado."
                     @update:model-value="toggleClickIds"
                 />
                 <ul class="mt-5 space-y-3 text-sm">
@@ -194,7 +194,7 @@ function saveSpend() {
             </UiCard>
 
             <UiCard title="Cadastros não concluídos" description="Dos últimos 7 dias (depois disso, os dados do cadastro são apagados)." :padded="!unfinished.length">
-                <div v-if="unfinished.length" class="relative overflow-x-auto">
+                <UiTableScroll v-if="unfinished.length" label="Cadastros não concluídos">
                     <table class="ods-table">
                         <thead><tr><th class="w-full max-w-0">Quem</th><th class="hidden sm:table-cell">Parou em</th><th class="hidden md:table-cell">Quando</th></tr></thead>
                         <tbody>
@@ -210,7 +210,7 @@ function saveSpend() {
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </UiTableScroll>
                 <p v-else class="text-sm text-on-surface-variant">Nenhum cadastro parado nos últimos 7 dias.</p>
             </UiCard>
         </div>

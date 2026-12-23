@@ -46,8 +46,59 @@ class SystemInfo
             'cache' => $cache + ['driver' => config('cache.default')],
             'redis' => $redis,
             'storage' => $storage + ['disk' => app(DocumentStorage::class)->diskName()],
-            'queue' => ['ok' => true, 'driver' => config('queue.default'), 'pending' => $this->safe(fn () => DB::table('jobs')->count()), 'failed' => $this->safe(fn () => DB::table('failed_jobs')->count())],
+            'queue' => $this->queue() + ['driver' => config('queue.default'), 'pending' => $this->safe(fn () => DB::table('jobs')->count()), 'failed' => $this->safe(fn () => DB::table('failed_jobs')->count())],
+            'scheduler' => $this->scheduler(),
         ];
+    }
+
+    /** Minutos que um trabalho pronto pode esperar na fila, e que o agendador pode ficar sem rodar, antes de virar problema. */
+    public const QUEUE_LATE = 10;
+
+    public const SCHEDULER_LATE = 5;
+
+    /** Chave do cache com a hora da última volta do agendador (bootstrap/app.php, a cada minuto). */
+    public const SCHEDULER_SEEN = 'system:scheduler';
+
+    /**
+     * A fila anda? O trabalho pronto há mais tempo diz, em qualquer uma das filas (App\Support\Queues): convites, avisos e
+     * conclusões esperam na default, as provas e os lotes na slow e os webhooks na webhooks. O que um processo pegou e abandonou
+     * (morto no meio) volta a estar pronto no fim da reserva, e também conta.
+     *
+     * @return array{ok: bool|null, error: string|null}
+     */
+    public function queue(): array
+    {
+        $connection = (array) config('queue.connections.'.config('queue.default'));
+        if (($connection['driver'] ?? null) !== 'database') {
+            return ['ok' => true, 'error' => null];
+        }
+        $now = now()->getTimestamp();
+        $reserve = (int) ($connection['retry_after'] ?? 90);
+        try {
+            $oldest = DB::table('jobs')->where('available_at', '<=', $now)->where(fn ($q) => $q->whereNull('reserved_at')->orWhere('reserved_at', '<=', $now - $reserve))
+                ->selectRaw("queue, case when reserved_at is null then available_at else reserved_at + {$reserve} end as ready_at")->orderBy('ready_at')->first();
+        } catch (\Throwable) {
+            return ['ok' => false, 'error' => 'O banco não respondeu.'];
+        }
+        $late = $oldest ? intdiv($now - (int) $oldest->ready_at, 60) : 0;
+
+        return $late >= self::QUEUE_LATE
+            ? ['ok' => false, 'error' => "Parada ou atrasada: há trabalho esperando há {$late} min na fila {$oldest->queue}."]
+            : ['ok' => true, 'error' => null];
+    }
+
+    /** O agendador roda? Sem ele não saem lembretes, prazos, expirações nem as limpezas. @return array{ok: bool|null, error: string|null} */
+    public function scheduler(): array
+    {
+        $seen = (int) $this->safe(fn () => Cache::get(self::SCHEDULER_SEEN));
+        if (! $seen) {
+            return ['ok' => null, 'error' => 'Ainda sem registro.'];
+        }
+        $late = intdiv(max(0, now()->getTimestamp() - $seen), 60);
+
+        return $late >= self::SCHEDULER_LATE
+            ? ['ok' => false, 'error' => "Parado: a última volta foi há {$late} min."]
+            : ['ok' => true, 'error' => null];
     }
 
     public function details(): array
@@ -347,26 +398,32 @@ class SystemInfo
      */
     public function recentErrors(int $limit = 15): array
     {
-        $file = storage_path('logs/laravel.log');
-        if (! is_file($file)) {
-            return [];
-        }
-        $size = filesize($file);
-        $fh = fopen($file, 'r');
-        fseek($fh, max(0, $size - 200_000));
-        $chunk = stream_get_contents($fh);
-        fclose($fh);
         $env = preg_quote(app()->environment(), '/');
-        preg_match_all('/^\[(\d{4}-\d{2}-\d{2}[^\]]*)\]\s+'.$env.'\.(ERROR|CRITICAL|ALERT|EMERGENCY):\s+(.{0,300})/m', $chunk, $m, PREG_SET_ORDER);
+        $errors = collect();
+        foreach (self::logFiles() as $file) {
+            $fh = fopen($file, 'r');
+            fseek($fh, max(0, filesize($file) - 200_000));
+            preg_match_all('/^\[(\d{4}-\d{2}-\d{2}[^\]]*)\]\s+'.$env.'\.(ERROR|CRITICAL|ALERT|EMERGENCY):\s+(.{0,300})/m', (string) stream_get_contents($fh), $m, PREG_SET_ORDER);
+            fclose($fh);
+            $errors = $errors->concat(array_reverse($m));
+            if ($errors->count() >= $limit) {
+                break;
+            }
+        }
 
-        return collect($m)->reverse()->take($limit)->map(fn ($x) => ['at' => $this->logTime($x[1]), 'level' => $x[2], 'message' => $x[3]])->values()->all();
+        return $errors->take($limit)->map(fn ($x) => ['at' => $this->logTime($x[1]), 'level' => $x[2], 'message' => $x[3]])->values()->all();
+    }
+
+    /** @return list<string> o log da aplicação, um arquivo só (single) ou um por dia (daily), do mais novo para o mais antigo */
+    protected static function logFiles(): array
+    {
+        return collect(glob(storage_path('logs/laravel*.log')) ?: [])->sortByDesc(fn (string $f) => [filemtime($f), $f])->values()->all();
     }
 
     /** Esvazia o log da aplicação (fonte de "Últimos erros"). */
     public function clearErrors(): void
     {
-        $file = storage_path('logs/laravel.log');
-        if (is_file($file)) {
+        foreach (self::logFiles() as $file) {
             file_put_contents($file, '');
         }
     }

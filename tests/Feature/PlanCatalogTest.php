@@ -29,32 +29,33 @@ class PlanCatalogTest extends TestCase
         $this->assertSame(0, Plan::whereIn('name', ['Rubrica', 'Firma', 'Selo', 'Chancela'])->count());
         $this->assertSame(0, Plan::where('cycle', 'yearly')->count(), 'os anuais de lançamento saíram de venda');
 
-        // Mais envelopes a cada degrau, com o preço por envelope caindo (R$ 0,58, 0,46, 0,37 e 0,35).
+        // Os preços e os limites à venda em 23/12/2026 (docs/pendencias.md, Planos).
         $plans = Plan::whereIn('name', $names)->orderBy('sort_order')->get()->keyBy('name');
-        $this->assertSame([5, 50, 150, 400, 1000], $plans->pluck('max_envelopes_month')->values()->all());
-        $this->assertSame([0.0, 29.0, 69.0, 149.0, 349.0], $plans->map(fn (Plan $p) => $p->effectivePrice())->values()->all());
+        $this->assertSame([5, 20, 60, 120, 300], $plans->pluck('max_envelopes_month')->values()->all());
+        $this->assertSame([0.0, 19.99, 49.99, 119.0, 190.0], $plans->map(fn (Plan $p) => $p->effectivePrice())->values()->all());
         $this->assertSame([null], $plans->pluck('max_users')->unique()->values()->all());
-        // O gratuito só envia por e-mail (30/11/2026): WhatsApp 0 nele e ilimitado nos pagos.
-        $this->assertSame([0, null, null, null, null], $plans->pluck('max_whatsapp_month')->values()->all());
-        $this->assertSame([0], $plans->pluck('max_sms_month')->unique()->values()->all());
+        // Teto no gratuito, para o custo de quem não paga: 30 WhatsApp e 30 SMS por mês; ilimitados nos pagos.
+        foreach (['max_whatsapp_month', 'max_sms_month'] as $limit) {
+            $this->assertSame([30, null, null, null, null], $plans->pluck($limit)->values()->all(), $limit);
+        }
 
         $team = $plans['Team'];
-        $this->assertSame(['34.52', 16, 'monthly', null, 50, null, 0], [$team->price, $team->discount_pct, $team->cycle, $team->max_users, $team->max_envelopes_month, $team->max_whatsapp_month, $team->max_sms_month]);
-        $this->assertSame(['Suporte com Agente IA'], $team->benefits);
+        $this->assertSame(['23.80', 16, 'monthly', null, 20, null, null], [$team->price, $team->discount_pct, $team->cycle, $team->max_users, $team->max_envelopes_month, $team->max_whatsapp_month, $team->max_sms_month]);
+        $this->assertSame([null], $plans->pluck('benefits')->unique()->values()->all(), 'sem o suporte com agente de IA, que está desligado');
         $this->assertSame('Recomendado', $plans['Business']->badge);
-        $this->assertSame(['415.48', 16, 0, 'Contratar', true], [$plans['Enterprise']->price, $plans['Enterprise']->discount_pct, $plans['Enterprise']->trial_days, $plans['Enterprise']->cta_label, $plans['Enterprise']->selfServiceAvailable()]);
+        $this->assertSame(['226.19', 16, 0, 'Contratar', true], [$plans['Enterprise']->price, $plans['Enterprise']->discount_pct, $plans['Enterprise']->trial_days, $plans['Enterprise']->cta_label, $plans['Enterprise']->selfServiceAvailable()]);
         $this->assertSame(365, $plans['Starter']->freeDays());
 
         // Lembretes, Word → PDF, pastas e documentos pedidos em todos; o resto sobe um degrau de cada vez.
         $fm = app(FeatureManager::class);
         $on = fn (string $key) => $plans->map(fn (Plan $p) => (bool) ($fm->forPlan($p->id)[$key] ?? false))->values()->all();
-        foreach (['reminders', 'docx_conversion', 'folders', 'signer_attachments'] as $key) {
+        foreach (['reminders', 'docx_conversion', 'folders', 'signer_attachments', 'bulk_actions'] as $key) {
             $this->assertSame([true, true, true, true, true], $on($key), $key);
         }
         foreach (['templates', 'access_code', 'auth_document', 'auth_selfie'] as $key) {
             $this->assertSame([false, true, true, true, true], $on($key), $key);
         }
-        foreach (['bulk_send', 'reports', 'bulk_actions'] as $key) {
+        foreach (['bulk_send', 'reports'] as $key) {
             $this->assertSame([false, false, true, true, true], $on($key), $key);
         }
         $this->assertSame([false, false, false, true, true], $on('webhooks'));
@@ -72,23 +73,33 @@ class PlanCatalogTest extends TestCase
         $offers = collect($catalog['offers'])->keyBy('name');
 
         $this->assertSame(['Starter', 'Team', 'Business', 'Corporate', 'Enterprise'], $offers->keys()->all());
-        $this->assertSame([[], ['Modelos reutilizáveis', 'Código de acesso para o signatário', 'Documento pessoal pela câmera', 'Selfie com documento'], ['Relatórios', 'Ações em lote', 'Envio em massa por planilha'], ['Webhooks de saída'], []],
+        $this->assertSame([[], ['Modelos reutilizáveis', 'Código de acesso para o signatário', 'Documento pessoal pela câmera', 'Selfie com documento'], ['Relatórios', 'Envio em massa por planilha'], ['Webhooks de saída'], []],
             $offers->pluck('extras')->values()->all());
-        $this->assertSame(['Corporate', ['Volume sob medida acima de 1.000 envelopes'], 349.0, true], [$offers['Enterprise']['previous'], $offers['Enterprise']['benefits'], $offers['Enterprise']['monthly']['price'], $offers['Enterprise']['purchasable']]);
+        $this->assertSame(['Corporate', [], 190.0, true], [$offers['Enterprise']['previous'], $offers['Enterprise']['benefits'], $offers['Enterprise']['monthly']['price'], $offers['Enterprise']['purchasable']]);
         $this->assertSame(365, $offers['Starter']['free_days']);
 
-        $this->assertSame(['5', '50', '150', '400', '1.000'], $catalog['comparison']['Uso'][0]['values']);
-        // O gratuito sem WhatsApp (30/11/2026): sai o destaque "WhatsApp ilimitado" e entra a linha do comparativo.
+        $this->assertSame(['5', '20', '60', '120', '300'], $catalog['comparison']['Uso'][0]['values']);
+        // O gratuito com teto no WhatsApp: sai o destaque "WhatsApp ilimitado" e entra a linha do comparativo.
         $this->assertSame(['users' => true, 'whatsapp' => false], array_intersect_key($catalog['unlimited'], ['users' => 1, 'whatsapp' => 1]));
         $whatsapp = collect($catalog['comparison']['Uso'])->firstWhere('limit', 'whatsapp');
-        $this->assertSame([false, 'Ilimitado', 'Ilimitado', 'Ilimitado', 'Ilimitado'], $whatsapp['values']);
+        $this->assertSame(['30', 'Ilimitado', 'Ilimitado', 'Ilimitado', 'Ilimitado'], $whatsapp['values']);
         $included = collect($catalog['included']['groups'])->flatten(1)->pluck('label')->all();
-        foreach (['Lembretes automáticos e validade', 'Conversão de Word (DOCX) em PDF', 'Pastas', 'Documentos pedidos a quem assina'] as $label) {
+        foreach (['Lembretes automáticos e validade', 'Conversão de Word (DOCX) em PDF', 'Pastas', 'Documentos pedidos a quem assina', 'Ações em lote'] as $label) {
             $this->assertContains($label, $included);
         }
         $this->assertNotContains('Modelos reutilizáveis', $included);
         $this->assertNotContains('Documento pessoal pela câmera', $included);
         $this->assertNotContains('Selfie com documento', $included);
+    }
+
+    public function test_an_installation_in_use_keeps_its_plans(): void
+    {
+        $team = Plan::where('name', 'Team')->firstOrFail();
+        $team->update(['price' => 39.9, 'max_envelopes_month' => 77, 'benefits' => ['Meu destaque']]);
+        Account::factory()->create(['plan_id' => $team->id]);
+        $before = Plan::query()->orderBy('id')->get()->toArray();
+        (require database_path('migrations/2026_12_24_100006_current_catalog_for_new_installs.php'))->up();
+        $this->assertSame($before, Plan::query()->orderBy('id')->get()->toArray(), 'os planos em uso mudam só em Superadmin › Planos');
     }
 
     public function test_seeder_renames_legacy_plans_never_changes_values_and_never_touches_interno(): void
@@ -106,7 +117,7 @@ class PlanCatalogTest extends TestCase
         $this->assertSame(['Team', '39.90'], [$legacy->fresh()->name, $legacy->fresh()->price], 'renomeia e mantém o preço ajustado');
         $this->assertSame('Essencial', $older->fresh()->name, 'o nome atual já existe: o antigo fica como está');
         $this->assertSame(['Business', 'Corporate', 'Enterprise', 'Essencial', 'Interno', 'Starter', 'Team'], Plan::orderBy('name')->pluck('name')->all());
-        $this->assertSame([1000, ['Volume sob medida acima de 1.000 envelopes']], [Plan::where('name', 'Enterprise')->value('max_envelopes_month'), Plan::where('name', 'Enterprise')->first()->benefits]);
+        $this->assertSame([300, null], [Plan::where('name', 'Enterprise')->value('max_envelopes_month'), Plan::where('name', 'Enterprise')->first()->benefits]);
         $this->assertSame($before, $interno->fresh()->toArray());
         $this->assertSame(1, FeatureOverride::where(['scope' => 'plan', 'scope_id' => $interno->id])->count());
     }

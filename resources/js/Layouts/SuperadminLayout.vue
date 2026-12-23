@@ -14,7 +14,7 @@ import WorkspaceLayout from './WorkspaceLayout.vue';
 defineProps<{ title: string; description?: string; back?: { href: string; label: string; action?: () => void } }>();
 const page = usePage();
 const { has } = useFeature();
-// Início do Superadmin (logotipos): o Dashboard com o módulo Sistema; sem ele, o painel Hoje (fora do menu).
+// Início do Superadmin (logotipos): o Painel com o módulo Sistema; sem ele, a página Hoje (fora do menu).
 const home = computed(() => route(has('superadmin.system') ? 'superadmin.system.dashboard' : 'superadmin.dashboard'));
 interface NavItem { label: string; route: string; prefix: string | string[]; icon: unknown; show?: boolean }
 // Lista única, sem divisórias nem títulos, na ordem e com os nomes do Superadmin do Orvya (03/12/2026): Painel, Contas e

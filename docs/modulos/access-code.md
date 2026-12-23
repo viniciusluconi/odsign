@@ -17,11 +17,11 @@ comprovante ("... com código de acesso").
 | `GET /assinar/{token}` → `SigningController::show` | `needsCode`: com código pendente não manda documentos, campos nem as imagens da assinatura/rubrica; não marca como visualizado. |
 | `POST /assinar/{token}/codigo` → `SigningController::accessCode` | Valida (`required|string|max:50`), bloqueio por destinatário, `SigningService::checkAccessCode` e `unlockAccessCode`. |
 | `SigningService::needsAccessCode` / `locked` / `assertCanAct` / `assertUnlocked` | Barreira única usada por tela, `signing.document`, `signing.download`, aceite do termo (`signing.consent` e o aceite da adoção), campos, adoção, conclusão, recusa e envio de código por WhatsApp/SMS. |
-| `Signing/Show.vue` | Tela **Código de acesso** (campo **Código**, botão **Validar**). |
+| `Signing/Show.vue` | Tela **Código de acesso** (campo **Código**, botão **Validar**). O campo não muda o que a pessoa digita, aqui e em Preparar: sem maiúscula automática, correção nem dicionário do teclado do celular (22/12/2026). |
 | `Recipient::methodLabel`, `resources/views/pdf/certificate.blade.php` | "com código de acesso" no método e data/hora de "Código de acesso confirmado" na trilha de aceite. |
 | `AuditEvent::ACTION_LABELS` | `access_code_failed` (Falha no código de acesso), `access_code_verified` (Código de acesso confirmado). |
 | `Presenter::recipient` | Só `has_access_code` (o hash é `$hidden` no modelo e nunca vai para a tela/API). |
-| Catálogo | `FeatureManager::CATALOG`, `PlanCatalogSeeder` (desligado no Rubrica), `config/site.php` (comparativo do site). |
+| Catálogo | `FeatureManager::CATALOG`, `PlanCatalogSeeder` (desligado no Starter), `config/plans.php` (comparativo do site). |
 
 ## Regras importantes
 

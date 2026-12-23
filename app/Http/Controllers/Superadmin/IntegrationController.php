@@ -36,6 +36,7 @@ use App\Services\WhatsApp\MetaClient;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Cnpj;
+use App\Support\Dates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -80,7 +81,7 @@ class IntegrationController extends Controller
         'apple' => ['team_id', 'key_id', 'private_key'],
         // Conversões offline do Google Ads (docs/modulos/medicao-e-atribuicao.md): o Google lê o arquivo de importação
         // (usuário odsign e a senha gerada aqui), com o nome de cada conversão como foi criada lá.
-        // Envio com IA (11/12/2026, docs/integracoes/anthropic.md): a chave da API da Anthropic e o modelo que lê os
+        // Preencher com IA (11/12/2026, docs/integracoes/anthropic.md): a chave da API da Anthropic e o modelo que lê os
         // documentos (vazio = config('ai.default_model'), o Haiku). Desligada por padrão.
         'anthropic' => ['api_key', 'model'],
         'google_ads' => ['feed_password', 'name_cadastro', 'name_ativacao', 'name_teste_iniciado', 'name_checkout_iniciado', 'name_pagamento_1', 'name_renovacao'],
@@ -104,7 +105,7 @@ class IntegrationController extends Controller
     {
         $i = Integration::where('type', $type)->first();
         $creds = $i?->credentials ?? [];
-        $masked = collect(self::FIELDS[$type])->mapWithKeys(fn ($f) => [$f => in_array($f, self::SECRETS, true) && ! empty($creds[$f]) ? '••••'.substr((string) $creds[$f], -4) : ($creds[$f] ?? null)])->all();
+        $masked = collect(self::FIELDS[$type])->mapWithKeys(fn ($f) => [$f => in_array($f, self::SECRETS, true) ? Integration::mask($creds[$f] ?? null) : ($creds[$f] ?? null)])->all();
 
         return [
             'type' => $type, 'active' => (bool) $i?->active, 'credentials' => $masked,
@@ -143,10 +144,10 @@ class IntegrationController extends Controller
             })(),
             'envFallback' => self::envFallback(),
             'tab' => $request->input('tab', 'overview'),
-            // Envio com IA: leituras e custo estimado do mês (sem nada dos documentos) e o modelo padrão.
+            // Preencher com IA: leituras e custo estimado do mês (sem nada dos documentos) e o modelo padrão.
             'ai' => fn () => [
                 'default_model' => config('ai.default_model'),
-                'month' => AiReading::where('created_at', '>=', now()->startOfMonth())
+                'month' => AiReading::where('created_at', '>=', Dates::monthStart())
                     ->selectRaw("count(*) as readings, sum(case when status = 'failed' then 1 else 0 end) as failed, coalesce(sum(cost_usd), 0) as cost_usd, coalesce(avg(duration_ms), 0) as avg_ms")
                     ->first()?->only(['readings', 'failed', 'cost_usd', 'avg_ms']),
             ],
@@ -294,8 +295,8 @@ class IntegrationController extends Controller
                 continue;
             }
             $v = $request->input("credentials.{$f}");
-            if (in_array($f, self::SECRETS, true) && (is_string($v) && str_starts_with($v, '••••'))) {
-                continue; // valor mascarado: manter o atual
+            if (in_array($f, self::SECRETS, true) && Integration::untouched("credentials.{$f}", $v, $current[$f] ?? null)) {
+                continue;
             }
             $current[$f] = in_array($f, self::COMPACT, true) && is_string($v) ? preg_replace('/\s+/u', '', $v) : $v;
         }
@@ -358,7 +359,7 @@ class IntegrationController extends Controller
                 return back()->with('error', 'Envie e valide o certificado de selo (.pfx/.p12) antes de ativar o selo.');
             }
         }
-        $i->credentials = $current;
+        $i->replaceCredentials($current);
         $i->active = $request->boolean('active', $i->active ?? false);
         $i->save();
         app(IntegrationConfigurator::class)->apply();
@@ -492,6 +493,7 @@ class IntegrationController extends Controller
                         config(['mail.from.name' => $fromName]);
                     }
                     Mail::purge(config('mail.default'));
+                    Mail::purge('smtp'); // a reserva da Hostinger
                     $to = $request->input('to') ?: $request->user()->email;
                     // Mesmo layout dos avisos (logotipo, remetente), na hora; erro sem as credenciais.
                     app(Notifier::class)->connectionTest($to);

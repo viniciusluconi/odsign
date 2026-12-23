@@ -1,7 +1,8 @@
 /**
  * Rótulos legíveis do activity_log, compartilhados entre a linha do tempo e o Log de atividades. A frase da tela é
  * "{quem} {rótulo} {alvo} {descrição}". Todo código novo de ActivityLog::record precisa de rótulo aqui (o
- * ActivityLabelsTest varre app/ e falha sem ele) e de um grupo das pílulas do Log (DashboardController::ACTIVITY_TYPES).
+ * ActivityLabelsTest varre app/ e falha sem ele) e de um grupo das pílulas do Log (DashboardController::ACTIVITY_TYPES), e
+ * todo modelo com LogsActivity, de um nome em TARGET_LABELS.
  */
 export const ACTION_LABELS: Record<string, string> = {
     created: 'criou',
@@ -9,6 +10,7 @@ export const ACTION_LABELS: Record<string, string> = {
     deleted: 'excluiu',
     restored: 'restaurou',
     impersonate_start: 'acessou como',
+    envelope_downloaded: 'baixou o',
     impersonate_stop: 'encerrou o acesso como',
     impersonate_expired: 'teve encerrado depois de 60 minutos o acesso como',
     permissions_updated: 'alterou permissões de',
@@ -22,6 +24,8 @@ export const ACTION_LABELS: Record<string, string> = {
     two_factor_disabled: 'desativou a verificação em duas etapas de',
     two_factor_codes: 'gerou novos códigos de recuperação de',
     two_factor_recovery_used: 'entrou com um código de recuperação:',
+    user_moved: 'mudou de conta o',
+    sessions_ended: 'encerrou as sessões do',
     user_invited: 'enviou o convite para o',
     password_link_sent: 'enviou o link para criar nova senha ao',
     support_identity: 'confirmou a identidade no chat do atendimento:',
@@ -37,6 +41,9 @@ export const ACTION_LABELS: Record<string, string> = {
     ai_requested: 'pediu a leitura pela IA do',
     ai_suggested: 'recebeu da IA os destinatários sugeridos para o',
     feature_override: 'ajustou funcionalidades de',
+    setting_changed: 'alterou os ajustes:',
+    channel_resumed: 'retomou os envios de',
+    channel_disconnected: 'desconectou o número do',
     host_hostname: 'alterou o nome do host da VPS para',
     host_dns: 'alterou o DNS da VPS para',
     signup: 'criou a conta pelo cadastro público',
@@ -47,8 +54,9 @@ export const ACTION_LABELS: Record<string, string> = {
     // Cobrança, planos e período grátis (a descrição traz o plano e as datas).
     checkout_started: 'iniciou a contratação online na',
     checkout_uncertain: 'ficou aguardando a conferência do Asaas na contratação da',
+    checkout_expired: 'cancelou o pedido de plano não pago da',
     checkout_paid: 'ativou o plano pago na',
-    checkout_paid_after_cancel: 'recebeu o pagamento de um pedido já cancelado na',
+    checkout_paid_after_cancel: 'recebeu um pagamento para conferir na',
     plan_canceled: 'cancelou o plano da',
     // Indique e ganhe (a descrição traz quem indicou e a mensalidade grátis).
     referral_signup: 'registrou o cadastro pela indicação na',
@@ -58,12 +66,17 @@ export const ACTION_LABELS: Record<string, string> = {
     referral_reward_applied: 'aplicou o mês grátis da indicação na',
     plan_resumed: 'desfez o cancelamento do plano da',
     plan_ended: 'encerrou o plano cancelado da',
+    plan_change_scheduled: 'marcou um plano menor para a',
+    plan_change_undone: 'desistiu do plano menor na',
+    plan_change_applied: 'começou o plano menor da',
+    payment_method_changed: 'trocou a forma de pagamento da',
+    plan_refunded: 'encerrou pelo estorno o plano da',
     trial_started: 'começou o teste grátis na',
     trial_ended: 'encerrou o teste grátis da',
     trial_extended: 'estendeu o teste grátis da',
     free_ended: 'encerrou os dias grátis da',
     free_extended: 'estendeu os dias grátis da',
-    suspended_overdue: 'suspendeu por inadimplência a',
+    suspended_overdue: 'parou por inadimplência os envios da',
     reactivated_paid: 'reativou depois do pagamento a',
     reactivated_plan: 'reativou com um plano a',
     account_deletion_requested: 'pediu pelo app a exclusão da conta:',
@@ -119,7 +132,17 @@ export const TARGET_LABELS: Record<string, string> = {
     AppRelease: 'versão',
     EnvelopeProof: 'prova do envelope',
     FeatureOverride: 'ajuste de funcionalidade',
+    Partner: 'parceiro',
+    WhatsappAction: 'mensagem do WhatsApp',
+    WhatsappTemplate: 'modelo do WhatsApp',
+    SmsAction: 'mensagem de SMS',
 };
+
+/** O alvo antes da descrição ("conta Empresa X"), menos quando ela já começa por ele ("Cobrança #12"). */
+export function targetWord(type?: string | null, description?: string | null): string {
+    const word = type ? (TARGET_LABELS[type] ?? type) : '';
+    return description?.toLowerCase().startsWith(word.toLowerCase()) ? '' : word;
+}
 
 export type ActionTone = 'success' | 'danger' | 'warning' | 'info' | 'neutral';
 
@@ -127,7 +150,7 @@ export function actionTone(action: string): ActionTone {
     if (action === 'deleted' || action === 'suspended_overdue' || action === 'checkout_paid_after_cancel' || action === 'seal_certificate_removed') return 'danger';
     if (action.startsWith('impersonate')) return 'warning';
     if (['created', 'restored', 'signup', 'oauth_connected', 'checkout_paid', 'reactivated_paid', 'reactivated_plan', 'trial_started'].includes(action)) return 'success';
-    if (['oauth_disconnected', 'plan_canceled', 'checkout_uncertain', 'free_ended', 'trial_ended', 'plan_ended', 'account_deletion_requested'].includes(action)) return 'warning';
+    if (['oauth_disconnected', 'plan_canceled', 'checkout_uncertain', 'free_ended', 'trial_ended', 'plan_ended', 'plan_refunded', 'account_deletion_requested'].includes(action)) return 'warning';
     if (action === 'login' || action === 'logout') return 'neutral';
     return 'info';
 }

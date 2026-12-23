@@ -4,7 +4,11 @@ O chat do ODSign fica na caixa **Site e app ODSign** do Libredesk deste servidor
 Orvya). Abre no site (`odsign.com.br`), na central de ajuda (`ajuda.odsign.com.br`) e no app (`app.odsign.com.br`). Quem
 responde primeiro é o **Assistente ODSign**, um agente de IA do Libredesk (modelo da Anthropic, o provedor de IA que o
 Libredesk já usa). Ele responde pela central de ajuda e resolve na conta da pessoa, com as ferramentas que o ODSign
-expõe. Quando não resolve, passa para a equipe **Suporte ODSign**. **Nasce desligado.**
+expõe. Quando não resolve, passa para a equipe **Suporte ODSign**.
+
+**Desligado por decisão do dono de 22/12/2026:** o chat, o assistente e a central de ajuda. O código fica, para poder religar:
+veja "Desligar e religar", no fim. No servidor, o chat ainda estava ligado nessa data, à espera do passo de desligar
+(`docs/pendencias.md`, item 1).
 
 ## Peças
 
@@ -54,8 +58,8 @@ cartão, a senha em si, link de assinatura, documentos, fotos e códigos. Esses 
 A Política de privacidade, o Acordo e os Termos 2.17 (publicados em 11/12/2026, `docs/legal/textos-2.17.md`) registram o
 **fim** do chat, do assistente virtual e da consulta da conta pelo assistente. O chat deste documento foi ligado no mesmo
 dia, depois da 2.17: até uma versão nova dos textos voltar a prevê-los (finalidade, a Anthropic como suboperadora no
-atendimento e o cookie do widget, `libredesk-*`), o chat fica em desacordo com os textos publicados. **Risco aceito pelo
-dono em 11/12/2026**: o chat fica no ar até a versão nova; não desligue por causa disso.
+atendimento e o cookie do widget, `libredesk-*`), o chat fica em desacordo com os textos publicados: risco aceito pelo
+dono em 11/12/2026 e encerrado com a decisão de 22/12/2026 de desligar.
 
 Os dados dos envelopes são Dados do Cliente, e o Acordo (7.2) pede 30 dias de aviso antes de um suboperador novo. O aviso
 de 08/12/2026 (textos 2.16) para o assistente foi encerrado pela 2.17. Por isso as quatro ferramentas de envelope ficam
@@ -69,6 +73,30 @@ php artisan support:atende --token-hash=<sha256> --url=https://atende.orvya.net 
 php artisan support:atende --envelopes-from=aaaa-mm-dd       # fim de um aviso novo de 30 dias; "nunca" fecha (hoje)
 php artisan support:atende --off                             # desliga o chat no app e as ferramentas na hora
 ```
+
+## Desligar e religar
+
+Desligado é a configuração, sem mudar código: `php artisan support:atende --off` (chat e assistente) e `DOCS_DOMAIN=` vazio no
+`.env` (central; é também o padrão de `config/site.php`), com `php artisan config:clear`, `php artisan optimize` e o reinício de
+`queue`, `queue-fast` e `scheduler`. O que cada ponto faz (`HelpCenterOffTest`):
+
+| Onde | Com o atendimento e a central desligados |
+|---|---|
+| Menu do perfil | sem Falar com o atendimento e sem Central de ajuda; no lugar, **Fale conosco**, do site |
+| Botão e script do chat | não carregam (numa aba já aberta, somem ao recarregar) |
+| `/api/atende/ferramentas` | 404 |
+| Configurações › API e automações | somem os quatro guias da central; a Referência da API e a de eventos continuam, porque são do site |
+| `/.well-known/oauth-authorization-server` | sem `service_documentation` |
+| Contrato da API | os guias apontam para `odsign.com.br/ajuda/api` |
+| Apps do iPhone e do Android | Central de ajuda abre o Fale conosco (o endereço vem do servidor) |
+| E-mails | não usam a central: os links do rodapé são os de Superadmin › Configurações gerais › E-mails |
+
+Fora deste repositório: o site tem o script do chat e links para a central, a URL de suporte da App Store é
+`https://odsign.com.br/contato` e o endereço `ajuda.` precisa responder com um redirecionamento, para os apps já instalados, os
+buscadores e os links antigos.
+
+Para religar: `support:atende --on`, `DOCS_DOMAIN=ajuda.odsign.com.br` e `php artisan api:spec`, depois de uma versão nova dos
+textos legais que preveja o chat e o assistente.
 
 Mudou o nome, a descrição ou os parâmetros de uma ferramenta? Rode de novo `python3 /opt/libredesk-deploy/scripts/odsign_atende.py`
 para o Libredesk ler as definições. As instruções do assistente ficam nesse script.

@@ -15,6 +15,7 @@ import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
+import { phoneFieldValue } from '@/lib/phone';
 
 /**
  * Meu perfil, em três cartões: Dados pessoais (com a foto), Celular e Medição de anúncios (salva na hora). A
@@ -35,9 +36,12 @@ const props = defineProps<{
 const page = usePage();
 
 const adTracking = useForm({ enabled: !!props.ads });
+/** Salva na hora; a escolha que não foi salva (sem internet) volta. */
 function saveAdTracking(enabled: boolean) {
+    const before = adTracking.enabled;
+    let saved = false;
     adTracking.enabled = enabled;
-    adTracking.put(route('settings.ad-tracking.update'), { preserveScroll: true, onError: () => (adTracking.enabled = !!props.ads) });
+    adTracking.put(route('settings.ad-tracking.update'), { preserveScroll: true, onSuccess: () => (saved = true), onFinish: () => saved || (adTracking.enabled = before) });
 }
 
 const form = useForm({ name: props.profile.name, timezone: props.profile.timezone });
@@ -108,7 +112,7 @@ function tzLabel(tz: string): string {
 const timezoneOptions = computed(() => props.timezones.map((t) => ({ value: t, label: tzLabel(t) })));
 
 // Sem WhatsApp da plataforma para enviar o código, o celular é editado direto (fica "não confirmado").
-const phoneForm = useForm({ phone: props.phone.number ?? '' });
+const phoneForm = useForm({ phone: phoneFieldValue(props.phone.number) });
 
 // Foto de perfil: enviada assim que escolhida; o servidor recorta em quadrado e devolve a URL nova em auth.user.
 const me = computed(() => page.props.auth.user);
@@ -164,7 +168,7 @@ function removePhoto() {
                             <UiInput id="profile-email" :model-value="profile.email" label="E-mail" type="email" readonly :help="impersonating ? 'O e-mail de login é da própria pessoa: não dá para alterar no “acessar como”.' : 'Também é o seu login.'" />
                             <UiButton v-if="!impersonating" size="sm" class="mt-2" @click="openEmail()">Alterar e-mail</UiButton>
                         </div>
-                        <UiSelect id="profile-timezone" v-model="form.timezone" label="Fuso horário" :options="timezoneOptions" :error="form.errors.timezone" />
+                        <UiSelect id="profile-timezone" v-model="form.timezone" label="Fuso horário" :options="timezoneOptions" help="Usado na trilha e na data dos documentos. As telas seguem o horário de Brasília." :error="form.errors.timezone" />
                         <div v-if="emailChange.pending" class="sm:col-span-2">
                             <UiAlert tone="info">
                                 Aguardando a confirmação de <b class="break-all">{{ emailChange.pending }}</b>: o e-mail de login muda quando você digitar o código enviado a ele.
