@@ -70,7 +70,7 @@ class PlanCancellationTest extends TestCase
         ]);
         Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 89.9, 'due_date' => '2026-11-13', 'status' => 'received', 'paid_at' => now()->subWeek(), 'asaas_payment_id' => 'pay_0', 'description' => 'Plano Team']);
         Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 89.9, 'due_date' => '2026-12-13', 'status' => 'pending', 'asaas_payment_id' => 'pay_1', 'description' => 'Plano Team']);
-        Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 150, 'due_date' => '2026-11-30', 'status' => 'pending', 'asaas_payment_id' => 'pay_9', 'description' => 'Treinamento']);
+        Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 150, 'due_date' => '2026-11-30', 'status' => 'pending', 'asaas_payment_id' => 'pay_9', 'asaas_reference' => 'pay:9', 'description' => 'Treinamento']);
 
         return [$admin, $s];
     }

@@ -216,7 +216,8 @@ class PlanController extends Controller
     {
         abort_if($plan->name === PlanCatalogSeeder::PROTECTED, 422, 'O plano Interno não pode ser excluído.');
         $accounts = $plan->accounts()->count();
-        if ($accounts || Subscription::where('plan_id', $plan->id)->whereIn('status', ['active', 'pending', 'overdue', 'trial'])->exists()) {
+        $live = Subscription::whereIn('status', ['active', 'pending', 'overdue', 'trial'])->where(fn ($q) => $q->where('plan_id', $plan->id)->orWhere('next_plan_id', $plan->id));
+        if ($accounts || $live->exists()) {
             return back()->with('error', $accounts
                 ? "O plano {$plan->name} está em {$accounts} conta(s): mude as contas de plano ou desative o plano."
                 : "O plano {$plan->name} tem assinaturas em vigor: desative o plano em vez de excluí-lo.");

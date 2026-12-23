@@ -283,6 +283,9 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/plano/cancelar-plano', [CheckoutController::class, 'cancelPlan'])->middleware('throttle:10,1')->name('plan.cancel-subscription');
             // Desfazer o cancelamento até o último dia: a renovação volta como antes.
             Route::post('/plano/desfazer-cancelamento', [CheckoutController::class, 'resumePlan'])->middleware('throttle:10,1')->name('plan.resume');
+            // Plano menor: começa no próximo vencimento, sem pagar agora, e dá para desistir até lá.
+            Route::post('/plano/mudar', [CheckoutController::class, 'change'])->middleware('throttle:10,1')->name('plan.change');
+            Route::post('/plano/mudar/desfazer', [CheckoutController::class, 'keep'])->middleware('throttle:10,1')->name('plan.keep');
             // Teste grátis do plano (Superadmin › Planos, dias de teste): sem cartão, um por conta.
             Route::post('/plano/teste', [CheckoutController::class, 'trial'])->middleware('throttle:10,1')->name('plan.trial');
             // Indique e ganhe: o link de indicação da conta e as recompensas (1 mês grátis para os dois lados).

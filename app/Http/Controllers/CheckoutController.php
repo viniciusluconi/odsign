@@ -19,6 +19,7 @@ use App\Services\Billing\Coupons;
 use App\Services\Billing\OrderPaidException;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanCatalog;
+use App\Services\Billing\PlanChange;
 use App\Services\Billing\PriceChangedException;
 use App\Services\Billing\Referrals;
 use App\Services\Billing\TrialService;
@@ -130,6 +131,9 @@ class CheckoutController extends Controller
         $cancelable = $cancellation->cancelable($account);
         $canceled = $current?->canceledButActive() ? $current : null;
 
+        $changes = app(PlanChange::class);
+        $changeable = $changes->current($account);
+
         return Inertia::render('Settings/Plan', [
             'account' => ['name' => $account->name, 'has_document' => TaxId::valid($account->document)],
             // Preço do plano atual: o que a assinatura em vigor cobra (com o desconto da época) ou o do plano hoje.
@@ -138,7 +142,7 @@ class CheckoutController extends Controller
                 'status' => $current->status,
                 'status_label' => Subscription::STATUS_LABELS[$current->status] ?? $current->status,
                 'value' => $current->effectiveValue(),
-                'next_due_date' => $current->next_due_date?->toDateString(),
+                'next_due_date' => $current->paidUntil(),
                 'courtesy' => $current->courtesy,
                 // Cupom da contratação: vale em todas as renovações enquanto plano e ciclo forem mantidos.
                 'coupon' => self::couponInfo($current),
@@ -165,6 +169,13 @@ class CheckoutController extends Controller
             ] : null,
             // Teste grátis em andamento (com os dias que faltam e para onde a conta volta sem assinar), encerrado sem
             // assinatura (envios pausados) e se a conta ainda pode começar um.
+            // Plano menor: começa no próximo vencimento, sem pagar agora (os planos e o preço de cada um), e a mudança já marcada.
+            'change' => $changeable ? [
+                'on' => $changeable->paidUntil(),
+                'plans' => (object) Plan::where('active', true)->get()->filter(fn (Plan $p) => PlanChange::smaller($changeable, $p))->mapWithKeys(fn (Plan $p) => [$p->id => $p->effectivePrice()])->all(),
+                'open' => $request->boolean('mudar') ? (int) $request->query('plano') : null,
+            ] : null,
+            'scheduled' => $changeable?->nextPlan ? ['plan_id' => $changeable->next_plan_id, 'plan' => $changeable->nextPlan->name, 'on' => $changeable->next_plan_on?->toDateString(), 'value' => round((float) $changeable->next_value - (float) $changeable->next_discount, 2)] : null,
             'trial' => $trial ? [
                 'plan_id' => $trial->plan_id,
                 'plan' => $trial->plan?->name,
@@ -273,6 +284,10 @@ class CheckoutController extends Controller
                 ? 'O plano '.$plan->name.' continua com você até '.Dates::date($current->ends_at?->toDateString()).', sem renovação. Para continuar com ele, desfaça o cancelamento em Plano e cobrança.'
                 : 'Sua conta já está neste plano.');
         }
+        // Plano menor: nada a pagar agora, é só confirmar em Plano e cobrança.
+        if (! $resuming && app(PlanChange::class)->available($account, $plan)) {
+            return redirect()->route('settings.plan', ['plano' => $plan->id, 'mudar' => 1]);
+        }
         // Pedido pendente do mesmo plano: a página abre direto no Pix/boleto/confirmação dele.
         $order = $resuming ? $this->orderState($pending) : null;
         $order = in_array($order['state'] ?? null, ['awaiting', 'processing', 'paid'], true) ? $order : null;
@@ -294,6 +309,8 @@ class CheckoutController extends Controller
             'renewals' => collect(['monthly', 'yearly'])->filter(fn ($cycle) => $offer[$cycle] ?? null)
                 ->mapWithKeys(fn ($cycle) => [$offer[$cycle]['plan_id'] => array_map(fn ($type) => BillingService::nextDue(BillingService::firstDue($type), $cycle), self::METHODS)]),
             'currentPlan' => $account->plan ? ['name' => $account->plan->name, 'free' => (float) $account->plan->price <= 0] : null,
+            // Dias já pagos do plano atual, que o novo não desconta: a página avisa antes de cobrar.
+            'paidUntil' => self::paidUntil($current),
             'order' => $order,
             'otherPending' => $pending && ! $resuming ? ['plan' => $pending->plan?->name, 'cycle' => $pending->plan?->cycle] : null,
             // No teste grátis: pagar encerra o teste e a assinatura começa no dia.
@@ -302,6 +319,45 @@ class CheckoutController extends Controller
             'couponCode' => self::couponParam($request),
             'supportUrl' => self::supportUrl(),
         ]);
+    }
+
+    /** Até quando vai o período já pago do plano atual, se ainda houver dias pela frente. */
+    protected static function paidUntil(?Subscription $current): ?string
+    {
+        if (! $current || ! in_array($current->status, ['active', 'overdue'], true) || $current->courtesy || $current->effectiveValue() <= 0) {
+            return null;
+        }
+        $until = $current->canceled_at ? $current->ends_at?->toDateString() : $current->paidUntil();
+
+        return $until && $until > Dates::today() ? $until : null;
+    }
+
+    /** POST /configuracoes/plano/mudar: marca o plano menor para o próximo vencimento (PlanChange), sem pagar agora. */
+    public function change(Request $request, PlanChange $changes): RedirectResponse
+    {
+        $data = $request->validate(['plan_id' => ['required', 'integer']], [], ['plan_id' => 'plano']);
+        $plan = Plan::find((int) $data['plan_id']);
+
+        return $this->changed(fn () => $plan ? $changes->schedule($request->user()->account, $plan) : throw new RuntimeException('Escolha um dos planos.'),
+            fn (Subscription $sub) => 'Mudança marcada: o plano '.$sub->nextPlan?->name.' começa em '.Dates::date($sub->next_plan_on?->toDateString()).'. Até lá, você continua com o '.$sub->plan?->name.'.');
+    }
+
+    /** POST /configuracoes/plano/mudar/desfazer */
+    public function keep(Request $request, PlanChange $changes): RedirectResponse
+    {
+        return $this->changed(fn () => $changes->undo($request->user()->account), fn (Subscription $sub) => 'Você continua no plano '.$sub->plan?->name.', como antes.');
+    }
+
+    /** @param  \Closure(): Subscription  $do */
+    protected function changed(\Closure $do, \Closure $message): RedirectResponse
+    {
+        try {
+            return redirect()->route('settings.plan')->with('success', $message($do()));
+        } catch (RuntimeException $e) {
+            return redirect()->route('settings.plan')->with('error', $e->getMessage());
+        } catch (LockTimeoutException) {
+            return redirect()->route('settings.plan')->with('error', 'Estamos atualizando o plano. Confira em instantes.');
+        }
     }
 
     /**

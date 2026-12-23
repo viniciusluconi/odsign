@@ -88,7 +88,7 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
   digitalmente e com os documentos concluídos antes das correções; por quanto tempo guardar as fotos de quem recusou.
 - **Envio e avisos:** salvar o rascunho sozinho em Preparar; lembretes só em horário comercial; aviso da correção esquecida; ler a
   devolução de e-mail; o ritmo do envio em massa pelo número do QR Code.
-- **Planos e cobrança:** troca de plano, arrependimento (item 6), trocar o cartão, teto contra abuso no WhatsApp e no SMS, mudança de
+- **Planos e cobrança:** arrependimento (item 6), trocar o cartão, teto contra abuso no WhatsApp e no SMS, mudança de
   limite de um plano em uso e ações em lote também no Team (hoje o Starter tem e ele não).
 - **Conta e equipe:** excluir a conta com envelopes em curso e o que guardar depois de excluir.
 

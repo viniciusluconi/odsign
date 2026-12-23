@@ -38,6 +38,21 @@ outras só o administrador entrava, e só em Plano e cobrança.
   (`Account::blocked`): ninguém entra, e a API e os apps param. Para fechar uma conta que está só com os envios parados, a equipe usa
   Reativar e depois Suspender.
 
+## Trocar de plano (23/12/2026)
+
+- **Plano maior:** contratação, como sempre: paga e começa na hora. A página de pagamento avisa antes que os dias já pagos do plano
+  atual, até a data, não são descontados (`paidUntil`).
+- **Plano menor** (preço de tabela menor, no mesmo ciclo): começa no próximo vencimento, sem pagar nada agora
+  (`App\Services\Billing\PlanChange`, `POST /configuracoes/plano/mudar`). A pessoa confirma numa janela com o dia e o preço; até lá
+  segue com o plano já pago e pode desistir em **Continuar no…** (`/plano/mudar/desfazer`). É a mesma assinatura no Asaas, com a mesma
+  forma de pagamento: só o valor muda (`PUT /subscriptions/{id}` com `updatePendingPayments`), também na mensalidade já gerada.
+  `billing:plan-changes`, à meia-noite de Brasília, troca o plano no dia (`subscriptions.next_*`). O preço combinado vale, mesmo que o
+  plano mude de preço nesse meio tempo; o cupom do plano anterior não passa para o novo.
+- Quem está em atraso, cancelou o plano ou troca de ciclo segue pela contratação. O pedido de um plano menor feito antes desta regra
+  ainda pode ser pago. Contratar um plano maior ou cancelar o plano desfaz a mudança marcada.
+- O período pago vai até a **primeira** mensalidade em aberto (`Subscription::paidUntil`): o Asaas gera cada uma 40 dias antes, e, perto
+  do vencimento, há duas. Antes, quem cancelava nesses dias ganhava um mês a mais. Testes: `PlanChangeTest`.
+
 ## Programa de parceiros (18/11/2026)
 
 Superadmin › Planos › Parceiros (`PartnerController`, mesma permissão de Planos e Cupons): o parceiro (nome, CPF ou
@@ -117,7 +132,7 @@ cadastro apagava): a página do plano abre com ele depois do cadastro (`CouponSi
 ## Contratação online: o que faz e pontos de entrada
 
 A conta troca ou contrata o plano sozinha, a partir do app ou do site (só mensal desde 13/11/2026). O plano só muda quando o 1º
-pagamento entra. Detalhes do Asaas (formas, cartão sem tokenização, Pix, boleto, webhook): [../integracoes/asaas.md](../integracoes/asaas.md).
+pagamento entra; o menor que o atual, no próximo vencimento ([Trocar de plano](#trocar-de-plano-23122026)). Detalhes do Asaas (formas, cartão sem tokenização, Pix, boleto, webhook): [../integracoes/asaas.md](../integracoes/asaas.md).
 
 | Onde | O quê |
 |---|---|

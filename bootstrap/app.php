@@ -135,6 +135,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('system:prune')->hourlyAt(20);
         $schedule->command('envelopes:process-schedules')->hourly();
         $schedule->command('billing:suspend-overdue')->dailyAt('03:00');
+        // Plano menor marcado pela conta: começa à meia-noite de Brasília do dia do vencimento.
+        $schedule->command('billing:plan-changes')->dailyAt('03:00')->withoutOverlapping();
         // Pedidos de plano sem resposta do Asaas ou não pagos (7 dias depois do vencimento, saem aqui e lá).
         $schedule->command('billing:pending-orders')->hourlyAt(25)->withoutOverlapping();
         // Situação dos modelos e números do WhatsApp também sem webhook (o webhook atualiza na hora).

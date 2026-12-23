@@ -55,11 +55,11 @@ class AccountAlerts
         });
     }
 
-    /** $until: o pagamento de um pedido já cancelado vale só até esse dia, sem renovação. */
-    public function planActivated(Account $account, ?Plan $plan, int|string $subscriptionId, ?string $until = null): void
+    /** $until: o pagamento de um pedido já cancelado vale só até esse dia, sem renovação. $scheduled: a mudança marcada começou (PlanChange). */
+    public function planActivated(Account $account, ?Plan $plan, int|string $subscriptionId, ?string $until = null, bool $scheduled = false): void
     {
-        NotificationCenter::safely(function () use ($account, $plan, $subscriptionId, $until) {
-            $this->center->send($this->admins($account), 'billing.plan_activated', ['plan' => $plan?->name] + ($until ? ['until' => $until] : []), 'subscription', $subscriptionId, "plan:{$subscriptionId}", once: true);
+        NotificationCenter::safely(function () use ($account, $plan, $subscriptionId, $until, $scheduled) {
+            $this->center->send($this->admins($account), 'billing.plan_activated', ['plan' => $plan?->name] + ($until ? ['until' => $until] : []) + ($scheduled ? ['scheduled' => true] : []), 'subscription', $subscriptionId, "plan:{$subscriptionId}", once: true);
         });
     }
 

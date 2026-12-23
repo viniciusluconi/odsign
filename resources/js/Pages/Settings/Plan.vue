@@ -65,6 +65,9 @@ const props = defineProps<{
     /** Hoje, no horário de Brasília (aaaa-mm-dd). */
     today: string;
     trial: { plan_id: number; plan: string | null; cycle: string | null; until: string | null; days_left: number | null; fallback: string | null } | null;
+    // Plano menor: começa em `on`, o próximo vencimento, sem pagar agora (preço por plano; `open`: abre a confirmação), e a mudança já marcada.
+    change: { on: string; plans: Record<number, number>; open: number | null } | null;
+    scheduled: { plan_id: number; plan: string; on: string; value: number } | null;
     trialEnded: { plan: string | null } | null;
     trialAvailable: boolean;
     /** Chegou por uma indicação: no primeiro pagamento de um plano pago, a mensalidade seguinte sai grátis. */
@@ -128,8 +131,20 @@ function startTrial() {
 /** Contratar leva à página de pagamento do app (cartão, Pix ou boleto), com o plano e o ciclo escolhidos. */
 function choose(o: Offer) {
     const p = planFor(o);
-    if (p) router.visit(route('settings.plan.payment', props.coupon ? { plano: p.id, cupom: props.coupon } : { plano: p.id }));
+    if (p && props.change && p.id in props.change.plans) changeTo.value = { id: p.id, name: o.name };
+    else if (p) router.visit(route('settings.plan.payment', props.coupon ? { plano: p.id, cupom: props.coupon } : { plano: p.id }));
 }
+
+// Plano menor: a confirmação diz quando ele começa e quanto custa; nada é cobrado agora.
+const opened = props.change?.open ? offers.value.find((o) => [o.monthly?.plan_id, o.yearly?.plan_id].includes(props.change!.open!)) : undefined;
+const changeTo = ref<{ id: number; name: string } | null>(opened && props.change!.open! in props.change!.plans ? { id: props.change!.open!, name: opened.name } : null);
+const changeOpen = computed({ get: () => !!changeTo.value, set: (v) => !v && (changeTo.value = null) });
+const changing = ref(false);
+const busyChanging = { preserveScroll: true, onStart: () => (changing.value = true), onFinish: () => ((changing.value = false), (changeTo.value = null)) };
+const changePlan = () => changeTo.value && router.post(route('settings.plan.change'), { plan_id: changeTo.value.id }, busyChanging);
+const keepPlan = () => router.post(route('settings.plan.keep'), {}, busyChanging);
+const isScheduled = (o: Offer) => !!props.scheduled && planFor(o)?.id === props.scheduled.plan_id;
+
 const cancelingPending = ref(false);
 function cancelPending() {
     router.post(route('settings.plan.cancel'), {}, { preserveScroll: true, onStart: () => (cancelingPending.value = true), onFinish: () => (cancelingPending.value = false) });
@@ -250,6 +265,13 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 <p v-if="canceled.resumable && !impersonating" class="mt-2">Mudou de ideia? Desfaça o cancelamento até {{ formatDate(canceled.until) }}: a renovação volta como antes, sem perder nenhum dia.</p>
                 <template v-if="canceled.resumable && !impersonating" #action>
                     <UiButton variant="ghost" @click="resumeOpen = true">Desfazer cancelamento</UiButton>
+                </template>
+            </UiAlert>
+
+            <UiAlert v-if="scheduled" tone="info" title="Mudança de plano marcada">
+                O plano <b>{{ scheduled.plan }}</b> começa em <b>{{ formatDate(scheduled.on) }}</b>, por {{ money(scheduled.value) }}. Até lá, você continua com o {{ plan?.name }}, com todos os recursos.
+                <template v-if="!impersonating" #action>
+                    <UiButton variant="ghost" :loading="changing" @click="keepPlan">Continuar no {{ plan?.name }}</UiButton>
                 </template>
             </UiAlert>
 
@@ -459,6 +481,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
 
                         <div class="mt-4">
                             <UiButton v-if="isCurrentExact(o)" block disabled>Plano atual</UiButton>
+                            <UiButton v-else-if="isScheduled(o)" block disabled>Começa em {{ formatDate(scheduled!.on) }}</UiButton>
                             <UiButton v-else-if="o.free" block disabled>Só no cadastro</UiButton>
                             <UiButton v-else-if="!o.purchasable && supportUrl" block :href="supportUrl" external target="_blank" rel="noopener">Fale com a gente<span class="sr-only"> (abre em outra aba)</span></UiButton>
                             <UiButton v-else-if="!o.purchasable" block disabled>Fale com a gente</UiButton>
@@ -528,11 +551,25 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 <p class="text-on-surface-variant">
                     {{ cancellation.fallback ? `Depois dessa data, a conta vai para o plano ${cancellation.fallback}.` : 'Depois dessa data, o envio de envelopes para até você contratar um plano. Seus envelopes, documentos e modelos continuam disponíveis.' }}
                 </p>
+                <p v-if="scheduled" class="text-on-surface-variant">A mudança marcada para o plano {{ scheduled.plan }} também é cancelada.</p>
                 <p v-if="cancellation.pending" class="text-on-surface-variant">O pedido do plano {{ cancellation.pending }} que aguarda pagamento também é cancelado.</p>
             </div>
             <template #footer>
                 <UiButton variant="ghost" :disabled="canceling" @click="cancelOpen = false">Manter o plano</UiButton>
                 <UiButton variant="danger" :loading="canceling" @click="cancelPlan">Cancelar plano</UiButton>
+            </template>
+        </UiModal>
+
+        <UiModal v-model:open="changeOpen" :title="`Mudar para o plano ${changeTo?.name ?? ''}?`" size="md">
+            <div v-if="changeTo && change" class="space-y-3 text-sm">
+                <p>
+                    O plano {{ changeTo.name }} começa em <b>{{ formatDate(change.on) }}</b>, o seu próximo vencimento, por <b>{{ money(change.plans[changeTo.id]) }}</b> por {{ plan?.cycle === 'yearly' ? 'ano' : 'mês' }}. Nada é cobrado agora.
+                </p>
+                <p class="text-on-surface-variant">Até lá, você continua com o {{ plan?.name }}, que já está pago, e pode desistir da mudança quando quiser.</p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" :disabled="changing" @click="changeTo = null">Voltar</UiButton>
+                <UiButton variant="primary" :loading="changing" @click="changePlan">Mudar de plano</UiButton>
             </template>
         </UiModal>
 

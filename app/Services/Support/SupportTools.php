@@ -20,6 +20,7 @@ use App\Services\Billing\BillingService;
 use App\Services\Billing\CouponException;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanCatalog;
+use App\Services\Billing\PlanChange;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Services\Proofs\ProofManager;
@@ -317,6 +318,12 @@ class SupportTools
         if ($current?->canceledButActive()) {
             throw new SupportToolDenied('O plano atual está cancelado e ainda em vigor. Para mudar de plano, desfaça o cancelamento antes (odsign_desfazer_cancelamento) ou espere o fim do período.');
         }
+        if (app(PlanChange::class)->available($account, $plan)) {
+            return [
+                'link_para_confirmar' => route('settings.plan', ['plano' => $plan->id, 'mudar' => 1]),
+                'orientacao' => 'O plano '.$plan->name.' é menor que o atual: ele começa no próximo vencimento, sem pagar nada agora. A pessoa confirma nesse link.',
+            ];
+        }
         if ($method === 'cartao') {
             return [
                 'link_para_pagar' => route('settings.plan.payment', ['plano' => $plan->id]),
@@ -336,7 +343,7 @@ class SupportTools
                 'plano_novo' => $plan->name,
                 'valor' => PlanCatalog::money($plan->effectivePrice()).($plan->cycle === 'yearly' ? ' por ano' : ' por mês'),
                 'forma_de_pagamento' => $method === 'pix' ? 'Pix' : 'boleto',
-                'quando_muda' => 'O plano novo vale assim que a primeira cobrança for paga. Até lá, o plano atual continua.',
+                'quando_muda' => 'O plano novo vale assim que a primeira cobrança for paga. Até lá, o plano atual continua. Os dias já pagos do plano atual não são descontados.',
                 'pedido_anterior' => $account->pendingSubscription ? 'O pedido que aguarda pagamento ('.$account->pendingSubscription->plan?->name.') será substituído por este.' : null,
             ]);
         }

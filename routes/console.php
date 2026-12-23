@@ -7,6 +7,7 @@ use App\Services\Billing\BillingReminders;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\FreePlanService;
 use App\Services\Billing\PlanCancellation;
+use App\Services\Billing\PlanChange;
 use App\Services\Billing\TrialService;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\Mobile\ReviewAccount;
@@ -71,6 +72,10 @@ Artisan::command('billing:canceled-plans {--end-only : Só encerra, sem o aviso 
     $r = $plans->sweep((bool) $this->option('end-only'));
     $this->info("Planos cancelados: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
 })->purpose('Planos cancelados pelo cliente: avisa os administradores 3 dias antes do fim do período pago e encerra os que acabaram');
+
+Artisan::command('billing:plan-changes', function (PlanChange $changes) {
+    $this->info('Mudanças de plano que começaram: '.$changes->apply());
+})->purpose('Mudança para um plano menor marcada pela conta: passa a valer no próximo vencimento');
 
 Artisan::command('billing:free-plans {--end-only : Só encerra, sem o aviso de que está acabando}', function (FreePlanService $free) {
     $r = $free->sweep((bool) $this->option('end-only'));

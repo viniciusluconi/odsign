@@ -21,14 +21,14 @@ class Subscription extends Model
 
     public const STATUS_LABELS = ['active' => 'Ativa', 'overdue' => 'Inadimplente', 'canceled' => 'Cancelada', 'courtesy' => 'Cortesia', 'pending' => 'Aguardando pagamento', 'trial' => 'Teste grátis'];
 
-    protected $fillable = ['account_id', 'plan_id', 'previous_plan_id', 'status', 'value', 'discount', 'coupon_id', 'coupon_discount', 'courtesy', 'billing_type', 'next_due_date', 'trial_ends_at', 'trial_reminded_at', 'canceled_at', 'ends_at', 'ending_reminded_at', 'asaas_subscription_id', 'origin'];
+    protected $fillable = ['account_id', 'plan_id', 'previous_plan_id', 'status', 'value', 'discount', 'coupon_id', 'coupon_discount', 'courtesy', 'billing_type', 'next_due_date', 'trial_ends_at', 'trial_reminded_at', 'canceled_at', 'ends_at', 'ending_reminded_at', 'asaas_subscription_id', 'origin', 'next_plan_id', 'next_plan_on', 'next_value', 'next_discount', 'next_billing_type'];
 
     /**
      * value: preço de tabela por ciclo; discount: desconto total por ciclo (o do plano mais o do cupom); coupon_id e
      * coupon_discount: o cupom da contratação online e a parte dele no desconto (App\Services\Billing\Coupons). O cupom
      * vale enquanto a assinatura existir: trocar de plano ou de ciclo é uma contratação nova, sem ele.
      */
-    protected $casts = ['value' => 'decimal:2', 'discount' => 'decimal:2', 'coupon_discount' => 'decimal:2', 'courtesy' => 'boolean', 'next_due_date' => 'date', 'trial_ends_at' => 'date', 'trial_reminded_at' => 'datetime', 'canceled_at' => 'datetime', 'ends_at' => 'date', 'ending_reminded_at' => 'datetime', 'origin' => 'array'];
+    protected $casts = ['value' => 'decimal:2', 'discount' => 'decimal:2', 'coupon_discount' => 'decimal:2', 'courtesy' => 'boolean', 'next_due_date' => 'date', 'trial_ends_at' => 'date', 'trial_reminded_at' => 'datetime', 'canceled_at' => 'datetime', 'ends_at' => 'date', 'ending_reminded_at' => 'datetime', 'origin' => 'array', 'next_plan_on' => 'date', 'next_value' => 'decimal:2', 'next_discount' => 'decimal:2'];
 
     public function account(): BelongsTo
     {
@@ -38,6 +38,12 @@ class Subscription extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    /** Plano menor que começa em next_plan_on (App\Services\Billing\PlanChange). */
+    public function nextPlan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'next_plan_id');
     }
 
     /** Cupom da contratação online (também o excluído depois: a assinatura segue com o desconto da época). */
@@ -65,6 +71,23 @@ class Subscription extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    /** Mensalidades em aberto (a avulsa também fica ligada à assinatura, com a nossa referência). */
+    public function openFees(): HasMany
+    {
+        return $this->payments()->whereNull('asaas_reference')->whereNotNull('asaas_payment_id')->whereIn('status', ['pending', 'overdue']);
+    }
+
+    /**
+     * Vencimento da próxima mensalidade a pagar: o período já pago vai até ele. O Asaas gera cada uma 40 dias antes, e, com duas em
+     * aberto, next_due_date já é o da segunda: vale a primeira.
+     */
+    public function paidUntil(): ?string
+    {
+        $open = $this->openFees()->min('due_date');
+
+        return collect([$open ? substr((string) $open, 0, 10) : null, $this->next_due_date?->toDateString()])->filter()->min();
     }
 
     /** Valor cobrado por ciclo, em centavos (preço de tabela menos o desconto; cortesia não cobra). */

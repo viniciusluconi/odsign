@@ -351,6 +351,10 @@ class BillingService
         if ((int) $account->plan_id === (int) $plan->id && $current && ! in_array($current->status, ['canceled', 'trial'], true)) {
             throw new RuntimeException('Sua conta já está neste plano.');
         }
+        // O plano menor não se paga agora. O pedido dele feito antes desta regra (23/12/2026) ainda pode ser pago.
+        if (app(PlanChange::class)->available($account, $plan) && (int) $account->pendingSubscription()->first()?->plan_id !== (int) $plan->id) {
+            throw new RuntimeException('O plano '.$plan->name.' é menor que o seu: ele começa no próximo vencimento, sem pagar nada agora. Escolha-o em Plano e cobrança para confirmar.');
+        }
         if (! TaxId::valid($account->document)) {
             throw new RuntimeException('Informe o CPF ou CNPJ da conta para gerar a cobrança.');
         }
@@ -872,7 +876,7 @@ class BillingService
             return null;
         }
         $sub->update(['status' => 'canceled']);
-        $sub->payments()->whereNull('asaas_reference')->whereNotNull('asaas_payment_id')->whereIn('status', ['pending', 'overdue'])->update(['status' => 'canceled']);
+        $sub->openFees()->update(['status' => 'canceled']);
         $this->removeLater($sub);
         if ((int) $account->plan_id !== (int) $sub->plan_id) {
             return $sub->plan?->name;

@@ -93,6 +93,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Conta em atraso: 15 dias (antes, 7), com aviso por e-mail 3 dias antes, e só o envio para; os documentos seguem abertos, e o administrador entra para pagar. A mesma regra para o plano cancelado que acabou, o fim dos dias grátis e o fim do teste, no site, na API v1 e nos apps; a suspensão feita pela equipe continua fechando a conta | `docs/modulos/contratacao-online.md`, `docs/integracoes/asaas.md` |
 | 23/12/2026 | "Acessar como" só consulta: a equipe vê e não grava nada no lugar do cliente (não assina, envia, anula, exclui, muda dados nem cria token); sair dele continua funcionando | `docs/superadmin.md` |
 | 23/12/2026 | Estorno e contestação do cartão: a equipe é avisada, e o estorno total da mensalidade em curso encerra o plano na hora; a contestação e o estorno de uma parte só avisam | `docs/integracoes/asaas.md` |
+| 23/12/2026 | Troca de plano: a página de pagamento avisa antes que os dias já pagos do plano atual não são descontados; o plano menor não se paga agora e começa no próximo vencimento, com desistência até lá | `docs/modulos/contratacao-online.md` |
 
 ## Decisões substituídas
 

@@ -67,6 +67,8 @@ const props = defineProps<{
     // Quando a renovação começa, por plano e forma de pagamento.
     renewals: Record<number, Record<Method, string>>;
     currentPlan: { name: string; free: boolean } | null;
+    // Até quando vai o período já pago do plano atual: esses dias não são descontados do novo.
+    paidUntil: string | null;
     order: Order | null;
     otherPending: { plan: string | null; cycle: Cycle | null } | null;
     trial: { plan_id: number; plan: string | null; until: string | null } | null;
@@ -468,6 +470,9 @@ const appName = computed(() => usePage().props.app.name);
                             Depois, {{ money(shownPrice) }} por {{ per(shownCycle) }}<template v-if="shownCoupon"> (com {{ shownPlanDiscount ? 'os descontos' : 'o cupom' }}, enquanto você mantiver o plano e o ciclo)</template
                             ><template v-else-if="shownDiscount"> (com o desconto)</template>, com renovação automática<template v-if="!order && renewal"> a partir de {{ formatDate(renewal) }}</template>. Dá para cancelar quando quiser, em Plano e cobrança.
                         </p>
+                        <UiAlert v-if="paidUntil && currentPlan && order?.state !== 'paid'" tone="warning">
+                            O plano {{ order ? orderPlan : offer.name }} começa assim que você pagar. Os dias já pagos do {{ currentPlan.name }}, até {{ formatDate(paidUntil) }}, não são descontados.
+                        </UiAlert>
                         <p v-if="trial && !order" class="text-xs text-on-surface-variant">
                             Você está no teste grátis do plano {{ trial.plan }} até {{ formatDate(trial.until) }}. Ao pagar, a assinatura começa hoje e o teste termina.
                         </p>

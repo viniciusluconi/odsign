@@ -365,9 +365,11 @@ class NotificationCatalog
             ],
             'billing.plan_activated' => [
                 'title' => 'Plano '.($v['plan'] ?? '').' ativado',
-                'body' => ! empty($v['until'])
-                    ? 'O pagamento do pedido cancelado foi confirmado, e o plano vale até '.Dates::date((string) $v['until']).', sem renovação. Para continuar com ele, use Desfazer cancelamento em Plano e cobrança.'
-                    : 'O pagamento foi confirmado e os novos limites já valem para a conta.',
+                'body' => match (true) {
+                    ! empty($v['until']) => 'O pagamento do pedido cancelado foi confirmado, e o plano vale até '.Dates::date((string) $v['until']).', sem renovação. Para continuar com ele, use Desfazer cancelamento em Plano e cobrança.',
+                    ! empty($v['scheduled']) => 'A mudança que a conta marcou começou hoje, com os limites do novo plano.',
+                    default => 'O pagamento foi confirmado e os novos limites já valem para a conta.',
+                },
                 'url' => self::path('settings.plan'),
             ],
             'billing.payment_confirmed' => ['title' => 'Pagamento de '.self::money($v['value'] ?? 0).' confirmado', 'body' => self::clip((string) ($v['description'] ?? ''), 140) ?: null, 'url' => self::path('settings.plan')],

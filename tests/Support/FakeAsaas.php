@@ -242,7 +242,15 @@ class FakeAsaas
             return Http::response(['deleted' => true, 'id' => $id]);
         }
         if ($method === 'PUT') {
-            $this->subscriptions[$id] = array_intersect_key($d, ['status' => 1, 'nextDueDate' => 1]) + $sub;
+            $this->subscriptions[$id] = array_intersect_key($d, ['status' => 1, 'nextDueDate' => 1, 'value' => 1, 'description' => 1, 'billingType' => 1]) + $sub;
+            if ($d['updatePendingPayments'] ?? false) {
+                foreach ($this->chargesOf($id) as $pay) {
+                    if ($this->payments[$pay]['status'] === 'PENDING') {
+                        $this->payments[$pay] = array_intersect_key($d, ['value' => 1, 'description' => 1, 'billingType' => 1]) + $this->payments[$pay];
+                        $this->event('PAYMENT_UPDATED', $pay);
+                    }
+                }
+            }
             $this->generate();
         }
 
