@@ -1,5 +1,9 @@
 # Painel Superadmin
 
+> **Histórico, não use para mexer nas telas.** A área foi revista até novembro de 2026, antes do Material 3 (04/12/2026), do
+> menu lateral atual e dos nomes de hoje; só as linhas com data de 22 ou 23/12/2026 valem como estão. As regras em vigor estão em
+> [`docs/design-system.md`](../design-system.md).
+
 Área `ui.superadmin` das Revisões de IA (Superadmin › Revisões de IA › Interface; ver `docs/interface/README.md`). As
 regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/Controllers/Superadmin` dão as props.
 

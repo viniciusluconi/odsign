@@ -20,7 +20,7 @@ está na própria linha.
 | Documentos legais | Versão 2.18, de 16/12/2026, no site |
 | Cadastro público | Ligado, com o Starter |
 | Cobrança em atraso | Conta suspensa depois de 7 dias |
-| Atendimento | O chat do Libredesk ainda está ligado; o dono decidiu tirar por enquanto (item 1) |
+| Atendimento | Desligado por decisão do dono de 22/12/2026. No servidor, o chat ainda estava ligado nessa data, à espera do passo de desligar (item 1) |
 
 ### Planos
 
@@ -53,8 +53,9 @@ volumes de 23/11/2026 (item 22).
 
 ### Esperando o dono
 
-1. **Desligar o Libredesk.** Roteiro em [`integracoes/atendimento.md`](integracoes/atendimento.md) (Desligar e religar): chat,
-   links da central no app e na API, site, lojas e o endereço `ajuda.`.
+1. **Desligar o Libredesk no servidor.** Já está decidido (22/12/2026), e o código já está pronto para o chat e a central
+   desligados. Falta o passo na produção, com o roteiro em [`integracoes/atendimento.md`](integracoes/atendimento.md) (Desligar e
+   religar): chat, links da central no app e na API, site, lojas e o endereço `ajuda.`.
 2. **Textos legais atrás do que já está ligado.** A proposta está em `legal/textos-2.19.md`, com cada trecho atual, o novo e o motivo.
    A Política e o Acordo 2.18 não citam: o WhatsApp por QR Code (número comum,
    sem os termos de tratamento de dados da plataforma comercial da Meta); o registro do número em hash e da hora da última
@@ -62,14 +63,15 @@ volumes de 23/11/2026 (item 22).
    pela Meta na Assinatura pelo WhatsApp. Os Termos (9.2) citam só a FreeTSA no carimbo do tempo. E a suspensão por atraso é de 7 dias no aplicativo e de
    15, só para novos envios, nos Termos.
 3. **LGPD:** nomear o encarregado por ato formal, com substituto; cláusulas-padrão da ANPD com os fornecedores de fora;
-   relatório de impacto (RIPD) do documento pessoal e da selfie; citar o Indique e ganhe na próxima Política
-   (`modulos/contratacao-online.md`).
+   relatório de impacto (RIPD) do documento pessoal e da selfie. O Indique e ganhe já está na proposta 2.19 (B27).
 4. **Fotos do documento pessoal** de quem recusou e de envelopes anulados ou expirados continuam guardadas: decidir por quanto
    tempo. E apagar os arquivos sem dono de antes de 12/11/2026 (`modulos/auth-document.md`).
 5. **Marca ICP-Brasil** ligada desde 11/11/2026: falta a autorização expressa do ITI, que fica com a operadora
    (`integracoes/selo-icp-brasil.md`).
 6. **Contratação de verdade:** a página de pagamento nunca foi percorrida de ponta a ponta em produção (cartão aprovado e
    recusado, Pix e boleto). Avaliar com o Asaas o questionário PCI, porque o cartão passa pelo servidor, sem ser guardado.
+   Arrependimento de 7 dias: oferecer também no aplicativo, onde se contrata (Decreto 7.962/2013, art. 5º); hoje o pedido é pelo
+   Fale conosco.
 7. **Indique e ganhe** foi ligado antes do teste no sandbox do Asaas: conferir que a mensalidade excluída não é gerada de novo
    e que a anuidade aceita o valor menor.
 8. **Google Ads:** forma de pagamento da conta, verificação do anunciante e a conferência da primeira conversão importada
@@ -87,14 +89,16 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
   digitalmente e com os documentos concluídos antes das correções; por quanto tempo guardar as fotos de quem recusou.
 - **Envio e avisos:** salvar o rascunho sozinho em Preparar; lembretes só em horário comercial; aviso da correção esquecida; ler a
   devolução de e-mail; o ritmo do envio em massa pelo número do QR Code.
-- **Planos e cobrança:** conta em atraso (item 2), troca de plano, estorno, trocar o cartão, teto contra abuso no WhatsApp e no SMS e
-  mudança de limite de um plano em uso.
+- **Planos e cobrança:** o acesso aos documentos com a conta em atraso (item 2), com o plano cancelado e no fim do período
+  grátis, troca de plano, estorno, arrependimento (item 6), trocar o cartão, teto contra abuso no WhatsApp e no SMS, mudança de
+  limite de um plano em uso e ações em lote também no Team (hoje o Starter tem e ele não).
 - **Conta e equipe:** o alcance do Acessar como, excluir a conta com envelopes em curso e o que guardar depois de excluir.
 
 ### No servidor e nos painéis
 
-10. **Firebase** (`integracoes/firebase-auth.md`): exigir a versão mínima dos apps (Fase 4) quando a maioria tiver atualizado,
-    depois encerrar os tokens antigos (Fase 5) e decidir a `auth.firebase.mfa` (Fase 6).
+10. **Firebase** (`integracoes/firebase-auth.md`): trocar a chave da conta de serviço por uma nova e apagar a anterior no Google
+    Cloud; exigir a versão mínima dos apps (Fase 4) quando a maioria tiver atualizado, depois encerrar os tokens antigos (Fase 5) e
+    decidir a `auth.firebase.mfa` (Fase 6).
 11. **Códigos por SMS:** conferir com um celular a confirmação pelo Firebase, o código do signatário a partir de 07/01/2027 e o
     webhook de entrega da SMS Mais (`integracoes/sms.md`).
 12. **WhatsApp:** rever os modelos recusados pela Meta e apagar o `confirmacao_cadastro`, sem uso desde 07/12/2026. Na mesma
@@ -110,8 +114,9 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
 
 17. **iPhone:** a 1.5.0 espera o certificado de assinatura novo nos secrets do GitHub para ir ao TestFlight. **Android:**
     conferir a aprovação da 1.4.0, enviada em 17/12/2026 (`modulos/app-ios.md`, `modulos/app-android.md`).
-18. **Lojas:** atualizar os passos da revisão, as declarações de dados (falta o CPF ou CNPJ dos contatos) e a URL de suporte do
-    iPhone, que é a central de ajuda (`android/metadata`, `ios/metadata`).
+18. **Lojas:** levar ao App Store Connect e ao Play Console o que já está em `ios/metadata` e `android/metadata`: os passos da
+    revisão, as declarações de dados (com o CPF ou CNPJ dos contatos) e, no iPhone, a URL de suporte, que passa da central de ajuda
+    para o Fale conosco.
 19. **Falta nos apps:** o Preencher com IA. No Superadmin, a tela das credenciais do
     push. Depois que as versões antigas saírem de uso, tirar `archive`/`unarchive` da API.
 
@@ -124,7 +129,8 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
 
 21. **API v1:** chave de idempotência, ambiente de testes, escopos de contatos e webhooks, assinatura incorporada e tela de
     cadastro de aplicativos no Superadmin (`integracoes/oauth.md`, `estrategia-concorrencia.md`).
-22. **Catálogo do código:** alinhar o `PlanCatalogSeeder` aos preços e volumes à venda.
+22. **Catálogo do código:** o `PlanCatalogSeeder`, que só vale em instalação nova, ainda traz os preços, os volumes e os recursos
+    por plano de 23/11/2026. Alinhar aos planos à venda depende do dono.
 23. **Conta e segurança:** a conta criada pelo Orvya ainda não traz a versão dos Termos (o Orvya mostrar os Termos e mandar
     `terms_version`, `integracoes/oauth.md`); aviso de novo acesso e lista de
     sessões; CSP nas telas do app; rotação do segredo dos webhooks.

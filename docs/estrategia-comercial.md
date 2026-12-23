@@ -1,8 +1,9 @@
 # Estratégia comercial (lançamento em 10/11/2026; catálogo revisto em 23/11/2026; conferido na produção em 22/12/2026)
 
 O catálogo vale a partir do **Superadmin › Planos** (fonte da verdade: o site, o app e a contratação leem os planos de lá,
-`App\Services\Billing\PlanCatalog`). O `database/seeders/PlanCatalogSeeder.php` repete o catálogo à venda só para as
-instalações novas: cria o que falta e nunca muda um valor. O plano **Interno** nunca é alterado.
+`App\Services\Billing\PlanCatalog`). O `database/seeders/PlanCatalogSeeder.php` só serve às instalações novas, com o catálogo
+de 23/11/2026, e não o que está à venda (`docs/pendencias.md`, item 22): cria o que falta e nunca muda um valor. O plano
+**Interno** nunca é alterado.
 
 ## Catálogo na produção (conferido em 22/12/2026)
 

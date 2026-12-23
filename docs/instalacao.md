@@ -169,8 +169,8 @@ do anterior.
 
 A produção roda a Opção A, com o `docker-compose.override.yml` da produção: o nginx do host na frente do WAF, e ele na
 frente do serviço `app`, que é o **servidor embutido do PHP** (`php -S` com 4 workers, `PHP_CLI_SERVER_WORKERS`, o mesmo do
-`artisan serve`, que lê o `.env` a cada requisição, com o roteador `docker/php/server.php`), mais PostgreSQL 19, Gotenberg, o WAHA, o agendador e **um** processo de
-fila, que atende as duas filas (`--queue=default,slow`). E-mail e documentos saem pelas integrações do Superadmin (e-mail
+`artisan serve`, que lê o `.env` a cada requisição, com o roteador `docker/php/server.php`), mais PostgreSQL 19, Gotenberg, o WAHA, o agendador e a
+fila, com **um** processo em 22/12/2026 e dois a partir da versão 1.6.0 (`queue` e `queue-fast`). E-mail e documentos saem pelas integrações do Superadmin (e-mail
 pela Hostinger e S3 na AWS). Assets de `public/build`; o Vite só para o superadmin, pelo profile `hmr` (acima).
 
 Os serviços PHP (`app`, filas e agendador) sobem com `init: true` (28/11/2026): o `php -S` e o `schedule:work` como
@@ -213,11 +213,11 @@ o agente de troca de versão e o backup do banco) e os binários na pasta do usu
 
 ## Site público e central de ajuda (fora deste app)
 
-O site (na Hostinger) e a central de ajuda (no Libredesk do servidor) ficam fora deste repositório e consomem a API pública do
-app (`docs/site-e-ajuda.md`). Aqui só é preciso:
+O site (na Hostinger) e a central de ajuda (no Libredesk do servidor, desligada por decisão de 22/12/2026) ficam fora deste
+repositório e consomem a API pública do app (`docs/site-e-ajuda.md`). Aqui só é preciso:
 
-1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central; sem a central no ar, deixe `DOCS_DOMAIN=` vazio,
-   sem apagar a linha: sem ela, vale o padrão de `config/site.php`) e `SITE_API_KEY` (`openssl rand -hex 32`; a
+1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central; sem a central no ar, `DOCS_DOMAIN=` vazio ou sem a
+   linha, que é o padrão de `config/site.php`) e `SITE_API_KEY` (`openssl rand -hex 32`; a
    mesma chave vai na configuração do site). Depois, `php artisan config:clear` e `optimize`, e reinicie `queue` e
    `scheduler`.
 2. Prestador nos documentos legais do site e no rodapé dos e-mails: `LEGAL_COMPANY`, `LEGAL_CNPJ`, `LEGAL_ADDRESS`,
@@ -226,7 +226,7 @@ app (`docs/site-e-ajuda.md`). Aqui só é preciso:
 
 ### Links curtos da assinatura (sem domínio próprio, 04/12/2026)
 
-Os links de assinatura no SMS e no QR saem em `APP_URL/s/{token}` e a verificação do certificado em
+Os links de assinatura no SMS e no QR saem em `APP_URL/s/{token}` e a verificação do documento em
 `verificar.odsign.com.br/{sha256}` (`App\Support\ShortLink`). O domínio curto próprio saiu em 04/12/2026: não há DNS,
 `.env` nem bloco de servidor a configurar para os links.
 

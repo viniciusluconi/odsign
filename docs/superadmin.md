@@ -35,7 +35,7 @@ só volta pelo backup (`docs/backup.md`). Serviço central: `App\Services\Erasur
   dois dias); se nem assim saírem, a equipe recebe o aviso de job com falha, que pode ser refeito no Painel (22/12/2026).
 - **O que sai junto** (22/12/2026, `App\Services\PersonalTraces`): o celular, o e-mail, o nome, o assunto e os textos do
   histórico de WhatsApp e SMS, os códigos de verificação, as entregas de webhook, as pessoas das linhas do envio em massa, os
-  avisos do sino e, com o usuário e a conta, o cadastro, as sessões e a assinatura guardada. No Log de atividades ficam só quem
+  avisos do sino e, com o usuário e a conta, o cadastro, as sessões e a assinatura guardada. Em Atividades ficam só quem
   excluiu, o número do que saiu ("#12") e quando. A linha de cada mensagem também fica, sem ninguém, porque conta nos limites,
   e os registros de acesso do Marco Civil seguem pelos 200 dias deles, só com o número do usuário. O `ErasureLeftoversTest`
   procura os dados em todas as tabelas e traz a lista do que pode ficar, com o motivo.

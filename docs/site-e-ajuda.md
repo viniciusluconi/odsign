@@ -2,7 +2,7 @@
 
 O site público (`odsign.com.br`, com a referência interativa da API em `odsign.com.br/ajuda/api`) fica na hospedagem da
 Hostinger, com código próprio. A central de ajuda é, desde 11/12/2026, a central "odsign" do Libredesk deste servidor, em
-`ajuda.odsign.com.br`, **desligada desde 22/12/2026** por decisão do dono (`docs/integracoes/atendimento.md` › Desligar e religar). Este app não tem páginas, views, CSS, JavaScript, artigos nem rotas deles: só entrega o que o site
+`ajuda.odsign.com.br`, **desligada por decisão do dono de 22/12/2026** (`docs/integracoes/atendimento.md` › Desligar e religar; o passo no servidor ainda está em `docs/pendencias.md`). Este app não tem páginas, views, CSS, JavaScript, artigos nem rotas deles: só entrega o que o site
 precisa pela API pública e aponta para os dois nos links.
 
 ## Central de ajuda

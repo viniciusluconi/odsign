@@ -15,7 +15,7 @@ alteração (`android/app/src/main/res/font/google_sans_flex.ttf`), que foi a fo
 iPhone usa a SF Pro do sistema, com o Dynamic Type, desde 05/12/2026 (`docs/modulos/app-ios.md`).
 
 Os e-mails seguem com a **Inter** (Rasmus Andersson, <https://github.com/rsms/inter>, versão 4.1),
-desta pasta: **Inter** no texto e **Inter Display** nos títulos; de 27/11 a 04/12/2026 ela também era a fonte do app.
+desta pasta, no texto e nos títulos; de 27/11 a 04/12/2026 ela também era a fonte do app, com a **Inter Display** nos títulos.
 Vieram do `Inter-4.1.zip` da página de versões oficial (SHA-256
 `9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e`).
 
@@ -37,17 +37,15 @@ e-mails e PDFs (23 a 25/11/2026); Roboto em tudo (22 a 23/11/2026); pilha do sis
 22/11/2026); antes ainda Commissioner, DM Sans, Museo Sans, Mona Sans, Inter e Outfit
 (`docs/design-system.md#tipografia`).
 
-## Web (`web/inter/`)
+## Inter (`web/inter/`), só nos e-mails
 
-Os WOFF2 estáticos da pasta `web/` da versão, sem alteração: `Inter-Regular` (400), `Inter-Italic` (400 itálico),
-`Inter-Medium` (500), `Inter-SemiBold` (600), `Inter-Bold` (700), `InterDisplay-Regular` (400), `InterDisplay-Medium`
-(500), `InterDisplay-SemiBold` (600) e `InterDisplay-Bold` (700), cerca de 110 KB cada; o navegador só baixa os pesos que
-a página usa. Têm algarismos tabulares (`tnum`). Os itálicos fora do 400 saem no oblíquo sintético. Declarados em
-`resources/css/fonts.css`, importado por `resources/css/app.css` e publicado com hash pelo Vite. As pilhas ficam em
-`resources/css/tokens.css` (`--ods-font-family` com a Inter e `--ods-font-display` com a Display) e
-`resources/js/tokens.json`.
+Os WOFF2 estáticos da pasta `web/` da versão, sem alteração, cerca de 110 KB cada, com algarismos tabulares (`tnum`). Os
+e-mails usam quatro: `Inter-Regular` (400), `Inter-Medium` (500), `Inter-SemiBold` (600) e `Inter-Bold` (700). A
+`Inter-Italic` e as quatro `InterDisplay-*` são de quando a Inter era a fonte do app e não entram mais em nenhum lugar. A Inter
+não está em `resources/css/fonts.css`: as pilhas das telas são `--font-family` (HubSpot Sans) e `--font-family-mono` (Roboto
+Mono), em `resources/css/tokens.css`, e a dos e-mails fica no próprio modelo.
 
-Todas as faces declaram métricas verticais fixas (`line-gap-override: 0%`, `ascent-override: 96.875%` e
+As faces declaram métricas verticais fixas (`line-gap-override: 0%`, `ascent-override: 96.875%` e
 `descent-override: 24.121%`): a ascendente é a do hhea (1984 em 2048) e a descendente é a ascendente menos a altura das
 maiúsculas (1984 − 1490 = 494, que na Inter coincide com a descendente do arquivo), para o texto ficar centrado na linha,
 com os ícones, em qualquer sistema. Se trocar os arquivos, confira o hhea e o `sCapHeight` e recalcule

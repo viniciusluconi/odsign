@@ -3,8 +3,8 @@
 Modelos guardam documentos, funções (papéis) dos destinatários e as formas de envio e de autenticação, para reenviar em
 segundos. Um modelo é um `envelopes` com `is_template = true`: usa a mesma tela Preparar e o mesmo `EnvelopeService`
 dos envelopes. Destinatário de modelo usa `role_name` (a função), e o nome e o e-mail podem ficar em branco para quem
-usa preencher. Funcionalidade do plano `templates` (desde o Team no catálogo à venda; cadeado com o plano mais barato
-quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`FeatureManager::REQUIRES`) e está em
+usa preencher. Funcionalidade `templates` (em todos os planos na produção, em 22/12/2026; quando falta no plano, cadeado com o
+mais barato que tem, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`FeatureManager::REQUIRES`) e está em
 [bulk-send.md](bulk-send.md).
 
 ## Pontos de entrada
