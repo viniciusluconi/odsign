@@ -3,17 +3,17 @@
 Decisão do dono em 16/12/2026, na mesma revisão do layout dos apps (`docs/design-system.md` › Apps do celular): a gaveta
 dos apps leva **os mesmos itens do menu lateral do site**, com telas nativas e a API do app (`/api/app/*`, token do
 aparelho), e as Configurações permitem editar o perfil, trocar a senha e mexer na verificação em duas etapas. Plano e
-cobrança entra nos dois apps abrindo a página do site no navegador do app, só para o administrador (decisão do dono, no
-lugar da regra "nenhum plano no app"; risco de recusa na App Store pela regra 3.1.3, registrado no `CLAUDE.md`).
+cobrança entra só no app do Android, abrindo a página do site no navegador do app para o administrador; no iPhone, nada de
+plano, preço ou compra (decisão do dono de 23/12/2026, pela regra 3.1.3 da App Store; de 16/12/2026 até ali, valia nos dois).
 
 ## Gaveta
 
 De cima para baixo, como `AppLayout.vue`: logotipo; **Enviar documento**; **Início**; **Envelopes** (abre na própria
 lista: Todos, Rascunhos com o número, Em curso, Concluídos e as pastas da pessoa, `GET /folders`); **Aceite via WhatsApp**
 (quando `features.whatsapp_signing.available`; some com o código `off` ou `not_ready`; com outro código, a página diz o
-`reason`); **Plano e cobrança** (só com `links.plan`, o administrador; abre a página no navegador do app); **Modelos**,
-**Contatos** e **Relatórios** (com `available`; com `locked`, o item fica com o cadeado e o nome do plano, como no site, e o
-toque explica); no pé, **Configurações** e a conta. Sem os Recentes. A página abre depois que a gaveta fecha (sem trocar o
+`reason`); **Plano e cobrança** (só no Android, com `links.plan`, o administrador; abre a página no navegador do app); **Modelos**,
+**Contatos** e **Relatórios** (com `available`; com `locked`, o item fica com o cadeado, e o toque explica: no Android com o
+nome do plano, como no site; no iPhone, só que não está disponível para esta conta); no pé, **Configurações** e a conta. Sem os Recentes. A página abre depois que a gaveta fecha (sem trocar o
 conteúdo no meio da animação), a página acompanha a gaveta no arrasto e o fundo escurece junto.
 
 Início: sem os **Últimos envelopes**; o **Acesso rápido** tem **Todos os envelopes**, Notificações e Verificar autenticidade.
@@ -65,4 +65,4 @@ números de Relatórios saem de `App\Services\Reports\EnvelopeReport`, o mesmo d
 - **Relatórios**: as abas 7, 30, 90 e 365 dias, os números em cartões de destaque e o gráfico de enviados e concluídos.
 - **Aceite via WhatsApp**: a apresentação, a área de envio (um documento) e **Como funciona**; o documento abre Preparar
   no modo WhatsApp, com cada pessoa pelo celular e a escolha entre **Só o CPF** e **CPF e foto do documento**.
-- **Plano e cobrança**: a página do site no navegador do app.
+- **Plano e cobrança** (só no Android): a página do site no navegador do app.

@@ -178,7 +178,12 @@ final class PrepareTests: XCTestCase {
     }
 
     func testTheReasonOfTheWhatsAppAcceptIsAWholeSentence() {
-        XCTAssertEqual(WhatsAppAcceptView.why("o limite mensal pelo WhatsApp do seu plano foi atingido.", planIssue: true), "O limite mensal pelo WhatsApp do seu plano foi atingido.")
-        XCTAssertEqual(WhatsAppAcceptView.why(nil, planIssue: false), "O aceite via WhatsApp não está disponível agora.")
+        func why(_ code: String?, _ reason: String?, locked: String? = nil) -> String {
+            WhatsAppAcceptView.why(FeatureState(available: false, locked: locked, code: code, reason: reason))
+        }
+        XCTAssertEqual(why("quota", "o limite mensal pelo WhatsApp do seu plano foi atingido."), "O limite mensal pelo WhatsApp foi atingido.")
+        XCTAssertEqual(why("plan", "o envio pelo WhatsApp não está incluído no seu plano."), "O envio pelo WhatsApp não está disponível para esta conta.")
+        XCTAssertEqual(why("plan", nil, locked: "Business"), "O aceite via WhatsApp não está disponível para esta conta.")
+        XCTAssertEqual(why("paused", nil), "O aceite via WhatsApp não está disponível agora.")
     }
 }

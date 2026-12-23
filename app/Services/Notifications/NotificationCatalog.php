@@ -314,7 +314,7 @@ class NotificationCatalog
                     ? 'O lembrete de '.$doc.' não chegou a '.($v['actor'] ?? 'um destinatário')
                     : 'O convite de '.$doc.' não chegou a '.($v['actor'] ?? 'um destinatário'),
                 'body' => self::join([
-                    'Pelo '.self::channel($v['channel'] ?? '').': '.(! empty($v['quota']) ? 'a cota mensal do plano acabou.' : self::sentence(self::clip((string) ($v['reason'] ?? '') ?: 'a mensagem não foi entregue', 140))),
+                    'Pelo '.self::channel($v['channel'] ?? '').': '.(! empty($v['quota']) ? 'a cota do mês acabou.' : self::sentence(self::clip((string) ($v['reason'] ?? '') ?: 'a mensagem não foi entregue', 140))),
                     ! empty($v['quota']) ? 'Corrija a forma de envio para e-mail ou fale com o administrador da conta.' : 'Confira o celular e reenvie pelo envelope.',
                 ]),
                 'url' => $envelopeUrl,

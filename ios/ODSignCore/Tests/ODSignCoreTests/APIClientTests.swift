@@ -274,7 +274,6 @@ final class APIClientTests: XCTestCase {
     func testMockServerSettingsAndLibrary() async throws {
         let client = APIClient(baseURL: base, transport: MockTransport(), token: { "ods_exemplo_do_app" })
         let me = try await client.me()
-        XCTAssertNotNil(me.links.plan)
         XCTAssertTrue(me.showsWhatsAppSigning)
 
         // Duas etapas: ativa pelo app autenticador, recebe os códigos, gera novos e desativa com o código atual.
@@ -394,5 +393,22 @@ final class APIClientTests: XCTestCase {
     /// As respostas levam os dados da conta: o cache do sistema não as guarda no aparelho.
     func testAnswersAreNotKeptInTheSystemCache() {
         XCTAssertNil(URLSessionTransport().session.configuration.urlCache)
+    }
+
+    /// As recusas do servidor chegam sem falar em plano; o nome de um arquivo fica como está.
+    func testServerMessagesDoNotMentionThePlan() {
+        for (site, app) in [
+            ("Limite de 5 envelopes por mês do seu plano atingido.", "Limite de 5 envelopes por mês atingido."),
+            ("O limite mensal de SMS do seu plano não comporta os convites deste envelope.", "O limite mensal de SMS não comporta os convites deste envelope."),
+            ("O limite mensal de mensagens por WhatsApp do plano foi atingido.", "O limite mensal de mensagens por WhatsApp foi atingido."),
+            ("Funcionalidade não disponível no seu plano.", "Funcionalidade não disponível para esta conta."),
+            ("O documento pessoal de Ana está indisponível: não está incluída no seu plano. Escolha outra.", "O documento pessoal de Ana está indisponível: não está disponível para esta conta. Escolha outra."),
+            ("Arquivos do Word fazem parte do plano Business. Veja em Configurações › Plano e cobrança. Por enquanto, envie o documento em PDF.", "Arquivos do Word não estão disponíveis para esta conta. Por enquanto, envie o documento em PDF."),
+            ("Não foi possível ler o arquivo Plano de saúde.pdf.", "Não foi possível ler o arquivo Plano de saúde.pdf."),
+        ] {
+            let body = try! JSONSerialization.data(withJSONObject: ["message": site, "errors": ["envelope": [site]]])
+            XCTAssertEqual(APIClient.error(status: 422, data: body).message, app)
+            XCTAssertEqual(APIClient.error(status: 403, data: body), .forbidden(app))
+        }
     }
 }

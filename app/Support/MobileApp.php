@@ -40,7 +40,7 @@ class MobileApp
     /** Mensagem do servidor sem a chamada para contratar (a App Store não aceita compra fora do app). */
     public static function neutral(string $message): string
     {
-        if (preg_match('/contrat|plano maior|veja os planos|assine para/iu', $message)) {
+        if (preg_match('/contrat\S* (de )?um plano|plano maior|veja os planos|assine para/iu', $message)) {
             return 'A conta não pode enviar envelopes no momento. Fale com o administrador da conta.';
         }
 

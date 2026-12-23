@@ -32,9 +32,7 @@ ODSign is a B2B electronic signature service sold to companies (accounts are bus
 multiple users, contracted directly with ODSign under a service agreement). This iOS app is a free
 companion for the users of those business accounts (guideline 3.1.3(c)): there is no in-app purchase.
 "Criar conta" creates a free business account (e-mail confirmed by a 6-digit code, name and password)
-without any plan or price shown. Account administrators (like the demo user) also see "Plano e
-cobrança" in the side menu, which opens the company account's plan and billing page on the ODSign
-website in SFSafariViewController; nothing is bought inside the app.
+and the app never shows a plan, a price or a purchase, nor links to one.
 
 Sign-in: on the first screen tap "Já tenho uma conta", then "Usar e-mail e senha", type the demo
 e-mail and password above and tap "Entrar". "Continuar com a Apple" (Sign in with Apple) is offered

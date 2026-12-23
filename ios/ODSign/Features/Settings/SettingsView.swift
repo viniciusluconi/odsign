@@ -4,8 +4,8 @@ import UIKit
 import UserNotifications
 
 /// Configurações, com as seções do web que a API do app tem: Meu perfil (editável), Segurança (senha, verificação em duas
-/// etapas e o bloqueio pela biometria), Notificações e Ajuda e informações, Sair e Excluir minha conta. Plano e cobrança
-/// fica na gaveta, só para o administrador (a página do site).
+/// etapas e o bloqueio pela biometria), Notificações e Ajuda e informações, Sair e Excluir minha conta. Nada de
+/// plano ou cobrança.
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
 

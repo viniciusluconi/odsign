@@ -583,7 +583,7 @@ public final class APIClient: Sendable {
             let errors: [String: [String]]?
         }
         let body = try? JSONDecoder().decode(Body.self, from: data)
-        let message = body?.message ?? "Algo deu errado. Tente de novo."
+        let message = PlainText.withoutPlan(body?.message ?? "Algo deu errado. Tente de novo.")
         switch status {
         case 401: return .unauthorized
         case 403:
@@ -596,7 +596,7 @@ public final class APIClient: Sendable {
         case 413: return .server(status, APIError.tooLarge)
         case 422:
             // O `code` do servidor (exists, expired, unavailable...) vai junto dos erros, em APIError.codeKey.
-            var errors = body?.errors ?? [:]
+            var errors = (body?.errors ?? [:]).mapValues { $0.map(PlainText.withoutPlan) }
             if let code = body?.code {
                 errors[APIError.codeKey] = [code]
             }
