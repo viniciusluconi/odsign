@@ -1,0 +1,44 @@
+import type { Page } from '@playwright/test';
+import { DESKTOP, PHONE, expect, sendEnvelope, signButton, test } from './support';
+import { enter, newEnvelope, newOwner, sideways } from './telas';
+
+/** Lista e página do envelope com nomes de verdade, a pesquisa das listas e as ações que o servidor recusa. */
+const MAIL = 'sindico.administrativo.do.condominio@residencialjardimdasacacias.com.br';
+
+test('nome comprido de quem falta: a lista continua com os assuntos e os botões à vista', async ({ visit }) => {
+    const owner = await newOwner();
+    await newEnvelope(owner, { subject: 'Contrato de prestação de serviços', send: true });
+    await newEnvelope(owner, { subject: 'Locação de sala', people: [{ name: 'Construtora Horizonte Azul Empreendimentos Imobiliários Ltda' }, { name: 'José' }], send: true });
+    const page = await visit(DESKTOP);
+    await enter(page, owner, '/envelopes');
+    for (const width of [1024, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        const rows = page.locator('.ods-table tbody tr');
+        await expect(rows).toHaveCount(2);
+        for (const row of await rows.all()) expect((await row.locator('td.w-full').boundingBox())!.width, `${width} px`).toBeGreaterThanOrEqual(200);
+        expect(await page.locator('.ods-table-scroll').evaluate((el) => el.scrollWidth - el.clientWidth), `${width} px`).toBe(0);
+    }
+    await page.locator('.truncate:visible', { hasText: 'Falta Construtora Horizonte' }).hover();
+    await expect(page.getByRole('tooltip')).toHaveText('Falta Construtora Horizonte Azul Empreendimentos Imobiliários Ltda, José');
+});
+
+test('nome sem espaço na página do envelope: quebra na coluna dele, sem cobrir a situação', async ({ visit }) => {
+    const owner = await newOwner({ name: MAIL });
+    const url = await newEnvelope(owner, { people: [{ name: MAIL, email: MAIL }, { name: 'Ana Souza' }], send: true });
+    for (const [device, widths] of [[PHONE, [390]], [DESKTOP, [1024, 1440]]] as const) {
+        const page = await visit(device);
+        await enter(page, owner, url);
+        for (const width of widths) {
+            await page.setViewportSize({ width, height: 800 });
+            expect(await sideways(page), `${width} px`).toBeLessThanOrEqual(0);
+            const name = page.locator('main ol').getByText(MAIL).first();
+            const text = await name.evaluate((el) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return { over: Math.round(range.getBoundingClientRect().right - el.getBoundingClientRect().right), width: Math.round(el.clientWidth) };
+            });
+            expect(text.over, `${width} px`).toBeLessThanOrEqual(0);
+            expect(text.width, `${width} px`).toBeGreaterThanOrEqual(200);
+        }
+    }
+});

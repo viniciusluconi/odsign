@@ -306,6 +306,7 @@
         font: var(--type-body-medium);
         text-align: center;
     }
+    .ods-impersonation > span { min-width: 0; }
 
     /* ------------------------------------------------------------------ fluxo em tela cheia (Preparar) */
     .ods-focus { display: flex; min-height: 100dvh; flex-direction: column; }

@@ -201,7 +201,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     <!-- Situação em pílula, como na lista e no Início. -->
                     <span class="flex flex-wrap items-center gap-x-2 gap-y-1"><UiStatus :status="e.status" :label="headerStatus" /><span v-if="situation" class="min-w-0">{{ situation }}</span></span>
                     <span class="mt-2 flex flex-wrap items-center gap-x-1">
-                        De: <a :href="`mailto:${e.sender.email}`" class="text-accent-600 hover:underline">{{ e.sender.name }}</a> ·
+                        De: <a :href="`mailto:${e.sender.email}`" class="min-w-0 text-accent-600 hover:underline">{{ e.sender.name }}</a> ·
                         <button type="button" class="ods-hit inline-flex items-center gap-1 hover:text-on-surface" v-tooltip="'Copiar identificador'" @click="copyId">ID {{ e.id.slice(0, 8).toUpperCase() }}… <Copy :size="16" /></button>
                     </span>
                 </template>
@@ -245,9 +245,10 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     <div v-if="tab === 'recipients'">
                         <p v-if="e.signing_order_enabled" class="mb-3 text-sm text-on-surface-variant">Ordem de assinatura ativada</p>
                         <!-- Uma linha por destinatário, num cartão só com divisórias (08/12/2026), como as listas do Início. -->
-                        <ol class="ods-panel divide-y divide-outline-variant">
-                            <!-- Ícone e texto alinhados no topo: a linha longa quebra no texto, não embaixo do ícone. No celular, as ações ficam embaixo do texto. -->
-                            <li v-for="r in e.recipients" :key="r.id" class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 p-4 sm:px-6 md:flex">
+                        <ol class="@container/people ods-panel divide-y divide-outline-variant">
+                            <!-- Ícone e texto alinhados no topo: a linha longa quebra no texto, não embaixo do ícone. Sem largura para tudo (no celular e
+                                 em 1024 px, com o menu e os Documentos ao lado), a situação e as ações ficam embaixo do texto. -->
+                            <li v-for="r in e.recipients" :key="r.id" class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 p-4 sm:px-6 @min-[36rem]/people:flex">
                                 <span class="flex shrink-0 items-center gap-4">
                                     <span v-if="e.signing_order_enabled" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{{ r.routing_order }}</span>
                                     <UiAvatar :name="r.name" :color-index="r.color_index" />
@@ -277,18 +278,18 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                         </span>
                                     </p>
                                     <p v-if="r.decline_reason" class="text-danger-600">Motivo: {{ r.decline_reason }}</p>
-                                    <!-- Celular: a situação embaixo dos dados (no computador, à direita) -->
-                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1.5 text-xs md:hidden">
+                                    <!-- A situação embaixo dos dados (com largura, à direita) -->
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1.5 text-xs @min-[36rem]/people:hidden">
                                         <UiBadge :tone="recipientState(r).tone">{{ recipientState(r).label }}</UiBadge>
                                         <span v-if="recipientState(r).at">{{ formatDateTime(recipientState(r).at) }}</span>
                                     </div>
                                 </div>
-                                <div class="hidden min-h-10 shrink-0 flex-col items-end justify-center gap-1 text-xs text-on-surface-variant md:flex">
+                                <div class="hidden min-h-10 shrink-0 flex-col items-end justify-center gap-1 text-xs text-on-surface-variant @min-[36rem]/people:flex">
                                     <UiBadge :tone="recipientState(r).tone">{{ recipientState(r).label }}</UiBadge>
                                     <span v-if="recipientState(r).at">{{ formatDateTime(recipientState(r).at) }}</span>
                                 </div>
                                 <!-- Quem falta agora: lembrar só esta pessoa e o link para mandar pelo próprio WhatsApp ou e-mail. -->
-                                <div v-if="remindable(r)" class="col-start-2 mt-2 flex min-h-10 shrink-0 items-center gap-1 md:mt-0 md:-mr-2">
+                                <div v-if="remindable(r)" class="col-start-2 mt-2 flex min-h-10 shrink-0 items-center gap-1 @min-[36rem]/people:mt-0 @min-[36rem]/people:-mr-2">
                                     <UiButton size="sm" variant="secondary" :loading="reminding === r.id" @click="remind(r)">Lembrar</UiButton>
                                     <UiButton variant="ghost" icon :loading="sharing === r.id" :aria-label="`Copiar o link de assinatura de ${r.name}`" v-tooltip="'Copiar link de assinatura'" @click="shareLink(r)"><Link2 :size="24" /></UiButton>
                                 </div>

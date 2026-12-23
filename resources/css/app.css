@@ -36,6 +36,8 @@
         color: var(--on-surface);
         background: var(--canvas);
         font: var(--type-body-medium);
+        /* Link, e-mail ou nome sem espaço que não cabe na linha quebra, em vez de sair da caixa. */
+        overflow-wrap: break-word;
     }
     h1,
     h2,
