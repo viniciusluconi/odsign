@@ -128,6 +128,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Rascunho aberto nos apps diz "Continue este rascunho no site.", com o botão Abrir no site, para quem pode enviar | `docs/modulos/app-ios.md` |
 | 23/12/2026 | Contatos da conta também nos apps: ao digitar o nome do destinatário em Preparar, as sugestões do site aparecem embaixo do campo, e escolher uma preenche a pessoa toda | `docs/modulos/contacts.md` |
 | 23/12/2026 | IA também no modal Alterar versão do Superadmin: faíscas nas Notas da revisão e nas Alterações realizadas, com o texto escrito a partir dos commits, pela integração da Anthropic | `docs/superadmin.md`, `docs/integracoes/anthropic.md` |
+| 23/12/2026 | Google Sans Flex de volta no app, Superadmin, assinatura e páginas públicas, no lugar da HubSpot Sans; e-mails (Inter), PDFs (Arial), códigos (Roboto Mono) e os apps do celular sem mudança | `docs/design-system.md`, `resources/fonts/README.md` |
 
 ## Decisões substituídas
 
@@ -136,7 +137,7 @@ Para não seguir uma linha antiga por engano. Na dúvida, vale a decisão mais n
 | Assunto | Decisões que não valem mais | O que vale hoje |
 |---|---|---|
 | Endereço do login | 13/11 (`secure.odsign.com.br`) | 26/11: tudo no app |
-| Fonte das telas | 22/11 (Roboto), 23/11 (SF Pro), 25/11 (Amazon Ember), 27/11 (Inter), 04/12 (Google Sans Flex) | 16/12: HubSpot Sans; Inter só nos e-mails; Arial nos PDFs (02/12); Google Sans Flex só no app do Android |
+| Fonte das telas | 22/11 (Roboto), 23/11 (SF Pro), 25/11 (Amazon Ember), 27/11 (Inter), 04/12 (Google Sans Flex), 16/12 (HubSpot Sans) | 23/12: Google Sans Flex, também no app do Android; Inter só nos e-mails; Arial nos PDFs (02/12) |
 | Ícones das telas | 18/11 (Hugeicons), 19/11 (Bootstrap Icons), 01/12 (Lucide) | 04/12: Material Symbols; Bootstrap Icons só nas marcas e nos PDFs; e-mails sem ícones (11/12) |
 | Design system | 26/11 (volta ao desenho anterior), 01/12 (preset shadcn-vue) | 04/12 e 08/12: Material 3 do console do Firebase, com componentes próprios |
 | Apps do celular | 30/11 e 04/12 (telas próprias, Material 3), 05/12 (Liquid Glass no iPhone), 02/12 (Superadmin no iPhone, fora desde 07/12), "nenhum plano no app" (30/11) | 16/12: layout do app web nos dois, com Plano e cobrança pela página do site |

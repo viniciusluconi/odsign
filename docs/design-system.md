@@ -21,7 +21,7 @@ ink-1 é o texto (preto a 90%, aqui `--on-surface`) e ink-2 o secundário (preto
 
 | Elemento | Medida no Firebase | No ODSign |
 |---|---|---|
-| Fonte | Google Sans (títulos, navegação, botões) e Roboto (corpo); ícones Google Symbols 20/24 | **HubSpot Sans** (16/12/2026, licença assumida pelo dono; antes, a Google Sans Flex) em tudo; **Material Symbols Outlined** (Apache 2.0) |
+| Fonte | Google Sans (títulos, navegação, botões) e Roboto (corpo); ícones Google Symbols 20/24 | **Google Sans Flex** (OFL 1.1, a versão aberta da Google Sans; 23/12/2026) em tudo; **Material Symbols Outlined** (Apache 2.0) |
 | Fundo da página | canvas `#fafafa`, cartões brancos | `--canvas` (neutro claro da paleta) e `--surface` (cartão) |
 | Menu lateral | 256 px, branco sem borda, `0 8px`; itens 240 × 36 em pílula (36 px desde 16/12/2026; 32 de 12 a 16/12/2026 e 38 de 09 a 12/12/2026, medidas do dono), `6px 14px`, ícone 24 + 8 de espaço (12/12/2026; antes, 20 + 16), 14/20 400 em ink-2 (500 até 12/12/2026), 1 px entre eles; mouse e página atual em neutro a 4%; grupo com o `chevron_right` (que não gira) e o submenu ao lado, num painel de 236 px, raio 16, elevação 1 (os itens dele seguem o menu, 36 px); divisórias de 1 px entre blocos; embaixo, a faixa de 48 px com o recolher (`chevron_left`). Recolhido: 68 px, itens 52 × 36 | `.ods-nav-item`, `UiNavGroup`, `.ods-nav-flyout` |
 | Barra superior | 54 px (desde 09/12/2026, medida do dono; 48 no Firebase), `0 24px`; seletor do projeto 14/20 500 com o `arrow_drop_down` de 24; à direita, botões de ícone de 40 (no Firebase, numa coluna de 56 px; no ODSign, na própria barra desde 04/12/2026) e o avatar no fim | `.ods-topbar`, `.ods-topbar-actions` |
@@ -56,7 +56,7 @@ celular com raio 28. Documento pessoal e selfie seguem com as telas de 02/12/202
 
 ## Tokens (resources/css/tokens.css)
 
-**Tipografia (HubSpot Sans desde 16/12/2026, pesos 400 e 500; o negrito dos textos, `<b>`, também é 500, e o 600 sai no Medium).** Escala do M3 nas medidas do
+**Tipografia (Google Sans Flex desde 23/12/2026, pesos 400 e 500; o negrito dos textos, `<b>`, também é 500).** Escala do M3 nas medidas do
 Firebase:
 
 | Papel | Tamanho/linha | Peso | Uso |
@@ -79,8 +79,8 @@ Firebase:
 
 No Tailwind (`theme.css`) a escala substitui a padrão: `text-xs` 12/16, `text-sm` 14/20, `text-base` 16/24, `text-lg`
 18/24, `text-xl` 20/28, `text-2xl` 24/32, `text-3xl` 26/32 (headline do Firebase), `text-4xl` 36/44; `font-semibold` e
-`font-medium` saem em 500 (o M3 não usa 600 em texto) e `font-bold` em 600. `font-display` é a mesma família, a HubSpot
-Sans, nos cortes Book (400) e Medium (500).
+`font-medium` saem em 500 (o M3 não usa 600 em texto) e `font-bold` em 600. `font-display` é a mesma família, a Google
+Sans Flex.
 
 **Forma (shape scale do M3).** `--shape-xs` 4 px (campos, dicas, avisos rápidos), `--shape-sm` 8 px (chips,
 cartões de escolha, blocos de resumo), `--shape-md` 12 px (cartões, avisos, busca das listas), `--shape-lg` 16 px (janelas,
@@ -388,9 +388,9 @@ Avatares: pessoas usam `UiAvatar` (foto de perfil `avatar_url` ou iniciais); con
 
 ## Tipografia
 
-HubSpot Sans (16/12/2026, no lugar da Google Sans Flex: Book 400 e Medium 500 em WOFF2, sem alteração, de
-`resources/fonts/web/hubspot-sans`, com a licença assumida pelo dono; o app do Android segue com a Google Sans Flex e o
-iPhone com a SF Pro do sistema desde 05/12/2026) em todo texto do app, do Superadmin, da assinatura e das páginas
+Google Sans Flex (23/12/2026, no lugar da HubSpot Sans: fonte variável, licença OFL, do pacote
+`@fontsource-variable/google-sans-flex` na web e a TTF oficial sem alteração no app do Android; o iPhone segue com a SF Pro
+do sistema desde 05/12/2026) em todo texto do app, do Superadmin, da assinatura e das páginas
 públicas, com a escala do M3 da seção Tokens (`--type-*` e as classes do Tailwind de `theme.css`: `text-sm`
 14/20, `text-base` 16/24, `text-2xl` 24/32…; `font-semibold` = 500 e `font-bold` = 600, sem caixa-alta nem espaçamento
 extra entre letras nos rótulos). Roboto Mono em códigos (`font-mono`). `tabular-nums` só onde os números precisam se

@@ -42,8 +42,8 @@
     --elevation-3: 0 1px 3px 0 var(--shadow-key), 0 4px 8px 3px var(--shadow-ambient);
     --elevation-4: 0 2px 3px 0 var(--shadow-key), 0 6px 10px 4px var(--shadow-ambient);
 
-    /* Tipografia (HubSpot Sans desde 16/12/2026; escala do M3 nas medidas do Firebase). */
-    --font-family: 'HubSpot Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+    /* Tipografia (Google Sans Flex desde 23/12/2026; escala do M3 nas medidas do Firebase). */
+    --font-family: 'Google Sans Flex Variable', 'Google Sans Flex', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
     --font-family-mono: 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --type-headline-large: 500 2rem/2.375rem var(--font-family);
     --type-headline-medium: 500 1.625rem/2rem var(--font-family);

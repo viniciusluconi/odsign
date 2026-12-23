@@ -1,25 +1,10 @@
 /*
- * HubSpot Sans (HubSpot, Inc., © 2025; licença assumida pelo dono, 16/12/2026), a família do ODSign desde 16/12/2026, no
- * lugar da Google Sans Flex: Book (400) e Medium (500), os dois WOFF2 de resources/fonts/web/hubspot-sans, sem alteração,
- * servidos pelo próprio app (nenhum serviço externo) e publicados com hash pelo Vite. Só há esses dois pesos: o Book vale
- * até o 449 e o Medium do 450 para cima (o 600 dos números de destaque sai no Medium, sem negrito sintético). Sem itálico
- * (o navegador inclina). As métricas do arquivo já centram as maiúsculas na linha (950 acima e 250 abaixo da base, com
- * as maiúsculas de 700: sobram 250 em cima e embaixo), por isso não há override.
+ * Google Sans Flex (Google, SIL Open Font License 1.1; "Google Sans Flex" é marca do Google LLC), a família do ODSign
+ * desde 23/12/2026, no lugar da HubSpot Sans (já tinha sido de 04 a 16/12/2026): a versão aberta da Google Sans do
+ * console do Firebase. Servida pelo próprio app (nenhum serviço externo) a partir do pacote
+ * @fontsource-variable/google-sans-flex, sem alteração: o corte variável do eixo de peso (wght 1–1000), com o eixo
+ * óptico no padrão. Pesos usados: 400 e 500 (600 só em números de destaque).
  * Roboto Mono (Apache 2.0, @fontsource/roboto-mono) nos códigos, como o Firebase.
  */
+@import '@fontsource-variable/google-sans-flex/wght.css';
 @import '@fontsource/roboto-mono/400.css';
-
-@font-face {
-    font-family: 'HubSpot Sans';
-    font-style: normal;
-    font-weight: 1 449;
-    font-display: swap;
-    src: url('../fonts/web/hubspot-sans/HubSpotSans-Book.woff2') format('woff2');
-}
-@font-face {
-    font-family: 'HubSpot Sans';
-    font-style: normal;
-    font-weight: 450 1000;
-    font-display: swap;
-    src: url('../fonts/web/hubspot-sans/HubSpotSans-Medium.woff2') format('woff2');
-}
