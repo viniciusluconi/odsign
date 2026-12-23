@@ -14,7 +14,7 @@ por QR Code e os apps do celular no layout do site), e a revisão completa de 22
 - WhatsApp por QR Code (WAHA) como segundo método de conexão e texto comum com a conversa aberta na Cloud API
 - Verificação em duas etapas também pelo código no WhatsApp
 - Entrada pelo Firebase Authentication no site e nos apps, com a sessão conferida pelo servidor
-- Apps do iPhone (1.5.0) e do Android (1.4.0) no layout do site, com a gaveta, Meu perfil e a verificação em duas etapas
+- Apps do iPhone (1.5.0) e do Android (1.4.0; a 1.4.1 leva as correções da revisão) no layout do site, com a gaveta, Meu perfil e a verificação em duas etapas
 - Rubricas na margem lateral das páginas, só em espaço em branco
 - Selfie com documento só passa com um rosto e um documento identificados, e a recusa diz o que faltou
 - O link do convite continua valendo depois de reenvio, lembrete e aviso de expiração
@@ -22,12 +22,12 @@ por QR Code e os apps do celular no layout do site), e a revisão completa de 22
 
 ### Revisão completa (22 e 23/12/2026)
 
-- Documento assinado: campos, anotações, links e imagens do arquivo enviado aparecem por inteiro no documento final, comparado página a página nos testes; o arquivo que chegou pela metade é recusado
+- Documento assinado: campos, anotações, links e imagens do arquivo enviado aparecem por inteiro no documento final, comparado página a página nos testes; o arquivo que chegou pela metade é recusado, e nenhum link, fonte ou anexo dele impede a conclusão
 - Trilha e comprovante com todas as pessoas e o nome inteiro, também com 50 pessoas e 1.000 eventos
 - Selo ICP-Brasil: a última lista de revogação vale até vencer, e a autoridade fora do ar não deixa o documento sem a assinatura
 - A conclusão do envelope e os avisos dela saem pela fila, com um processo só para o que não pode esperar
 - Situações finais nunca mudam, e nenhuma foto, desenho ou campo entra depois da assinatura
-- Assinatura: o leitor mostra o documento inteiro em qualquer aparelho, e a página sempre diz se a assinatura foi registrada
+- Assinatura: o leitor mostra o documento inteiro em qualquer aparelho, o que foi preenchido com a internet lenta chega ao documento, e a página sempre diz se a assinatura foi registrada
 - Câmera do documento e da selfie: a moldura verde é sempre foto aceita, e ninguém fica preso depois de duas recusas
 - Avisos conferidos na hora de sair, na trilha quando o canal aceita e com aviso a quem enviou quando não chegam; Lembrar e Reenviar dizem quando o canal está fora, e o push do celular é tentado de novo
 - O que a pessoa digita para assinar chama-se código em toda parte: telas, trilha, avisos, planos e API
