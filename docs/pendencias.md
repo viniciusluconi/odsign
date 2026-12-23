@@ -82,12 +82,9 @@ WhatsApp e SMS sem limite nos cinco. Quem manda é o Superadmin › Planos. Falt
 
 ### Perguntas da revisão de 12/2026
 
-Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
-
-- **Documento:** o que fazer com os documentos concluídos antes das correções. (A rubrica e o carimbo sem espaço em branco, o PDF que já
-  chega assinado digitalmente e o prazo das fotos de quem não assinou foram respondidos em 23/12/2026: `docs/decisoes.md`.)
-- **Envio e avisos:** salvar o rascunho sozinho em Preparar; lembretes só em horário comercial; aviso da correção esquecida; ler a
-  devolução de e-mail; o ritmo do envio em massa pelo número do QR Code.
+O dono aprovou todas em 23/12/2026, com a sugestão de cada uma (`docs/decisoes.md`). O que cabia no código já está feito. Dos documentos
+concluídos antes das correções, nenhum é refeito: quem foi afetado recebe a oferta de um novo envio. O que falta é no servidor, no Superadmin,
+no site, nas lojas e nos textos legais (roteiro da revisão).
 
 ### Aprovado, para depois desta publicação
 

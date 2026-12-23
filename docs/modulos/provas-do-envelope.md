@@ -53,7 +53,8 @@ Desde 23/12/2026, da exclusão (de um envelope ou da conta inteira) ficam **só 
 (`erased_documents`, `App\Models\ErasedDocument`), sem envelope, conta nem nome. Quem assinou e leva o PDF verdadeiro à verificação
 pública, pelo arquivo, pelo hash ou pelo endereço do comprovante, lê "Documento concluído no ODSign", com a data e que quem enviou
 excluiu o envelope, em vez de "não encontrado ou alterado". O comprovante de um envelope excluído não é reconhecido, e o que foi excluído
-antes disso continua sem resposta. O registro não tem prazo de exclusão: não diz nada sobre ninguém.
+antes disso continua sem resposta. O registro fica por 10 anos da conclusão, como diz a Política de
+privacidade, e não diz nada sobre ninguém (`model:prune`).
 
 ## O que a pessoa vê é o que fica no documento assinado (22/12/2026)
 

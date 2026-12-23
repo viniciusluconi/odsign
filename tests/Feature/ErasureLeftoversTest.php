@@ -11,6 +11,7 @@ use App\Models\AppLogin;
 use App\Models\Contact;
 use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
+use App\Models\ErasedDocument;
 use App\Models\Integration;
 use App\Models\Partner;
 use App\Models\Payment;
@@ -209,6 +210,11 @@ class ErasureLeftoversTest extends TestCase
             $this->get(route('verify.show', $code))->assertInertia(fn ($p) => $p->where('result.match', 'erased')->where('result.completed_on', '19/11/2026'));
         }
         $this->assertNull($check($bytes.' ')['match']);
+        // Dez anos da conclusão, como diz a Política de privacidade; depois, a rotina da madrugada apaga.
+        $this->assertSame([0, 1], [ErasedDocument::query()->getModel()->prunable()->count(), DB::table('erased_documents')->count()]);
+        DB::table('erased_documents')->insert(['sha256' => str_repeat('a', 64), 'completed_on' => now()->subYears(10)->subDay()->toDateString()]);
+        $this->artisan('model:prune', ['--model' => [ErasedDocument::class]])->assertExitCode(0);
+        $this->assertSame([$env->final_sha256], DB::table('erased_documents')->pluck('sha256')->all());
         $this->get(route('verify.show', $other->final_sha256))->assertInertia(fn ($p) => $p->where('result.match', 'contract'));
     }
 

@@ -1,7 +1,8 @@
 # Textos legais 2.19: proposta de Termos de uso, Política de privacidade e Acordo de tratamento de dados
 
-**Situação:** proposta de 22/12/2026, **não publicada**. Espera a revisão do dono e, nos pontos marcados, a do advogado. Sai da
-2.18 (`textos-2.18.md`). Nada muda no site nem no app até a aprovação.
+**Situação:** proposta de 22/12/2026, **aprovada pelo dono em 23/12/2026 e não publicada**. Falta a leitura do advogado nos pontos marcados
+e o nome do encarregado de dados. Sai da
+2.18 (`textos-2.18.md`). Nada muda no site nem no app até a publicação.
 
 **Arquivos no site** (fora deste repositório): `resources/views/site/legal/terms.blade.php`, `privacy.blade.php` e
 `dpa.blade.php`, e `app/Support/LegalInfo.php` (`VERSION` 2.19 e `EFFECTIVE`). Antes de trocar, cópias da 2.18 com o sufixo
@@ -17,8 +18,27 @@ um texto possível, e só um deles entra. Os links dentro dos trechos ficam como
 WhatsApp, cancelamento pelo próprio cliente, app do Android), a central de ajuda deixa de ter endereço próprio, e os três textos
 passam a descrever melhor os dados tratados e os prazos.
 
-**Ordem para publicar:** o dono decide os itens que dependem de decisão; o advogado revisa; o aviso sai 30 dias antes de a versão
+**Ordem para publicar:** o advogado revisa; o nome do encarregado entra; o aviso sai 30 dias antes de a versão
 valer; os dois `LegalInfo` mudam no mesmo dia.
+
+### Decisões de 23/12/2026: a redação que vale
+
+Onde o item traz mais de um texto, entra o desta tabela.
+
+| Item | O que vale |
+|---|---|
+| A1, A13, B2 | O texto novo. A ajuda passa a ser páginas do site |
+| A4 | A redação com o "uso justo". O Plano gratuito tem 30 mensagens de WhatsApp e 30 SMS por mês, na página de planos |
+| A7, A9 | O texto novo |
+| A8 | O texto atual não muda. O aplicativo passa a seguir a mesma regra: 15 dias, aviso por e-mail antes, só o envio para |
+| A15, A18, C8 | A redação "se o hash ficar guardado": do documento excluído ficam o SHA-256 e a data da conclusão, por 10 anos |
+| B17 | A redação com o prazo de 30 dias. As fotos de quem não assinou são apagadas sozinhas |
+| B22, hash | Não muda: até 10 anos após a conclusão |
+| B22, cobrança | Não muda: 5 anos. Da conta excluída ficam só o valor, a data e o CPF ou CNPJ de quem pagou |
+| B26 | O texto novo. **Falta o nome e o e-mail do encarregado** |
+
+**Para o advogado olhar também:** a frase do arrependimento (A10), que agora aparece na janela Cancelar plano, com a data e o caminho; e o
+rascunho de Preparar, em que o que faltou salvar fica na própria aba do navegador de quem envia até o servidor confirmar (B21).
 
 ---
 
@@ -498,7 +518,7 @@ E uma linha nova: `Saber se a conversa pelo WhatsApp está aberta, pelo número 
 
 **Novo:**
 
-> Quando você entra, o app guarda um cookie essencial com a sessão do Firebase Authentication, apagado quando você sai. O navegador guarda, só nele, o tema, o tamanho do texto, o menu recolhido e os últimos itens que você abriu pela busca.
+> Quando você entra, o app guarda um cookie essencial com a sessão do Firebase Authentication, apagado quando você sai. O navegador guarda, só nele, o tema, o tamanho do texto, o menu recolhido e os últimos itens que você abriu pela busca. Enquanto você prepara um envelope, o que ainda não foi salvo fica só na aba aberta, até o servidor confirmar ou a aba ser fechada.
 
 **Motivo:** o texto passa a dizer o que o navegador guarda hoje.
 
@@ -514,12 +534,14 @@ E uma linha nova: `Saber se a conversa pelo WhatsApp está aberta, pelo número 
 
 | Dados | Prazo |
 |---|---|
-| Registro das mensagens enviadas por WhatsApp e SMS (celular, assunto e situação da entrega) e das entregas de webhook | Com o envelope a que pertencem. As da conta (códigos, cobrança e avisos), 1 ano |
+| Registro das mensagens enviadas por WhatsApp e SMS (celular, assunto e situação da entrega) | 1 ano; as de um envelope em andamento, até ele terminar |
+| Entregas de webhook | 90 dias |
+| Registro de atividades da conta (quem fez o quê, fora da trilha dos envelopes) | 1 ano |
 | Códigos de verificação (guardados só como hash, com o e-mail ou o celular) | Apagados em até 30 dias |
 | Número de quem escreveu ao nosso WhatsApp (em código) e a hora | 24 horas |
 | Avisos do sino no app | 90 dias |
 
-**Motivo:** a tabela passa a dizer o prazo de cada registro. Os prazos novos são sugestão.
+**Motivo:** a tabela passa a dizer o prazo de cada registro. Os prazos novos são os que o aplicativo aplica desde a decisão de 23/12/2026.
 
 ### B23. Seção 11.2: Excluir minha conta nos apps
 

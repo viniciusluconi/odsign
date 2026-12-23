@@ -29,6 +29,7 @@ use App\Models\Contact;
 use App\Models\DeletedEnvelopeSend;
 use App\Models\Document;
 use App\Models\EmailCode;
+use App\Models\ErasedDocument;
 use App\Models\ErasedPayment;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
@@ -164,11 +165,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // Logins do app do celular e pedidos de autorização
         // OAuth com mais de um dia; tokens do app do celular parados há 180 dias, access tokens OAuth vencidos e refresh
         // tokens vencidos, gastos ou revogados; envios de envelopes excluídos de meses que já não contam no limite; códigos
-        // de verificação com mais de 30 dias; pagamentos de contas excluídas com mais de 5 anos. Históricos (23/12/2026): entregas de webhook com mais de 90 dias; mensagens do
+        // de verificação com mais de 30 dias; pagamentos de contas excluídas com mais de 5 anos; SHA-256 de documentos excluídos com mais de 10. Históricos (23/12/2026): entregas de webhook com mais de 90 dias; mensagens do
         // WhatsApp e SMS e registro de atividades com mais de 1 ano (a trilha do envelope é outra tabela e não sai).
         $schedule->command('model:prune', ['--model' => [
             AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class, DeletedEnvelopeSend::class,
-            EmailCode::class, SmsCode::class, WhatsappCode::class, WebhookDelivery::class, SmsMessage::class, WhatsappMessage::class, ActivityLog::class, ErasedPayment::class,
+            EmailCode::class, SmsCode::class, WhatsappCode::class, WebhookDelivery::class, SmsMessage::class, WhatsappMessage::class, ActivityLog::class, ErasedPayment::class, ErasedDocument::class,
         ]])->dailyAt('04:10');
         // Fotos do documento pessoal e selfies de quem não assinou, 30 dias depois do fim do envelope, em lotes por noite.
         $schedule->command('identity:prune')->dailyAt('04:20')->withoutOverlapping();

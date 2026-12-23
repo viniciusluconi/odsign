@@ -35,6 +35,8 @@ e as fotos de quem assinou ficam enquanto o envelope existir.
 | Entregas de webhook | 90 dias | `model:prune` (04:10 UTC) |
 | Histórico de mensagens do WhatsApp e SMS | 1 ano; o de envelope ainda em curso fica até ele acabar | `model:prune` |
 | Registro de atividades (`activity_log`) | 1 ano | `model:prune` |
+| SHA-256 e data do documento concluído que foi excluído (`erased_documents`) | 10 anos da conclusão | `model:prune` |
+| Valor, data e CPF ou CNPJ dos pagamentos de conta excluída (`erased_payments`) | 5 anos do pagamento | `model:prune` |
 | Notificações do sino | 90 dias | `notifications:prune` |
 | Códigos de verificação | 30 dias | `model:prune` |
 | Registros de acesso do Marco Civil | 200 dias | rotação do log (`docs/instalacao.md`) |
