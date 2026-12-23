@@ -136,10 +136,13 @@ Artisan::command('system:prune', function () {
         ? DB::connection($cache['connection'] ?? null)->table($cache['table'] ?? 'cache')->where('expiration', '<=', now()->getTimestamp())->delete() : 0;
     $this->callSilently('queue:prune-failed', ['--hours' => 24 * 30]);
     $this->callSilently('auth:clear-resets');
-    // Cópias de documentos, e as imagens do TCPDF, que um processo interrompido deixou para trás. Nenhum trabalho passa de minutos.
+    // O que um processo interrompido deixou para trás, sem cifra: as cópias de documentos (od*), as fotos e as imagens que o
+    // DomPDF e o TCPDF abrem para montar os PDFs e os envios recebidos pela metade (php*). Nenhum trabalho passa de minutos.
     $files = 0;
-    foreach ([...glob(sys_get_temp_dir().'/od[a-z]??????*') ?: [], ...glob(sys_get_temp_dir().'/__tcpdf_*') ?: []] as $path) {
-        if (@filemtime($path) < now()->subHours(3)->getTimestamp()) {
+    $ours = '/^(?:od[a-z].{6,}|__tcpdf_.+|[a-z]+_dompdf_.+|dompdf-font-.+|cpdf_.+|php[A-Za-z0-9]{6,})$/';
+    foreach (array_filter(scandir(sys_get_temp_dir()) ?: [], fn (string $name) => preg_match($ours, $name)) as $name) {
+        $path = sys_get_temp_dir().'/'.$name;
+        if ((str_starts_with($name, 'od') || ! is_dir($path)) && @filemtime($path) < now()->subHours(3)->getTimestamp()) {
             $files += (int) (is_dir($path) ? File::deleteDirectory($path) : @unlink($path));
         }
     }

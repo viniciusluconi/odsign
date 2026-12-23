@@ -117,7 +117,7 @@ class DocumentConverter
     }
 
     /**
-     * LibreOffice local, numa pasta temporária própria (com o perfil dentro: duas conversões ao mesmo tempo com o
+     * LibreOffice local, numa pasta temporária própria (com o perfil e os temporários dele dentro: duas conversões ao mesmo tempo com o
      * perfil padrão falham), apagada no fim, com a cópia do documento.
      */
     protected function libreOffice(string $soffice, string $path, string $name): string
@@ -136,10 +136,10 @@ class DocumentConverter
                 $command = [
                     $soffice, '-env:UserInstallation=file://'.$dir.'/perfil', '--headless', '--convert-to', self::LOCAL_FORMAT, '--outdir', $dir, $dir.'/'.$name,
                 ];
-                $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run($command);
+                $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir, 'TMPDIR' => $dir])->run($command);
                 // Com o perfil novo, o LibreOffice só cria o perfil e sai com 81 (pedido de reinício), sem converter.
                 if ($result->exitCode() === 81) {
-                    $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run($command);
+                    $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir, 'TMPDIR' => $dir])->run($command);
                 }
                 $ok = $result->successful();
                 if ($ok && ! is_dir($template) && is_dir($dir.'/perfil')) {
