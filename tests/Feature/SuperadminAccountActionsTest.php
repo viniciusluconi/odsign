@@ -172,16 +172,16 @@ class SuperadminAccountActionsTest extends TestCase
         $acc->fresh()->update(['custom_limits' => ['max_users' => 9]]);
 
         // A gaveta Editar grava o CNPJ; o plano muda só pela assinatura, ainda que venha no pedido.
-        $this->put(route('superadmin.accounts.update', $acc), ['name' => 'Cliente', 'document' => '12.345.678/0001-90', 'email' => null, 'plan_id' => $page['plan_id'], 'custom_limits' => ['max_users' => 9]])->assertSessionHas('success');
+        $this->put(route('superadmin.accounts.update', $acc), ['name' => 'Cliente', 'document' => '11.222.333/0001-81', 'email' => null, 'plan_id' => $page['plan_id'], 'custom_limits' => ['max_users' => 9]])->assertSessionHas('success');
         $acc->refresh();
-        $this->assertSame('12.345.678/0001-90', $acc->document);
+        $this->assertSame('11.222.333/0001-81', $acc->document);
         $this->assertSame($new->id, $acc->plan_id);
         $this->assertSame(60, $acc->limit('max_envelopes_month'));
 
         // Salvar as funcionalidades não mexe no cadastro nem nos limites.
         $this->put(route('superadmin.accounts.update', $acc), ['features' => ['templates' => false]])->assertSessionHas('success');
         $acc->refresh();
-        $this->assertSame(['Cliente', '12.345.678/0001-90', $new->id, ['max_users' => 9]], [$acc->name, $acc->document, $acc->plan_id, $acc->custom_limits]);
+        $this->assertSame(['Cliente', '11.222.333/0001-81', $new->id, ['max_users' => 9]], [$acc->name, $acc->document, $acc->plan_id, $acc->custom_limits]);
         $this->assertFalse(FeatureOverride::where(['scope' => 'account', 'scope_id' => $acc->id, 'feature_key' => 'templates'])->sole()->enabled);
     }
 
@@ -207,6 +207,25 @@ class SuperadminAccountActionsTest extends TestCase
         $go('active')->assertSessionHas('success', 'A conta já estava ativa.');
         $this->assertSame('active', $acc->fresh()->status);
         $this->assertNull($acc->fresh()->suspended_at);
+    }
+
+    public function test_the_cpf_or_cnpj_is_checked_like_in_the_other_screens(): void
+    {
+        foreach (['12.345.678/0001-90' => 'CNPJ inválido. Confira os números.', '111.222.333-44' => 'CPF inválido. Confira os números.', '123' => 'Informe o CPF com 11 números ou o CNPJ com 14 caracteres.'] as $wrong => $why) {
+            $this->post(route('superadmin.accounts.store'), ['name' => 'Padaria Aurora', 'document' => (string) $wrong])->assertSessionHasErrors(['document' => $why]);
+        }
+        $this->assertSame(0, Account::where('name', 'Padaria Aurora')->count());
+        $this->post(route('superadmin.accounts.store'), ['name' => 'Padaria Aurora', 'document' => '11222333000181'])->assertSessionHas('success', 'Conta criada.');
+        $this->post(route('superadmin.accounts.store'), ['name' => 'Sem documento'])->assertSessionHas('success', 'Conta criada.');
+        $this->assertSame('11.222.333/0001-81', Account::where('name', 'Padaria Aurora')->value('document'));
+
+        // O errado que já estava na conta não impede de mudar o nome, mas não se troca por outro errado.
+        $old = Account::factory()->create(['name' => 'Antiga', 'document' => '123.456.789-00']);
+        $this->put(route('superadmin.accounts.update', $old), ['name' => 'Antiga Ltda', 'document' => '123.456.789-00'])->assertSessionHasNoErrors();
+        $this->put(route('superadmin.accounts.update', $old), ['name' => 'Antiga', 'document' => '123.456.789-01'])->assertSessionHasErrors('document');
+        $this->assertSame(['Antiga Ltda', '123.456.789-00'], [$old->fresh()->name, $old->fresh()->document]);
+        $this->put(route('superadmin.accounts.update', $old), ['name' => 'Antiga', 'document' => '52998224725'])->assertSessionHasNoErrors();
+        $this->assertSame('529.982.247-25', $old->fresh()->document);
     }
 
     public function test_suspending_an_overdue_account_again_keeps_the_automatic_return(): void

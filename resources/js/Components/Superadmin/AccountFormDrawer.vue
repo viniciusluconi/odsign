@@ -6,6 +6,7 @@ import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
+import { maskTaxId } from '@/lib/taxId';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import { PASSWORD_MIN } from '@/lib/validation';
@@ -66,7 +67,7 @@ function submit() {
         <form id="acc-form" class="space-y-6" @submit.prevent="submit">
             <UiInput id="acc-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
             <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
-                <UiInput id="acc-document" v-model="form.document" label="CPF ou CNPJ" :error="form.errors.document" />
+                <UiInput id="acc-document" :model-value="form.document" label="CPF ou CNPJ" :error="form.errors.document" @update:model-value="(v) => (form.document = maskTaxId(String(v ?? ''), true))" />
                 <UiInput id="acc-email" v-model="form.email" label="E-mail de cobrança" type="email" :error="form.errors.email" />
             </div>
             <!-- Conta nova começa num plano (sem assinatura). Depois, o plano muda só pela assinatura (Ações › Trocar plano, em

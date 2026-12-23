@@ -101,6 +101,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Arrependimento de 7 dias: a janela Cancelar plano diz que dá para receber o valor de volta, até quando e onde pedir (Fale conosco) | `docs/modulos/contratacao-online.md` |
 | 23/12/2026 | Teto mensal de WhatsApp e SMS no gratuito (30 de cada): o limite do plano vale em toda forma de envio, reenvio e código; o envelope só sai se couberem os convites e os códigos, e, com a cota esgotada, cada pessoa recebe até 3 códigos para não travar a assinatura | `docs/integracoes/sms.md`, `docs/estrategia-comercial.md` |
 | 23/12/2026 | Ações em lote em todos os planos; "Suporte com Agente IA" fora dos destaques; instalação nova nasce com os preços e os limites de hoje e com o teto do gratuito (a produção muda só em Superadmin › Planos) | `docs/estrategia-comercial.md`, `docs/pendencias.md` |
+| 23/12/2026 | Conta criada ou editada pelo Superadmin confere o CPF ou CNPJ, como nas outras telas | `docs/superadmin.md` |
 
 ## Decisões substituídas
 

@@ -26,6 +26,7 @@ use App\Support\EnvelopeQuota;
 use App\Support\ListPage;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
+use App\Support\TaxId;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -247,7 +248,7 @@ class AccountController extends Controller
     {
         return [
             'name' => ['required', 'string', 'max:150'],
-            'document' => ['nullable', 'string', 'max:20'],
+            'document' => ['nullable', 'string', 'max:30', TaxId::rule()],
             'email' => ['nullable', 'email:filter', 'max:190'],
             'plan_id' => ['nullable', 'integer', 'exists:plans,id'],
             'custom_limits' => ['nullable', 'array'],
@@ -267,6 +268,7 @@ class AccountController extends Controller
             'admin_phone' => ['nullable', app(PhoneVerification::class)->required() ? 'required_with:admin_email' : 'nullable', 'string', 'max:30', Phone::rule()],
         ], [], self::limitNames() + ['admin_phone' => 'celular do administrador']);
         DB::transaction(function () use ($data) {
+            $data['document'] = filled($data['document'] ?? null) ? TaxId::format($data['document']) : null;
             $account = Account::create(collect($data)->only(['name', 'document', 'email', 'plan_id', 'custom_limits'])->all() + ['status' => 'active']);
             if (! empty($data['admin_email'])) {
                 User::create(['account_id' => $account->id, 'name' => $data['admin_name'] ?: $data['admin_email'], 'email' => $data['admin_email'], 'phone' => Phone::normalize($data['admin_phone'] ?? null), 'password' => $data['admin_password'], 'role' => 'admin', 'status' => 'active', 'email_verified_at' => now()]);
@@ -282,8 +284,14 @@ class AccountController extends Controller
      */
     public function update(Request $request, Account $account, FeatureManager $features)
     {
-        $data = $request->validate(['name' => ['sometimes', 'required', 'string', 'max:150']] + collect($this->rules())->except('plan_id')->all(), [], self::limitNames());
+        // O CPF ou CNPJ errado que já estava na conta não impede de mudar o resto: só o que muda é conferido.
+        $same = TaxId::normalize($request->string('document')->value()) === TaxId::normalize($account->document);
+        $rules = ($same ? ['document' => ['nullable', 'string', 'max:30']] : []) + $this->rules();
+        $data = $request->validate(['name' => ['sometimes', 'required', 'string', 'max:150']] + collect($rules)->except('plan_id')->all(), [], self::limitNames());
         $changes = collect($data)->only(['name', 'document', 'email'])->all();
+        if (! $same && filled($changes['document'] ?? null)) {
+            $changes['document'] = TaxId::format($changes['document']);
+        }
         if ($request->has('custom_limits')) {
             $changes['custom_limits'] = collect($data['custom_limits'] ?? [])->filter(fn ($v) => $v !== null && $v !== '')->all() ?: null;
         }
