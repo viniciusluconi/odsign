@@ -239,31 +239,39 @@ class PageAnnotations
 
     /**
      * Caixa de seleção e botão de opção: vale o desenho que o arquivo escolhe (/AS), como em todos os leitores, mesmo que o valor do
-     * campo diga outra coisa; sem a escolha, o do valor. A caixa marcada que vem sem desenho ganha um visto; o botão, nada, como na tela.
+     * campo diga outra coisa; sem a escolha, ou quando ela não é o nome de nenhum desenho, o do valor. A caixa que vem sem desenho ganha
+     * o contorno dela e, marcada, um visto; o botão, só quando o arquivo diz como ele é (/MK).
+     *
+     * Num envelope antigo, a tela segue o valor do grupo nos botões que o formulário manda redesenhar, deixa vazia a caixa com a escolha
+     * errada e não mostra o botão sem desenho.
      */
     protected function checkbox(PdfDictionary $annot, bool $radio): ?PdfDictionary
     {
-        $state = (string) $this->name($this->get($annot, 'AS'));
+        $state = $this->get($annot, 'AS');
         $value = $this->inherited($annot, 'V');
-        $value = $this->name($value) ?? $this->text($value);
         $drawings = $this->get($this->get($annot, 'AP'), 'N');
-        if ($drawings instanceof PdfDictionary) {
-            if ($state !== '') {
+        if ($drawings instanceof PdfDictionary && $drawings->value) {
+            $redrawn = $radio && $this->asShown && $this->regenerate;
+            if (! $redrawn && ($this->name($state) === 'Off' || $this->drawing($drawings, $state) !== null)) {
                 return null;
             }
+            $value = $state && $this->asShown && ! $radio ? null : $value;
             $annot = clone $annot;
-            $annot->value['AS'] = PdfName::create(isset($drawings->value[$value]) ? $value : 'Off');
+            $annot->value['AS'] = PdfName::create($this->drawing($drawings, $value) ?? 'Off');
 
             return $annot;
         }
-        $on = $state !== '' ? $state : $value;
-        if ($radio || $drawings instanceof PdfStream || $on === '' || $on === 'Off') {
+        if ($drawings instanceof PdfStream || ($radio && ($this->asShown || ! $this->get($annot, 'MK')))) {
             return null;
         }
         [$w, $h, $matrix] = $this->fieldBox($annot);
+        $frame = $this->fieldFrame($annot, $w, $h);
+        if (in_array($this->text($state ?? ($radio ? null : $value)), ['', 'Off'], true)) { // o valor do grupo não diz qual dos botões é
+            return $frame === '' ? null : $this->withAppearance($annot, [0, 0, $w, $h], $frame, [], $matrix);
+        }
         $tick = $this->ops('0 0 0 RG %s w 1 J 1 j %s %s m %s %s l %s %s l S', max(1, $h / 10), $w * .22, $h * .5, $w * .42, $h * .28, $w * .78, $h * .74);
 
-        return $this->withAppearance($annot, [0, 0, $w, $h], $this->fieldFrame($annot, $w, $h).$tick, [], $matrix);
+        return $this->withAppearance($annot, [0, 0, $w, $h], $frame.$tick, [], $matrix);
     }
 
     /** Marcação sem aparência, com o desenho que os leitores fazem dela. */
@@ -271,7 +279,8 @@ class PageAnnotations
     {
         [$x1, $y1, $x2, $y2] = $this->rect($annot);
         $color = $this->get($annot, 'C');
-        $width = $this->borderWidth($annot, in_array($type, ['Square', 'Circle'], true) ? 0.0 : 1.0); // sem espessura, eles não têm contorno
+        // Sem uma palavra sobre o contorno, a figura com cor o tem em quase todos os leitores; na tela, e na figura sem cor, não.
+        $width = $this->borderWidth($annot, in_array($type, ['Square', 'Circle'], true) && ($this->asShown || ! $color) ? 0.0 : 1.0);
         $stroke = $this->color($color, true) ?? ($color instanceof PdfArray ? null : '0 0 0 RG');
         if ($type === 'FreeText') {
             if ($this->asShown) {
@@ -632,10 +641,22 @@ class PageAnnotations
     {
         $normal = $this->get($this->get($annot, 'AP'), 'N');
         if ($normal instanceof PdfDictionary) {
-            $normal = $this->get($normal, (string) $this->name($this->get($annot, 'AS')));
+            $normal = $this->get($normal, (string) $this->drawing($normal, $this->get($annot, 'AS')));
         }
 
         return $normal instanceof PdfStream ? $normal : null;
+    }
+
+    /** Nome do desenho deste estado, como está na lista deles: o mesmo nome pode estar escrito de dois jeitos (Sim! e Sim#21). */
+    protected function drawing(PdfDictionary $drawings, ?PdfType $state): ?string
+    {
+        foreach (array_keys($drawings->value) as $name) {
+            if ($this->text(PdfName::create((string) $name)) === $this->text($state)) {
+                return (string) $name;
+            }
+        }
+
+        return null;
     }
 
     /** Valor do campo como o leitor mostra (na lista, o texto da opção e não o código dela). */
@@ -710,15 +731,18 @@ class PageAnnotations
         return $quads ? array_map(fn ($q) => [min($q[0], $q[2], $q[4], $q[6]), min($q[1], $q[3], $q[5], $q[7]), max($q[0], $q[2], $q[4], $q[6]), max($q[1], $q[3], $q[5], $q[7])], array_values($quads)) : [$this->rect($annot)];
     }
 
+    /** Espessura do contorno: a escrita, 1 quando o arquivo diz que há contorno sem a espessura, e $default quando não diz nada. */
     protected function borderWidth(PdfDictionary $annot, float $default): float
     {
-        $style = $this->get($this->get($annot, 'BS'), 'W');
-        if ($style instanceof PdfNumeric) {
-            return (float) $style->value;
-        }
-        $border = $this->numbers($this->get($annot, 'Border'));
+        if ($style = $this->get($annot, 'BS')) {
+            $width = $this->get($style, 'W');
 
-        return $border[2] ?? $default;
+            return $width instanceof PdfNumeric ? (float) $width->value : 1.0;
+        }
+        $border = $this->get($annot, 'Border');
+        $numbers = $this->numbers($border);
+
+        return $border instanceof PdfArray ? $numbers[2] ?? ($numbers ? 1.0 : 0.0) : $default;
     }
 
     /** Operador da cor (cinza, RGB ou CMYK), ou null quando não há cor (lista vazia: transparente). */

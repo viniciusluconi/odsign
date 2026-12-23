@@ -303,6 +303,75 @@ class DocumentInvariantTest extends TestCase
         }
     }
 
+    /**
+     * O estado do botão que não é o nome de nenhum desenho (o LibreOffice troca o acento por "?") não apaga a opção escolhida: vale o
+     * valor do grupo. E o mesmo nome escrito de outro jeito continua sendo o mesmo desenho.
+     */
+    public function test_the_chosen_option_survives_a_state_that_names_no_drawing(): void
+    {
+        $pdf = new SamplePdf;
+        [$on, $off] = [$pdf->drawing('0 0 20 20 re f', 20, 20), $pdf->drawing('', 20, 20)];
+        $button = fn (string $entry, string $key, int $i) => $pdf->add("<< /Type /Annot /Subtype /Widget {$entry} /AP << /N << /{$key} {$on} 0 R /Off {$off} 0 R >> >> /F 4 /Rect [".(40 + 50 * $i).' 300 '.(60 + 50 * $i).' 320] >>');
+        // O grupo é o primeiro objeto depois dos três botões, que apontam para ele.
+        $group = $off + 4;
+        $buttons = [$button("/Parent {$group} 0 R /AS /Off", 'Sim', 0), $button("/Parent {$group} 0 R /AS /N?o", 'N#C3#A3o', 1), $button("/Parent {$group} 0 R /AS /Off", 'Talvez', 2)];
+        $this->assertSame($group, $pdf->add('<< /FT /Btn /Ff 49152 /T (multa) /V /N#C3#A3o /Kids ['.implode(' ', array_map(fn (int $n) => "{$n} 0 R", $buttons)).'] >>'));
+        $box = $button('/FT /Btn /T (aceito) /V /Sim! /AS /Sim!', 'Sim!', 3);
+        $pdf->catalog['AcroForm'] = "<< /Fields [{$group} 0 R {$box} 0 R] /NeedAppearances true >>";
+        $original = $pdf->page(SamplePdf::text(71, 700, 'Escolha'), annots: [...$buttons, $box])->bytes();
+        foreach ($this->everywhere($original) as $where => $bytes) {
+            $this->assertSame([false, true, false, true], $this->marked($bytes, 4), $where);
+        }
+    }
+
+    /** Num envelope em curso, vale a opção que a tela mostrou: a do valor do grupo, quando o formulário manda redesenhar os botões. */
+    public function test_old_envelopes_keep_the_option_the_screen_showed(): void
+    {
+        foreach (['/V /c' => ['b', [false, false, true]], '/V /b' => ['', [false, true, false]], '' => ['b', [false, false, false]]] as $value => [$state, $shown]) {
+            $pdf = new SamplePdf;
+            [$on, $off] = [$pdf->drawing('0 0 20 20 re f', 20, 20), $pdf->drawing('', 20, 20)];
+            $group = $off + 4;
+            $buttons = array_map(fn (string $key, int $i) => $pdf->add("<< /Type /Annot /Subtype /Widget /Parent {$group} 0 R /AS /".($key === $state ? $key : 'Off')." /AP << /N << /{$key} {$on} 0 R /Off {$off} 0 R >> >> /F 4 /Rect [".(40 + 50 * $i).' 300 '.(60 + 50 * $i).' 320] >>'), ['a', 'b', 'c'], [0, 1, 2]);
+            $pdf->add("<< /FT /Btn /Ff 49152 /T (g) {$value} /Kids [".implode(' ', array_map(fn (int $n) => "{$n} 0 R", $buttons)).'] >>');
+            $pdf->catalog['AcroForm'] = "<< /Fields [{$group} 0 R] /NeedAppearances true >>";
+            $original = $pdf->page(SamplePdf::text(71, 700, 'Escolha'), annots: $buttons)->bytes();
+            ['tela' => $screen, 'final' => $final, 'em curso' => $old] = $this->everywhere($original);
+            $this->assertSame($shown, $this->marked($old, 3), "em curso, {$value}");
+            // No envio novo, a tela já mostra o que o botão diz, como nos outros leitores.
+            foreach ([$screen, $final] as $bytes) {
+                $this->assertSame([false, $state === 'b', false], $this->marked($bytes, 3), $value);
+            }
+        }
+    }
+
+    /** A figura desenhada em volta de uma cláusula, sem a espessura escrita: os leitores a mostram, e ela fica. */
+    public function test_a_figure_with_a_color_keeps_its_line(): void
+    {
+        $shapes = ['/Subtype /Square /C [0 0 1]' => false, '/Subtype /Circle /C [0 0 1]' => false, '/Subtype /Square /C [0 0 1] /BS << /S /S >>' => true, '/Subtype /Circle /C [0 0 1] /BS << /S /S >>' => true, '/Subtype /Square /C [0 0 1] /Border [0 0 0]' => null];
+        $annots = array_map(fn (string $entry, int $i) => "<< /Type /Annot {$entry} /F 4 /Rect [".(40 + 50 * $i).' 300 '.(60 + 50 * $i).' 320] >>', array_keys($shapes), range(0, 4));
+        $original = (new SamplePdf)->page(SamplePdf::text(71, 700, 'Contrato'), annots: $annots)->bytes();
+        foreach ($this->everywhere($original) as $where => $bytes) {
+            // Sem dizer nada do contorno (false), a tela do envelope em curso não a mostrava.
+            $this->assertSame(array_map(fn (?bool $always) => $always ?? false ?: $always === false && $where !== 'em curso', array_values($shapes)), $this->marked($bytes, 5), $where);
+        }
+    }
+
+    /** Caixas que deixam o desenho para o leitor: as vazias ficam no documento, com o contorno que a tela mostra, e não só a marcada. */
+    public function test_empty_boxes_without_a_drawing_stay_in_the_document(): void
+    {
+        $pdf = new SamplePdf;
+        $look = '/MK << /BC [0] >> /Subtype /Widget /FT /Btn';
+        $kinds = ["{$look} /T (a) /V /Off /AS /Off", "{$look} /T (b)", "{$look} /T (c) /V /Sim /AS /Sim", "{$look} /Ff 32768 /T (d) /V /Sim /AS /Sim", "{$look} /Ff 32768 /T (e) /V /Sim"];
+        $annots = array_map(fn (string $entry, int $i) => $pdf->add("<< /Type /Annot {$entry} /F 4 /Rect [".(40 + 50 * $i).' 300 '.(60 + 50 * $i).' 320] >>'), $kinds, range(0, 4));
+        $pdf->catalog['AcroForm'] = '<< /Fields ['.implode(' ', array_map(fn (int $n) => "{$n} 0 R", $annots)).'] /NeedAppearances true >>';
+        foreach ($this->everywhere($pdf->page(SamplePdf::text(71, 700, 'Formulario'), annots: $annots)->bytes()) as $where => $bytes) {
+            $page = $this->draw($bytes)[0];
+            // A tela do envelope em curso não mostrava os botões de opção sem desenho.
+            $this->assertSame([true, true, true, $where !== 'em curso', $where !== 'em curso'], $this->marked($bytes, 5), $where);
+            $this->assertSame([false, false, true, $where !== 'em curso', false], array_map(fn (int $i) => $this->inked($page, 44 + 50 * $i, 842 - 316, 12, 12) > 5, range(0, 4)), "{$where}: o visto");
+        }
+    }
+
     /** Um código comprido, sem nenhum espaço, dentro de um campo de várias linhas: quebrado em instantes e sem perder nenhuma letra. */
     public function test_a_long_text_without_spaces_is_broken_quickly(): void
     {
@@ -545,6 +614,22 @@ class DocumentInvariantTest extends TestCase
         }
 
         return [$screen, $final];
+    }
+
+    /** @return array{tela: string, final: string, 'em curso': string} o arquivo num envio novo e num envelope que já estava em curso */
+    protected function everywhere(string $original): array
+    {
+        [$screen, $final] = $this->finish(['novo' => $original]);
+
+        return ['tela' => $screen[0], 'final' => $final, 'em curso' => $this->finish(['antigo' => $original], stored: $original)[1]];
+    }
+
+    /** @return list<bool> o que tem desenho, da esquerda para a direita, nas caixas de 20 pontos a cada 50 */
+    protected function marked(string $pdf, int $count, float $bottom = 300): array
+    {
+        $page = $this->draw($pdf)[0];
+
+        return array_map(fn (int $i) => $this->inked($page, 38 + 50 * $i, 842 - $bottom - 22, 24, 24) > 10, range(0, $count - 1));
     }
 
     /** Pontos escuros num retângulo da página (a partir do alto). */
