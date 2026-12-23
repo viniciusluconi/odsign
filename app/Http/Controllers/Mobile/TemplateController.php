@@ -77,7 +77,8 @@ class TemplateController extends EnvelopeController
         $data = $request->validate([
             'subject' => ['nullable', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
-            'recipients' => ['required', 'array', 'size:'.$roles->count()],
+            // Modelo só com o documento, sem papéis: quem recebe é dito aqui, como em Preparar.
+            'recipients' => ['required', 'array', ...($roles->isEmpty() ? ['min:1', 'max:50'] : ['size:'.$roles->count()])],
             'recipients.*.id' => ['nullable', 'integer'],
             'recipients.*.name' => ['required', 'string', 'max:150'],
             'recipients.*.email' => ['nullable', 'email', 'max:190'],
@@ -109,7 +110,13 @@ class TemplateController extends EnvelopeController
         $envelope = $this->service->duplicate($template, $user, fromTemplate: true);
         try {
             $envelope->update(array_filter(['subject' => $data['subject'] ?? null, 'message' => $data['message'] ?? null], fn ($v) => $v !== null));
-            foreach (self::roles($envelope)->values() as $i => $recipient) {
+            if ($roles->isEmpty()) {
+                $this->service->syncRecipients($envelope, $people->map(fn (array $r, int $i) => [
+                    'type' => 'signer', 'name' => $r['name'], 'email' => $r['email'] ?? null, 'phone' => $r['phone'] ?? null,
+                    'channel' => $r['channel'] ?? 'email', 'routing_order' => $i + 1, 'auth_methods' => ['link'], 'require_tax_id' => false,
+                ])->all(), false);
+            }
+            foreach ($roles->isEmpty() ? [] : self::roles($envelope)->values() as $i => $recipient) {
                 $r = $people[$i];
                 $recipient->forceFill([
                     'name' => trim($r['name']),

@@ -106,6 +106,27 @@ class MobileAppSettingsTest extends TestCase
         $this->assertNull($user->fresh()->two_factor_confirmed_at);
     }
 
+    /** Modelo só com o documento, sem papéis: quem recebe é dito ao usar, como em Preparar no site. */
+    public function test_a_template_without_roles_takes_the_people_of_the_request(): void
+    {
+        $user = User::factory()->create();
+        $token = $this->device($user);
+        $service = app(EnvelopeService::class);
+        Tenant::set($user->account_id);
+        $tpl = $service->createDraft($user, template: true);
+        $tpl->update(['template_name' => 'Recibo', 'subject' => 'Recibo']);
+        $service->addDocument($tpl, $this->fixturePdf());
+        $url = "/api/app/templates/{$tpl->id}/use";
+
+        $this->as($token)->postJson($url, ['recipients' => []])->assertStatus(422)->assertJsonValidationErrors(['recipients']);
+        $this->as($token)->postJson($url, ['recipients' => array_fill(0, 51, ['name' => 'Ana', 'email' => 'ana@teste.test'])])->assertStatus(422)->assertJsonValidationErrors(['recipients']);
+        $sent = $this->as($token)->postJson($url, ['recipients' => [['name' => 'Ana', 'email' => 'Ana@Teste.test'], ['name' => 'Bruno', 'email' => 'bruno@teste.test']]])->assertCreated()->json('data');
+        $this->assertSame('sent', $sent['status']);
+        $this->assertSame([['Ana', 'ana@teste.test', 'signer'], ['Bruno', 'bruno@teste.test', 'signer']],
+            Envelope::findOrFail($sent['id'])->recipients()->orderBy('id')->get()->map(fn ($r) => [$r->name, $r->email, $r->type])->all());
+        $this->assertSame(0, $tpl->recipients()->count(), 'o modelo continua sem papéis');
+    }
+
     public function test_using_a_template_keeps_each_person_in_the_role_the_app_showed(): void
     {
         $user = User::factory()->create();
