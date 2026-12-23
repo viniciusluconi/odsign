@@ -226,7 +226,8 @@ class Referrals
             if (! $sub) {
                 return false;
             }
-            $started = in_array($reward->payment?->status, ['pending', 'canceled'], true) ? $reward->payment : null;
+            // Só a do plano em vigor: a do plano trocado saiu com ele (a do plano cancelado, PlanCancellation já soltou).
+            $started = $reward->payment?->subscription_id === $sub->id && in_array($reward->payment->status, ['pending', 'canceled'], true) ? $reward->payment : null;
             $payment = $started ?? $this->nextPayment($sub);
             // Com a integração desligada, a mensalidade seguiria cobrando lá: a recompensa espera.
             if (! $payment || ($payment->inAsaas() && ! $this->asaas->configured())) {

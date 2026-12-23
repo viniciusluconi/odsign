@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Notifications\NotificationCatalog;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\BillsWithAsaas;
 use Tests\Support\FakeAsaas;
 use Tests\TestCase;
@@ -372,6 +373,27 @@ class PaymentAlwaysCountsTest extends TestCase
 
         $this->nextDay(10);
         $this->assertSame(['active', 'active'], [$this->admin->account->fresh()->status, $order->fresh()->status]);
+    }
+
+    /** Pago no dia, com todos os avisos perdidos: dois meses depois a rotina acha o pagamento, e os meses sem o plano não são dívida. */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_an_order_paid_long_ago_is_found_without_leaving_a_debt(bool $newestFirst): void
+    {
+        $order = $this->ordered('Team');
+        $this->asaas->pay($this->firstCharge($order->id));
+        for ($day = 0; $day < 63; $day++) {
+            $this->travel(1)->days();
+            $this->asaas->day();
+            $this->asaas->events = [];
+        }
+        $this->asaas->payments = $newestFirst ? array_reverse($this->asaas->payments, true) : $this->asaas->payments;
+
+        $this->schedule(['billing:pending-orders']);
+        $this->assertSame(['Team', 0], [$this->plan(), Payment::where('status', 'overdue')->count()]);
+        $this->nextDay(2);
+        $this->assertSame('active', $this->admin->account->fresh()->status, 'quem pagou nunca é suspenso');
+        $this->assertCount(1, $this->asaas->open(), 'só a próxima mensalidade');
     }
 
     public function test_one_off_charges_sent_before_the_reference_existed_are_still_owed(): void

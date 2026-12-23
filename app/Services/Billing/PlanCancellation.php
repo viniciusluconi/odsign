@@ -7,6 +7,7 @@ use App\Jobs\SendPlanEndNotice;
 use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Plan;
+use App\Models\ReferralReward;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Marketing\ConversionTracker;
@@ -128,6 +129,8 @@ class PlanCancellation
                 [$ends, $unpaid] = [self::endsAt($sub), self::unpaid($sub)];
                 $sub->update(['canceled_at' => now(), 'ends_at' => $ends, 'ending_reminded_at' => null]);
                 $this->markCanceled($sub, $deleted);
+                // O mês grátis que ia numa delas volta a esperar a próxima: se o cancelamento for desfeito, é outra cobrança.
+                ReferralReward::where('status', 'pending')->whereIn('payment_id', $sub->payments()->select('id'))->update(['payment_id' => null]);
 
                 return [$ends, $unpaid];
             });
@@ -282,6 +285,8 @@ class PlanCancellation
             throw new RuntimeException('Não foi possível desfazer o cancelamento agora. Nada foi alterado: tente de novo em alguns minutos.');
         }
         $sub->update(['asaas_subscription_id' => $new['id'], 'billing_type' => $type]);
+        // O aviso da cobrança dela pode ter chegado antes deste número, e ficado de fora como de outra assinatura.
+        app(BillingService::class)->firstPayment($sub, true);
         rescue(fn () => Bus::dispatch(new CancelAsaasSubscription($old)));
 
         return $card;

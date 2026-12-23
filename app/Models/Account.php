@@ -229,7 +229,15 @@ class Account extends Model
     /** Precisa assinar um plano pago para voltar a enviar: teste grátis, período grátis ou plano cancelado encerrado. */
     public function mustSubscribe(): bool
     {
-        return $this->trialEnded() || $this->freeEnded() || $this->canceledPlanEnded();
+        return $this->trialEnded() || $this->trialExpired() || $this->freeEnded() || $this->canceledPlanEnded();
+    }
+
+    /** Teste grátis que já passou do último dia: o agendador o encerra (TrialService); até ele rodar, nada novo é enviado (limit). */
+    public function trialExpired(): bool
+    {
+        $sub = $this->subscription;
+
+        return $sub?->status === 'trial' && $sub->trial_ends_at && $sub->trial_ends_at->toDateString() < Dates::today();
     }
 
     /**
@@ -254,7 +262,7 @@ class Account extends Model
     {
         $awaiting = $this->awaitingPlan() ? $this->setting(self::AWAITING_PLAN) : [];
         $reason = $awaiting['reason'] ?? match (true) {
-            $this->trialEnded() => 'trial',
+            $this->trialEnded(), $this->trialExpired() => 'trial',
             $this->canceledPlanEnded() => 'canceled',
             default => 'free',
         };
