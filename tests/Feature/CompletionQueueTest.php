@@ -8,9 +8,11 @@ use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Models\WhatsappMessage;
 use App\Services\CompletionService;
 use App\Services\Proofs\ProofManager;
 use App\Services\WebhookDispatcher;
+use App\Services\WhatsApp\Qr\QrConnection;
 use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Collection;
@@ -109,6 +111,44 @@ class CompletionQueueTest extends TestCase
         }
         $this->assertSame(0, DB::table('jobs')->count());
         $this->assertSame(0, DB::table('failed_jobs')->count());
+    }
+
+    /** Quem só recebe pelo celular entra na trilha quando a mensagem sai: com o número fora do ar, a repetição não põe a segunda na fila. */
+    public function test_repeating_the_notices_does_not_queue_a_second_message_to_the_phone(): void
+    {
+        $this->whatsappReady();
+        $env = $this->sent(User::factory()->create(['email' => 'remetente@teste.test']), [$this->person('Ana', null, '(11) 98765-4321'), $this->person('Bia', null, '(11) 98765-4322')]);
+        $this->work();
+        $this->travel(1)->minutes();
+        $this->work();
+        foreach ($this->whatsappTexts() as $text) {
+            $this->signAs($this->tokenFromText($text));
+        }
+        app(QrConnection::class)->remember(['status' => 'FAILED']);
+        $webhooks = $this->mock(WebhookDispatcher::class);
+        $webhooks->shouldReceive('envelope')->twice()->andThrow(new \RuntimeException('banco recusou'));
+        $webhooks->shouldReceive('envelope')->once();
+        app()->forgetInstance(CompletionService::class);
+        foreach ([0, 1, 3] as $minutes) {
+            $this->travel($minutes)->minutes();
+            $this->work();
+        }
+        $this->assertSame('completed', $env->fresh()->status);
+        $notices = fn () => WhatsappMessage::where('action', 'envelope_completed')->pluck('status', 'recipient_id')->all();
+        $this->assertSame(2, WhatsappMessage::where('action', 'envelope_completed')->count());
+        $this->assertSame(['queued'], array_values(array_unique($notices())));
+
+        app(QrConnection::class)->remember(['status' => 'WORKING']);
+        for ($i = 0; $i < 10; $i++) {
+            $this->travel(2)->minutes();
+            $this->work();
+        }
+        $this->assertSame(['accepted', 'accepted'], array_values($notices()));
+        $this->assertCount(1, $this->completedMails('remetente@teste.test'));
+        // O link que saiu na mensagem abre o documento.
+        foreach ($this->whatsappTexts()->slice(-2) as $text) {
+            $this->assertSame('completed', $this->pageState($this->tokenFromText($text)));
+        }
     }
 
     public function test_an_envelope_that_does_not_complete_never_holds_the_others(): void
