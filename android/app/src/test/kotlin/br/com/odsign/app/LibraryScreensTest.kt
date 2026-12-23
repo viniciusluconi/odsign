@@ -3,8 +3,10 @@ package br.com.odsign.app
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,6 +62,37 @@ class LibraryScreensTest : ScreenTest() {
         tap("contact-save")
         waitUntil { app.toast?.message == "Contato adicionado." }
         assertTrue(server.body("POST contacts"), server.body("POST contacts").contains("\"phone\":\"+5511987654321\""))
+    }
+
+    /** O modelo só com o documento, sem papéis: a tela pergunta quem recebe, e quantos forem. */
+    @Test
+    fun templateWithoutRolesAsksWhoReceives() {
+        val server = TestServer()
+        server.answer = { request, route ->
+            if (request.method == "GET" && route == "templates/so-o-documento") {
+                TestServer.json("""{"data":{"id":"so-o-documento","name":"Regulamento","documents_list":[{"id":1,"name":"Regulamento.pdf","pages":3}],"recipients":[]}}""")
+            } else {
+                null
+            }
+        }
+        val app = launch(server)
+        waitFor("Visão geral")
+        compose.runOnIdle { app.push(Route.Template("so-o-documento")) }
+        waitForTag("role-0-name")
+        assertFalse("uma pessoa só não se remove", hasTag("role-0-remove"))
+        compose.onNodeWithTag("role-0-name").performTextReplacement("Ana Souza")
+        compose.onNodeWithTag("role-0-phone").performTextReplacement("11987654321")
+        for (name in listOf("Não vai receber", "Bruno Lima")) {
+            compose.onNodeWithTag("add-person").performScrollTo().performClick()
+            compose.onNodeWithTag("role-${if (name == "Bruno Lima") 2 else 1}-name").performScrollTo().performTextReplacement(name)
+        }
+        compose.onNodeWithTag("role-1-remove").performScrollTo().performClick()
+        compose.onNodeWithTag("role-1-phone").performScrollTo().performTextReplacement("21987654321")
+        compose.onNodeWithTag("use-template").performScrollTo().performClick()
+        waitUntil { server.calls("POST templates/so-o-documento/use").isNotEmpty() }
+        val people = server.body("POST templates/so-o-documento/use")
+        assertTrue(people, people.contains("\"name\":\"Ana Souza\"") && people.contains("\"name\":\"Bruno Lima\"") && people.contains("+5521987654321"))
+        assertFalse("quem não tem papel vai sem o id dele", people.contains("\"id\"") || people.contains("Não vai receber"))
     }
 
     /** O papel do modelo com uma pessoa de outro país sai para o número dela. */

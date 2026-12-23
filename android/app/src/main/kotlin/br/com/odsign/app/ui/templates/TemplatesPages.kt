@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -45,6 +46,7 @@ import br.com.odsign.app.ui.components.ListRow
 import br.com.odsign.app.ui.components.LoadMoreAtTheEnd
 import br.com.odsign.app.ui.components.LoadingView
 import br.com.odsign.app.ui.components.OdsButton
+import br.com.odsign.app.ui.components.OdsIconButton
 import br.com.odsign.app.ui.components.OdsTextField
 import br.com.odsign.app.ui.components.PageGutter
 import br.com.odsign.app.ui.components.PageHeader
@@ -64,6 +66,7 @@ import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.models.TemplateDetail
 import br.com.odsign.core.models.TemplateRecipient
+import br.com.odsign.core.models.TemplateRole
 import br.com.odsign.core.models.TemplateRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -131,8 +134,11 @@ fun TemplatesPage(app: AppModel) {
     }
 }
 
-/** Quem ocupa um papel no formulário de Usar modelo. */
-private class RoleInput(name: String, email: String, phone: String, channel: Channel) {
+/** O máximo de pessoas num envelope. */
+private const val MAX_PEOPLE = 50
+
+/** Quem recebe, no formulário de Usar modelo: a pessoa de um papel ou, no modelo só com o documento, a que for adicionada. */
+private class RoleInput(val role: TemplateRole? = null, name: String = "", email: String = "", phone: String = "", channel: Channel = Channel.EMAIL) {
     var name by mutableStateOf(name)
     var email by mutableStateOf(email)
     var phone by mutableStateOf(phone)
@@ -154,6 +160,7 @@ fun TemplatePage(app: AppModel, id: String) {
     val sendKey = remember(id) { SendKey<List<TemplateRecipient>>() }
     val c = Ods.colors
     val channels = Channel.entries.filter { app.me?.capabilities?.isAvailable(it) ?: (it == Channel.EMAIL) }
+    fun blank() = RoleInput(channel = app.me?.capabilities?.defaultChannel ?: Channel.EMAIL)
     LaunchedEffect(id, attempt) {
         error = null
         try {
@@ -161,8 +168,8 @@ fun TemplatePage(app: AppModel, id: String) {
             template = detail
             roles.clear()
             roles += detail.recipients.map { r ->
-                RoleInput(r.name.orEmpty(), r.email.orEmpty(), PhoneNumber.editable(r.phone), Channel.from(r.channel) ?: Channel.EMAIL)
-            }
+                RoleInput(r, r.name.orEmpty(), r.email.orEmpty(), PhoneNumber.editable(r.phone), Channel.from(r.channel) ?: Channel.EMAIL)
+            }.ifEmpty { listOf(blank()) }
         } catch (failure: Exception) {
             error = app.message(failure)
         }
@@ -175,7 +182,7 @@ fun TemplatePage(app: AppModel, id: String) {
         try {
             val people = roles.map { r ->
                 TemplateRecipient(
-                    r.name.trim(), r.email.trim().ifEmpty { null }, PhoneNumber.sendable(r.phone), r.channel.raw,
+                    r.name.trim(), r.email.trim().ifEmpty { null }, PhoneNumber.sendable(r.phone), r.channel.raw, r.role?.id,
                 )
             }
             val sent = app.api.useTemplate(id, people, key = sendKey.of(people))
@@ -215,11 +222,18 @@ fun TemplatePage(app: AppModel, id: String) {
             }
             error?.let { Callout(it) }
             ContentCard(title = "Quem recebe", description = if (detail.signingOrder) "Na ordem da lista: cada pessoa recebe o convite depois da anterior." else null) {
-                detail.recipients.forEachIndexed { index, role ->
-                    val input = roles.getOrNull(index) ?: return@forEachIndexed
+                // O modelo só com o documento, sem papéis: quem recebe é dito aqui, como em Preparar.
+                val choosesPeople = detail.recipients.isEmpty()
+                roles.forEachIndexed { index, input ->
                     if (index > 0) ListDivider()
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Chip(role.role, Tone.ACCENT)
+                        input.role?.let { Chip(it.role, Tone.ACCENT) }
+                        if (choosesPeople && roles.size > 1) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Destinatário ${index + 1}", style = MaterialTheme.typography.titleSmall, color = c.onSurface, modifier = Modifier.weight(1f))
+                                OdsIconButton("Trash", "Remover o destinatário ${index + 1}", { roles.remove(input) }, Modifier.testTagged("role-$index-remove"))
+                            }
+                        }
                         OdsTextField(
                             input.name, { input.name = it }, "Nome", capitalization = KeyboardCapitalization.Words,
                             error = errors["recipients.$index.name"], testTag = "role-$index-name",
@@ -239,6 +253,13 @@ fun TemplatePage(app: AppModel, id: String) {
                             )
                         }
                     }
+                }
+                if (choosesPeople && roles.size < MAX_PEOPLE) {
+                    ListDivider()
+                    ListRow(
+                        "Adicionar destinatário", icon = "UserPlus", iconTint = c.accent, titleColor = c.accent, onClick = { roles += blank() },
+                        testTag = "add-person",
+                    )
                 }
             }
             OdsButton(

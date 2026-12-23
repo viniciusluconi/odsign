@@ -121,9 +121,9 @@ data class TemplateDetail(
     val recipients: List<TemplateRole> = emptyList(),
 )
 
-/** Quem ocupa um papel em Usar modelo. */
+/** Quem recebe em Usar modelo; o `id` é o do papel que a pessoa ocupa (TemplateRole), nulo no modelo só com o documento. */
 @Serializable
-data class TemplateRecipient(val name: String, val email: String? = null, val phone: String? = null, val channel: String = "email")
+data class TemplateRecipient(val name: String, val email: String? = null, val phone: String? = null, val channel: String = "email", val id: Int? = null)
 
 @Serializable
 data class Contact(

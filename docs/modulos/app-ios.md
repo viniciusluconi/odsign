@@ -114,6 +114,8 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
 - **Listas com páginas** (`PagedList`: envelopes, contatos, modelos, notificações e a busca): a página seguinte vem ao chegar
   perto do fim, uma vez só; a resposta de outra lista (outra situação, aba ou busca) é descartada; sem resposta boa aparece só
   o erro, com o Tentar de novo, nunca o "Nenhum … ainda". Sair da tela ou trocar de lista antes da resposta não é erro.
+- **Usar modelo:** cada pessoa vai com o `id` do papel que ocupa. No modelo só com o documento, sem papéis, a tela pergunta quem
+  recebe (de 1 a 50 pessoas, com o Adicionar destinatário), e essas vão sem `id`, que o servidor leria como o de um papel.
 - **Bloqueio pela biometria:** fica acima de tudo, também do que o app apresenta por cima (Preparar, folhas, confirmações,
   menus e a prévia do documento); o que a pessoa digitou volta ao desbloquear. No iPhone é uma janela própria (`LockWindow`);
   no Android, as janelas saem de cena enquanto ele dura (`LocalAppLocked`, `FullScreenDialog`), e o que está atrás some também

@@ -210,33 +210,35 @@ struct TemplateDetailView: View {
                             }
                         }
                     }
-                    ContentCard("Papéis", padded: false) {
-                        VStack(spacing: 0) {
-                            ForEach(Array(template.recipients.enumerated()), id: \.element.id) { index, role in
-                                if index > 0 {
-                                    RowDivider(leading: 68)
-                                }
-                                HStack(spacing: 12) {
-                                    Text("\(index + 1)")
-                                        .font(.body.weight(.medium))
-                                        .monospacedDigit()
-                                        .foregroundStyle(Theme.onPrimaryContainer)
-                                        .frame(width: 40, height: 40)
-                                        .background(Circle().fill(Theme.primaryContainer))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(role.role)
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(Theme.onSurface)
-                                        Text(roleDetail(role))
-                                            .font(.caption)
-                                            .foregroundStyle(Theme.onSurfaceVariant)
-                                            .fixedSize(horizontal: false, vertical: true)
+                    if !template.recipients.isEmpty {
+                        ContentCard("Papéis", padded: false) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(template.recipients.enumerated()), id: \.element.id) { index, role in
+                                    if index > 0 {
+                                        RowDivider(leading: 68)
                                     }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    HStack(spacing: 12) {
+                                        Text("\(index + 1)")
+                                            .font(.body.weight(.medium))
+                                            .monospacedDigit()
+                                            .foregroundStyle(Theme.onPrimaryContainer)
+                                            .frame(width: 40, height: 40)
+                                            .background(Circle().fill(Theme.primaryContainer))
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(role.role)
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(Theme.onSurface)
+                                            Text(roleDetail(role))
+                                                .font(.caption)
+                                                .foregroundStyle(Theme.onSurfaceVariant)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 12)
+                                    .accessibilityElement(children: .combine)
                                 }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                                .accessibilityElement(children: .combine)
                             }
                         }
                     }
@@ -305,6 +307,9 @@ struct UseTemplateView: View {
         Channel.allCases.filter { capabilities?.isAvailable(channel: $0) ?? ($0 == .email) }
     }
 
+    /// O modelo só com o documento, sem papéis: quem recebe é dito aqui, como em Preparar.
+    private var choosesPeople: Bool { template?.recipients.isEmpty ?? false }
+
     private var problems: [String] {
         guard attempted else { return [] }
         var list: [String] = []
@@ -323,7 +328,7 @@ struct UseTemplateView: View {
                     self.sent = nil
                     attempted = false
                     if let template {
-                        fills = template.recipients.map { TemplateFill(role: $0, capabilities: capabilities) }
+                        fills = template.fills(capabilities: capabilities)
                     }
                 } onClose: {
                     app.goBack()
@@ -345,7 +350,7 @@ struct UseTemplateView: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PageHeader("Usar modelo", description: template.map { "\($0.name): diga quem fica em cada papel." })
+                PageHeader("Usar modelo", description: template.map { "\($0.name): diga quem \(choosesPeople ? "recebe" : "fica em cada papel")." })
                 if !problems.isEmpty {
                     Callout(problems.joined(separator: "\n"), title: "Antes de enviar")
                         .accessibilityIdentifier("use-template-problems")
@@ -357,7 +362,13 @@ struct UseTemplateView: View {
                     LoadingView()
                 } else {
                     ForEach($fills) { $fill in
-                        ContentCard(fill.role) {
+                        ContentCard(fill.role, trailing: {
+                            if choosesPeople && fills.count > 1 {
+                                IconButton("trash", label: "Remover destinatário", identifier: "use-remove-\(fill.id)") {
+                                    fills.removeAll { $0.id == fill.id }
+                                }
+                            }
+                        }, content: {
                             VStack(alignment: .leading, spacing: 16) {
                                 OutlinedField("Nome completo", text: $fill.name, content: .name, capitalization: .words, identifier: "use-name-\(fill.id)")
                                 if channels.count > 1 {
@@ -371,7 +382,16 @@ struct UseTemplateView: View {
                                     OutlinedField("Celular com DDD", text: Binding(get: { fill.phone }, set: { fill.phone = PhoneNumber.typing($0) }), supporting: "O convite vai pelo \(fill.channel.label).", keyboard: .phonePad, content: .telephoneNumber, identifier: "use-phone-\(fill.id)")
                                 }
                             }
+                        })
+                    }
+                    if choosesPeople && fills.count < TemplateFill.limit {
+                        Button {
+                            fills.append(TemplateFill(person: (fills.map(\.id).max() ?? 0) + 1, capabilities: capabilities))
+                        } label: {
+                            ButtonLabel("Adicionar destinatário", symbol: "person.badge.plus")
                         }
+                        .pill(.outlined, fullWidth: true)
+                        .accessibilityIdentifier("use-add-person")
                     }
                     ContentCard("Mensagem") {
                         OutlinedField("Assunto", text: Binding(get: { subject }, set: { subject = String($0.prefix(100)) }), supporting: "\(subject.count)/100", identifier: "use-subject")
@@ -398,7 +418,7 @@ struct UseTemplateView: View {
             let detail = try await app.api.template(id: id)
             template = detail
             subject = String((detail.subject ?? detail.name).prefix(100))
-            fills = detail.recipients.map { TemplateFill(role: $0, capabilities: capabilities) }
+            fills = detail.fills(capabilities: capabilities)
             error = nil
         } catch {
             self.error = app.message(for: error)

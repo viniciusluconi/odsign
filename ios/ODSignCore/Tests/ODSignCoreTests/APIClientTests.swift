@@ -236,9 +236,27 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(fill.problems(capabilities: nil), ["Informe o nome de quem fica como Cliente."])
         fill.name = "Bruno"
         XCTAssertTrue(fill.problems(capabilities: nil).isEmpty)
-        XCTAssertEqual(fill.body, TemplateUseRecipient(name: "Bruno", email: nil, phone: "+5511987654321", channel: "whatsapp"))
+        XCTAssertEqual(fill.body, TemplateUseRecipient(id: 1, name: "Bruno", email: nil, phone: "+5511987654321", channel: "whatsapp"))
         fill.channel = .email
         XCTAssertEqual(fill.problems(capabilities: nil), ["Informe um e-mail válido para Bruno."])
+    }
+
+    /// O modelo só com o documento, sem papéis, começa com uma pessoa em branco; quem não tem papel vai sem o `id`, que o
+    /// servidor leria como o de um papel.
+    func testTemplateWithoutRolesAsksWhoReceives() throws {
+        let role = TemplateRole(id: 7, role: "Cliente", type: "signer", name: nil, email: nil, phone: nil, channel: "email", authMethod: "link", routingOrder: 1)
+        func template(_ roles: [TemplateRole]) -> TemplateDetail {
+            TemplateDetail(id: "modelo", name: "Regulamento", description: nil, owner: nil, roles: [], documents: 1, uses: 0, updatedAt: nil, subject: nil, message: nil, signingOrder: false, documentsList: [], recipients: roles)
+        }
+        XCTAssertEqual(template([role]).fills(capabilities: nil).map(\.body.id), [7])
+        var fill = try XCTUnwrap(template([]).fills(capabilities: nil).first)
+        XCTAssertEqual(fill.problems(capabilities: nil), ["Informe o nome de quem recebe.", "Informe um e-mail válido para quem recebe."])
+        fill.name = "Ana Souza"
+        fill.email = "ana@x.test"
+        XCTAssertEqual(fill.problems(capabilities: nil), [])
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONCoding.encoder().encode(fill.body)) as? [String: Any])
+        XCTAssertEqual(json["name"] as? String, "Ana Souza")
+        XCTAssertNil(json["id"])
     }
 
     func testMockServerSettingsAndLibrary() async throws {
