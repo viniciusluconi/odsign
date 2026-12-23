@@ -1582,7 +1582,7 @@ webhooks:
               recipient: null
       responses:
         "2XX":
-          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos."
+          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa, por 6 horas e com intervalos crescentes (10 s, 1 min, 5 min, 15 min, 30 min, 1 h e 2 h). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, também por até 6 horas. O evento que não chega nesse prazo não é mais enviado, e os administradores da conta são avisados no aplicativo."
   envelope.delivered:
     post:
       operationId: "webhook_envelope_delivered"
@@ -1628,7 +1628,7 @@ webhooks:
               recipient: null
       responses:
         "2XX":
-          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos."
+          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa, por 6 horas e com intervalos crescentes (10 s, 1 min, 5 min, 15 min, 30 min, 1 h e 2 h). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, também por até 6 horas. O evento que não chega nesse prazo não é mais enviado, e os administradores da conta são avisados no aplicativo."
   envelope.completed:
     post:
       operationId: "webhook_envelope_completed"
@@ -1674,7 +1674,7 @@ webhooks:
               recipient: null
       responses:
         "2XX":
-          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos."
+          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa, por 6 horas e com intervalos crescentes (10 s, 1 min, 5 min, 15 min, 30 min, 1 h e 2 h). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, também por até 6 horas. O evento que não chega nesse prazo não é mais enviado, e os administradores da conta são avisados no aplicativo."
   envelope.declined:
     post:
       operationId: "webhook_envelope_declined"
@@ -1720,7 +1720,7 @@ webhooks:
               recipient: null
       responses:
         "2XX":
-          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos."
+          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa, por 6 horas e com intervalos crescentes (10 s, 1 min, 5 min, 15 min, 30 min, 1 h e 2 h). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, também por até 6 horas. O evento que não chega nesse prazo não é mais enviado, e os administradores da conta são avisados no aplicativo."
   envelope.voided:
     post:
       operationId: "webhook_envelope_voided"
@@ -1766,7 +1766,7 @@ webhooks:
               recipient: null
       responses:
         "2XX":
-          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos."
+          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa, por 6 horas e com intervalos crescentes (10 s, 1 min, 5 min, 15 min, 30 min, 1 h e 2 h). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, também por até 6 horas. O evento que não chega nesse prazo não é mais enviado, e os administradores da conta são avisados no aplicativo."
   recipient.sent:
     post:
       operationId: "webhook_recipient_sent"
@@ -1817,7 +1817,7 @@ webhooks:
                 routing_order: 1
       responses:
         "2XX":
-          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos."
+          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa, por 6 horas e com intervalos crescentes (10 s, 1 min, 5 min, 15 min, 30 min, 1 h e 2 h). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, também por até 6 horas. O evento que não chega nesse prazo não é mais enviado, e os administradores da conta são avisados no aplicativo."
   recipient.delivered:
     post:
       operationId: "webhook_recipient_delivered"
@@ -1868,7 +1868,7 @@ webhooks:
                 routing_order: 1
       responses:
         "2XX":
-          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos."
+          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa, por 6 horas e com intervalos crescentes (10 s, 1 min, 5 min, 15 min, 30 min, 1 h e 2 h). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, também por até 6 horas. O evento que não chega nesse prazo não é mais enviado, e os administradores da conta são avisados no aplicativo."
   recipient.signed:
     post:
       operationId: "webhook_recipient_signed"
@@ -1919,7 +1919,7 @@ webhooks:
                 routing_order: 1
       responses:
         "2XX":
-          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos."
+          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa, por 6 horas e com intervalos crescentes (10 s, 1 min, 5 min, 15 min, 30 min, 1 h e 2 h). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, também por até 6 horas. O evento que não chega nesse prazo não é mais enviado, e os administradores da conta são avisados no aplicativo."
   recipient.declined:
     post:
       operationId: "webhook_recipient_declined"
@@ -1970,7 +1970,7 @@ webhooks:
                 routing_order: 1
       responses:
         "2XX":
-          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos."
+          description: "Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa, por 6 horas e com intervalos crescentes (10 s, 1 min, 5 min, 15 min, 30 min, 1 h e 2 h). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, também por até 6 horas. O evento que não chega nesse prazo não é mais enviado, e os administradores da conta são avisados no aplicativo."
 components:
   securitySchemes:
     token:

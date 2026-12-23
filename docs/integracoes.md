@@ -43,7 +43,7 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 - Detalhes, regras e registro de integridade: [integracoes/mail.md](integracoes/mail.md).
 
 ## Webhooks de saída
-Eventos `envelope.sent|delivered|completed|declined|voided`, `recipient.sent|delivered|signed|declined`. Corpo JSON assinado com HMAC-SHA256 (`X-Signature`), evento em `X-Event` e id da entrega em `X-Delivery` (o mesmo em todas as tentativas), 3 tentativas com backoff, histórico de entregas por webhook.
+Eventos `envelope.sent|delivered|completed|declined|voided`, `recipient.sent|delivered|signed|declined`. Corpo JSON assinado com HMAC-SHA256 (`X-Signature`), evento em `X-Event` e id da entrega em `X-Delivery` (o mesmo em todas as tentativas), tentativas por 6 horas com intervalos crescentes e aviso no sino do administrador, histórico de entregas por webhook.
 - Cada webhook só recebe eventos da própria conta e só os marcados; segredo exibido uma vez ao criar (cifrado, nunca listado).
 - URLs só `http/https` públicas (sem localhost, IPs privados, metadados de nuvem), conferidas no cadastro e em cada entrega; redirecionamentos não são seguidos.
 - Excluir é definitivo (02/12/2026), com confirmação antes, e leva as entregas do webhook; o botão Testar envia um `test.ping` assinado (até 10 por minuto).

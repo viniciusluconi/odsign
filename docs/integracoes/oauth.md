@@ -134,7 +134,7 @@ eventos e um segredo próprios (`oauth_clients.events_url` e `events_secret`, ci
 - **Disparo:** `WebhookDispatcher::envelope` (os mesmos pontos de sempre), `accountChanged` (`account.plan_changed`,
   pelo `updated` do `Account` quando mudam `plan_id`, `status` ou `custom_limits`) e `connectionRevoked`.
 - **Entrega:** a mesma `webhook_deliveries` (com `oauth_connection_id` no lugar de `webhook_id`) e o mesmo
-  `DeliverWebhook`: 3 tentativas (na hora, 10 s e 1 min depois), a mesma pausa do servidor que não responde
+  `DeliverWebhook`: tentativas por 6 horas, com intervalos crescentes, a mesma pausa do servidor que não responde
   (`webhooks.md`), `OutboundUrl::check` a cada entrega, sem seguir redirecionamento, só 2xx conta. Aplicativo desativado ou conexão desfeita não recebem mais nada, menos o próprio `connection.revoked`.
 - **Corpo:** o mesmo dos webhooks (`event`, `sent_at`, `envelope`, `recipient`) mais `connection: {id, account_id}`;
   `account.plan_changed` leva `account: {id, plan, status}` e `connection.revoked` leva `reason`.

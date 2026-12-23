@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\WebhookDelivery;
+use App\Services\Notifications\AccountAlerts;
 use App\Support\OutboundUrl;
 use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,11 +18,12 @@ use Illuminate\Support\Facades\Log;
 /**
  * Entrega um webhook assinado com HMAC-SHA256 do corpo enviado (cabeçalho X-Signature), o evento em X-Event e o id da
  * entrega em X-Delivery, o mesmo em todas as tentativas, para quem recebe não processar o evento duas vezes.
- * Até 3 tentativas com backoff; entrega já feita, webhook excluído ou desligado não são (re)enviados.
+ * Tenta por 6 horas (GIVE_UP_HOURS), com intervalos crescentes, e então avisa os administradores da conta no sino; entrega já
+ * feita, webhook excluído ou desligado não são (re)enviados.
  * Só envia para endereços públicos (OutboundUrl), sem seguir redirecionamentos.
  *
- * Servidor que não responde: cada pedido segura a fila até o tempo limite, então só uma entrega por vez o chama, com as
- * próprias tentativas; as outras para o mesmo endereço esperam uma pausa curta, e as das outras contas passam.
+ * Servidor que não responde: cada pedido segura a fila até o tempo limite, então só uma entrega por vez o chama; as outras para
+ * o mesmo endereço esperam uma pausa, que cresce enquanto ele não volta, e as das outras contas passam.
  *
  * Evento do aplicativo (entrega com oauth_connection_id): vai à URL de eventos do aplicativo conectado, assinado com o
  * segredo dos eventos dele, com o momento do envio em X-Timestamp. Aplicativo desativado ou conexão desfeita não
@@ -31,9 +33,17 @@ class DeliverWebhook implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 3;
+    /** Horas em que uma entrega é tentada (e em que ela espera um servidor que não responde). */
+    public const GIVE_UP_HOURS = 6;
 
-    public array $backoff = [10, 60, 300];
+    /** Segundos entre uma tentativa e a seguinte; a última é no fim do prazo. */
+    public const INTERVALS = [10, 60, 300, 900, 1800, 3600, 7200];
+
+    /** Tentativas que uma entrega sempre tem, também quando a fila ficou parada mais que o prazo. */
+    public const MIN_ATTEMPTS = 3;
+
+    /** Só a proteção contra o processo que morre no meio, de novo e de novo: quem encerra as tentativas é retry(). */
+    public int $tries = 20;
 
     /**
      * Tempo máximo do job no worker: acima do tempo limite HTTP mais alto (60 s, mais a consulta de DNS), para o worker
@@ -45,13 +55,10 @@ class DeliverWebhook implements ShouldQueue
     public const RESPONSE_BYTES = 2000;
 
     /**
-     * Segundos de pausa depois de o servidor não responder: pouco mais que o maior intervalo entre as tentativas, para a
-     * entrega que abriu a pausa fazer as dela antes de outra começar.
+     * Segundos de pausa depois de cada pedido seguido que o servidor não responde (o último vale daí em diante). A primeira passa
+     * um pouco do 2º intervalo entre as tentativas, para a entrega que abriu a pausa fazer as três dela antes de outra começar.
      */
-    public const PAUSE = 70;
-
-    /** Minutos que uma entrega espera, de pausa em pausa: sem isso, as de um servidor que não volta se acumulariam na fila. */
-    public const MAX_WAIT = 30;
+    public const PAUSES = [70, 70, 70, 300, 600, 900];
 
     /** @param  int|null  $waitingSince  desde quando (Unix) a entrega espera o servidor voltar a responder */
     public function __construct(public int $deliveryId, public ?int $waitingSince = null)
@@ -176,7 +183,7 @@ class DeliverWebhook implements ShouldQueue
 
     /**
      * O servidor deste endereço acabou de não responder a outra entrega: esta volta para a fila no fim da pausa, sem gastar
-     * tentativa, ou desiste depois de MAX_WAIT. O botão Testar, fora da fila, chama na hora.
+     * tentativa, ou desiste no fim do prazo. O botão Testar, fora da fila, chama na hora.
      *
      * @return bool falso: pode enviar
      */
@@ -187,12 +194,18 @@ class DeliverWebhook implements ShouldQueue
         if ($left <= 0 || $pause['by'] === $delivery->id || ! $this->job || $this->job instanceof SyncJob) {
             return false;
         }
-        $since = $this->waitingSince ?? now()->getTimestamp(); // `??`: também a entrega posta na fila antes desta versão
-        if (now()->getTimestamp() - $since < self::MAX_WAIT * 60) {
-            self::dispatch($this->deliveryId, $since)->delay($left);
-        } elseif (! $delivery->attempts) {
+        // O prazo conta do evento; a que nunca foi tentada (a fila pode ter ficado parada), de quando começou a esperar.
+        $since = $this->waitingSince ?? ($delivery->attempts ? $delivery->created_at->getTimestamp() : now()->getTimestamp());
+        if (now()->getTimestamp() - $since < self::GIVE_UP_HOURS * 3600) {
+            // Olha de novo antes do fim da pausa: outra entrega pode ter achado o servidor de volta.
+            self::dispatch($this->deliveryId, $since)->delay(min($left, 300));
+
+            return true;
+        }
+        if (! $delivery->attempts) {
             $delivery->update(['error' => 'O servidor não respondeu às entregas anteriores, e esta não foi enviada.']);
         }
+        self::giveUp($delivery);
 
         return true;
     }
@@ -200,7 +213,9 @@ class DeliverWebhook implements ShouldQueue
     /** O servidor não respondeu ou não foi encontrado: começa a pausa do endereço, que não vale para esta entrega. */
     protected static function pause(string $url, WebhookDelivery $delivery): void
     {
-        Cache::put(self::pauseKey($url), ['until' => now()->addSeconds(self::PAUSE)->getTimestamp(), 'by' => $delivery->id], self::PAUSE);
+        $times = (Cache::get(self::pauseKey($url))['times'] ?? 0) + 1;
+        $seconds = self::PAUSES[$times - 1] ?? self::PAUSES[array_key_last(self::PAUSES)];
+        Cache::put(self::pauseKey($url), ['until' => now()->addSeconds($seconds)->getTimestamp(), 'by' => $delivery->id, 'times' => $times], now()->addDay());
     }
 
     protected static function pauseKey(string $url): string
@@ -208,13 +223,44 @@ class DeliverWebhook implements ShouldQueue
         return 'webhook.pause:'.hash('sha256', $url);
     }
 
-    /** Nova tentativa com backoff, só enquanto houver tentativas (a última falha fica registrada, sem ir para failed_jobs). */
+    /** Nova tentativa com backoff, só enquanto houver prazo (a última falha fica registrada, sem ir para failed_jobs). */
     protected function retry(WebhookDelivery $delivery): void
     {
         // As da entrega também contam as de antes de uma espera, que a pôs num trabalho novo na fila.
         $tried = max($this->attempts(), $delivery->attempts);
-        if ($tried < $this->tries) {
-            $this->release($this->backoff[$tried - 1] ?? 300);
+        $delay = self::INTERVALS[$tried - 1] ?? self::INTERVALS[array_key_last(self::INTERVALS)];
+        $left = $delivery->created_at->copy()->addHours(self::GIVE_UP_HOURS)->getTimestamp() - now()->getTimestamp();
+        if ($left <= 0 && $tried >= self::MIN_ATTEMPTS) {
+            self::giveUp($delivery);
+
+            return;
+        }
+        if ($left > 0 && $delay > $left - 1800) {
+            $delay = $left; // a última, no fim do prazo, sem outra poucos minutos antes
+        }
+        // Trabalho posto na fila pela versão anterior, que só tinha 3 tentativas: segue num novo.
+        if ($this->job?->maxTries() && $this->attempts() >= $this->job->maxTries()) {
+            self::dispatch($this->deliveryId, $this->waitingSince ?? null)->delay($delay);
+        } else {
+            $this->release($delay);
+        }
+    }
+
+    /** Acabaram as tentativas: a falha fica em Últimas entregas, e os administradores da conta são avisados no sino. */
+    protected static function giveUp(WebhookDelivery $delivery): void
+    {
+        if ($delivery->event !== 'test.ping' && $webhook = $delivery->webhook) {
+            app(AccountAlerts::class)->webhookFailed($webhook, $delivery);
+        }
+    }
+
+    /** O processo morreu no meio em todas as vezes. */
+    public function failed(?\Throwable $e): void
+    {
+        $delivery = WebhookDelivery::with('webhook')->find($this->deliveryId);
+        if ($delivery && ! $delivery->delivered_at) {
+            $delivery->update(['error' => $delivery->error ?? 'Não foi possível enviar a requisição.']);
+            self::giveUp($delivery);
         }
     }
 }

@@ -79,6 +79,8 @@ class NotificationCatalog
             'label' => 'Aplicativo conectado', 'description' => 'Quando outro administrador conecta um aplicativo à conta, pelo botão Conectar do próprio aplicativo. A lista fica em Configurações › API e automações › Aplicativos conectados.'],
         'account.app_disconnected' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'warning',
             'label' => 'Aplicativo desconectado', 'description' => 'Quando um aplicativo deixa de ter acesso à conta: desconectado por um administrador, pelo próprio aplicativo ou por segurança.'],
+        'account.webhook_failed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'danger',
+            'label' => 'Webhook sem resposta', 'description' => 'Quando um evento não chega ao seu sistema depois de 6 horas de tentativas. No máximo um aviso por dia para cada webhook.'],
         'account.legal_changed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Info', 'tone' => 'accent', 'locked' => true,
             'label' => 'Mudança na Política de privacidade', 'description' => 'Mudanças relevantes na Política de privacidade e no Acordo de tratamento de dados. Aviso obrigatório.'],
         'billing.payment_overdue' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'danger', 'locked' => true,
@@ -329,6 +331,11 @@ class NotificationCatalog
                 'title' => ($v['by'] ?? 'Um administrador').' conectou o aplicativo '.($v['app'] ?? ''),
                 'body' => 'Ele age em nome de quem autorizou, só com as permissões aceitas. Para tirar o acesso, use Desconectar.',
                 'url' => self::path('settings.api', ['tab' => 'aplicativos']),
+            ],
+            'account.webhook_failed' => [
+                'title' => 'Um evento não chegou a '.($v['host'] ?? 'um webhook'),
+                'body' => 'O '.($v['event'] ?? 'evento').' não foi recebido em 6 horas de tentativas. '.self::sentence((string) ($v['error'] ?? 'Sem resposta do servidor')).' Os próximos eventos continuam saindo.',
+                'url' => self::path('settings.api', ['tab' => 'webhooks']),
             ],
             'account.app_disconnected' => [
                 'actor' => $v['by'] ?? null,
