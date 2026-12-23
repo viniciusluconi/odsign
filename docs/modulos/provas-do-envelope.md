@@ -104,7 +104,8 @@ número. Quem fixa o arquivo é o envio (`ProofPackage::keepOriginal`):
 - **Vários:** os PDFs juntados na ordem do envelope pelo qpdf, sem refazer as páginas (`PdfService::merge`), e guardados em
   `original-{documentos}-{sha16}.pdf`. Todo download sai com esses bytes. Sem o qpdf, as páginas são importadas uma a uma, e o
   arquivo guardado continua sendo o mesmo.
-- **Correção:** com os mesmos documentos, o número não muda; com documento trocado, o original passa a ser o conjunto novo.
+- **Correção:** com os mesmos documentos, o número não muda; com documento trocado, o original passa a ser o conjunto novo. O arquivo
+  juntado de antes sai assim que um documento é retirado, mesmo que a correção não seja enviada.
 
 Por que não o arquivo do computador de quem enviou: ele pode ser um Word ou uma foto, ou trazer comentários, camadas desligadas e
 propriedades que quem assina não viu. O original que vale como prova é o PDF mostrado a quem assinou; o arquivo como veio fica
