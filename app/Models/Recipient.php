@@ -679,10 +679,10 @@ class Recipient extends Model
             $token = Str::random(self::TOKEN_LENGTH);
             $hash = hash('sha256', $token);
         } while (static::withoutGlobalScopes()->where(fn ($q) => $q->where('token_hash', $hash)->orWhere('previous_token_hash', $hash)->orWhere('share_token_hash', $hash))->exists());
-        $keep = $keepCurrent && $this->token_hash && ! $this->token_expires_at?->isPast();
+        $keep = $keepCurrent && $this->token_hash;
         $this->forceFill([
             'previous_token_hash' => $keep ? $this->token_hash : null,
-            'previous_token_expires_at' => $keep ? ($this->token_expires_at ?? $until) : null,
+            'previous_token_expires_at' => $keep ? ($this->token_expires_at?->isFuture() ? $this->token_expires_at : $until) : null,
             'token_hash' => $hash,
             'token_expires_at' => $until ?? $this->envelope?->deadline(),
         ])->save();

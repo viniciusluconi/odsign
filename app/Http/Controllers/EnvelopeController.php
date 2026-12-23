@@ -521,6 +521,7 @@ class EnvelopeController extends Controller implements HasMiddleware
         // para a trilha não contar mudanças que ninguém recebeu nem repeti-las na nova tentativa.
         try {
             DB::transaction(function () use ($envelope, $data, $send) {
+                $send && $this->service->assertCorrectionLimit($envelope);
                 // Correção: assunto, mensagem, prazo e lembretes alterados entram na trilha (os destinatários, no syncRecipients).
                 $this->service->logEnvelopeCorrection($envelope, collect($data)->except('recipients')->all());
                 if (array_key_exists('recipients', $data)) {

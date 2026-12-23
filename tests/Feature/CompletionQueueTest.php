@@ -10,15 +10,18 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WhatsappMessage;
 use App\Services\CompletionService;
+use App\Services\EnvelopeService;
 use App\Services\Proofs\ProofManager;
 use App\Services\WebhookDispatcher;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use ReflectionParameter;
 use Tests\Concerns\RunsTheQueue;
@@ -149,6 +152,25 @@ class CompletionQueueTest extends TestCase
         foreach ($this->whatsappTexts()->slice(-2) as $text) {
             $this->assertSame('completed', $this->pageState($this->tokenFromText($text)));
         }
+    }
+
+    /** Assinado nos últimos segundos do prazo, com a fila concluindo depois da meia-noite: não expira, e o link em que a pessoa está mostra o documento. */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_who_signs_at_the_last_minute_sees_the_document(bool $shared): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-20 14:00', 'America/Sao_Paulo'));
+        $env = $this->sent(User::factory()->create(), [$this->person('Ana', 'ana@teste.test')], ['expire_enabled' => true, 'expire_after_days' => 3]);
+        $token = $shared ? $env->recipients->first()->shareToken() : $this->tokenFrom($this->mailsTo('ana@teste.test')->first());
+        $this->travelTo(Carbon::parse('2026-12-23 23:59:30', 'America/Sao_Paulo'));
+        $this->signAs($token);
+        $this->assertSame('finalizing', $this->pageState($token));
+
+        $this->travelTo(Carbon::parse('2026-12-24 00:00:05', 'America/Sao_Paulo'));
+        $this->assertFalse(app(EnvelopeService::class)->expire($env), 'a rotina que leu o envelope antes da última assinatura');
+        $this->work();
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertSame('completed', $this->pageState($token));
     }
 
     public function test_an_envelope_that_does_not_complete_never_holds_the_others(): void
