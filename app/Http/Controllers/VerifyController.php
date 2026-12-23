@@ -22,7 +22,8 @@ use Inertia\Response;
 /**
  * Verificação pública (verificar.odsign.com.br, routes/verify.php): por hash SHA-256 ou envio do arquivo. Separa três respostas: correspondência de hash
  * (contrato final ou comprovante registrados), verificação do carimbo do tempo e verificação do selo. O documento original, de antes
- * das assinaturas, também é reconhecido, mas não vale como documento assinado (match original, valid false).
+ * das assinaturas, também é reconhecido, com o envelope em que foi concluído, mas não vale como documento assinado (match
+ * original, valid false).
  * Com o arquivo enviado, carimbo e selo são conferidos de novo, agora, sobre os bytes recebidos.
  */
 class VerifyController extends Controller
@@ -109,11 +110,10 @@ class VerifyController extends Controller
         if (! $e) {
             // Envelope excluído por quem enviou: o documento é o verdadeiro, e só isto ficou guardado.
             $erased = $valid ? ErasedDocument::find($hash) : null;
-            // O "SHA-256 original" impresso na trilha: o arquivo de antes das assinaturas. Só diz o que o número é, sem nada do
-            // envelope: o mesmo arquivo pode ter ido a outras pessoas (envio em massa, modelo), e tê-lo não é ter o assinado.
-            $original = $valid && ! $erased && Envelope::query()->where('original_sha256', $hash)->where('status', 'completed')->exists();
+            $original = $valid && ! $erased ? $this->original($hash) : null;
 
-            return ['valid' => false, 'match' => $erased ? 'erased' : ($original ? 'original' : null), 'completed_on' => $erased ? Dates::date($erased->completed_on) : null, 'live' => $live];
+            return ['valid' => false, 'match' => $erased ? 'erased' : ($original !== null ? 'original' : null), 'completed_on' => $erased ? Dates::date($erased->completed_on) : null,
+                ...($original !== null ? ['file' => $uploaded !== null, ...$original] : []), 'live' => $live];
         }
         // As mesmas horas da trilha, no fuso de quem enviou, com ele escrito ao lado.
         $tz = $e->sender?->timezone ?: Dates::tz();
@@ -140,6 +140,30 @@ class VerifyController extends Controller
             'timestamp' => $proofs['timestamp'],
             'seal' => $proofs['seal'],
             'live' => $live,
+        ];
+    }
+
+    /**
+     * O "SHA-256 original" impresso na trilha, o do arquivo de antes das assinaturas: o envelope concluído com ele, para comparar com
+     * a trilha. Sem assunto nem nomes: quem tem o arquivo original não tem, por isso, o assinado. Com o mesmo arquivo em mais de um
+     * envelope (envio em massa, modelo), só o reconhecimento, porque o número não diz qual deles é. Null: não é o de nenhum.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function original(string $hash): ?array
+    {
+        $found = Envelope::query()->where('original_sha256', $hash)->where('status', 'completed')->with(['recipients', 'sender'])->limit(2)->get();
+        if ($found->count() !== 1) {
+            return $found->isEmpty() ? null : [];
+        }
+        $e = $found->first();
+        $tz = $e->sender?->timezone ?: Dates::tz();
+
+        return [
+            'envelope_id' => strtoupper($e->id),
+            'completed_at' => $e->completed_at?->toIso8601String(),
+            'timezone' => ['name' => $tz, 'label' => Trail::zoneLabel($tz, $e->completed_at)],
+            'signatures' => $e->recipients->whereIn('status', ['completed', 'signed'])->filter(fn ($r) => $r->signs())->count(),
         ];
     }
 }

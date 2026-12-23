@@ -39,8 +39,28 @@ class VerifyPageTest extends TestCase
         $this->assertSame('Escolha o PDF do documento assinado ou do comprovante.', $this->refusal(null));
     }
 
-    /** O "SHA-256 original" impresso na trilha: a página diz o que ele é, sem mostrar nada do envelope nem valer como o assinado. */
-    public function test_the_original_document_is_recognized_without_showing_the_envelope(): void
+    /** O "SHA-256 original" impresso na trilha confirma o envelope, sem assunto nem nomes, e não vale como o documento assinado. */
+    public function test_the_hash_printed_in_the_trail_confirms_the_envelope(): void
+    {
+        $sender = User::factory()->create(['timezone' => 'America/Manaus']);
+        $at = Carbon::parse('2026-09-19 21:05:09', 'UTC');
+        $pdf = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF";
+        $sha = hash('sha256', $pdf);
+        $env = Envelope::withoutGlobalScopes()->forceCreate(['account_id' => $sender->account_id, 'sender_id' => $sender->id, 'subject' => 'Contrato sigiloso', 'status' => 'completed',
+            'completed_at' => $at, 'original_sha256' => $sha, 'final_sha256' => hash('sha256', 'assinado')]);
+        foreach ([['Ana', 'signer', 'signed'], ['Bruno', 'signer', 'completed'], ['Carla', 'viewer', 'completed']] as [$name, $type, $status]) {
+            Recipient::create(['envelope_id' => $env->id, 'type' => $type, 'name' => $name, 'email' => strtolower($name).'@teste.test', 'channel' => 'email', 'auth_method' => 'link', 'routing_order' => 1, 'status' => $status, 'signed_at' => $at]);
+        }
+
+        $answer = ['valid' => false, 'match' => 'original', 'completed_on' => null, 'file' => false, 'envelope_id' => strtoupper($env->id), 'completed_at' => $at->toIso8601String(),
+            'timezone' => ['name' => 'America/Manaus', 'label' => 'GMT −04:00 (America/Manaus)'], 'signatures' => 2, 'live' => ['timestamp' => null, 'seal' => null]];
+        $result = fn ($response) => $response->assertOk()->assertDontSee('sigiloso')->assertDontSee('Bruno')->viewData('page')['props']['result'];
+        $this->assertSame($answer, $result($this->get(route('verify.show', $sha))));
+        $this->assertSame([...$answer, 'file' => true], $result($this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('contrato.pdf', $pdf)])));
+    }
+
+    /** O mesmo arquivo em mais de um envelope: o número não diz qual deles é, e a página só o reconhece. */
+    public function test_the_same_original_in_many_envelopes_shows_none_of_them(): void
     {
         $sender = User::factory()->create();
         $pdf = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF";
@@ -52,11 +72,11 @@ class VerifyPageTest extends TestCase
         $make('completed', $sha, hash('sha256', 'assinado 2'));
         $make('sent', $pending = hash('sha256', 'em curso'), null);
 
-        $answer = ['valid' => false, 'match' => 'original', 'completed_on' => null, 'live' => ['timestamp' => null, 'seal' => null]];
+        $answer = ['valid' => false, 'match' => 'original', 'completed_on' => null, 'file' => false, 'live' => ['timestamp' => null, 'seal' => null]];
         $result = fn ($response) => $response->assertOk()->viewData('page')['props']['result'];
         $this->assertSame($answer, $result($this->get(route('verify.show', $sha))));
         $this->assertSame($answer, $result($this->get(route('verify.show', strtoupper($sha)))));
-        $this->assertSame($answer, $result($this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('contrato.pdf', $pdf)])));
+        $this->assertSame([...$answer, 'file' => true], $result($this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('contrato.pdf', $pdf)])));
 
         $this->assertNull($result($this->get(route('verify.show', $pending)))['match'], 'só de envelope concluído');
         $this->assertNull($result($this->get(route('verify.show', hash('sha256', 'outro'))))['match']);
