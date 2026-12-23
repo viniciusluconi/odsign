@@ -28,6 +28,9 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(PhoneNumber.typing("5511987654321"), "(11) 98765-4321", "colou com o 55 na frente")
         XCTAssertEqual(PhoneNumber.typing("55991234567"), "(55) 99123-4567", "55 também é um DDD")
         XCTAssertEqual(PhoneNumber.typing("(55) 99123-45678"), "(55) 99123-4567", "um dígito a mais não troca o número")
+        for ddd in 11...99 {
+            XCTAssertEqual("55\(ddd)987654321".reduce("") { PhoneNumber.typing($0 + String($1)) }, "(\(ddd)) 98765-4321", "tecla a tecla, com o 55 do país")
+        }
         XCTAssertEqual(PhoneNumber.typing("(55) 11 3333-4444"), "(11) 3333-4444", "colou com o código do país entre parênteses")
     }
 
