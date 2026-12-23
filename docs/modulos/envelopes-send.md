@@ -140,6 +140,11 @@ O Início, Envelopes e Contatos seguem com os botões de sempre.
 - **Guardar e fechar** aceita o contato pela metade: o rascunho e o modelo ficam como a pessoa os deixou, e a conferência é do
   envio. O celular só fica gravado inteiro (`Recipient::phone`), e o aviso diz de quem ele ficou em branco. Na correção, cada
   mudança entra na trilha de um envelope já enviado: o contato pela metade volta.
+- **Definir a ordem de assinatura** numera a lista como ela está, depois de quem já assinou. Os números já postos ficam, também
+  ao desmarcar e marcar de novo; o mesmo número é assinar junto.
+- **Sou o único signatário**: desmarcar devolve a lista como estava.
+- **Erros**: cada um fica com a pessoa dele ao remover ou reordenar. Com 50 pessoas, Adicionar destinatário fica indisponível e
+  diz o limite.
 
 ## Modelos
 

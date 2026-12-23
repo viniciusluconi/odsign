@@ -24,6 +24,7 @@ import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiProgress from '@/Components/ui/UiProgress.vue';
 import UiAutocomplete, { type Suggestion } from '@/Components/ui/UiAutocomplete.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatPhone, normalizePhone, phoneError, phoneFieldValue } from '@/lib/phone';
 import { http, httpProblem } from '@/lib/http';
 import { scrollToElement } from '@/lib/scroll';
@@ -111,7 +112,9 @@ const uploading = ref(false);
 const dragOver = ref(false);
 const sections = reactive({ docs: true, recipients: true, message: true });
 const advanced = ref(false);
+/** Os erros gerais, pelo nome do campo, e os de cada pessoa, pela chave dela ("n3:email"): a posição na lista muda. */
 const errors = ref<Record<string, string>>({});
+const errorOf = (r: RecipientForm, ...fields: string[]) => fields.map((f) => errors.value[`${r.key}:${f}`]).find(Boolean);
 const saving = ref(false);
 
 interface RecipientForm {
@@ -214,23 +217,44 @@ const form = reactive({
         : [blank(1)]) as RecipientForm[],
 });
 
+/** A lista antes de "Sou o único signatário": desmarcar a devolve como estava. */
+let listBefore: { recipients: RecipientForm[]; order: boolean } | null = null;
 const onlySigner = computed({
     get: () => form.recipients.length === 1 && form.recipients[0].email === page.props.auth.user?.email,
     set: (v: boolean) => {
         if (v) {
             const u = page.props.auth.user!;
+            listBefore = { recipients: form.recipients, order: form.signing_order_enabled };
             // A própria pessoa que envia não entra nos contatos.
             form.recipients = [{ ...blank(1), name: u.name, email: u.email, channel: 'email', save_contact: false }];
             form.signing_order_enabled = false;
-        }
+        } else if (listBefore) {
+            form.recipients = listBefore.recipients;
+            form.signing_order_enabled = listBefore.order;
+            listBefore = null;
+        } else addRecipient();
     },
 });
 
+/** O envelope vai até 50 pessoas (o limite do servidor). */
+const MAX_RECIPIENTS = 50;
+const full = computed(() => form.recipients.length >= MAX_RECIPIENTS);
 function sortRecipients() {
     form.recipients.sort((a, b) => a.routing_order - b.routing_order);
 }
+/** Marcar a ordem numera a lista como ela está, depois de quem já assinou; os números já postos ficam, também ao desmarcar. */
+function setOrder(on?: boolean) {
+    const pending = form.recipients.filter((r) => !r.locked);
+    if (!on || new Set(pending.map((r) => r.routing_order)).size > 1) return;
+    pending.forEach((r, i) => (r.routing_order = i + 1 + (keptSignatures.value.length ? orderFloor.value : 0)));
+}
+/** O número de quem entra agora: o último da fila, quando a lista tem ordem. */
+function nextNumber() {
+    const numbers = form.recipients.map((r) => r.routing_order);
+    return form.signing_order_enabled || new Set(numbers).size > 1 ? Math.min(MAX_RECIPIENTS, Math.max(0, ...numbers) + 1) : 1;
+}
 function addRecipient() {
-    form.recipients.push(blank(form.signing_order_enabled ? Math.max(0, ...form.recipients.map((r) => r.routing_order)) + 1 : 1));
+    if (!full.value) form.recipients.push(blank(nextNumber()));
 }
 /** Incluir-me: você entra entre os destinatários com os seus dados (no cartão vazio, se houver); nunca vai para os contatos. */
 const meIncluded = computed(() => form.recipients.some((r) => isSelf(r)));
@@ -238,7 +262,8 @@ function addMe() {
     const u = page.props.auth.user;
     if (!u || meIncluded.value) return;
     const empty = form.recipients.find((r) => !r.locked && !r.name.trim() && !r.email.trim() && !r.phone.trim());
-    const target = empty ?? blank(form.signing_order_enabled ? Math.max(0, ...form.recipients.map((r) => r.routing_order)) + 1 : 1);
+    if (!empty && full.value) return;
+    const target = empty ?? blank(nextNumber());
     Object.assign(target, { name: u.name, email: u.email, channel: 'email', save_contact: false, contact_id: null });
     if (!empty) form.recipients.push(target);
 }
@@ -337,9 +362,8 @@ const aiShown = computed(() => !isTemplate && !!props.ai?.shown);
 const aiStatus = ref<'idle' | 'reading' | 'done' | 'failed'>('idle');
 const aiError = ref<string | null>(null);
 const aiDocumentType = ref<string | null>(null);
-/** Quem assina o documento e ficou fora da lista, que vai até 50 pessoas (o limite do servidor). */
+/** Quem assina o documento e ficou fora da lista cheia. */
 const aiOmitted = ref(0);
-const MAX_RECIPIENTS = 50;
 const aiMentioned = ref<{ name: string; reason: string }[]>([]);
 const aiMentionedOpen = ref(false);
 const aiStarting = ref(false);
@@ -434,7 +458,7 @@ async function applyAi(x: AiExtraction) {
             existing.ai = { ...meta, fields: [], values: { name: '', email: '', phone: '', roles: '' } };
             continue;
         }
-        if (form.recipients.length >= MAX_RECIPIENTS) {
+        if (full.value) {
             aiOmitted.value++;
             continue;
         }
@@ -482,9 +506,10 @@ const aiCheck = (r: RecipientForm, field: 'name' | 'email' | 'phone' | 'roles' |
 const aiMissingContact = (r: RecipientForm) => !!r.ai && !r.email.trim() && !r.phone.trim();
 /** Citado que a IA deixou de fora: Adicionar traz a pessoa para a lista com um toque. */
 function addMentioned(m: { name: string }) {
-    const r = blank(form.signing_order_enabled ? Math.max(0, ...form.recipients.map((x) => x.routing_order)) + 1 : 1);
-    r.name = m.name;
     const empty = form.recipients.findIndex((x) => emptyCard(x));
+    if (empty < 0 && full.value) return;
+    const r = blank(nextNumber());
+    r.name = m.name;
     if (empty >= 0) form.recipients.splice(empty, 1, r);
     else form.recipients.push(r);
     aiMentioned.value = aiMentioned.value.filter((x) => x !== m);
@@ -561,35 +586,35 @@ function validate(): boolean {
     if (!documents.value.length) e.documents = 'Adicione pelo menos um documento.';
     if (isTemplate) {
         if (!form.template_name.trim()) e.template_name = 'Dê um nome ao modelo.';
-        form.recipients.forEach((r, i) => {
-            if (!r.role_name.trim()) e[`r${i}.role_name`] = 'Informe a função (ex.: Cliente).';
+        form.recipients.forEach((r) => {
+            if (!r.role_name.trim()) e[`${r.key}:role_name`] = 'Informe a função (ex.: Cliente).';
         });
     } else {
         if (!form.subject.trim()) e.subject = 'Informe o assunto.';
-        form.recipients.forEach((r, i) => {
+        form.recipients.forEach((r) => {
             // Quem já assinou (correção) fica como está, sem campos no cartão: o servidor também não confere de novo.
             if (r.locked) return;
-            if (!r.name.trim()) e[`r${i}.name`] = 'Informe o nome.';
+            if (!r.name.trim()) e[`${r.key}:name`] = 'Informe o nome.';
             if (r.channel === 'whatsapp' || r.channel === 'sms') {
                 const phoneErr = r.phone.trim() ? phoneError(r.phone) : 'Informe o celular com DDD.';
-                if (phoneErr) e[`r${i}.phone`] = phoneErr;
-            } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) e[`r${i}.email`] = 'Informe um e-mail válido.';
+                if (phoneErr) e[`${r.key}:phone`] = phoneErr;
+            } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) e[`${r.key}:email`] = 'Informe um e-mail válido.';
             if (needsAuthPhone(r)) {
                 const phoneErr = r.phone.trim() ? phoneError(r.phone) : 'Informe o celular que recebe o código.';
-                if (phoneErr) e[`r${i}.auth_phone`] = phoneErr;
+                if (phoneErr) e[`${r.key}:auth_phone`] = phoneErr;
             }
         });
     }
-    form.recipients.forEach((r, i) => {
+    form.recipients.forEach((r) => {
         // A forma de autenticação de quem já assinou pode ter ficado indisponível depois (ex.: a cota de SMS do mês
         // acabou): o erro cairia num campo que o cartão travado não mostra e as correções não sairiam.
         if (r.locked) return;
         const off = signs(r) ? r.auth_methods.map((k) => props.authMethods[k]).find((m) => m && !m.available) : null;
-        if (signs(r) && !r.auth_methods.length) e[`r${i}.auth`] = 'Escolha pelo menos uma forma de autenticação.';
-        else if (off) e[`r${i}.auth`] = `${off.label} está indisponível: ${off.reason ?? 'escolha outra forma.'}`;
-        else if (signs(r) && hasAuth(r, 'email') && emailTokenBlocked(r)) e[`r${i}.auth`] = 'O código por e-mail exige o e-mail como forma de envio.';
-        else if (signs(r) && hasAuth(r, 'whatsapp_sign') && waSignBlocked(r)) e[`r${i}.auth`] = 'A assinatura pelo WhatsApp exige o WhatsApp como forma de envio.';
-        if (signs(r) && r.sign_as.includes('other') && !r.sign_as_label.trim()) e[`r${i}.sign_as`] = 'Escreva o papel desta pessoa.';
+        if (signs(r) && !r.auth_methods.length) e[`${r.key}:auth`] = 'Escolha pelo menos uma forma de autenticação.';
+        else if (off) e[`${r.key}:auth`] = `${off.label} está indisponível: ${off.reason ?? 'escolha outra forma.'}`;
+        else if (signs(r) && hasAuth(r, 'email') && emailTokenBlocked(r)) e[`${r.key}:auth`] = 'O código por e-mail exige o e-mail como forma de envio.';
+        else if (signs(r) && hasAuth(r, 'whatsapp_sign') && waSignBlocked(r)) e[`${r.key}:auth`] = 'A assinatura pelo WhatsApp exige o WhatsApp como forma de envio.';
+        if (signs(r) && r.sign_as.includes('other') && !r.sign_as_label.trim()) e[`${r.key}:sign_as`] = 'Escreva o papel desta pessoa.';
     });
     if (!form.recipients.length) e.recipients = 'Adicione pelo menos um destinatário.';
     errors.value = e;
@@ -639,7 +664,7 @@ function payload(extra: Record<string, boolean>) {
 async function focusFirstError() {
     const keys = Object.keys(errors.value);
     if (keys.includes('documents')) sections.docs = true;
-    if (keys.some((k) => k === 'recipients' || /^r(ecipients\.)?\d+\./.test(k))) sections.recipients = true;
+    if (keys.some((k) => k === 'recipients' || k.includes(':'))) sections.recipients = true;
     if (keys.includes('subject') || keys.includes('message')) sections.message = true;
     // Prazos de lembretes e expiração ficam na janela "Lembretes e expiração": ela abre com o campo destacado.
     if (keys.some((k) => /^(reminder|expire)_/.test(k))) advanced.value = true;
@@ -665,7 +690,10 @@ function save(send: boolean, confirmed = false) {
     saving.value = true;
     router.put(route('envelopes.update', props.envelope.id), payload(send ? { send: true } : { close: true }) as any, {
         onError: (errs) => {
-            errors.value = errs as Record<string, string>;
+            errors.value = Object.fromEntries(Object.entries(errs as Record<string, string>).map(([key, message]) => {
+                const [, index, field] = key.match(/^recipients\.(\d+)\.(.+)$/) ?? [];
+                return [index ? `${form.recipients[Number(index)]?.key}:${field}` : key, message];
+            }));
             toast(Object.values(errs)[0] as string, 'error');
             void focusFirstError();
         },
@@ -1007,7 +1035,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                         <div class="space-y-4">
                             <div class="flex flex-wrap gap-6">
                                 <UiCheckbox v-if="!isTemplate && !waMode" v-model="onlySigner" label="Sou o único signatário" />
-                                <UiCheckbox v-model="form.signing_order_enabled" label="Definir a ordem de assinatura" @update:model-value="(v?: boolean) => { if (!v) form.recipients.forEach((r) => (r.routing_order = 1)); }" />
+                                <UiCheckbox v-model="form.signing_order_enabled" label="Definir a ordem de assinatura" @update:model-value="setOrder" />
                             </div>
                             <!-- Envio com IA: lê o documento já anexado e preenche quem assina; o envio sem IA continua o padrão. -->
                             <div v-if="aiShown && aiStatus !== 'reading'" class="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -1082,7 +1110,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                 <div class="min-w-0 space-y-4">
                                                 <!-- No modelo: a função e, embaixo, o nome de quem já é conhecido (opcional) -->
                                                 <div v-if="isTemplate" class="space-y-6">
-                                                    <UiInput v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errors[`r${i}.role_name`]" />
+                                                    <UiInput v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errorOf(r, 'role_name')" />
                                                     <UiAutocomplete :id="`rname-${r.key}`" v-model="r.name" label="Nome (opcional)" :fetcher="fetchContacts" @select="(s) => pickContact(r, s)" />
                                                 </div>
                                                 <div v-else :class="{ 'ods-ai-filled': aiFilled(r, 'name'), 'ods-ai-check': aiCheck(r, 'name') }" @focusout="autoLink(r)">
@@ -1092,7 +1120,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                         label="Nome"
                                                         required
                                                         :fetcher="fetchContacts"
-                                                        :error="errors[`r${i}.name`] || errors[`recipients.${i}.name`]"
+                                                        :error="errorOf(r, 'name')"
                                                         @select="(s) => pickContact(r, s)"
                                                     />
                                                     <p v-if="aiCheck(r, 'name')" class="mt-1 text-xs text-warning-600">Confira este campo</p>
@@ -1116,7 +1144,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                                 v-if="r.channel === 'whatsapp' || r.channel === 'sms'"
                                                                 v-model="r.phone"
                                                                 :aria-label="r.channel === 'sms' ? 'Celular (SMS)' : 'Celular (WhatsApp)'"
-                                                                :error="errors[`r${i}.phone`] || errors[`recipients.${i}.phone`]"
+                                                                :error="errorOf(r, 'phone')"
                                                             />
                                                             <UiInput
                                                                 v-else
@@ -1124,7 +1152,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                                 type="email"
                                                                 aria-label="E-mail"
                                                                 placeholder="nome@empresa.com.br"
-                                                                :error="errors[`r${i}.email`] || errors[`recipients.${i}.email`]"
+                                                                :error="errorOf(r, 'email')"
                                                             />
                                                         </div>
                                                     </div>
@@ -1147,7 +1175,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                                 :options="ri === 0 ? firstRoleOptions : moreRoleOptions(r, ri)"
                                                                 :placeholder="ri === 0 ? undefined : 'Escolha o papel'"
                                                                 :aria-label="ri === 0 ? 'Papel' : `Papel ${ri + 1}`"
-                                                                :error="ri === 0 ? errors[`r${i}.sign_as`] : undefined"
+                                                                :error="ri === 0 ? errorOf(r, 'sign_as') : undefined"
                                                                 @update:model-value="(v) => setRole(r, ri, v)"
                                                             />
                                                             <UiButton v-if="ri > 0" variant="ghost" icon size="sm" class="mt-0.5" :aria-label="`Tirar o papel ${ri + 1}`" v-tooltip="'Tirar o papel'" @click="removeRole(r, ri)"><X :size="20" /></UiButton>
@@ -1164,12 +1192,12 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                         <UiInfoTip label="Sobre a forma de autenticação" :text="authTooltip(r)" />
                                                     </div>
                                                     <AuthMethodList :selected="r.auth_methods" :name="`rauth-${r.key}-opt`" :labelledby="`rauth-${r.key}`" :options="authOptions(r)" class="mt-2" @toggle="(m, on) => toggleAuth(r, m as AuthMethod, on)" />
-                                                    <p v-if="errors[`r${i}.auth`] || errors[`recipients.${i}.auth_method`]" class="ods-error mt-2">{{ errors[`r${i}.auth`] || errors[`recipients.${i}.auth_method`] }}</p>
+                                                    <p v-if="errorOf(r, 'auth', 'auth_method')" class="ods-error mt-2">{{ errorOf(r, 'auth', 'auth_method') }}</p>
                                                     <div v-if="needsAuthPhone(r)" class="mt-3 max-w-sm">
                                                         <UiPhoneInput
                                                             v-model="r.phone"
                                                             :label="hasAuth(r, 'sms') ? 'Celular que recebe o código por SMS' : 'Celular que recebe o código pelo WhatsApp'"
-                                                            :error="errors[`r${i}.auth_phone`] || errors[`recipients.${i}.phone`]"
+                                                            :error="errorOf(r, 'auth_phone', 'phone')"
                                                         />
                                                     </div>
                                                 </div>
@@ -1220,7 +1248,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                             spellcheck="false"
                                                             maxlength="50"
                                                             :disabled="!accessCodeEnabled"
-                                                            :error="errors[`recipients.${i}.access_code`]"
+                                                            :error="errorOf(r, 'access_code')"
                                                             :help="accessCodeEnabled ? undefined : r.clearCode ? 'O código será removido ao salvar.' : 'Seu plano não permite definir ou trocar o código; você pode removê-lo.'"
                                                             :placeholder="r.has_access_code && !r.clearCode ? '•••••• (manter atual)' : 'Opcional'"
                                                         />
@@ -1245,7 +1273,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                             <p class="font-medium">{{ m.name }}</p>
                                             <p class="ods-list-detail">{{ m.reason }}</p>
                                         </div>
-                                        <UiButton variant="ghost" size="sm" :aria-label="`Adicionar ${m.name}`" @click="addMentioned(m)"><Plus :size="18" aria-hidden="true" />Adicionar</UiButton>
+                                        <UiButton variant="ghost" size="sm" :aria-label="`Adicionar ${m.name}`" :disabled="full" @click="addMentioned(m)"><Plus :size="18" aria-hidden="true" />Adicionar</UiButton>
                                     </li>
                                 </ul>
                             </div>
@@ -1253,8 +1281,10 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                             <p v-if="whatsappOn && whatsapp && whatsapp.limit !== null && usesWhatsApp" class="text-xs text-on-surface-variant">WhatsApp do seu plano: {{ whatsapp.used }} de {{ whatsapp.limit }} mensagens usadas neste mês{{ whatsapp.remaining === 0 ? ' (esgotado: os avisos seguem só por e-mail)' : '' }}.</p>
                             <p v-if="smsOn && sms && sms.limit !== null && usesSms" class="text-xs text-on-surface-variant">SMS do seu plano: {{ sms.used }} de {{ sms.limit }} usados neste mês{{ sms.remaining === 0 ? ' (esgotado: novos envios por SMS ficam indisponíveis até o próximo mês)' : '' }}.</p>
                             <div class="flex flex-wrap gap-2">
-                                <UiButton variant="primary" @click="addRecipient"><UserPlus :size="18" />Adicionar destinatário</UiButton>
-                                <UiButton v-if="!isTemplate && !waMode && !meIncluded && !onlySigner" variant="secondary" @click="addMe">Incluir-me</UiButton>
+                                <UiTooltip :text="full ? `O envelope vai até ${MAX_RECIPIENTS} pessoas.` : null">
+                                    <UiButton variant="primary" :disabled="full" @click="addRecipient"><UserPlus :size="18" />Adicionar destinatário</UiButton>
+                                </UiTooltip>
+                                <UiButton v-if="!isTemplate && !waMode && !meIncluded && !onlySigner && !full" variant="secondary" @click="addMe">Incluir-me</UiButton>
                             </div>
                         </div>
                     </UiCollapse>

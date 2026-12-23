@@ -9,6 +9,77 @@ const names = (page: Page) => page.getByRole('combobox', { name: 'Nome' });
 const values = (page: Page) => names(page).evaluateAll((all) => all.map((el) => (el as HTMLInputElement).value));
 const numbers = (page: Page) => page.getByRole('spinbutton', { name: 'Ordem' }).evaluateAll((all) => all.map((el) => (el as HTMLInputElement).value));
 
+test('definir a ordem numera a lista, e desmarcar guarda os números', async ({ visit }) => {
+    const owner = await newOwner();
+    const page = await visit(DESKTOP);
+    const url = await newEnvelope(owner, { subject: 'Contrato em ordem', people: PEOPLE });
+    await enter(page, owner, `${url}/preparar`);
+    const order = page.getByRole('checkbox', { name: 'Definir a ordem de assinatura' });
+    await order.check();
+    expect(await numbers(page)).toEqual(['1', '2', '3']);
+    await page.getByRole('spinbutton', { name: 'Ordem' }).nth(2).fill('1');
+    await page.keyboard.press('Tab');
+    await expect(names(page).nth(1)).toHaveValue('Caio Três');
+    await order.uncheck();
+    await order.check();
+    expect(await numbers(page)).toEqual(['1', '1', '2']);
+
+    // Só a primeira vez recebe o convite.
+    await send(page).click();
+    await page.getByRole('link', { name: 'Contrato em ordem' }).first().click();
+    await expect(page.getByText('Falta: Ana Um e Caio Três')).toBeVisible();
+});
+
+test('Sou o único signatário: desmarcar devolve quem estava na lista', async ({ visit }) => {
+    const owner = await newOwner();
+    const page = await visit(DESKTOP);
+    await enter(page, owner, `${await newEnvelope(owner, { people: PEOPLE })}/preparar`);
+    await names(page).first().fill('Ana Maria Um');
+    const alone = page.getByRole('checkbox', { name: 'Sou o único signatário' });
+    await alone.check();
+    expect(await values(page)).toEqual(['Rita Remetente']);
+    await alone.uncheck();
+    expect(await values(page)).toEqual(['Ana Maria Um', 'Beto Dois', 'Caio Três']);
+
+    // Rascunho que já tinha só a pessoa: desmarcar abre o lugar da próxima, sem apagar nada.
+    await alone.check();
+    await page.getByRole('button', { name: 'Guardar e fechar' }).click();
+    await page.getByRole('button', { name: /^Editar/ }).first().click();
+    await alone.uncheck();
+    expect(await values(page)).toEqual(['Rita Remetente', '']);
+    await expect(alone).not.toBeChecked();
+});
+
+test('o erro continua com a pessoa ao remover, e o rascunho guarda o e-mail pela metade', async ({ visit }) => {
+    const owner = await newOwner();
+    const page = await visit(DESKTOP);
+    const url = await newEnvelope(owner, { people: PEOPLE });
+    await enter(page, owner, `${url}/preparar`);
+    await card(page, 'Caio Três').getByRole('textbox', { name: 'E-mail' }).fill('caio@');
+    await send(page).click();
+    const error = (name: string) => card(page, name).getByText('Informe um e-mail válido.');
+    await expect(error('Caio Três')).toBeVisible();
+    await page.getByRole('button', { name: 'Remover Ana Um' }).click();
+    await expect(error('Caio Três')).toBeVisible();
+    await expect(error('Beto Dois')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Guardar e fechar' }).click();
+    await expect(page.getByText('Rascunho salvo.')).toBeVisible();
+    await page.goto(`${url}/preparar`);
+    await expect(card(page, 'Caio Três').getByRole('textbox', { name: 'E-mail' })).toHaveValue('caio@');
+});
+
+test('cinquenta pessoas: a lista está cheia, e o botão diz por quê', async ({ visit }) => {
+    const owner = await newOwner();
+    const page = await visit(DESKTOP);
+    await enter(page, owner, `${await newEnvelope(owner, { people: Array.from({ length: 49 }, () => ({})) })}/preparar`);
+    const add = page.getByRole('button', { name: 'Adicionar destinatário', exact: true });
+    await add.click();
+    await expect(add).toBeDisabled();
+    await expect(add).toHaveAccessibleDescription('O envelope vai até 50 pessoas.');
+    await expect(names(page)).toHaveCount(50);
+});
+
 test.describe('Enviar que não deu certo: o que foi digitado continua na tela', () => {
     test.use({ expectedErrors: /Failed to load resource/ });
     const typed = async (page: Page) => {
