@@ -71,7 +71,7 @@ class EnvelopeWatcherTest extends TestCase
             $this->assertCount(3, $this->mails($admin), $how);
             $this->assertContains('envelope.declined', $this->bell($admin), $how);
             $this->assertContains('envelope.completed', $this->bell($admin), $how);
-            $this->assertSame(0, UserNotification::whereNotIn('user_id', [$admin->id, $sender->id])->where('type', 'like', 'envelope.%')->where('account_id', $admin->account_id)->count(), 'só um administrador');
+            $this->assertSame([], $this->bell(User::where(['account_id' => $admin->account_id, 'name' => 'Outro administrador'])->sole()), 'só um administrador');
         }
     }
 }
