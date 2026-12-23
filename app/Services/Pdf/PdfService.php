@@ -51,6 +51,8 @@ class PdfService
 
     public const LARGE_IMAGE = 'Esta imagem tem resolução maior que a aceita. Salve-a menor ou em PDF e envie de novo.';
 
+    public const INCOMPLETE = 'Este arquivo está incompleto: falta o fim dele. Pegue o arquivo original de novo e envie outra vez.';
+
     public function __construct(protected DocumentStorage $storage) {}
 
     /**
@@ -78,6 +80,9 @@ class PdfService
      */
     public function prepare(string $path, bool $strict = true): string
     {
+        if ($strict && ! self::isComplete($path)) {
+            throw new RuntimeException(self::INCOMPLETE);
+        }
         $ready = $this->normalize($path);
         $temps = [$ready];
         $kept = null;
@@ -208,7 +213,9 @@ class PdfService
     public function inspect(string $path): array
     {
         $pdf = $this->newPdf();
-        $count = $pdf->setSourceFile($path);
+        if (! $count = $pdf->setSourceFile($path)) {
+            throw new RuntimeException('PDF sem nenhuma página.');
+        }
         $sizes = [];
         for ($i = 1; $i <= $count; $i++) {
             $s = $pdf->getTemplateSize($pdf->importPage($i));
@@ -222,6 +229,35 @@ class PdfService
     public static function isPdf(string $path): bool
     {
         return file_get_contents($path, false, null, 0, 5) === '%PDF-';
+    }
+
+    /**
+     * O arquivo vai até o fim? O PDF ou a foto que ficou pela metade no caminho (um download interrompido) ainda abre: o
+     * qpdf 12 remonta o PDF só com as páginas que chegaram, e a foto aparece cortada. O PDF termina com o endereço do índice,
+     * e nenhum objeto vem depois; o JPEG e o PNG terminam com a marca de fim.
+     */
+    public static function isComplete(string $path): bool
+    {
+        $bytes = (string) file_get_contents($path);
+        if (str_starts_with($bytes, "\xFF\xD8")) {
+            // Os blocos antes do desenho são pulados pelo tamanho deles: a miniatura do celular também tem marca de fim.
+            $at = 2;
+            while (isset($bytes[$at + 3]) && $bytes[$at] === "\xFF" && $bytes[$at + 1] !== "\xDA") {
+                $at += $bytes[$at + 1] === "\xFF" ? 1 : 2 + unpack('n', $bytes, $at + 2)[1];
+            }
+
+            return $at < strlen($bytes) && strpos($bytes, "\xFF\xD9", $at) !== false;
+        }
+        if (str_starts_with($bytes, "\x89PNG")) {
+            return str_contains($bytes, 'IEND');
+        }
+
+        if (! str_contains(substr($bytes, 0, 1024), '%PDF-')) {
+            return true; // nem é um PDF: quem lê as páginas recusa, com outro motivo
+        }
+        $end = strrpos($bytes, 'startxref');
+
+        return $end !== false && ! preg_match('/\d obj\b|\bendobj\b/', substr($bytes, $end));
     }
 
     /**
@@ -260,6 +296,9 @@ class PdfService
             }
             if (max($w, $h) > self::MAX_SIDE || ($type === IMAGETYPE_PNG && $w * $h > self::MAX_PIXELS)) {
                 throw new RuntimeException(self::LARGE_IMAGE);
+            }
+            if (! self::isComplete($path)) {
+                throw new RuntimeException(self::INCOMPLETE);
             }
             $exif = $type === IMAGETYPE_JPEG && function_exists('exif_read_data') ? (@exif_read_data($path) ?: []) : [];
             [$mirrored, $turn] = self::ORIENTATIONS[(int) ($exif['Orientation'] ?? 1)] ?? [false, 0];

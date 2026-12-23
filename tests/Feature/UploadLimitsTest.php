@@ -7,6 +7,7 @@ use App\Models\ApiToken;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Services\Pdf\PdfService;
 use App\Services\SendingCapabilities;
 use App\Services\SignerAttachments;
 use App\Support\ErrorPage;
@@ -114,7 +115,7 @@ class UploadLimitsTest extends TestCase
         $envelope = Envelope::sole();
         $res->assertJsonPath('id', $envelope->id)->assertJsonPath('url', route('envelopes.prepare', $envelope));
         $post(route('documents.store', $envelope), $this->upload(substr((string) file_get_contents(base_path('tests/Fixtures/contrato-teste.pdf')), 0, 700), 'dois.pdf'))
-            ->assertStatus(422)->assertJsonPath('errors.files.0', fn (string $m) => str_starts_with($m, 'Não foi possível ler o arquivo dois.pdf.'));
+            ->assertStatus(422)->assertJsonPath('errors.files.0', PdfService::INCOMPLETE);
         $post(route('documents.store', $envelope), $this->fixturePdf('tres.pdf'))->assertOk();
 
         $this->assertSame(['um.pdf', 'tres.pdf'], $envelope->documents()->orderBy('order')->pluck('name')->all());

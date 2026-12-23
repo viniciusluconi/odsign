@@ -226,14 +226,60 @@ class UploadedFilesTest extends TestCase
         $this->upload($this->png(8000, 8000, 8, 6, "\0"), 'arte.png')->assertStatus(422)->assertJsonPath('errors.files.0', PdfService::LARGE_IMAGE);
 
         $image = imagecreatetruecolor(300, 300);
-        ob_start();
-        imagepng($image);
-        $png = (string) ob_get_clean();
-        $broken = ['cortada.png' => substr($png, 0, 60), 'sem-cores.png' => $this->png(100, 100, 8, 3, str_repeat("\0".str_repeat("\1", 100), 100)), 'vazia.jpg' => "\xFF\xD8\xFF\xE0\0\x10JFIF\0\1\1\0\0\1\0\1\0\0"];
+        $broken = ['sem-cores.png' => $this->png(100, 100, 8, 3, str_repeat("\0".str_repeat("\1", 100), 100)), 'vazia.jpg' => "\xFF\xD8\xFF\xE0\0\x10JFIF\0\1\1\0\0\1\0\1\0\0"];
         foreach ($broken as $name => $content) {
             $this->upload($content, $name)->assertStatus(422)->assertJsonPath('errors.files.0', PdfService::BAD_IMAGE);
         }
         $this->assertSame(0, $this->envelope->documents()->count());
+    }
+
+    /**
+     * Um download interrompido deixa o arquivo pela metade, e ele ainda abre: o qpdf 12 remonta o PDF com as páginas que
+     * chegaram, e o contrato iria para a assinatura sem as últimas.
+     */
+    public function test_a_file_cut_on_the_way_is_refused(): void
+    {
+        $pdf = new SamplePdf;
+        foreach (range(1, 10) as $ignored) {
+            $pdf->page(SamplePdf::contract());
+        }
+        [$in, $out] = [app(PdfService::class)->tempFile('odt'), app(PdfService::class)->tempFile('odt')];
+        file_put_contents($in, $pdf->bytes());
+        $files = ['antigo.pdf' => $pdf->bytes()];
+        foreach (['para-web.pdf' => ['--linearize'], 'novo.pdf' => ['--object-streams=generate'], 'novo-para-web.pdf' => ['--linearize', '--object-streams=generate']] as $name => $options) {
+            (new Process([PdfService::qpdf(), ...$options, $in, $out]))->mustRun();
+            $files[$name] = (string) file_get_contents($out);
+        }
+        @unlink($in);
+        @unlink($out);
+        // Salvo duas vezes: a segunda versão vem depois do fim da primeira.
+        $files['corrigido.pdf'] = $files['antigo.pdf'].substr($files['antigo.pdf'], (int) strpos($files['antigo.pdf'], '1 0 obj'));
+        $image = imagecreatetruecolor(400, 300);
+        imagefilledrectangle($image, 0, 150, 400, 300, (int) imagecolorallocate($image, ...self::BLUE));
+        foreach (['imagejpeg' => 'foto.jpg', 'imagepng' => 'foto.png'] as $write => $name) {
+            ob_start();
+            $write($image);
+            $files[$name] = (string) ob_get_clean();
+        }
+        // A foto do celular: a miniatura no começo também tem marca de fim, e um vídeo pode vir depois da imagem.
+        $files['do-celular.jpg'] = "\xFF\xD8\xFF\xE1".pack('n', 2 + strlen($files['foto.jpg'])).$files['foto.jpg'].substr($files['foto.jpg'], 2);
+
+        foreach ($files as $name => $bytes) {
+            foreach ([0.3, 0.6, 0.9] as $part) {
+                $keep = $name === 'corrigido.pdf' ? (int) (strlen($bytes) * (1 + $part) / 2) : (int) (strlen($bytes) * $part);
+                // A foto cortada antes do desenho nem abre como imagem.
+                $this->upload(substr($bytes, 0, $keep), $name)->assertStatus(422)
+                    ->assertJsonPath('errors.files.0', fn (string $m) => $m === PdfService::INCOMPLETE || ($m === PdfService::BAD_IMAGE && str_ends_with($name, '.jpg')));
+            }
+        }
+        $this->assertSame(0, $this->envelope->documents()->count());
+
+        $files['com-sobra.pdf'] = $files['antigo.pdf']."\n<html><body>objeto</body></html>\n";
+        $files['com-video.jpg'] = $files['do-celular.jpg'].random_bytes(3000);
+        foreach ($files as $name => $bytes) {
+            $this->upload($bytes, $name)->assertOk();
+        }
+        $this->assertSame(array_map(fn (string $n) => str_ends_with($n, '.pdf') ? 10 : 1, array_keys($files)), $this->envelope->documents()->orderBy('order')->pluck('pages')->all());
     }
 
     // ---------------------------------------------------------------- PDF protegido
