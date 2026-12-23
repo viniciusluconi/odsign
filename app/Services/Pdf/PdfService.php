@@ -149,7 +149,8 @@ class PdfService
     /**
      * Regrava o PDF sem o conteúdo das camadas desligadas, que nenhum leitor mostra. Só o Ghostscript sabe tirar; as imagens e
      * os links ficam como estavam. PDF 1.4 porque ele não tem camadas: do Ghostscript 10.05 em diante, nas versões seguintes
-     * do formato, elas passam para o arquivo novo em vez de serem aplicadas.
+     * do formato, elas passam para o arquivo novo em vez de serem aplicadas. `Printed=false`: vale a camada como na tela, e não como
+     * na impressão.
      */
     protected function withoutHiddenLayers(string $path): ?string
     {
@@ -159,7 +160,7 @@ class PdfService
         }
         $out = $this->tempFile('odg');
         $images = ['-dAutoFilterColorImages=false', '-dAutoFilterGrayImages=false', '-dColorImageFilter=/FlateEncode', '-dGrayImageFilter=/FlateEncode', '-dDownsampleColorImages=false', '-dDownsampleGrayImages=false', '-dDownsampleMonoImages=false'];
-        $ok = $this->run([$gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.4', '-dAutoRotatePages=/None', '-sColorConversionStrategy=LeaveColorUnchanged', ...$images, "-sOutputFile={$out}", $path], [0]);
+        $ok = $this->run([$gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.4', '-dAutoRotatePages=/None', '-dPrinted=false', '-sColorConversionStrategy=LeaveColorUnchanged', ...$images, "-sOutputFile={$out}", $path], [0]);
         $ready = $ok && filesize($out) > 0 ? $this->normalize($out) : null;
         if ($ready !== $out) {
             @unlink($out);
