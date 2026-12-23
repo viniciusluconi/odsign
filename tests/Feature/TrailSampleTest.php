@@ -81,7 +81,7 @@ class TrailSampleTest extends TestCase
         $account = Account::factory()->create(['name' => 'Horizonte Engenharia Ltda.']);
         $sender = User::factory()->create(['account_id' => $account->id, 'name' => 'Mariana Albuquerque', 'email' => 'mariana.albuquerque@example.com', 'timezone' => $tz]);
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf('Contrato de prestação de serviços — Reforma da sede.pdf')]])->assertOk();
         $doc = $env->documents()->first();
         $env->forceFill([

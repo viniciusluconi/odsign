@@ -28,7 +28,7 @@ class RemindersTest extends TestCase
     protected function sentEnvelope(User $sender, array $recipients, array $settings = []): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Contrato com lembretes',
@@ -174,7 +174,7 @@ class RemindersTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->component('Envelopes/Prepare')
             ->where('remindersEnabled', true)->where('reminderMax', 3));
 
@@ -187,7 +187,7 @@ class RemindersTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
 
         $this->put(route('envelopes.update', $env), ['reminder_delay_days' => 0, 'reminder_frequency_days' => 61])
             ->assertSessionHasErrors(['reminder_delay_days', 'reminder_frequency_days']);
@@ -208,7 +208,7 @@ class RemindersTest extends TestCase
         $this->get(route('settings.account'))->assertInertia(fn ($p) => $p->where('account.reminders', ['enabled' => true, 'delay' => 3, 'frequency' => 5]));
 
         $this->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->assertSame([true, 3, 5], [$env->reminder_enabled, $env->reminder_delay_days, $env->reminder_frequency_days]);
 
         $this->put(route('settings.account.update'), array_replace_recursive($payload, ['reminders' => ['enabled' => false]]))->assertSessionHasNoErrors();

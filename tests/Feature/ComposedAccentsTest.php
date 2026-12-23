@@ -50,7 +50,7 @@ class ComposedAccentsTest extends TestCase
         $this->assertSame('Certidão.pdf', SignerAttachments::fileName(self::apart('Certidão.PDF'), 'pdf'));
 
         $this->actingAs(User::factory()->create())->post(route('templates.store'));
-        $template = Envelope::templates()->latest()->firstOrFail();
+        $template = Envelope::templates()->latest()->latest('id')->firstOrFail();
         $this->postJson(route('documents.store', $template), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $template), ['template_name' => 'Modelo', 'subject' => 'Contrato', 'close' => true, 'recipients' => [
             ['type' => 'signer', 'role_name' => 'Locatário', 'name' => null, 'email' => null, 'routing_order' => 1, 'channel' => 'email', 'auth_method' => 'link', 'require_tax_id' => false],

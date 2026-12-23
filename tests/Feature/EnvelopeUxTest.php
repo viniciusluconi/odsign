@@ -24,7 +24,7 @@ class EnvelopeUxTest extends TestCase
     protected function sent(User $sender, array $recipients, bool $order = false): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Contrato de teste',
@@ -106,7 +106,7 @@ class EnvelopeUxTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'));
-        $old = Envelope::latest()->first();
+        $old = Envelope::latest()->latest('id')->first();
         $old->forceFill(['subject' => 'Locação antiga da Rua A', 'updated_at' => now()->subMonths(8)])->saveQuietly();
 
         $this->get(route('envelopes.index'))->assertInertia(fn ($p) => $p->has('envelopes.data', 0)->where('filters.date', '6m'));
@@ -238,13 +238,13 @@ class EnvelopeUxTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'), ['files' => [$this->fixturePdf('locacao.pdf')]])->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->assertSame(1, $env->documents()->count());
         $this->assertSame('locacao', $env->subject, 'o nome sugerido é o do documento, sem a extensão');
 
         // "Enviar documento" e fechar sem fazer nada: o rascunho vazio não fica.
         $this->post(route('envelopes.store'));
-        $blank = Envelope::query()->whereKeyNot($env->id)->latest('created_at')->first();
+        $blank = Envelope::query()->whereKeyNot($env->id)->latest('created_at')->latest('id')->first();
         $this->put(route('envelopes.update', $blank), ['close' => true])->assertRedirect(route('envelopes.index'));
         $this->assertNull(Envelope::query()->find($blank->id));
         $this->assertNotNull($env->fresh());
@@ -254,7 +254,7 @@ class EnvelopeUxTest extends TestCase
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'));
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $res = $this->put(route('envelopes.update', $env), [
             'subject' => 'Termo',

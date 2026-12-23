@@ -43,7 +43,7 @@ class MailNotificationTest extends TestCase
     protected function sentEnvelope(User $sender, array $recipients, bool $order = true, array $settings = []): Envelope
     {
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first();
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Contrato de e-mail',
