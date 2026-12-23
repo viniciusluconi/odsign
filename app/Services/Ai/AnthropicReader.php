@@ -7,9 +7,12 @@ use Anthropic\Core\Exceptions\APIConnectionException;
 use Anthropic\Core\Exceptions\APIStatusException;
 use Anthropic\Core\Exceptions\AuthenticationException;
 use Anthropic\Core\Exceptions\BadRequestException;
+use Anthropic\Core\Exceptions\InternalServerException;
 use Anthropic\Core\Exceptions\NotFoundException;
 use Anthropic\Core\Exceptions\PermissionDeniedException;
 use Anthropic\Core\Exceptions\RateLimitException;
+use Anthropic\Messages\Message;
+use Illuminate\Support\Sleep;
 
 /**
  * Leitura pela API da Anthropic (SDK oficial anthropic-ai/sdk): o PDF vai como bloco de documento (o Claude lê o texto e
@@ -18,13 +21,16 @@ use Anthropic\Core\Exceptions\RateLimitException;
  */
 class AnthropicReader implements DocumentReader
 {
+    /** Tempo mínimo para valer a pena pedir a leitura de novo, em segundos. */
+    protected const RETRY_SECONDS = 20;
+
     public function read(string $apiKey, string $model, string $system, string $pdf, string $instruction, array $schema, int $timeout): array
     {
         if ($apiKey === '') {
             throw new AiReadingFailed('Chave da API da Anthropic não configurada.');
         }
         try {
-            $message = $this->client($apiKey, $timeout)->messages->create(
+            $message = $this->withinTime($apiKey, $timeout, fn (Client $client) => $client->messages->create(
                 maxTokens: 16000,
                 model: $model,
                 system: $system,
@@ -36,7 +42,7 @@ class AnthropicReader implements DocumentReader
                     ],
                 ]],
                 outputConfig: ['effort' => (string) config('ai.effort', 'medium'), 'format' => ['type' => 'json_schema', 'schema' => $schema]],
-            );
+            ));
         } catch (\Throwable $e) {
             throw new AiReadingFailed(self::describe($e), previous: $e);
         }
@@ -77,9 +83,32 @@ class AnthropicReader implements DocumentReader
         return 'Chave aceita. Modelo '.($info->displayName ?? $model)." ({$model}) disponível.";
     }
 
-    protected function client(string $apiKey, int $timeout): Client
+    /**
+     * A leitura inteira cabe em `$timeout` segundos: enquanto ela espera, os convites dos outros clientes esperam na mesma fila.
+     * A falha que vem logo (API sobrecarregada, conexão recusada) ganha uma segunda tentativa, só com o tempo que sobrou.
+     *
+     * @param  \Closure(Client): Message  $ask
+     */
+    protected function withinTime(string $apiKey, int $timeout, \Closure $ask): Message
     {
-        return new Client(apiKey: $apiKey, requestOptions: ['timeout' => (float) $timeout, 'maxRetries' => 1]);
+        $until = microtime(true) + $timeout;
+        try {
+            return $ask($this->client($apiKey, $timeout));
+        } catch (InternalServerException|APIConnectionException $e) {
+            $left = $until - microtime(true) - 1;
+            if ($left < self::RETRY_SECONDS) {
+                throw $e;
+            }
+            Sleep::for(1)->second();
+
+            return $ask($this->client($apiKey, $left));
+        }
+    }
+
+    /** Sem as novas tentativas do SDK: cada uma recomeça o tempo inteiro, também depois de uma espera que se esgotou. */
+    protected function client(string $apiKey, float $timeout): Client
+    {
+        return new Client(apiKey: $apiKey, requestOptions: ['timeout' => $timeout, 'maxRetries' => 0]);
     }
 
     /** Erro da API em português, sem a chave nem nada do documento. */

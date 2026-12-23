@@ -100,6 +100,7 @@ class DecodingTest {
         assertTrue(me.capabilities.isAvailable(AuthMethod.LINK))
         assertEquals(AuthMethod.entries.size, me.capabilities.authMethods.size)
         assertEquals(25, me.capabilities.maxFileMb)
+        assertEquals(30, me.capabilities.maxTotalMb)
         // Plano e cobrança só como o endereço do site para o administrador (16/12/2026); fora dele, nada de plano.
         assertFalse("o app não fala de plano", fixture("me").lowercase().replace("/configuracoes/plano", "").contains("plano"))
         assertTrue(me.links.privacy.endsWith("/privacidade"))

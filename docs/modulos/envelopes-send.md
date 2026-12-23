@@ -57,8 +57,22 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   esconde a ação (`EnvelopeActions.ts`) (28/11/2026).
 - Na correção, quem já assinou fica como está também na conferência de Preparar (`validate()` pula os cartões
   travados), como no servidor (`sendErrors` só confere a autenticação dos pendentes) (28/11/2026).
+- Arquivos: até 10 por envelope, 25 MB cada e 30 MB no mesmo pedido (22/12/2026). As telas enviam um arquivo por pedido; a
+  API e os apps, todos juntos, e recebem os três limites em `capabilities` (`max_files`, `max_file_mb`, `max_total_mb`) e o
+  413 com o motivo (`docs/instalacao.md` › Limites do envio).
 - Limites dos destinatários iguais nos três canais (tela, API v1 e iPhone): até 50 por envelope, `routing_order` de 1 a
   50 e e-mail de até 190 caracteres (28/11/2026).
+- **Pesquisa e listas** (22/12/2026): `Envelope::matching` é a pesquisa da lista, do cabeçalho, dos apps e do atendimento: o
+  assunto e o nome de quem está no envelope como em Contatos (`NameSearch`: todas as palavras, em qualquer ordem, sem
+  diferença de acentos), o e-mail e o ID. Toda lista paginada termina a ordem pelo `id`: sem o desempate, o PostgreSQL
+  repete e pula registros entre as páginas quando vários têm a mesma data. O filtro de categorias e o nome do envio em massa
+  mostram só o que a pessoa pode abrir. Testes em `tests/Feature/ListsAndSearchTest.php`.
+- **Planilhas CSV** (22/12/2026): a lista de envelopes e os Relatórios exportam todos os envelopes do filtro, na ordem da
+  tela e lidos de 500 em 500 (`EnvelopeCsv`), com o e-mail ou o celular de cada pessoa. Toda planilha do app sai por
+  `App\Support\Csv`: ponto e vírgula, UTF-8 com BOM e um apóstrofo antes do texto que o Excel leria como fórmula (número
+  continua número). Os Relatórios contam os dias no horário de Brasília. Testes em `SpreadsheetExportTest`.
+- **Celular de outro país** (22/12/2026): o que a pessoa digita passa uma vez só por `Phone::normalize`, que precisa do "+".
+  O número já guardado (dígitos com o DDI) vai por `Phone::stored` na cópia e nos envios: lido de novo, viraria brasileiro.
 
 ## Excluir (exclusão definitiva, 02/12/2026)
 
@@ -145,6 +159,11 @@ Envio em massa em detalhe (pontos de entrada, regras da conferência, da confirm
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
 Coordenadas de campos (envelopes antigos e API): pontos PDF, origem superior esquerda (mesma convenção do pdf.js escala 1).
+
+Campos pela API (`fields` em `POST /api/v1/envelopes`, 22/12/2026): `recipient_index` e `document_index` são posições nas
+listas do pedido, com ou sem ordem de assinatura. O que ninguém conseguiria preencher é recusado com 422 antes de qualquer
+convite: posição que não existe, página que o documento não tem, canto do campo fora da folha e tipo fora de
+`EnvelopeApiController::FIELD_TYPES`. São até 500 campos por pedido.
 
 ## Links curtos da assinatura
 

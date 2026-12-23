@@ -3,18 +3,22 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\Field;
 use App\Models\Recipient;
 use App\Services\EnvelopeService;
 use App\Services\Proofs\ProofPackage;
+use App\Services\SendingCapabilities;
 use App\Services\SignerAttachments;
 use App\Services\Storage\DocumentStorage;
-use App\Services\Storage\DocumentStorageException;
+use App\Support\DocumentUploads;
 use App\Support\Downloads;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -27,6 +31,12 @@ class EnvelopeApiController extends Controller
     /** Formatos aceitos em POST /envelopes (doc e docx entram com a funcionalidade docx_conversion). */
     public const FILE_TYPES = ['pdf', 'jpg', 'jpeg', 'png'];
 
+    /** Campos que a API cria: os demais tipos precisam de opções que ela não recebe, e ninguém conseguiria preenchê-los. */
+    public const FIELD_TYPES = ['signature', 'initials', 'date_signed', 'name', 'email', 'company', 'title', 'text', 'number', 'checkbox', 'note'];
+
+    /** Campos por pedido (10 por pessoa com o envelope cheio). */
+    public const MAX_FIELDS = 500;
+
     public function __construct(protected EnvelopeService $service) {}
 
     protected function own(Envelope $e): void
@@ -37,8 +47,8 @@ class EnvelopeApiController extends Controller
 
     public function index(Request $request)
     {
-        $request->validate(['from_date' => ['nullable', 'date']]);
-        $q = Envelope::envelopes()->with(['recipients', 'sender'])->orderByDesc('updated_at');
+        $request->validate(['status' => ['nullable', 'string'], 'from_date' => ['nullable', 'date']]);
+        $q = Envelope::envelopes()->with(['recipients', 'sender'])->orderByDesc('updated_at')->orderByDesc('id');
         if (! $request->user()->isAdmin()) {
             $q->where('sender_id', $request->user()->id);
         }
@@ -46,7 +56,8 @@ class EnvelopeApiController extends Controller
             $q->whereIn('status', explode(',', $s));
         }
         if ($from = $request->input('from_date')) {
-            $q->where('updated_at', '>=', $from);
+            // Convertida aqui: o banco não lê todos os formatos aceitos e ignoraria o fuso informado. Sem fuso, vale UTC.
+            $q->where('updated_at', '>=', Carbon::parse($from)->utc());
         }
         $page = $q->paginate(min(100, max(1, (int) $request->input('per_page', 25))));
 
@@ -80,13 +91,15 @@ class EnvelopeApiController extends Controller
         abort_unless($request->user()->can('send'), 403, 'O usuário dono deste token não pode enviar envelopes (perfil sem envio ou envio não incluído no plano).');
         // DOC e DOCX só com a conversão no plano (a mesma regra da tela e do app), conferidos pelo conteúdo e pelo nome.
         $types = feature('docx_conversion', $request->user()) ? [...self::FILE_TYPES, 'doc', 'docx'] : self::FILE_TYPES;
-        $unsupported = 'Formato não suportado. Use: '.implode(', ', $types).'.';
+        // recipient_index e document_index são posições nas listas do pedido.
+        $last = fn (string $list) => max(0, count(is_array($request->input($list)) ? $request->input($list) : (array) $request->file($list)) - 1);
+        [$lastRecipient, $lastDocument] = [$last('recipients'), $last('files')];
         $data = $request->validate([
             'subject' => ['nullable', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
             'signing_order' => ['boolean'],
-            'files' => ['required', 'array', 'min:1', 'max:10'],
-            'files.*' => ['file', 'max:25600', 'mimes:'.implode(',', $types), 'extensions:'.implode(',', $types)],
+            'files' => ['required', 'array', 'min:1', 'max:'.SendingCapabilities::MAX_FILES],
+            'files.*' => DocumentUploads::rules($types),
             'recipients' => ['required', 'array', 'min:1', 'max:50'],
             'recipients.*.name' => ['required', 'string', 'max:150'],
             // E-mail só para quem recebe por e-mail (o padrão): pelo WhatsApp ou SMS basta o celular, como na tela Preparar.
@@ -111,23 +124,25 @@ class EnvelopeApiController extends Controller
             'recipients.*.attachment_requests.*.name' => ['nullable', 'string', 'max:80'],
             'recipients.*.attachment_requests.*.help' => ['nullable', 'string', 'max:200'],
             'recipients.*.attachment_requests.*.required' => ['nullable', 'boolean'],
-            'fields' => ['nullable', 'array'],
-            'fields.*.recipient_index' => ['required', 'integer', 'min:0'],
-            'fields.*.document_index' => ['nullable', 'integer', 'min:0'],
-            'fields.*.type' => ['required', Rule::in(array_keys(Field::TYPES))],
+            'fields' => ['nullable', 'array', 'max:'.self::MAX_FIELDS],
+            'fields.*.recipient_index' => ['required', 'integer', 'min:0', "max:{$lastRecipient}"],
+            'fields.*.document_index' => ['nullable', 'integer', 'min:0', "max:{$lastDocument}"],
+            'fields.*.type' => ['required', Rule::in(self::FIELD_TYPES)],
+            // A página e a posição são conferidas depois de ler os documentos (fields()).
             'fields.*.page' => ['required', 'integer', 'min:1'],
             'fields.*.x' => ['required', 'numeric', 'min:0'],
             'fields.*.y' => ['required', 'numeric', 'min:0'],
-            'fields.*.width' => ['nullable', 'numeric', 'min:8'],
-            'fields.*.height' => ['nullable', 'numeric', 'min:8'],
+            // 14.400 pontos: o maior lado que uma página de PDF pode ter.
+            'fields.*.width' => ['nullable', 'numeric', 'min:8', 'max:14400'],
+            'fields.*.height' => ['nullable', 'numeric', 'min:8', 'max:14400'],
             'fields.*.required' => ['nullable', 'boolean'],
             'send' => ['boolean'],
-        ], [
-            'files.*.mimes' => $unsupported,
-            'files.*.extensions' => $unsupported,
-            'files.*.max' => 'Arquivo acima de 25 MB.',
+        ], DocumentUploads::messages($types) + [
             'recipients.*.email.required_unless' => 'Informe o e-mail do destinatário ou envie pelo WhatsApp ou SMS (channel=whatsapp ou sms, com phone).',
             'recipients.*.phone.required_if' => 'Informe o celular (phone) de quem recebe pelo WhatsApp ou SMS.',
+            'fields.*.recipient_index.max' => $lastRecipient ? "Não há destinatário nessa posição: recipients tem as posições de 0 a {$lastRecipient}." : 'Não há destinatário nessa posição: recipients só tem a posição 0.',
+            'fields.*.document_index.max' => $lastDocument ? "Não há documento nessa posição: files tem as posições de 0 a {$lastDocument}." : 'Não há documento nessa posição: files só tem a posição 0.',
+            'fields.*.type.in' => 'Tipo de campo não aceito. Use: '.implode(', ', self::FIELD_TYPES).'.',
         ]);
 
         $e = $this->service->createDraft($request->user());
@@ -140,36 +155,62 @@ class EnvelopeApiController extends Controller
                 // Papel na assinatura, rubrica e documentos pedidos (documentos só com a funcionalidade do plano).
                 + (isset($r['sign_as']) ? ['sign_as' => $r['sign_as'], 'sign_as_label' => $r['sign_as_label'] ?? null] : []) + (isset($r['initials']) ? ['initials' => $r['initials']] : [])
                 + (isset($r['attachment_requests']) && feature('signer_attachments') ? ['attachment_requests' => $r['attachment_requests']] : []))->all(), (bool) ($data['signing_order'] ?? false));
-            $recipients = $e->recipients()->orderBy('id')->get()->values();
-            $fields = collect($data['fields'] ?? [])->map(function ($f) use ($recipients, $docs) {
-                $def = Field::TYPES[$f['type']];
-
-                return [
-                    'recipient_id' => $recipients[$f['recipient_index']]->id ?? 0,
-                    'document_id' => $docs[$f['document_index'] ?? 0]->id ?? 0,
-                    'type' => $f['type'], 'page' => $f['page'], 'x' => $f['x'], 'y' => $f['y'],
-                    'width' => $f['width'] ?? $def['w'], 'height' => $f['height'] ?? $def['h'], 'required' => $f['required'] ?? true,
-                ];
-            })->all();
-            $this->service->syncFields($e, $fields);
+            // Na ordem em que vieram no pedido (a de criação), e não na de assinatura, que é a da relação.
+            $recipients = $e->recipients()->reorder('id')->get()->values();
+            $this->service->syncFields($e, $this->fields($data['fields'] ?? [], $recipients, $docs));
             if ($request->boolean('send')) {
                 $this->service->send($e->fresh());
             }
-        } catch (ValidationException|DocumentStorageException $ex) {
-            // Armazenamento fora do ar (503) ou arquivo recusado (422, ex.: conversão do DOCX que falhou): o cliente não
-            // recebe o id, então o rascunho pela metade não fica nos Rascunhos do usuário nem os arquivos já gravados no
-            // disco. Já enviado (falha depois, na conclusão), fica.
-            if ($e->fresh()?->isDraft()) {
-                foreach ($e->documents()->get() as $doc) {
-                    $this->service->removeDocument($e, $doc);
-                }
-                $e->delete();
-            }
+        } catch (\Throwable $ex) {
+            // Qualquer falha (arquivo ou campo recusado, armazenamento fora do ar, erro interno): o cliente não recebe o id,
+            // então o rascunho pela metade não fica nos Rascunhos do usuário nem os arquivos já gravados no disco. Já
+            // enviado (falha depois, na conclusão), fica.
+            $this->service->discardDraft($e);
 
             throw $ex;
         }
 
         return response()->json(['data' => Presenter::envelope($e->fresh())], 201);
+    }
+
+    /**
+     * Os campos do pedido com a pessoa e o documento deles. Só os que alguém consegue preencher: numa página que o documento
+     * tem e com o canto dentro da folha. Um campo obrigatório fora dela prenderia quem assina.
+     *
+     * @param  array<int, array<string, mixed>>  $fields
+     * @param  Collection<int, Recipient>  $recipients  na ordem do pedido
+     * @param  Collection<int, Document>  $docs  na ordem do pedido
+     * @return list<array<string, mixed>>
+     *
+     * @throws ValidationException
+     */
+    protected function fields(array $fields, Collection $recipients, Collection $docs): array
+    {
+        $errors = [];
+        $items = [];
+        foreach ($fields as $i => $f) {
+            /** @var Document $doc */
+            $doc = $docs[(int) ($f['document_index'] ?? 0)];
+            $page = (int) $f['page'];
+            $size = $doc->page_sizes[$page - 1] ?? null;
+            if ($page > $doc->pages) {
+                $errors["fields.{$i}.page"] = "O campo está na página {$page}, e o documento {$doc->name} tem ".($doc->pages === 1 ? '1 página.' : "{$doc->pages} páginas.");
+            } elseif ($size && ($f['x'] >= $size['w'] || $f['y'] >= $size['h'])) {
+                $errors["fields.{$i}.".($f['x'] >= $size['w'] ? 'x' : 'y')] = "O campo fica fora da folha: a página {$page} do documento {$doc->name} tem ".str_replace('.', ',', "{$size['w']} × {$size['h']}").' pontos.';
+            }
+            $def = Field::TYPES[$f['type']];
+            $items[] = [
+                'recipient_id' => $recipients[(int) $f['recipient_index']]->id,
+                'document_id' => $doc->id,
+                'type' => $f['type'], 'page' => $page, 'x' => $f['x'], 'y' => $f['y'],
+                'width' => $f['width'] ?? $def['w'], 'height' => $f['height'] ?? $def['h'], 'required' => $f['required'] ?? true,
+            ];
+        }
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $items;
     }
 
     public function send(Request $request, Envelope $envelope)

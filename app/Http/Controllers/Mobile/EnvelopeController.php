@@ -10,11 +10,13 @@ use App\Models\User;
 use App\Services\EnvelopeService;
 use App\Services\Mobile\MobileEnvelopes;
 use App\Services\Proofs\ProofPackage;
+use App\Services\SendingCapabilities;
 use App\Services\SendModes;
 use App\Services\Storage\DocumentStorage;
-use App\Services\Storage\DocumentStorageException;
+use App\Support\DocumentUploads;
 use App\Support\Downloads;
 use App\Support\MobileApp;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\JsonResponse;
@@ -49,7 +51,7 @@ class EnvelopeController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
-        $page = MobileEnvelopes::filtered($request->user(), $data['filter'] ?? 'all', $data['q'] ?? null)->paginate((int) ($data['per_page'] ?? self::PER_PAGE));
+        $page = MobileEnvelopes::filtered($request->user(), $data['filter'] ?? 'all', NameSearch::typed($request))->paginate((int) ($data['per_page'] ?? self::PER_PAGE));
 
         return response()->json([
             'data' => collect($page->items())->map(fn ($e) => Presenter::envelopeRow($e))->values(),
@@ -73,14 +75,12 @@ class EnvelopeController extends Controller
         $user = $request->user();
         abort_unless($user->can('send'), 403, 'O seu perfil não envia envelopes. Fale com o administrador da conta.');
         $types = feature('docx_conversion', $user) ? [...AccountController::FILE_TYPES, 'doc', 'docx'] : AccountController::FILE_TYPES;
-        $unsupported = 'Formato não suportado. Use: '.implode(', ', $types).'.';
         $data = $request->validate([
             'subject' => ['required', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
             'signing_order' => ['nullable', 'boolean'],
-            'files' => ['required', 'array', 'min:1', 'max:10'],
-            // Conteúdo e nome: o conversor escolhe o caminho pela extensão do nome.
-            'files.*' => ['file', 'max:25600', 'mimes:'.implode(',', $types), 'extensions:'.implode(',', $types)],
+            'files' => ['required', 'array', 'min:1', 'max:'.SendingCapabilities::MAX_FILES],
+            'files.*' => DocumentUploads::rules($types),
             'recipients' => ['required', 'array', 'min:1', 'max:50'],
             'recipients.*.name' => ['required', 'string', 'max:150'],
             'recipients.*.email' => ['nullable', 'email', 'max:190'],
@@ -96,11 +96,7 @@ class EnvelopeController extends Controller
             'send' => ['nullable', 'boolean'],
             // Aceite via WhatsApp (16/12/2026, o item do menu): o envelope no modo WhatsApp, com um documento só.
             'mode' => ['nullable', Rule::in(SendModes::MODES)],
-        ], [
-            'files.*.mimes' => $unsupported,
-            'files.*.extensions' => $unsupported,
-            'files.*.max' => 'Arquivo acima de 25 MB.',
-        ], ['subject' => 'assunto', 'message' => 'mensagem', 'files' => 'documentos', 'recipients' => 'destinatários']);
+        ], DocumentUploads::messages($types), ['subject' => 'assunto', 'message' => 'mensagem', 'files' => 'documentos', 'recipients' => 'destinatários']);
         $errors = [];
         foreach ($data['recipients'] as $i => $r) {
             $channel = $r['channel'] ?? 'email';
@@ -153,14 +149,9 @@ class EnvelopeController extends Controller
             if ($request->boolean('send', true)) {
                 $this->service->send($e->fresh());
             }
-        } catch (ValidationException|DocumentStorageException $ex) {
+        } catch (\Throwable $ex) {
             // O app não recebeu o envelope: nada de rascunho pela metade nem arquivos no disco.
-            if ($e->fresh()?->isDraft()) {
-                foreach ($e->documents()->get() as $doc) {
-                    $this->service->removeDocument($e, $doc);
-                }
-                $e->delete();
-            }
+            $this->service->discardDraft($e);
             throw $ex instanceof ValidationException ? self::neutral($ex) : $ex;
         }
 

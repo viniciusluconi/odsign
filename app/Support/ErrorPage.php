@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -12,15 +13,36 @@ use Throwable;
 /**
  * Páginas de erro das telas em português (Pages/Error.vue), no lugar das páginas em inglês do Laravel: link de
  * assinatura inválido ou expirado, sessão vencida, acesso negado, falha e manutenção. API e pedidos JSON seguem com as
- * respostas de bootstrap/app.php. Com APP_DEBUG ligado, o 500 continua com a página de depuração.
+ * respostas de bootstrap/app.php, com as frases do Laravel em português. Com APP_DEBUG ligado, o 500 continua com a página
+ * de depuração.
  */
 final class ErrorPage
 {
-    public const STATUSES = [403, 404, 410, 419, 429, 500, 503];
+    public const STATUSES = [403, 404, 410, 413, 419, 429, 500, 503];
+
+    /** Pedido acima de SendingCapabilities::MAX_TOTAL_MB (a mesma frase dos proxies: docker/nginx e docker/waf). */
+    public const TOO_LARGE = 'O envio passa de 30 MB. Escolha arquivos menores ou envie menos arquivos por vez.';
+
+    /** Frases do Laravel, em inglês, que chegariam assim à API, aos apps e aos avisos das telas. */
+    private const TRANSLATED = [
+        'Server Error' => 'Não foi possível concluir agora por um erro interno. Tente de novo em alguns minutos.',
+        'Service Unavailable' => 'O ODSign está passando por uma atualização. Tente de novo em alguns minutos.',
+        'The POST data is too large.' => self::TOO_LARGE,
+        'This action is unauthorized.' => 'Você não tem permissão para fazer isso.',
+        'Unauthenticated.' => 'Sua sessão expirou. Entre de novo para continuar.',
+        'CSRF token mismatch.' => 'Sua sessão expirou. Recarregue a página e tente de novo.',
+        'Too Many Attempts.' => 'Muitas tentativas. Aguarde um minuto e tente de novo.',
+    ];
 
     public static function respond(Response $response, Throwable $e, Request $request): Response
     {
         $status = $response->getStatusCode();
+        if ($response instanceof JsonResponse && ! $request->header('X-Inertia')) {
+            $data = (array) $response->getData(true);
+            $message = is_string($data['message'] ?? null) ? (self::TRANSLATED[$data['message']] ?? null) : null;
+
+            return $message ? $response->setData(['message' => $message] + $data) : $response;
+        }
         if (! in_array($status, self::STATUSES, true) || $request->is('api/*') || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
             return $response;
         }
@@ -48,7 +70,7 @@ final class ErrorPage
             return null;
         }
         $message = trim($e->getMessage());
-        if ($message === '' || str_starts_with($message, 'The route') || str_contains($message, '\\') || $message === 'Service Unavailable') {
+        if ($message === '' || str_starts_with($message, 'The route') || str_contains($message, '\\') || isset(self::TRANSLATED[$message])) {
             return null;
         }
 

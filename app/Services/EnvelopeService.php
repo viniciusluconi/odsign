@@ -64,7 +64,7 @@ class EnvelopeService
             $this->audit->log($envelope, 'created', "O envelope foi criado por {$user->name}");
         }
         if ($contact && ! $template) {
-            $this->syncRecipients($envelope, [['type' => 'signer', 'name' => $contact->name, 'email' => $contact->email, 'phone' => $contact->phone, 'contact_id' => $contact->id]], false);
+            $this->syncRecipients($envelope, [['type' => 'signer', 'name' => $contact->name, 'email' => $contact->email, 'phone' => Phone::format($contact->phone), 'contact_id' => $contact->id]], false);
         }
 
         return $envelope;
@@ -314,7 +314,9 @@ class EnvelopeService
                         // Outra pessoa (ou outro contato): o aceite do termo, o desenho, a rubrica e os campos preenchidos são
                         // de quem estava antes. Com só o nome trocado, o link do convite continua valendo.
                         $data += ['consent_at' => null, 'signature_type' => null, 'signature_path' => null, 'signature_hash' => null, 'initials_path' => null, 'initialed_at' => null];
-                        $recipient->fields()->where('read_only', false)->update(['value' => null, 'filled_at' => null]);
+                        // Papel que ainda não tinha ninguém (rascunho da API feito de um modelo): os valores que vieram no
+                        // pedido continuam nos campos.
+                        $recipient->fields()->where('read_only', false)->update(['value' => filled($recipient->name) ? null : DB::raw('default_value'), 'filled_at' => null]);
                     }
                     // Fotos do documento pessoal e a selfie só valem para a pessoa e a forma de autenticação em que foram
                     // tiradas (trocar documento por selfie, ou o contrário, também descarta).
@@ -439,7 +441,17 @@ class EnvelopeService
     /** @return array<int,string> lista de pendências que impedem o envio */
     public function sendErrors(Envelope $envelope): array
     {
-        $envelope->load(['documents', 'recipients.fields']);
+        return $this->sendErrorsOf($envelope->load(['documents', 'recipients.fields']));
+    }
+
+    /**
+     * As mesmas pendências com os documentos e os destinatários que já estão no objeto: o envio em massa confere assim cada
+     * linha da planilha, antes de o envelope existir.
+     *
+     * @return list<string>
+     */
+    public function sendErrorsOf(Envelope $envelope): array
+    {
         $errors = [];
         if (! $envelope->subject) {
             $errors[] = 'Informe o assunto.';
@@ -1079,9 +1091,10 @@ class EnvelopeService
                 if (! isset($docMap[$f->document_id], $recMap[$f->recipient_id])) {
                     continue;
                 }
-                $copy->fields()->create(collect($f->getAttributes())->except(['id', 'envelope_id', 'document_id', 'recipient_id', 'value', 'filled_at', 'created_at', 'updated_at'])->all() + [
+                $copy->fields()->create(collect($f->getAttributes())->except(['id', 'envelope_id', 'document_id', 'recipient_id', 'options', 'value', 'filled_at', 'created_at', 'updated_at'])->all() + [
                     'document_id' => $docMap[$f->document_id],
                     'recipient_id' => $recMap[$f->recipient_id],
+                    'options' => $f->options,
                     'value' => $f->read_only ? $f->default_value : null,
                 ]);
             }
@@ -1126,15 +1139,15 @@ class EnvelopeService
     }
 
     /**
-     * Apaga um rascunho que nunca saiu (linha do envio em massa que falhou): os arquivos copiados do modelo e o
-     * registro.
+     * Apaga um rascunho que nunca saiu (criação que falhou na API ou no app, linha do envio em massa que não foi enviada,
+     * rascunho vazio): os arquivos e o registro. Vale a situação gravada agora: o que já foi enviado fica.
      */
     public function discardDraft(Envelope $envelope): void
     {
-        if ($envelope->sent_at || ! $envelope->isDraft()) {
+        $envelope = $envelope->fresh(['documents']);
+        if (! $envelope || $envelope->sent_at || ! $envelope->isDraft()) {
             return;
         }
-        $envelope->loadMissing('documents');
         $paths = $envelope->documents->flatMap(fn (Document $d) => array_filter([$d->pdf_path, $d->original_path]))->all();
         $envelope->delete();
         foreach ($paths as $path) {

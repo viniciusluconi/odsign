@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
  */
 class ApiToken extends Model
 {
-    use LogsActivity, MassPrunable;
+    use HasNumericKey, LogsActivity, MassPrunable;
 
     public const KINDS = ['personal', 'device', 'oauth'];
 
@@ -93,5 +94,21 @@ class ApiToken extends Model
     public function isOauth(): bool
     {
         return $this->kind === 'oauth';
+    }
+
+    /**
+     * De quem é o limite de requisições de um token: da conexão do aplicativo, do aparelho ou da pessoa (somados os tokens
+     * pessoais dela). null para token que não existe: aí vale o endereço de rede, e trocar de palpite não renova o limite.
+     */
+    public static function limitKey(?string $plain): ?string
+    {
+        $token = $plain ? static::where('token_hash', hash('sha256', $plain))->first(['id', 'user_id', 'kind', 'oauth_connection_id']) : null;
+
+        return match ($token?->kind) {
+            null => null,
+            'oauth' => 'oauth:'.$token->oauth_connection_id,
+            'device' => 'aparelho:'.$token->id,
+            default => 'usuario:'.$token->user_id,
+        };
     }
 }

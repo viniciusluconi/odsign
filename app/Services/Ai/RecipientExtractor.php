@@ -28,7 +28,8 @@ class RecipientExtractor
     /** Campos que a tela destaca e que podem vir com pouca confiança. */
     public const FIELDS = ['name', 'tax_id', 'email', 'phone', 'roles'];
 
-    public const MAX_SIGNERS = 20;
+    /** As pessoas que cabem num envelope; a tela diz quantas ficaram de fora. */
+    public const MAX_SIGNERS = 50;
 
     public const MAX_MENTIONED = 20;
 
@@ -192,16 +193,14 @@ TXT;
      * IA (a tela destaca), `contact` os que vieram da agenda, e `check` os que pedem conferência.
      *
      * @param  array<string, mixed>  $data
-     * @return array{document_type: string|null, recipients: list<array<string, mixed>>, mentioned: list<array{name: string, reason: string}>}
+     * @return array{document_type: string|null, recipients: list<array<string, mixed>>, omitted: int, mentioned: list<array{name: string, reason: string}>} omitted: pessoas que assinam e não couberam
      */
     public function normalize(array $data, int $accountId): array
     {
         $valid = collect(Recipient::SIGN_AS)->filter(fn ($o) => $o['kind'] === 'sign')->keys()->all();
         $recipients = [];
-        foreach (array_slice(is_array($data['signers'] ?? null) ? $data['signers'] : [], 0, self::MAX_SIGNERS) as $s) {
-            if (! is_array($s)) {
-                continue;
-            }
+        $signers = array_values(array_filter(is_array($data['signers'] ?? null) ? $data['signers'] : [], is_array(...)));
+        foreach (array_slice($signers, 0, self::MAX_SIGNERS) as $s) {
             $check = array_values(array_intersect(self::FIELDS, (array) ($s['low_confidence'] ?? [])));
             $name = self::clean($s['name'] ?? null, 150);
             $taxId = null;
@@ -276,11 +275,12 @@ TXT;
         return [
             'document_type' => self::clean($data['document_type'] ?? null, 120),
             'recipients' => $recipients,
+            'omitted' => count($signers) - count($recipients),
             'mentioned' => $mentioned,
         ];
     }
 
-    /** Texto da resposta: sem espaços sobrando, cortado no tamanho e nulo quando vazio. */
+    /** Texto da resposta: sem espaços sobrando, cortado no tamanho (com a reticência dentro dele) e nulo quando vazio. */
     protected static function clean(mixed $value, int $max): ?string
     {
         if (! is_string($value) && ! is_int($value)) {
@@ -288,6 +288,6 @@ TXT;
         }
         $v = Str::squish((string) $value);
 
-        return $v === '' ? null : Str::limit($v, $max, '…');
+        return $v === '' ? null : (mb_strlen($v) > $max ? mb_substr($v, 0, $max - 1).'…' : $v);
     }
 }

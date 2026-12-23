@@ -119,7 +119,7 @@ class Presenter
     public static function template(Envelope $e): array
     {
         return self::envelope($e) + [
-            'roles' => $e->recipients->map(fn (Recipient $r) => $r->role_name)->filter()->values()->all(),
+            'roles' => $e->recipients->map(fn (Recipient $r) => $r->roleLabel())->filter()->values()->all(),
             'uses' => $e->template_use_count,
             'last_used_at' => self::date($e->template_last_used_at),
         ];
@@ -132,7 +132,7 @@ class Presenter
             'id' => $e->id,
             'name' => $e->template_name ?: 'Modelo sem título',
             'description' => $e->template_description,
-            'roles' => $e->recipients->map(fn (Recipient $r) => $r->role_name ?: $r->name)->filter()->values()->all(),
+            'roles' => $e->recipients->map(fn (Recipient $r) => $r->roleLabel())->filter()->values()->all(),
             'documents' => $e->documents->count(),
             'uses' => $e->template_use_count,
             'sender' => $e->sender?->name,

@@ -4,6 +4,7 @@ use App\Http\Controllers\Mobile\AssetLinksController;
 use App\Http\Controllers\Mobile\SiteAssociationController;
 use App\Http\Middleware\AppHeaders;
 use App\Http\Middleware\AuthenticateToken;
+use App\Http\Middleware\CompleteForm;
 use App\Http\Middleware\EnsureAppVersion;
 use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureInstalled;
@@ -19,7 +20,9 @@ use App\Http\Middleware\SetTenant;
 use App\Http\Middleware\SuperadminViteDevServer;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
+use App\Models\Contact;
 use App\Models\DeletedEnvelopeSend;
+use App\Models\Document;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
 use App\Models\WhatsappWindow;
@@ -71,8 +74,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         PreventRequestsDuringMaintenance::except('/up');
         // Atrás do proxy reverso (Caddy) — respeita X-Forwarded-Proto/Host para gerar URLs https.
-        $middleware->appendToGroup('web', ScanUploads::class);
-        $middleware->appendToGroup('api', ScanUploads::class);
+        // Um formulário maior que o PHP lê volta com o motivo, em vez de seguir com o que coube.
+        $middleware->appendToGroup('web', [CompleteForm::class, ScanUploads::class]);
+        $middleware->appendToGroup('api', [CompleteForm::class, ScanUploads::class]);
         $middleware->trustProxies(at: '*');
         // Registros de acesso do Marco Civil (IP, porta, rota e usuário), em todas as rotas, depois da resposta.
         $middleware->append(RecordAccess::class);
@@ -164,11 +168,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // cabeçalhos (Allow, Retry-After, X-RateLimit-*) continuam os do Laravel.
         $exceptions->render(function (NotFoundHttpException $e, Request $request) {
             if ($request->is('api/*') && ($e->getPrevious() instanceof ModelNotFoundException || $e->getMessage() === '' || str_starts_with($e->getMessage(), 'The route '))) {
-                $message = $e->getPrevious() instanceof ModelNotFoundException ? 'Envelope não encontrado.' : 'Endpoint não encontrado. Confira o método e o caminho na referência da API.';
-                if ($e->getPrevious() instanceof ModelNotFoundException && $request->is('api/v1/templates/*')) {
+                $missing = $e->getPrevious() instanceof ModelNotFoundException ? $e->getPrevious()->getModel() : null;
+                $message = match (true) {
+                    $missing === null => 'Endpoint não encontrado. Confira o método e o caminho na referência da API.',
                     // Modelo que não existe ou é de outra conta (o binding `{template}` só resolve modelos da conta).
-                    $message = 'Modelo não encontrado.';
-                }
+                    $request->is('api/*/templates/*') => 'Modelo não encontrado.',
+                    $missing === Contact::class => 'Contato não encontrado.',
+                    $missing === Document::class => 'Documento não encontrado.',
+                    default => 'Envelope não encontrado.',
+                };
 
                 return response()->json(['message' => $message], 404, $e->getHeaders());
             }

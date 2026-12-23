@@ -204,6 +204,15 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(more.contains { $0.hasPrefix("foto.heic: formato não aceito") })
     }
 
+    func testDocumentsTogetherHaveALimit() {
+        let caps = SampleData.me.capabilities
+        let file = { (mb: Int) in UploadFile(filename: "contrato.pdf", mimeType: "application/pdf", data: Data(count: mb * 1024 * 1024)) }
+        var draft = EnvelopeDraft(subject: "Contrato", files: [file(15), file(15)], recipients: [DraftRecipient(name: "Ana", email: "ana@x.com.br")])
+        XCTAssertEqual(draft.problems(capabilities: caps), [])
+        draft.files.append(file(1))
+        XCTAssertEqual(draft.problems(capabilities: caps), ["Os documentos somam mais de 30 MB. Envie arquivos menores ou em envelopes separados."])
+    }
+
     func testDefaultChannelAndVisibleMethods() {
         func caps(whatsapp: Bool) -> Capabilities {
             Capabilities(
