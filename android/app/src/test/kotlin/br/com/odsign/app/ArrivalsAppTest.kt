@@ -4,6 +4,7 @@ import br.com.odsign.app.ui.home.HomeModel
 import br.com.odsign.core.api.HttpRequest
 import br.com.odsign.core.api.HttpResponse
 import br.com.odsign.core.api.HttpTransport
+import br.com.odsign.core.api.MemoryEndedSessionStore
 import br.com.odsign.core.api.NetworkException
 import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.mock.MockTransport
@@ -225,6 +226,32 @@ class ArrivalsAppTest {
         app.auth.password = "digitando"
         app.message(br.com.odsign.core.api.ApiError.Unauthorized)
         assertEquals("digitando", app.auth.password)
+    }
+
+    /** Sair sem rede: a conta sai do aparelho na hora, os avisos param nele, e o servidor é avisado quando a rede volta. */
+    @Test
+    fun signingOutWithoutConnectionStillStopsTheNotifications() = runTest(UnconfinedTestDispatcher()) {
+        val server = Server()
+        val platform = FakePlatform()
+        val tokens = MemoryTokens("ods_teste")
+        val ended = MemoryEndedSessionStore()
+        val app = model(backgroundScope, mock = false, transport = server, tokens = tokens, platform = platform, ended = ended)
+        app.start()
+        server.offline = true
+        app.signOut()
+        assertEquals(SessionState.SignedOut, app.state)
+        assertNull(tokens.token)
+        assertTrue(platform.stopped > 0)
+        assertEquals(listOf("ods_teste"), ended.sessions.map { it.token })
+        assertFalse("o aviso que chegar atrasado não aparece", app.hasSession)
+
+        server.offline = false
+        app.onForeground()
+        assertEquals("a tentativa sem rede e a que chegou ao servidor", 2, server.calls.count { it == "DELETE sessions/current" })
+        assertTrue("o servidor confirmou", ended.sessions.isEmpty())
+        val calls = server.calls.size
+        app.onForeground()
+        assertEquals("não repete depois de confirmar", calls, server.calls.size)
     }
 
     @Test

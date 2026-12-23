@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import br.com.odsign.app.auth.AuthModel
 import br.com.odsign.core.api.ApiClient
 import br.com.odsign.core.api.ApiError
+import br.com.odsign.core.api.EndedSessionStore
+import br.com.odsign.core.api.MemoryEndedSessionStore
 import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.domain.Arrivals
 import br.com.odsign.core.domain.DraftStage
@@ -24,6 +26,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 
@@ -100,6 +104,9 @@ interface Platform {
     val pushConfigured: Boolean
     fun pushPermissionGranted(): Boolean
     fun requestPushToken(onToken: (String) -> Unit)
+
+    /** Desliga o push no próprio aparelho: ao sair, os avisos param mesmo que o servidor ainda não saiba. */
+    fun stopPush()
     fun clearNotifications()
     fun canUseDeviceLock(): Boolean
     val biometryName: String
@@ -127,6 +134,7 @@ class AppModel(
     private val platform: Platform,
     val baseUrl: String,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val ended: EndedSessionStore = MemoryEndedSessionStore(),
 ) {
     var state by mutableStateOf<SessionState>(SessionState.Launching)
     var me by mutableStateOf<Me?>(null)
@@ -170,6 +178,7 @@ class AppModel(
     /** O envelope em montagem quando a sessão caiu, com o usuário dele: volta se a mesma pessoa entrar de novo. */
     private var keptEnvelope: Pair<Int, NewEnvelopeRequest>? = null
     private var loadingAccount = false
+    private val logouts = Mutex()
     private var backgroundedAt: Long? = null
 
     val biometryName: String get() = platform.biometryName
@@ -192,6 +201,7 @@ class AppModel(
     /** Abertura do app: com o token guardado, confere a conta; sem ele, a tela de login. */
     suspend fun start() {
         if (state != SessionState.Launching) return
+        launch { finishLogouts() }
         if (isMock) {
             me = SampleData.me
             summary = SampleData.me.notifications
@@ -253,17 +263,30 @@ class AppModel(
         keptEnvelope = null
         openWaiting()
         requestPushPermission()
+        launch { finishLogouts() }
     }
 
-    suspend fun signOut() {
-        if (!isMock) {
-            runCatching { api.logout() }
-        }
+    /** Sair vale na hora, com ou sem rede: o aparelho esquece a conta e desliga o push; o servidor fica sabendo em seguida. */
+    fun signOut() {
+        if (!isMock) api.currentSession()?.let { ended.saveEnded(ended.loadEnded() + it) }
         waitingLink = null
         waitingFiles.clear()
         keptEnvelope = null
         forgetSession()
+        launch { finishLogouts() }
     }
+
+    /** Encerra no servidor as sessões que já saíram deste aparelho; a que ficou sem rede tenta de novo ao abrir e ao voltar ao app. */
+    private suspend fun finishLogouts() = logouts.withLock {
+        for (session in ended.loadEnded()) {
+            // Sem rede, o Firebase também não desligou o push: repete junto.
+            if (!hasSession) platform.stopPush()
+            if (api.end(session)) ended.saveEnded(ended.loadEnded() - session)
+        }
+    }
+
+    /** Há uma conta neste aparelho (o aviso que chega depois de sair não aparece). */
+    val hasSession: Boolean get() = isMock || tokens.read() != null
 
     /** A sessão terminou no servidor: a entrada diz o motivo, e o envelope em montagem espera a mesma pessoa voltar. */
     private fun sessionEnded() {
@@ -287,6 +310,7 @@ class AppModel(
         isLocked = false
         auth.reset()
         state = SessionState.SignedOut
+        if (!isMock) platform.stopPush()
         platform.clearNotifications()
     }
 
@@ -528,6 +552,7 @@ class AppModel(
             ensureAccount()
             refreshSummary()
         }
+        launch { finishLogouts() }
     }
 
     fun unlocked() {

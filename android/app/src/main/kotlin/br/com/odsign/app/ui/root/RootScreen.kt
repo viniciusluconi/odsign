@@ -129,7 +129,7 @@ fun InactiveScreen(app: AppModel, message: String) {
                 retrying = false
             }
         }, Modifier.fillMaxWidth(), loading = retrying)
-        OdsButton("Sair desta conta", { scope.launch { app.signOut() } }, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY)
+        OdsButton("Sair desta conta", app::signOut, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY)
     }
 }
 

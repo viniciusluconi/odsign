@@ -97,7 +97,6 @@ private fun SettingsScroll(tag: String, content: @Composable () -> Unit) {
 @Composable
 fun SettingsPage(app: AppModel) {
     val c = Ods.colors
-    val scope = rememberCoroutineScope()
     var confirmSignOut by remember { mutableStateOf(false) }
     SettingsScroll("settings") {
         PageHeader("Configurações")
@@ -142,7 +141,7 @@ fun SettingsPage(app: AppModel) {
             message = "O aparelho é desconectado e deixa de receber as notificações.",
             confirm = "Sair",
             destructive = true,
-            onConfirm = { scope.launch { app.signOut() } },
+            onConfirm = app::signOut,
             onDismiss = { confirmSignOut = false },
         )
     }

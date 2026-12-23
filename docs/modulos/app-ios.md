@@ -120,6 +120,10 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
   para o leitor de tela. Com o bloqueio ligado, a miniatura dos apps recentes não mostra a tela.
 - **Sessão encerrada no servidor:** a entrada diz "Sua sessão terminou. Entre de novo." e o envelope em montagem fica na memória
   do app até a mesma pessoa entrar; Sair ou entrar com outra pessoa o descarta.
+- **Sair da conta** vale na hora, com ou sem rede: o aparelho esquece a conta e desliga o push nele mesmo
+  (`unregisterForRemoteNotifications`; `deleteToken` no Firebase). A sessão que falta encerrar no servidor fica guardada, cifrada
+  (`EndedSession`), e o app repete o `DELETE /sessions/current` dela ao abrir, ao voltar para o app e ao entrar de novo, até o
+  servidor confirmar.
 - **Envio sem resposta:** o pedido que não saiu (`offline`) e a resposta que não chegou (`noAnswer`: tempo esgotado ou conexão
   que caiu depois do envio) são erros diferentes. No envio de um envelope, o segundo diz que ele pode ter saído e manda
   conferir em Envelopes (`sendingMessage`). Os envios esperam 180 s em qualquer tamanho, porque o servidor converte o Word

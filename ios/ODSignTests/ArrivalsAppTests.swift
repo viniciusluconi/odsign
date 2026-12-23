@@ -1,5 +1,6 @@
 @testable import ODSign
 import ODSignCore
+import UIKit
 import XCTest
 
 /// O arquivo compartilhado, o link e o aviso tocado em cada momento do app, a conta que carrega depois e a sessão que cai.
@@ -190,6 +191,26 @@ final class ArrivalsAppTests: XCTestCase {
                 XCTAssertNil(app.newEnvelope, "outra pessoa não vê o envelope")
             }
         }
+    }
+
+    /// Sair sem rede: a conta sai do aparelho na hora, os avisos param nele, e o servidor é avisado quando a rede volta.
+    func testSigningOutWithoutConnectionStillStopsTheNotifications() async {
+        EndedSessionsStore().save([])
+        let server = TestServer()
+        let app = AppModel(mock: false, transport: server)
+        await app.start()
+        UIApplication.shared.registerForRemoteNotifications()
+        server.offline = true
+        await app.signOut()
+        XCTAssertEqual(app.state, .signedOut)
+        XCTAssertNil(KeychainStore().read())
+        XCTAssertFalse(UIApplication.shared.isRegisteredForRemoteNotifications)
+        XCTAssertEqual(EndedSessionsStore().load().map(\.token), ["ods_teste"])
+
+        server.offline = false
+        app.scenePhaseChanged(.active)
+        await wait("o servidor confirmou") { EndedSessionsStore().load().isEmpty }
+        XCTAssertEqual(server.calls.filter { $0 == "DELETE sessions/current" }.count, 2)
     }
 
     func testSigningOutDropsWhatWasWaiting() async throws {

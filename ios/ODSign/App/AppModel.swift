@@ -132,6 +132,8 @@ final class AppModel {
     private let keychain = KeychainStore()
     /// Sessão do Firebase do aparelho (Fase 3): o cliente da API guarda e renova; sair ou perder a sessão apaga.
     private let firebaseSession: FirebaseKeychainStore
+    private let endedSessions = EndedSessionsStore()
+    @ObservationIgnored private var finishingLogouts = false
     /// O que chegou de fora do app e ainda não pôde abrir (`Arrivals`).
     @ObservationIgnored private var waitingLink: DeepLink?
     @ObservationIgnored private var waitingFiles: [UploadFile] = []
@@ -185,8 +187,10 @@ final class AppModel {
         if !UserDefaults.standard.bool(forKey: Self.installedKey) {
             keychain.delete()
             firebaseSession.saveFirebase(nil)
+            endedSessions.save([])
             UserDefaults.standard.set(true, forKey: Self.installedKey)
         }
+        Task { await finishLogouts() }
         guard let token = keychain.read() else {
             state = .signedOut
             return
@@ -250,6 +254,7 @@ final class AppModel {
             newEnvelope = kept.request
         }
         openWaiting()
+        Task { await finishLogouts() }
         await requestPushPermission()
     }
 
@@ -272,14 +277,28 @@ final class AppModel {
         }
     }
 
+    /// Sair vale na hora, com ou sem rede: o aparelho esquece a conta e deixa de receber os avisos; o servidor fica sabendo
+    /// em seguida.
     func signOut() async {
-        if !isMock {
-            try? await api.logout()
+        if !isMock, let session = api.currentSession {
+            endedSessions.save(endedSessions.load() + [session])
         }
         waitingLink = nil
         waitingFiles = []
         keptEnvelope = nil
         forgetSession()
+        await finishLogouts()
+    }
+
+    /// Encerra no servidor as sessões que já saíram deste aparelho; a que ficou sem rede tenta de novo ao abrir e ao voltar ao
+    /// app.
+    private func finishLogouts() async {
+        guard !isMock, !finishingLogouts else { return }
+        finishingLogouts = true
+        defer { finishingLogouts = false }
+        for session in endedSessions.load() where await api.end(session) {
+            endedSessions.save(endedSessions.load().filter { $0 != session })
+        }
     }
 
     /// A sessão terminou no servidor: a entrada diz o motivo, e o envelope em montagem espera a mesma pessoa voltar.
@@ -310,6 +329,9 @@ final class AppModel {
         webPage = nil
         isLocked = false
         state = .signedOut
+        // Os avisos param no próprio aparelho, mesmo que o servidor ainda não saiba; entrar de novo registra outra vez.
+        UIApplication.shared.unregisterForRemoteNotifications()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         Task { try? await UNUserNotificationCenter.current().setBadgeCount(0) }
     }
 
@@ -401,6 +423,7 @@ final class AppModel {
     }
 
     func registerPushToken(_ token: Data) {
+        guard tokens.value != nil else { return }
         let hex = token.map { String(format: "%02x", $0) }.joined()
         var update = AppConfig.deviceUpdate
         update.pushToken = hex
@@ -686,6 +709,7 @@ final class AppModel {
             Task {
                 await ensureAccount()
                 await refreshSummary()
+                await finishLogouts()
             }
         default:
             break

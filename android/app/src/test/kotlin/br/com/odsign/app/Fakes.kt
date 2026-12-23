@@ -1,7 +1,9 @@
 package br.com.odsign.app
 
 import br.com.odsign.core.api.ApiClient
+import br.com.odsign.core.api.EndedSessionStore
 import br.com.odsign.core.api.HttpTransport
+import br.com.odsign.core.api.MemoryEndedSessionStore
 import br.com.odsign.core.mock.MockTransport
 import br.com.odsign.core.models.DeviceUpdate
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +31,7 @@ class MemoryTokens(var token: String? = null) : TokenStore {
 class FakePlatform(var lockAvailable: Boolean = true, var permission: Boolean = true) : Platform {
     val pushTokens = mutableListOf<String>()
     var cleared = 0
+    var stopped = 0
     override val deviceName = "Pixel de Carla"
     override val deviceUpdate = DeviceUpdate(platform = "android", name = "Pixel de Carla", model = "Google Pixel 9", osVersion = "16", appVersion = "1.0.0 (1)")
     override val pushConfigured = true
@@ -36,6 +39,9 @@ class FakePlatform(var lockAvailable: Boolean = true, var permission: Boolean = 
     override fun requestPushToken(onToken: (String) -> Unit) {
         pushTokens += "token-fcm"
         onToken("token-fcm")
+    }
+    override fun stopPush() {
+        stopped += 1
     }
     override fun clearNotifications() {
         cleared += 1
@@ -52,7 +58,8 @@ fun model(
     prefs: MemoryPreferences = MemoryPreferences(),
     platform: FakePlatform = FakePlatform(),
     clock: () -> Long = System::currentTimeMillis,
+    ended: EndedSessionStore = MemoryEndedSessionStore(),
 ): AppModel = AppModel(
     ApiClient("https://app.odsign.com.br", transport, "ODSign-Android/teste") { tokens.read() },
-    mock, scope, prefs, tokens, platform, "https://app.odsign.com.br", clock,
+    mock, scope, prefs, tokens, platform, "https://app.odsign.com.br", clock, ended,
 )

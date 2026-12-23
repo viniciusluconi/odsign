@@ -37,6 +37,6 @@ class ODSignApplication : Application() {
         } else {
             ApiClient(AppConfig.baseUrl, userAgent = AppConfig.userAgent, firebase = tokens) { tokens.read() }
         }
-        return AppModel(api, mock, MainScope(), SharedPreferencesStore(this), tokens, AndroidPlatform(this), AppConfig.baseUrl)
+        return AppModel(api, mock, MainScope(), SharedPreferencesStore(this), tokens, AndroidPlatform(this), AppConfig.baseUrl, ended = tokens)
     }
 }

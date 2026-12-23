@@ -21,16 +21,20 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import br.com.odsign.core.api.EndedSession
+import br.com.odsign.core.api.EndedSessionStore
 import br.com.odsign.core.api.FirebaseSession
 import br.com.odsign.core.api.FirebaseSessionStore
 import br.com.odsign.core.models.DeviceUpdate
 import br.com.odsign.core.models.JsonCoding
+import com.google.android.gms.tasks.Task
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.serialization.builtins.ListSerializer
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -67,14 +71,11 @@ class SharedPreferencesStore(context: Context) : Preferences {
 }
 
 /**
- * Token do aparelho cifrado com AES-GCM por uma chave do Android Keystore que não sai do aparelho: um backup ou outro
- * celular não consegue abrir (o backup do app também está desligado).
+ * Token do aparelho, a sessão do Firebase (Fase 3, docs/integracoes/firebase-auth.md) e as sessões que já saíram e faltam
+ * encerrar no servidor, cifrados com AES-GCM por uma chave do Android Keystore que não sai do aparelho: um backup ou outro
+ * celular não consegue abrir (o backup do app também está desligado). Apagar o token apaga também a sessão do Firebase.
  */
-/**
- * Token do aparelho e, desde a Fase 3 (docs/integracoes/firebase-auth.md), a sessão do Firebase, os dois cifrados com a
- * mesma chave do Android Keystore. Apagar o token (sair, sessão encerrada) apaga também a sessão do Firebase.
- */
-class KeystoreTokenStore(context: Context) : TokenStore, FirebaseSessionStore {
+class KeystoreTokenStore(context: Context) : TokenStore, FirebaseSessionStore, EndedSessionStore {
     private val prefs = context.getSharedPreferences("odsign.session", Context.MODE_PRIVATE)
 
     /** O cliente da API lê o token a cada chamada: decifra uma vez e guarda em memória. */
@@ -149,10 +150,20 @@ class KeystoreTokenStore(context: Context) : TokenStore, FirebaseSessionStore {
         }
     }
 
+    override fun loadEnded(): List<EndedSession> {
+        val data = prefs.getString(ENDED, null) ?: return emptyList()
+        return runCatching { JsonCoding.json.decodeFromString(ListSerializer(EndedSession.serializer()), decrypt(data)) }.getOrDefault(emptyList())
+    }
+
+    override fun saveEnded(sessions: List<EndedSession>) = prefs.edit(commit = true) {
+        if (sessions.isEmpty()) remove(ENDED) else putString(ENDED, encrypt(JsonCoding.json.encodeToString(ListSerializer(EndedSession.serializer()), sessions)))
+    }
+
     private companion object {
         const val ALIAS = "odsign-device-token"
         const val TOKEN = "token"
         const val FIREBASE = "firebase"
+        const val ENDED = "ended"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }
@@ -210,11 +221,23 @@ class AndroidPlatform(private val context: Context) : Platform {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    private var stopping: Task<Void>? = null
+
     override fun requestPushToken(onToken: (String) -> Unit) {
-        val app = firebase() ?: return
-        val messaging = app.get(FirebaseMessaging::class.java)
+        val messaging = firebase()?.get(FirebaseMessaging::class.java) ?: return
         messaging.isAutoInitEnabled = true
-        messaging.token.addOnSuccessListener { token -> if (!token.isNullOrBlank()) onToken(token) }
+        fun request() {
+            messaging.token.addOnSuccessListener { token -> if (!token.isNullOrBlank()) onToken(token) }
+        }
+        // Quem sai e entra em seguida: o token de antes ainda pode estar saindo, e o novo só vale depois dele.
+        stopping?.addOnCompleteListener { request() } ?: request()
+    }
+
+    override fun stopPush() {
+        if (stopping?.isComplete == false) return
+        val messaging = firebase()?.get(FirebaseMessaging::class.java) ?: return
+        messaging.isAutoInitEnabled = false
+        stopping = messaging.deleteToken()
     }
 
     override fun clearNotifications() {

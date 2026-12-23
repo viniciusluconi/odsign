@@ -164,6 +164,30 @@ public final class APIClient: Sendable {
         _ = try await raw("DELETE", "sessions/current")
     }
 
+    /// A sessão deste aparelho agora, para encerrar no servidor depois de sair (`end`).
+    public var currentSession: EndedSession? {
+        token().map { EndedSession(token: $0, firebase: firebase?.loadFirebase()) }
+    }
+
+    /// Encerra no servidor uma sessão que já saiu deste aparelho; falso quando vale tentar de novo depois.
+    public func end(_ session: EndedSession) async -> Bool {
+        let store = firebase.map { _ in MemoryFirebaseSessionStore(session.firebase) }
+        let client = APIClient(baseURL: baseURL, transport: transport, userAgent: userAgent, firebase: store, clock: clock) { session.token }
+        do {
+            try await client.logout()
+            return true
+        } catch let error as APIError {
+            // Só a resposta de que ela não existe mais encerra o assunto. Sem rede, com o servidor fora ou com a conta parada, a
+            // sessão continua aberta lá.
+            switch error {
+            case .unauthorized, .notFound: return true
+            default: return false
+            }
+        } catch {
+            return false
+        }
+    }
+
     /// Conta e permissões. Com a sessão do Firebase disponível para a pessoa (`firebase_session: available`), liga a
     /// sessão do aparelho já conectado, sem pedir a senha; com `off`, esquece a sessão guardada.
     public func me() async throws -> Me {

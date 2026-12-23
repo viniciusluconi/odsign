@@ -356,7 +356,6 @@ private fun TopBar(app: AppModel, isRoot: Boolean, notificationsOpen: Boolean, o
 private fun ProfileButton(app: AppModel) {
     val c = Ods.colors
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
     val me = app.me
@@ -392,7 +391,7 @@ private fun ProfileButton(app: AppModel) {
             message = "O aparelho é desconectado e deixa de receber as notificações.",
             confirm = "Sair",
             destructive = true,
-            onConfirm = { scope.launch { app.signOut() } },
+            onConfirm = app::signOut,
             onDismiss = { confirmSignOut = false },
         )
     }

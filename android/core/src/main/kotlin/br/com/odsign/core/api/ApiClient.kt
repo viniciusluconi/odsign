@@ -141,6 +141,22 @@ class ApiClient(
         }
     }
 
+    /** A sessão deste aparelho agora, para encerrar no servidor depois de sair ([end]). */
+    fun currentSession(): EndedSession? = token()?.let { EndedSession(it, firebase?.loadFirebase()) }
+
+    /** Encerra no servidor uma sessão que já saiu deste aparelho; falso quando vale tentar de novo depois. */
+    suspend fun end(session: EndedSession): Boolean {
+        val client = ApiClient(baseUrl, transport, userAgent, firebase?.let { MemoryFirebaseSessionStore(session.firebase) }, clock) { session.token }
+        return try {
+            client.logout()
+            true
+        } catch (error: ApiError) {
+            // Só a resposta de que ela não existe mais encerra o assunto. Sem rede, com o servidor fora ou com a conta parada, a
+            // sessão continua aberta lá.
+            error is ApiError.Unauthorized || error is ApiError.NotFound
+        }
+    }
+
     /**
      * Conta e permissões. Com a sessão do Firebase disponível para a pessoa (`firebase_session: available`), liga a sessão
      * do aparelho já conectado, sem pedir a senha; com `off`, esquece a sessão guardada.
