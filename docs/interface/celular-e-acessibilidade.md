@@ -23,7 +23,7 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 |---|---|---|
 | Foco | `resources/css/app.css` | halo único de 2 px accent-100, sem `focus:`/`outline-none` nos componentes; os alvos que não são controles (`<main tabindex="-1">`, janela e gaveta que recebem o foco ao abrir) ficam sem o halo |
 | Pular para o conteúdo | `Components/ui/UiSkipLink.vue` (novo) + `.ods-skip` (`app.css`) | primeiro item do Tab no `AppLayout` e no `SuperadminLayout`, escondido até o foco; leva ao `<main id="conteudo" tabindex="-1">` |
-| Menu do celular | `composables/useMobileNav.ts` + os dois layouts (`Layouts/WorkspaceLayout.vue`) | ao abrir, o foco entra no primeiro item; o conteúdo, o rodapé e a camada `overlays` ficam `inert` (o cabeçalho, com o fechar, segue no Tab); Esc fecha e devolve o foco ao botão; fechou por outro painel ou navegação com o foco dentro, o foco volta ao botão |
+| Menu do celular | `composables/useMobileNav.ts` + os dois layouts (`Layouts/WorkspaceLayout.vue`) | ao abrir, o foco entra no primeiro item e o resto da página fica `inert`; ao fechar (Esc, X, fundo ou navegação), o foco volta ao botão Menu, e um painel que abriu no lugar fica com o dele (23/12/2026) |
 | Foco do botão que fica indisponível | `Components/ui/UiButton.vue` + `focusNear` e `tabbables` (`composables/useDialogFocus.ts`) | com `loading`, o foco volta ao botão quando a resposta chega (se nada mais o pegou); desabilitado por um instante, o foco vai ao controle seguinte e volta quando o botão se libera; desabilitado de vez, fica no seguinte (dentro da janela). O mesmo à mão na paginação (`UiPagination`) e no tamanho do texto (`WorkspaceAppearance`) |
 | Nome dos grupos | `Components/ui/UiTabs.vue` (`label` obrigatório), `UiRadio` com `aria-labelledby` | toda lista de abas e todo grupo de opções com nome para o leitor de tela |
 | Controle fora do kit dentro do `UiField` | `Components/Superadmin/LogoUpload.vue` (`id`), `Superadmin/Proofs/SealCertificatePanel.vue` | o `for` do `UiField` aponta o controle, que leva a ajuda e o erro em aria-describedby (`fieldDescription` ou `<id>-help`/`<id>-error`) |
@@ -47,7 +47,7 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 | Busca do celular | `AppLayout`/`SuperadminLayout` | o botão com `aria-controls="busca-celular"` e o nome "Fechar a pesquisa" quando aberta |
 | Painel do sino | `Components/Notifications/NotificationBell.vue` | Shift+Tab no primeiro item volta ao sino; Tab no último fecha e devolve o foco ao sino (o painel fica no fim do `<body>`) |
 | Movimento reduzido | `app.css` | com `prefers-reduced-motion`, transições e animações instantâneas no app todo; o spinner segue girando, mais devagar |
-| Janelas e gavetas | `UiModal`, `UiDrawer`, `useDialogFocus` (revisão "Componentes e design system") | Esc, foco preso e devolvido, folha no celular, rodapé [Cancelar] [Principal] (conferido) |
+| Janelas e gavetas | `UiModal`, `UiDrawer`, `useDialogFocus` (revisão "Componentes e design system") | Esc, foco preso e devolvido, folha no celular, rodapé [Cancelar] [Principal] (conferido); o foco volta também ao botão que carregava antes de a janela abrir (Copiar link, Assinar), e a página de trás não rola (23/12/2026) |
 | Celular | `CLAUDE.md` › Celular | grades com `grid-cols-1` na base, tabelas no `UiDataTable` (`relative overflow-x-auto`), rolagem lateral só em container `relative` (agora também no `UiPills`) |
 
 ## Integridade
