@@ -287,7 +287,7 @@ class HardDeleteTest extends TestCase
         $this->assertSame([[], []], [$this->asaas->charging(), $this->asaas->open()], 'nada mais é cobrado de quem não é cliente');
         $this->assertSame(0, DB::table('failed_jobs')->count());
         $record = ActivityLog::where('action', 'deleted')->where('target_type', 'Account')->sole();
-        $this->assertSame([(string) $admin->account_id, 'Padaria Aurora', null, $sa->id], [$record->target_id, $record->description, $record->account_id, $record->user_id], 'o registro da exclusão fica');
+        $this->assertSame([(string) $admin->account_id, "#{$admin->account_id}", null, $sa->id], [$record->target_id, $record->description, $record->account_id, $record->user_id], 'fica quem excluiu, e quando, sem o nome da conta');
     }
 
     public function test_a_charge_paid_before_its_removal_is_left_alone(): void

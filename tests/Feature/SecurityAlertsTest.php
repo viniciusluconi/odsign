@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\Erasure;
 use Tests\TestCase;
 
 class SecurityAlertsTest extends TestCase
@@ -19,7 +20,12 @@ class SecurityAlertsTest extends TestCase
         }
         $this->assertTrue($notices()->contains(fn ($n) => $n->data['event'] === 'login'));
         $member->update(['role' => 'admin']);
-        $this->assertTrue($notices()->contains(fn ($n) => $n->data['event'] === 'admin' && $n->data['user_id'] === $member->id));
+        $admin = fn () => $notices()->contains(fn ($n) => $n->data['event'] === 'admin' && $n->data['user_id'] === $member->id);
+        $this->assertTrue($admin());
         $this->assertFalse(UserNotification::where('user_id', $member->id)->where('type', 'platform.security')->exists());
+
+        // O alerta só diz o número do usuário: excluí-lo não tira o alerta da equipe.
+        app(Erasure::class)->user($member, null);
+        $this->assertTrue($admin());
     }
 }

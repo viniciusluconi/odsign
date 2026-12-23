@@ -62,6 +62,8 @@ class PublicSignupTest extends TestCase
         $this->assertSame(['Empresa Nova', $plan->id], [$user->account->name, $user->account->plan_id]);
         $this->assertNotNull(Signup::sole()->completed_at);
         $this->assertNull(Signup::sole()->phone);
+        // O cadastro concluído não guarda outra cópia da senha nem do IP.
+        $this->assertSame(['password' => null, 'ip' => null, 'user_agent' => null], Signup::sole()->makeVisible('password')->only(['password', 'ip', 'user_agent']));
         $this->get(route('home'))->assertOk();
     }
 

@@ -631,7 +631,8 @@ class SmsService
         $n = 0;
         foreach ($res['items'] as $r) {
             $m = $r['reference'] ? SmsMessage::findByExternalId($r['reference']) : null;
-            if ($m && $m->provider === 'smsmais') {
+            // Sem o celular, o envelope ou a pessoa já foi excluído (PersonalTraces): a resposta não volta para o histórico.
+            if ($m && $m->provider === 'smsmais' && $m->to !== '') {
                 $m->update(['reply' => Str::limit($r['text'], 1000), 'replied_at' => SmsMaisClient::time($r['at'])]);
                 $n++;
             }

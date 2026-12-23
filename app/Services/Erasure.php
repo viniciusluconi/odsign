@@ -23,14 +23,15 @@ use RuntimeException;
 
 /**
  * Exclusão definitiva (02/12/2026): nada vai para a lixeira nem pode ser desfeito. Envelope, usuário e conta saem do
- * banco e do armazenamento; os envios já feitos continuam contando no limite do mês (DeletedEnvelopeSend).
+ * banco e do armazenamento, com o que há deles nas outras tabelas (PersonalTraces). Ficam só a contagem dos limites do mês
+ * (DeletedEnvelopeSend e o histórico de mensagens) e, no log de atividades, quem excluiu e quando.
  */
 class Erasure
 {
     /** O armazenamento não respondeu a esta instância (deleteFiles). */
     protected bool $storageDown = false;
 
-    public function __construct(protected DocumentStorage $storage) {}
+    public function __construct(protected DocumentStorage $storage, protected PersonalTraces $traces) {}
 
     /**
      * Envelope ou modelo, com documentos, destinatários, campos, trilha, provas e todos os arquivos. Em curso não sai:
@@ -45,6 +46,7 @@ class Erasure
             if (! $envelope->is_template && $envelope->sent_at) {
                 DeletedEnvelopeSend::create(['account_id' => $envelope->account_id, 'sent_at' => $envelope->sent_at]);
             }
+            $this->traces->envelope($envelope);
             $envelope->delete();
             $this->assertGone($envelope);
         });
@@ -67,6 +69,7 @@ class Erasure
                 Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->update(['sender_id' => $heir->id]);
                 Folder::withoutGlobalScopes()->where('user_id', $user->id)->update(['user_id' => $heir->id]);
             }
+            $this->traces->user($user);
             $user->delete();
         });
         // A foto de perfil e a assinatura guardada.
@@ -102,6 +105,7 @@ class Erasure
             ...Payment::where('account_id', $account->id)->whereIn('status', ['pending', 'overdue'])->get()->map(fn (Payment $p) => CancelAsaasPayment::of($p, $account->asaas_customer_id)),
         ];
         DB::transaction(function () use ($account, $users) {
+            $this->traces->account($account, $users);
             Envelope::withoutGlobalScopes()->where('account_id', $account->id)->delete();
             $users->each(fn (User $u) => $u->delete());
             $account->delete();

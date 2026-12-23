@@ -150,7 +150,8 @@ class SignupService
             $user = new User(['account_id' => $account->id, 'name' => $name, 'email' => $signup->email, 'role' => 'admin', 'status' => 'active']);
             // A senha já está em hash no cadastro (o cast "hashed" não refaz o hash).
             $user->forceFill(['password' => $signup->getAttributes()['password'], 'email_verified_at' => now()])->save();
-            $signup->forceFill(['user_id' => $user->id, 'completed_at' => now()])->save();
+            // A senha está no usuário, e o IP, na conta: o cadastro concluído não guarda outra cópia.
+            $signup->forceFill(['user_id' => $user->id, 'completed_at' => now(), 'password' => null, 'ip' => null, 'user_agent' => null])->save();
             ActivityLog::record('signup', $account, ['plan' => $plan->name], 'Cadastro público: '.$account->name);
 
             return $user;

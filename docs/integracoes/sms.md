@@ -96,6 +96,7 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 
 ## Regras importantes
 
+- **O que sai e quando** (22/12/2026): excluir o envelope, o usuário ou a conta tira do histórico o celular, o texto, a resposta e os identificadores do provedor, e a resposta que chegar depois é ignorada; a linha fica, porque conta na cota (`PersonalTraces`).
 - **Códigos e links no histórico**: `sms_messages.body` guarda o texto com o código trocado por `******` e o token do link pessoal cortado (os 3 primeiros caracteres: `app.odsign.com.br/s/k3J…`). O texto completo só existe no envio (e no job da fila, para avisos). Nos códigos do Firebase, o histórico diz só que o código foi pedido ao Firebase (o servidor nunca conhece o código).
 - **Celular**: só dígitos com DDI (`App\Support\Phone`), enviado como está (`5511987654321`); ao Firebase, em E.164 (`+5511987654321`). O Firebase só envia para o Brasil (política de região).
 - **Firebase só onde o número já é conhecido**: nunca no código para entrar nem na recuperação de senha (o celular da conta iria ao navegador de quem digitou o e-mail). Nada de dado novo ao Firebase além do número e do reCAPTCHA; o usuário criado lá é apagado depois da conferência.

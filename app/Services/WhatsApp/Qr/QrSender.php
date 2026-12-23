@@ -125,7 +125,7 @@ class QrSender
     /** Conversa do celular no WhatsApp (guardada por 30 dias; sem WhatsApp, não guarda e lança). */
     protected function chat(WahaClient $client, string $phone): string
     {
-        $key = 'whatsapp_qr.chat.'.hash('sha256', $phone);
+        $key = self::chatKey($phone);
         if ($chat = Cache::get($key)) {
             return (string) $chat;
         }
@@ -136,5 +136,16 @@ class QrSender
         Cache::put($key, $chat, now()->addDays(30));
 
         return $chat;
+    }
+
+    protected static function chatKey(string $phone): string
+    {
+        return 'whatsapp_qr.chat.'.hash('sha256', $phone);
+    }
+
+    /** O envelope ou a pessoa deste celular foi excluído (PersonalTraces): a conversa guardada sai junto. */
+    public static function forgetChat(string $phone): void
+    {
+        Cache::forget(self::chatKey($phone));
     }
 }
