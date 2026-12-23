@@ -196,7 +196,7 @@ class SuperadminAccountActionsTest extends TestCase
 
         // Outra pessoa já tinha suspendido: na página antiga, Suspender continua a dizer Suspender, e nada muda.
         $this->travel(5)->minutes();
-        $go('suspended')->assertSessionHas('success', 'A conta já estava suspensa (pela equipe).');
+        $go('suspended')->assertSessionHas('success', 'A conta já estava suspensa · pela equipe');
         $this->assertSame('suspended', $acc->fresh()->status);
         $this->assertEquals($since, $acc->fresh()->suspended_at);
         // A página carregada antes desta regra não diz a situação: nada muda.
@@ -209,17 +209,28 @@ class SuperadminAccountActionsTest extends TestCase
         $this->assertNull($acc->fresh()->suspended_at);
     }
 
-    public function test_suspending_an_overdue_account_again_keeps_the_automatic_return(): void
+    public function test_an_overdue_account_returns_when_paid_unless_the_team_suspends_it_in_the_batch(): void
     {
-        $acc = Account::factory()->create();
-        $charge = Payment::create(['account_id' => $acc->id, 'value' => 30, 'due_date' => $this->day(-20), 'status' => 'overdue']);
-        app(BillingService::class)->suspendOverdue(7);
-        $this->assertSame('suspended', $acc->fresh()->status);
+        $overdue = function (): array {
+            $acc = Account::factory()->create();
+            $charge = Payment::create(['account_id' => $acc->id, 'value' => 30, 'due_date' => $this->day(-20), 'status' => 'overdue']);
+            app(BillingService::class)->suspendOverdue(7);
+            $this->assertSame('suspended', $acc->fresh()->status);
+            $this->travel(1)->hours();
 
-        // No lote com outras contas, quem já estava suspensa por atraso não muda.
-        $this->travel(1)->hours();
-        $this->post(route('superadmin.accounts.bulk'), ['action' => 'suspend', 'ids' => [$acc->id]])->assertSessionHas('success');
+            return [$acc, $charge];
+        };
+
+        // Suspensa pela rotina com a página aberta: Suspender diz o motivo e não muda nada.
+        [$acc, $charge] = $overdue();
+        $this->post(route('superadmin.accounts.status', $acc), ['status' => 'suspended'])->assertSessionHas('success', 'A conta já estava suspensa · inadimplência (automática)');
         app(BillingService::class)->markPaid($charge->fresh());
         $this->assertSame('active', $acc->fresh()->status);
+
+        // Escolhida na lista já suspensa, a decisão passa a ser da equipe, e o pagamento não reativa.
+        [$acc, $charge] = $overdue();
+        $this->post(route('superadmin.accounts.bulk'), ['action' => 'suspend', 'ids' => [$acc->id]])->assertSessionHas('success');
+        app(BillingService::class)->markPaid($charge->fresh());
+        $this->assertSame('suspended', $acc->fresh()->status);
     }
 }

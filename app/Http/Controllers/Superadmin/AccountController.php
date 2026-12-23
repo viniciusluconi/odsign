@@ -307,17 +307,19 @@ class AccountController extends Controller
         if (! in_array($to, ['active', 'suspended'], true)) {
             return back()->with('error', 'Nada mudou: recarregue a página e tente de novo.');
         }
-        if (! $this->changeStatus($account, $to)) {
-            return back()->with('success', $to === 'active' ? 'A conta já estava ativa.' : 'A conta já estava suspensa ('.AccountSignals::suspensionReason($account).').');
+        // Quem já está assim não muda: a suspensa por atraso enquanto a página estava aberta ainda volta quando pagar.
+        if ($account->status === $to) {
+            return back()->with('success', $to === 'active' ? 'A conta já estava ativa.' : 'A conta já estava suspensa · '.AccountSignals::suspensionReason($account));
         }
+        $this->changeStatus($account, $to);
 
         return back()->with('success', $to === 'active' ? 'Conta reativada.' : 'Conta suspensa.');
     }
 
-    /** Muda a situação; na conta que já está assim não mexe em nada (a suspensa por atraso ainda volta quando pagar). */
-    protected function changeStatus(Account $account, string $to): bool
+    /** Decisão da equipe. Vale também para a conta que a cobrança já tinha suspendido (no lote): daí em diante, só a equipe reativa. */
+    protected function changeStatus(Account $account, string $to): void
     {
-        return $account->status !== $to && $account->update(['status' => $to, 'suspended_at' => $to === 'suspended' ? now() : null]);
+        $account->update(['status' => $to, 'suspended_at' => $to === 'suspended' ? now() : null]);
     }
 
     /** Exclusão definitiva da conta, com tudo o que é dela (Erasure::account). */
