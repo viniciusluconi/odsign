@@ -25,6 +25,7 @@ use App\Services\Billing\TrialService;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
+use App\Support\TaxId;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -130,7 +131,7 @@ class CheckoutController extends Controller
         $canceled = $current?->canceledButActive() ? $current : null;
 
         return Inertia::render('Settings/Plan', [
-            'account' => ['name' => $account->name, 'has_document' => (bool) preg_replace('/\D/', '', (string) $account->document)],
+            'account' => ['name' => $account->name, 'has_document' => TaxId::normalize($account->document) !== ''],
             // Preço do plano atual: o que a assinatura em vigor cobra (com o desconto da época) ou o do plano hoje.
             'plan' => $account->plan ? ['id' => $account->plan->id, 'name' => $account->plan->name, 'cycle' => $account->plan->cycle, 'price' => $current && in_array($current->status, ['active', 'overdue'], true) ? $current->effectiveValue() : $account->plan->effectivePrice(), 'free' => (float) $account->plan->price <= 0] : null,
             'subscription' => $current && $current->status !== 'canceled' ? [
@@ -258,7 +259,7 @@ class CheckoutController extends Controller
         }
 
         return Inertia::render('Settings/Checkout', [
-            'account' => ['name' => $account->name, 'document' => $account->document, 'has_document' => (bool) preg_replace('/\D/', '', (string) $account->document)],
+            'account' => ['name' => $account->name, 'document' => $account->document, 'has_document' => TaxId::normalize($account->document) !== ''],
             'payer' => ['phone' => $user->phone],
             'offer' => collect($offer)->only(['key', 'name', 'description', 'badge', 'monthly', 'yearly', 'highlights'])->all(),
             'planId' => $plan->id,
@@ -326,14 +327,14 @@ class CheckoutController extends Controller
         $account = $request->user()->account;
         $card = $request->input('method') === 'credit_card';
         $document = function (string $attr, mixed $value, \Closure $fail) {
-            if ($value !== null && $value !== '' && ! self::validDocument((string) $value)) {
+            if ($value !== null && $value !== '' && ! TaxId::valid((string) $value)) {
                 $fail('Informe um CPF ou CNPJ válido.');
             }
         };
         $data = $request->validate([
             'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('active', true)->where('is_public', true)],
             'method' => ['required', Rule::in(array_keys(self::METHODS))],
-            'document' => [Rule::requiredIf(! preg_replace('/\D/', '', (string) $account->document)), 'nullable', 'string', 'max:20', $document],
+            'document' => [Rule::requiredIf(TaxId::normalize($account->document) === ''), 'nullable', 'string', 'max:20', $document],
             'card_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:30', function ($a, $v, $fail) {
                 if ($v !== null && ! self::validCardNumber((string) $v)) {
                     $fail('Confira o número do cartão.');
@@ -368,8 +369,8 @@ class CheckoutController extends Controller
             return response()->json(['message' => 'Muitas tentativas recusadas no cartão. Tente de novo mais tarde ou pague por Pix ou boleto.'], 429);
         }
         if (! empty($data['document'])) {
-            $changed = preg_replace('/\D/', '', (string) $account->document) !== preg_replace('/\D/', '', $data['document']);
-            $account->update(['document' => self::formatDocument($data['document'])]);
+            $changed = TaxId::normalize($account->document) !== TaxId::normalize($data['document']);
+            $account->update(['document' => TaxId::format($data['document'])]);
             $account->refresh();
             // Cliente do Asaas criado antes, sem o documento: recebe o CPF ou CNPJ agora (sem ele não há cobrança). Se falhar, a
             // própria contratação mostra o erro do Asaas.
@@ -395,7 +396,7 @@ class CheckoutController extends Controller
                 'creditCardHolderInfo' => [
                     'name' => trim($data['card_name']),
                     'email' => $user->email,
-                    'cpfCnpj' => preg_replace('/\D/', '', $data['holder_document']),
+                    'cpfCnpj' => TaxId::normalize($data['holder_document']),
                     'postalCode' => preg_replace('/\D/', '', $data['holder_postal_code']),
                     'addressNumber' => trim($data['holder_address_number']),
                     'phone' => $national,
@@ -650,53 +651,6 @@ class CheckoutController extends Controller
         }
 
         return filter_var($v, FILTER_VALIDATE_EMAIL) ? 'mailto:'.$v : $v;
-    }
-
-    /** CPF (11) ou CNPJ (14) com dígitos verificadores corretos. */
-    public static function validDocument(string $value): bool
-    {
-        $d = preg_replace('/\D/', '', $value);
-        if (! in_array(strlen($d), [11, 14], true) || preg_match('/^(\d)\1+$/', $d)) {
-            return false;
-        }
-        if (strlen($d) === 11) {
-            for ($t = 9; $t < 11; $t++) {
-                $sum = 0;
-                for ($i = 0; $i < $t; $i++) {
-                    $sum += (int) $d[$i] * (($t + 1) - $i);
-                }
-                if ((int) $d[$t] !== ((10 * $sum) % 11) % 10) {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-        foreach ([12, 13] as $t) {
-            $sum = 0;
-            $weight = $t - 7;
-            for ($i = 0; $i < $t; $i++) {
-                $sum += (int) $d[$i] * $weight--;
-                if ($weight < 2) {
-                    $weight = 9;
-                }
-            }
-            $digit = $sum % 11 < 2 ? 0 : 11 - $sum % 11;
-            if ((int) $d[$t] !== $digit) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    public static function formatDocument(string $value): string
-    {
-        $d = preg_replace('/\D/', '', $value);
-
-        return strlen($d) === 11
-            ? preg_replace('/(\d{3})(\d{3})(\d{3})(\d{2})/', '$1.$2.$3-$4', $d)
-            : preg_replace('/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/', '$1.$2.$3/$4-$5', $d);
     }
 
     /** Aviso do mês grátis para a conta indicada (nunca impede a tela). */

@@ -8,7 +8,9 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Support\SupportToolDenied;
 use App\Services\Support\SupportTools;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
 use Tests\Concerns\BillsWithAsaas;
 use Tests\TestCase;
 
@@ -30,6 +32,22 @@ class PaymentPageTest extends TestCase
     protected function page(array $query = []): array
     {
         return $this->actingAs($this->admin->fresh())->get(route('settings.plan.payment', $query))->assertOk()->viewData('page')['props'];
+    }
+
+    // ---------------------------------------------------------------- quem paga
+
+    /** O CNPJ emitido desde julho de 2026 pode ter letras. */
+    public function test_a_company_whose_number_has_letters_contracts_a_plan(): void
+    {
+        $this->admin->account->update(['document' => null]);
+        $this->assertFalse($this->page(['plano' => $this->plans['Team']->id])['account']['has_document']);
+        $this->order($this->admin, 'Team', 'pix', ['document' => '12.ABC.345/01DE-34'])->assertStatus(422)->assertJsonPath('errors.document.0', 'Informe um CPF ou CNPJ válido.');
+
+        $this->order($this->admin, 'Team', 'credit_card', ['document' => '12.abc.345/01de-35', 'holder_document' => '12.ABC.345/01DE-35'])->assertOk()->assertJsonPath('order.state', 'paid');
+        $this->assertSame('12.ABC.345/01DE-35', $this->admin->account->fresh()->document);
+        $this->assertSame('12ABC34501DE35', end($this->asaas->customers)['cpfCnpj']);
+        Http::assertSent(fn (Request $r) => ($r['creditCardHolderInfo']['cpfCnpj'] ?? null) === '12ABC34501DE35');
+        $this->assertTrue($this->page(['plano' => $this->plans['Business']->id])['account']['has_document']);
     }
 
     // ---------------------------------------------------------------- o valor

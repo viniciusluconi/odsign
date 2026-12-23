@@ -16,9 +16,9 @@ import { copyText } from '@/lib/clipboard';
 import { formatDate, money } from '@/lib/format';
 import { http, HttpError } from '@/lib/http';
 import { toast } from '@/lib/toast';
-import { BRAND_LABELS, cardBrand, cvvLength, expiryValid, luhn, maskCardNumber, maskExpiry, type CardBrand } from '@/lib/card';
-import { documentValid, maskCep, maskDocument } from '@/lib/document';
+import { BRAND_LABELS, cardBrand, cvvLength, expiryValid, luhn, maskCardNumber, maskCep, maskExpiry, type CardBrand } from '@/lib/card';
 import { normalizePhone } from '@/lib/phone';
+import { maskTaxId, taxIdValid } from '@/lib/taxId';
 
 /**
  * Página de pagamento própria (checkout do app): resumo do pedido fixo ao lado e a forma de pagamento à esquerda.
@@ -111,7 +111,7 @@ const form = reactive({
     card_expiry: '',
     card_cvv: '',
     card_name: '',
-    holder_document: maskDocument(props.account.document),
+    holder_document: maskTaxId(props.account.document, true),
     holder_postal_code: '',
     holder_address_number: '',
     holder_phone: props.payer.phone ?? '',
@@ -125,7 +125,7 @@ const brands = Object.entries(BRAND_LABELS) as [Exclude<CardBrand, null>, string
 const onNumber = (v: string) => (form.card_number = maskCardNumber(v));
 const onExpiry = (v: string) => (form.card_expiry = maskExpiry(v, form.card_expiry));
 const onCvv = (v: string) => (form.card_cvv = v.replace(/\D/g, '').slice(0, 4));
-const onDoc = (key: 'document' | 'holder_document', v: string) => (form[key] = maskDocument(v));
+const onDoc = (key: 'document' | 'holder_document', v: string) => (form[key] = maskTaxId(v, true));
 const onCep = (v: string) => (form.holder_postal_code = maskCep(v));
 // O titular costuma ser a própria conta: o CPF/CNPJ digitado na cobrança já vale para o cartão.
 watch(
@@ -195,13 +195,13 @@ const cta = computed(() => {
 
 function clientErrors(): Record<string, string> {
     const e: Record<string, string> = {};
-    if (!props.account.has_document && !documentValid(form.document)) e.document = 'Informe um CPF ou CNPJ válido.';
+    if (!props.account.has_document && !taxIdValid(form.document)) e.document = 'Informe um CPF ou CNPJ válido.';
     if (method.value !== 'credit_card') return e;
     if (!luhn(form.card_number)) e.card_number = 'Confira o número do cartão.';
     if (!expiryValid(form.card_expiry)) e.card_expiry = 'Validade inválida ou vencida (use MM/AA).';
     if (form.card_cvv.length !== cvvLength(brand.value)) e.card_cvv = `O código de segurança tem ${cvvLength(brand.value)} dígitos.`;
     if (form.card_name.trim().length < 3) e.card_name = 'Informe o nome como está no cartão.';
-    if (!documentValid(form.holder_document)) e.holder_document = 'Informe um CPF ou CNPJ válido.';
+    if (!taxIdValid(form.holder_document)) e.holder_document = 'Informe um CPF ou CNPJ válido.';
     if (form.holder_postal_code.replace(/\D/g, '').length !== 8) e.holder_postal_code = 'Informe um CEP válido (8 dígitos).';
     if (!form.holder_address_number.trim()) e.holder_address_number = 'Informe o número.';
     if (!normalizePhone(form.holder_phone)) e.holder_phone = 'Informe um celular válido com DDD.';
@@ -548,7 +548,6 @@ const appName = computed(() => usePage().props.app.name);
                                 :model-value="form.document"
                                 label="CPF ou CNPJ da conta"
                                 required
-                                inputmode="numeric"
                                 autocomplete="off"
                                 placeholder="000.000.000-00"
                                 :error="errors.document"
@@ -632,7 +631,6 @@ const appName = computed(() => usePage().props.app.name);
                                     :model-value="form.holder_document"
                                     label="CPF ou CNPJ do titular"
                                     required
-                                    inputmode="numeric"
                                     autocomplete="off"
                                     placeholder="000.000.000-00"
                                     :error="errors.holder_document"
