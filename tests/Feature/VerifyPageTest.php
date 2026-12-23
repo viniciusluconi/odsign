@@ -39,6 +39,31 @@ class VerifyPageTest extends TestCase
         $this->assertSame('Escolha o PDF do documento assinado ou do comprovante.', $this->refusal(null));
     }
 
+    /** O "SHA-256 original" impresso na trilha: a página diz o que ele é, sem mostrar nada do envelope nem valer como o assinado. */
+    public function test_the_original_document_is_recognized_without_showing_the_envelope(): void
+    {
+        $sender = User::factory()->create();
+        $pdf = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF";
+        $sha = hash('sha256', $pdf);
+        $make = fn (string $status, string $original, ?string $final) => Envelope::withoutGlobalScopes()->forceCreate(['account_id' => $sender->account_id, 'sender_id' => $sender->id, 'subject' => 'Contrato sigiloso', 'status' => $status,
+            'completed_at' => $final ? now() : null, 'original_sha256' => $original, 'final_sha256' => $final]);
+        // O mesmo arquivo em dois envelopes (envio em massa) e outro ainda em curso.
+        $make('completed', $sha, hash('sha256', 'assinado 1'));
+        $make('completed', $sha, hash('sha256', 'assinado 2'));
+        $make('sent', $pending = hash('sha256', 'em curso'), null);
+
+        $answer = ['valid' => false, 'match' => 'original', 'completed_on' => null, 'live' => ['timestamp' => null, 'seal' => null]];
+        $result = fn ($response) => $response->assertOk()->viewData('page')['props']['result'];
+        $this->assertSame($answer, $result($this->get(route('verify.show', $sha))));
+        $this->assertSame($answer, $result($this->get(route('verify.show', strtoupper($sha)))));
+        $this->assertSame($answer, $result($this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('contrato.pdf', $pdf)])));
+
+        $this->assertNull($result($this->get(route('verify.show', $pending)))['match'], 'só de envelope concluído');
+        $this->assertNull($result($this->get(route('verify.show', hash('sha256', 'outro'))))['match']);
+        $signed = $result($this->get(route('verify.show', hash('sha256', 'assinado 1'))));
+        $this->assertSame([true, 'contract'], [$signed['valid'], $signed['match']]);
+    }
+
     /** Quem compara a página com o PDF vê as mesmas horas, com o fuso escrito. */
     public function test_hours_are_the_ones_printed_in_the_trail(): void
     {

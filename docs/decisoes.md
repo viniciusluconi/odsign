@@ -136,6 +136,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Trilha mais enxuta, sem perder prova: etapas de cada assinatura numa linha do histórico (o comprovante segue com um registro por linha), documento e selfie lado a lado, rubrica sem repetir a data e validade jurídica num parágrafo | `docs/modulos/provas-do-envelope.md` |
 | 23/12/2026 | Pedido de assinatura pelo WhatsApp com texto novo (`odsign_assinar_v3`), nas palavras do convite, depois de a Meta recusar o `_v2` pela categoria; CPF, aceite e MP só na janela de confirmação | `docs/integracoes/whatsapp.md` |
 | 23/12/2026 | CLI no Superadmin, acima de Configurações: terminal do servidor como root, na pasta `/`, em tela cheia, só com a senha do root. Módulo próprio, desligado para todos; senha e digitação fora do app e dos registros; o WebSocket dela é a única conexão fora do WAF. Risco aceito: quem dominar o app pode capturar a senha do root digitada | `docs/modulos/cli.md` |
+| 23/12/2026 | Verificação pública reconhece também o "SHA-256 original" impresso na trilha: diz que é o documento de antes das assinaturas, sem mostrar nada do envelope, e a trilha passa a dizer de que arquivo é o número | `docs/modulos/provas-do-envelope.md` |
 
 ## Decisões substituídas
 

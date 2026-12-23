@@ -174,6 +174,11 @@ Vale para a trilha em PDF, a tela, a API e os apps. Quem grava é o `AuditLogger
   selo a caminho, ele é gerado de novo (`CompletionCertificate::refresh`, chamado no fim de cada prova), cada versão no próprio
   arquivo (`comprovante-{sha16}.pdf`). O selado já sai com a situação do carimbo e nunca é regravado, nem o dos envelopes
   concluídos antes (`certificate.pdf`).
+- **Documento original.** A verificação também reconhece o "SHA-256 original", o único hash que a trilha imprime (23/12/2026), dos
+  envelopes concluídos, pelo arquivo ou pelo hash (`match` `original`, com `valid` falso): diz que é o documento de antes das
+  assinaturas e pede o PDF assinado. Nada do envelope aparece, porque o mesmo arquivo pode ter ido a outras pessoas (envio em massa,
+  modelo). A trilha diz, embaixo do número, que ele é do documento antes das assinaturas. Com o envelope excluído, o original deixa
+  de ser reconhecido.
 - **Documento assinado** é sempre o contrato final como foi gravado, que é o que se verifica. Nos envelopes concluídos até
   12/11/2026, a trilha não está dentro dele: vem no comprovante, na Trilha completa.
 - **Nome do arquivo:** `<envelope>-comprovante.pdf` ou `<envelope>-comprovante-selado.pdf`, igual no download e no pacote.

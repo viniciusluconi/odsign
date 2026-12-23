@@ -246,7 +246,7 @@
                 <tr><td class="k">Criado em</td><td>{{ $at($envelope->created_at) }}</td></tr>
                 <tr><td class="k">Páginas</td><td>{{ $pages }} do documento + @if ($isTrail)<span data-numero="total" style="visibility: hidden">88 desta trilha</span>@else{{ $trailEmbedded ? 'trilha de assinaturas' : '—' }}@endif</td></tr>
                 @if (! empty($noRoom['stamp']))<tr><td class="k">Carimbo</td><td>{{ Trail::withoutRoom($noRoom['stamp'], $pages) }}, o número do envelope fica só na trilha de assinaturas</td></tr>@endif
-                <tr><td class="k">SHA-256 original</td><td class="hash">{{ $envelope->original_sha256 ?? '—' }}</td></tr>
+                <tr><td class="k">SHA-256 original</td><td class="hash">{{ $envelope->original_sha256 ?? '—' }}@if ($isTrail && $envelope->original_sha256)<div class="muted">do documento antes das assinaturas</div>@endif</td></tr>
                 @unless ($isTrail)<tr><td class="k">SHA-256 assinado</td><td class="hash">{{ $envelope->final_sha256 ?? '—' }}</td></tr>@endunless
             </table>
             <div class="verify">Confira a autenticidade em {!! $link($qrTarget) !!}{{ $isTrail ? ', enviando este arquivo em PDF.' : '.' }}</div>

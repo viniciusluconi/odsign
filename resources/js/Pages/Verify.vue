@@ -17,7 +17,7 @@ import type { EnvelopeProofInfo } from '@/types';
 interface LiveSeal { ok: boolean; integrity: boolean; covers_whole_file: boolean; chain: boolean; development: boolean; signed_at: string | null; errors: string[]; signer: { subject_name: string | null; cnpj: string | null; issuer_name: string | null } | null }
 interface Result {
     valid: boolean;
-    match: 'contract' | 'certificate' | 'erased' | null;
+    match: 'contract' | 'certificate' | 'erased' | 'original' | null;
     /** Documento de um envelope excluído (match erased): a data da conclusão, "19/11/2026". */
     completed_on?: string | null;
     /** Comprovante com o selo ICP-Brasil; false no que não tem selo. */
@@ -78,6 +78,8 @@ function verifyHash() {
 const r = computed(() => props.result);
 /** O envelope foi excluído, e o arquivo é o documento assinado dele. */
 const erased = computed(() => r.value?.match === 'erased');
+/** É o documento de antes das assinaturas: o "SHA-256 original" impresso na trilha. */
+const original = computed(() => r.value?.match === 'original');
 const liveSeal = computed(() => r.value?.live?.seal ?? null);
 const liveTs = computed(() => r.value?.live?.timestamp ?? null);
 /** As horas saem no fuso da trilha, com ele escrito ao lado da conclusão. */
@@ -109,7 +111,10 @@ const sealChecks = computed(() =>
             <UiAlert v-else-if="erased" tone="accent" :icon="ShieldCheck" title="Documento concluído no ODSign">
                 Este arquivo é igual ao documento assinado concluído em {{ r.completed_on }}. Quem enviou excluiu o envelope, e o ODSign não guarda mais os dados dele. Os nomes e as horas das assinaturas estão na trilha, no fim deste PDF.
             </UiAlert>
-            <UiAlert v-else tone="danger" :icon="ShieldX" :title="headline">O hash SHA-256 não corresponde a nenhum contrato final nem comprovante. Qualquer alteração no arquivo muda o hash.</UiAlert>
+            <UiAlert v-else-if="original" tone="accent" :icon="ShieldCheck" title="Documento original, sem as assinaturas">
+                Este hash é o do documento original de um envelope concluído no ODSign, como estava antes de ser assinado. É o “SHA-256 original” impresso na trilha de assinaturas. Para conferir as assinaturas, envie abaixo o PDF do documento assinado.
+            </UiAlert>
+            <UiAlert v-else tone="danger" :icon="ShieldX" :title="headline">O hash SHA-256 não corresponde a nenhum documento assinado, documento original nem comprovante. Qualquer alteração no arquivo muda o hash.</UiAlert>
 
             <!-- Dados do envelope registrado -->
             <dl v-if="r.valid" class="ods-properties">
@@ -128,13 +133,14 @@ const sealChecks = computed(() =>
             <ul class="ods-panel divide-y divide-outline-variant">
                 <!-- 1) Correspondência de hash -->
                 <li class="ods-list-item ods-list-item--top">
-                    <component :is="icon(r.valid || erased)" :size="20" :class="tone(r.valid || erased)" aria-hidden="true" />
+                    <component :is="icon(r.valid || erased || original)" :size="20" :class="tone(r.valid || erased || original)" aria-hidden="true" />
                     <div class="ods-list-text">
                         <p class="flex min-h-6 items-center font-medium">Correspondência de hash (SHA-256)</p>
                         <p class="mt-1 text-on-surface-variant">
                             <template v-if="r.match === 'contract'">O SHA-256 deste arquivo é o do contrato final registrado no envelope e impresso no comprovante.</template>
                             <template v-else-if="r.match === 'certificate'">O SHA-256 deste arquivo é o de um comprovante {{ r.sealed ? 'selado ' : '' }}deste envelope. Contrato final vinculado: <span class="break-all">{{ r.final_sha256 }}</span></template>
                             <template v-else-if="erased">O SHA-256 deste arquivo é o do documento assinado, registrado na exclusão do envelope.</template>
+                            <template v-else-if="original">Este SHA-256 é o do documento original, registrado no envio. O documento assinado tem outro.</template>
                             <template v-else>Nenhum arquivo registrado com este SHA-256.</template>
                         </p>
                         <p class="mt-1 text-xs break-all text-on-surface-variant">{{ hash }}</p>
