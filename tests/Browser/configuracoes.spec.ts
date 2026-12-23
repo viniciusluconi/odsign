@@ -179,6 +179,20 @@ test('envio em massa: a janela pesquisa entre muitos modelos, e as linhas vêm e
     await expect(page.locator('tbody tr').first()).toContainText('Pessoa 1');
 });
 
+test('Relatórios com o ponto do milhar, e o exemplo do webhook é aceito pelo campo', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    await enter(page, { plan: 'Corporate', envelopes: 1234 }, '/relatorios');
+    await expect(page.getByRole('link', { name: '1.234 Enviados' })).toBeVisible();
+    await expect(page.getByRole('link', { name: '1.234 Em curso' })).toBeVisible();
+    expect(await page.locator('main').evaluate((e) => e.outerHTML)).not.toMatch(/\b1234\b/);
+
+    await open(page, '/configuracoes/api?tab=webhooks');
+    await page.getByRole('button', { name: 'Novo webhook' }).first().click();
+    const url = page.getByLabel('URL');
+    await url.fill((await url.getAttribute('placeholder'))!);
+    expect(await url.evaluate((e) => (e as HTMLInputElement).validity.valid)).toBe(true);
+});
+
 test.describe('recurso fora do plano', () => {
     test.use({ expectedErrors: /status of 403/ });
 

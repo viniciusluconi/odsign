@@ -97,7 +97,7 @@ function submit() {
     if (editing.value) form.put(route('contacts.update', editing.value.id), opts);
     else form.post(route('contacts.store'), opts);
 }
-const selectedText = computed(() => (selected.value.length === 1 ? '1 contato selecionado' : `${selected.value.length} contatos selecionados`));
+const selectedText = computed(() => (selected.value.length === 1 ? '1 contato selecionado' : `${selected.value.length.toLocaleString('pt-BR')} contatos selecionados`));
 const { has } = useFeature();
 const user = usePage().props.auth.user;
 /** Enviar documento: para quem envia envelopes (a mesma regra do botão Enviar documento do menu lateral). */

@@ -29,6 +29,8 @@ import { docLinks, type ApiDocs, type WebhookDelivery, type WebhookEvent, type W
 const props = defineProps<{ webhooks: WebhookRow[]; events: WebhookEvent[]; newSecret: string | null; timeout: number; docs: ApiDocs }>();
 const appName = computed(() => usePage().props.app.name);
 
+/** Com o https://, como o campo aceita. */
+const URL_EXAMPLE = 'https://seu-sistema.com.br/webhooks/odsign';
 const drawer = ref(false);
 const editing = ref<WebhookRow | null>(null);
 const form = useForm({ url: '', events: [] as string[], active: true });
@@ -177,7 +179,7 @@ const links = computed(() =>
 
         <UiDrawer v-model:open="drawer" :title="editing ? 'Editar webhook' : 'Novo webhook'">
             <form id="wh-form" class="space-y-6" @submit.prevent="submit">
-                <UiInput id="webhook-url" v-model="form.url" label="URL" type="url" required maxlength="255" placeholder="ex.: seu-sistema.com.br/webhooks/odsign" help="Endereço público http ou https (endereços internos, como localhost e IPs privados, são recusados)." :error="form.errors.url" />
+                <UiInput id="webhook-url" v-model="form.url" label="URL" type="url" required maxlength="255" :placeholder="URL_EXAMPLE" help="Endereço público http ou https (endereços internos, como localhost e IPs privados, são recusados)." :error="form.errors.url" />
                 <fieldset>
                     <legend class="ods-label">Eventos</legend>
                     <div class="space-y-4">

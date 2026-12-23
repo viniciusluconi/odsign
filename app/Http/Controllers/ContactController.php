@@ -51,7 +51,7 @@ class ContactController extends Controller implements HasMiddleware
         $contacts = Contact::query()->whereIn('id', $data['ids'])->orderBy('id')->get();
         $contacts->each(fn (Contact $c) => $c->delete());
 
-        return back()->with('success', "{$contacts->count()} contato(s) excluído(s).");
+        return back()->with('success', $contacts->count() === 1 ? '1 contato excluído.' : "{$contacts->count()} contatos excluídos.");
     }
 
     public function index(Request $request): Response

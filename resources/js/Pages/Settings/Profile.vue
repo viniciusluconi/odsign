@@ -168,7 +168,7 @@ function removePhoto() {
                             <UiInput id="profile-email" :model-value="profile.email" label="E-mail" type="email" readonly :help="impersonating ? 'O e-mail de login é da própria pessoa: não dá para alterar no “acessar como”.' : 'Também é o seu login.'" />
                             <UiButton v-if="!impersonating" size="sm" class="mt-2" @click="openEmail()">Alterar e-mail</UiButton>
                         </div>
-                        <UiSelect id="profile-timezone" v-model="form.timezone" label="Fuso horário" :options="timezoneOptions" :error="form.errors.timezone" />
+                        <UiSelect id="profile-timezone" v-model="form.timezone" label="Fuso horário" :options="timezoneOptions" help="Usado na trilha e na data dos documentos. As telas seguem o horário de Brasília." :error="form.errors.timezone" />
                         <div v-if="emailChange.pending" class="sm:col-span-2">
                             <UiAlert tone="info">
                                 Aguardando a confirmação de <b class="break-all">{{ emailChange.pending }}</b>: o e-mail de login muda quando você digitar o código enviado a ele.

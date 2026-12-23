@@ -7,7 +7,7 @@
  *   php tests/Browser/conta.php '<json>'   devolve em JSON o e-mail do administrador e os ids do envio em massa e dos planos
  *
  * O JSON, com tudo opcional: {"user": {...}, "account": {...}, "plan": "Business", "subscription": {...}, "payments": [{...}],
- * "contacts": ["Nome", ...], "users": 30, "notifications": 600, "templates": 30, "batch": {"name": "...", "rows": 60, "error": "..."},
+ * "contacts": ["Nome", ...], "users": 30, "notifications": 600, "envelopes": 1200, "templates": 30, "batch": {"name": "...", "rows": 60, "error": "..."},
  * "rewards": 1}.
  */
 
@@ -23,11 +23,11 @@ use App\Models\Referral;
 use App\Models\ReferralReward;
 use App\Models\Subscription;
 use App\Models\User;
-use App\Models\UserNotification;
 use App\Services\FeatureManager;
 use App\Support\Dates;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -65,11 +65,10 @@ foreach ($o['contacts'] ?? [] as $i => $name) {
 for ($i = 1; $i <= ($o['users'] ?? 0); $i++) {
     $person(['name' => sprintf('Pessoa %02d', $i), 'role' => 'sender']);
 }
-foreach (array_chunk(range(1, max(1, $o['notifications'] ?? 0)), 200) as $chunk) {
-    if ($o['notifications'] ?? 0) {
-        UserNotification::insert(array_map(fn ($i) => ['user_id' => $admin->id, 'type' => 'envelope.completed', 'category' => 'envelopes', 'data' => json_encode(['envelope' => "Contrato {$i}"]), 'created_at' => now()->subMinutes($i), 'updated_at' => now()], $chunk));
-    }
-}
+/** Muitas linhas de uma vez, direto na tabela. */
+$many = fn (string $table, int $total, Closure $row) => collect($total ? range(1, $total) : [])->map($row)->chunk(200)->each(fn ($rows) => DB::table($table)->insert($rows->values()->all()));
+$many('user_notifications', $o['notifications'] ?? 0, fn (int $i) => ['user_id' => $admin->id, 'type' => 'envelope.completed', 'category' => 'envelopes', 'data' => json_encode(['envelope' => "Contrato {$i}"]), 'created_at' => now()->subMinutes($i), 'updated_at' => now()]);
+$many('envelopes', $o['envelopes'] ?? 0, fn (int $i) => ['id' => (string) Str::uuid(), 'account_id' => $account->id, 'sender_id' => $admin->id, 'subject' => "Contrato {$i}", 'status' => 'sent', 'is_template' => false, 'sent_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
 $template = function (string $name) use ($account, $admin) {
     $t = Envelope::withoutGlobalScopes()->forceCreate(['account_id' => $account->id, 'sender_id' => $admin->id, 'is_template' => true, 'template_name' => $name, 'subject' => $name, 'status' => 'created']);
     Document::forceCreate(['envelope_id' => $t->id, 'name' => 'contrato.pdf', 'original_path' => 'teste/contrato.pdf', 'pdf_path' => 'teste/contrato.pdf']);

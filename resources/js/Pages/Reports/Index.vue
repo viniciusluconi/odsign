@@ -15,6 +15,7 @@ const props = defineProps<{
     series: { date: string; sent: number; completed: number }[];
 }>();
 const decimal = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const count = (n: number) => n.toLocaleString('pt-BR');
 /**
  * Cada cartão de contagem abre a lista de envelopes com o filtro correspondente: a situação, o período mais próximo que
  * cobre o do relatório (a lista não tem 90 dias: abre em 6 meses) e o mesmo recorte de remetente (o administrador vê a
@@ -29,14 +30,14 @@ const list = (status: string[]) => route('envelopes.index', { status, date: LIST
  * alinhados à esquerda: o ícone de 28 no primary, sem fundo, na linha do número, e o nome embaixo.
  */
 const cards = computed(() => [
-    { label: 'Enviados', icon: Send, value: props.totals.sent, href: list(['inprogress', 'completed', 'declined', 'voided', 'expired']) },
-    { label: 'Concluídos', icon: CircleCheck, value: props.totals.completed, href: list(['completed']) },
+    { label: 'Enviados', icon: Send, value: count(props.totals.sent), href: list(['inprogress', 'completed', 'declined', 'voided', 'expired']) },
+    { label: 'Concluídos', icon: CircleCheck, value: count(props.totals.completed), href: list(['completed']) },
     { label: 'Taxa de conclusão', icon: BadgePercent, value: props.totals.completion_rate === null ? '—' : `${props.totals.completion_rate}%` },
     { label: 'Tempo médio até concluir', icon: Clock, value: props.totals.avg_hours === null ? '—' : `${decimal(props.totals.avg_hours)} h` },
-    { label: 'Em curso', icon: Hourglass, value: props.totals.in_progress, href: list(['inprogress']) },
-    { label: 'Recusados', icon: CircleX, value: props.totals.declined, href: list(['declined']) },
-    { label: 'Anulados', icon: Ban, value: props.totals.voided, href: list(['voided']) },
-    { label: 'Expirados', icon: AlarmClock, value: props.totals.expired, href: list(['expired']) },
+    { label: 'Em curso', icon: Hourglass, value: count(props.totals.in_progress), href: list(['inprogress']) },
+    { label: 'Recusados', icon: CircleX, value: count(props.totals.declined), href: list(['declined']) },
+    { label: 'Anulados', icon: Ban, value: count(props.totals.voided), href: list(['voided']) },
+    { label: 'Expirados', icon: AlarmClock, value: count(props.totals.expired), href: list(['expired']) },
 ]);
 const periods = [7, 30, 90, 365].map((d) => ({ value: d, label: `Últimos ${d} dias` }));
 const periodLabel = computed(() => `últimos ${props.days} dias`);
@@ -58,7 +59,7 @@ const bars = computed(() => {
     return out;
 });
 const max = computed(() => Math.max(1, ...bars.value.map((b) => b.sent)));
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many: string) => `${count(n)} ${n === 1 ? one : many}`;
 const barTip = (b: { from: string; to: string; sent: number; completed: number }) =>
     `${b.from === b.to ? formatDate(b.from) : `${formatDate(b.from)} a ${formatDate(b.to)}`}: ${plural(b.sent, 'enviado', 'enviados')}, ${plural(b.completed, 'concluído', 'concluídos')}`;
 const chartLabel = computed(() => `Envelopes enviados e concluídos nos últimos ${props.days} dias: ${plural(props.totals.sent, 'enviado', 'enviados')}, ${plural(props.totals.completed, 'concluído', 'concluídos')}`);
@@ -103,11 +104,11 @@ const chartLabel = computed(() => `Envelopes enviados e concluídos nos últimos
                     <div class="ods-metric-figures">
                         <div>
                             <p class="ods-metric-figure-label">Enviados <span class="ods-metric-figure-note">({{ periodLabel }})</span></p>
-                            <p class="ods-metric-value">{{ totals.sent.toLocaleString('pt-BR') }}</p>
+                            <p class="ods-metric-value">{{ count(totals.sent) }}</p>
                         </div>
                         <div>
                             <p class="ods-metric-figure-label">Concluídos <span class="ods-metric-figure-note">({{ periodLabel }})</span></p>
-                            <p class="ods-metric-value">{{ totals.completed.toLocaleString('pt-BR') }}</p>
+                            <p class="ods-metric-value">{{ count(totals.completed) }}</p>
                         </div>
                     </div>
                     <div class="ods-metric-chart">
