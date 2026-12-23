@@ -76,3 +76,35 @@ test('código das duas etapas: o cursor já está nele, e quem digita direto nã
     await page.keyboard.type('123456');
     await expect(code).toHaveValue('123456');
 });
+
+test.describe('o JavaScript não chega', () => {
+    test.use({ expectedErrors: /Failed to (load resource|fetch dynamically imported module)|Unable to preload CSS/ });
+
+    test('a página que não abriu diz o que fazer, em vez de ficar em branco', async ({ visit }) => {
+        const page = await visit(PHONE);
+        const block = page.route(/assets\/app-.*\.js/, (route) => route.abort());
+        await block;
+        await page.goto('/login');
+        const notice = page.getByRole('status');
+        await expect(notice).toBeHidden();
+        // Os 8 s de espera, sem esperar por eles.
+        await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
+        await expect(notice).toContainText('A página ainda não abriu. Confira a internet e recarregue.');
+        await page.unrouteAll();
+        await notice.getByRole('link', { name: 'Recarregar' }).click();
+        await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
+        await expect(page.getByText('A página ainda não abriu.')).toHaveCount(1);
+        await expect(page.getByText('A página ainda não abriu.')).toBeHidden();
+    });
+
+    test('a tela que não chegou é pedida de novo, com a página inteira', async ({ visit }) => {
+        const page = await visit(DESKTOP);
+        await enter(page, await newOwner());
+        let refused = 0;
+        await page.route(/assets\/Index-.*\.js/, (route) => (refused++ ? route.continue() : route.fulfill({ status: 404, body: 'Not found' })));
+        await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Contatos' }).click();
+        await expect(page.getByRole('heading', { name: 'Contatos', exact: true })).toBeVisible();
+        expect(refused).toBeGreaterThan(1);
+        await expect(page).toHaveURL(/\/contatos$/);
+    });
+});

@@ -9,6 +9,10 @@ import { httpProblem } from '@/lib/http';
 import { toast } from '@/lib/toast';
 
 const appName = document.title || 'ODSign';
+/** Endereço da tela que está abrindo: se o arquivo dela não chega (a conexão caiu, saiu versão nova), a página inteira é pedida de novo. */
+let arriving = '';
+router.on('beforeUpdate', (event) => void (arriving = event.detail.page.url));
+router.on('navigate', () => void (arriving = ''));
 
 createInertiaApp({
     // Com notificações novas, o título da aba leva o contador do sino: "(3) Envelopes · ODSign".
@@ -17,7 +21,11 @@ createInertiaApp({
         const pages = import.meta.glob<DefineComponent>('./Pages/**/*.vue');
         const page = pages[`./Pages/${name}.vue`];
         if (!page) throw new Error(`Página não encontrada: ${name}`);
-        return page();
+        return page().catch((e) => {
+            if (!arriving) throw e; // na primeira página, quem explica é o texto do HTML (app.blade.php)
+            window.location.assign(arriving);
+            return new Promise<DefineComponent>(() => undefined);
+        });
     },
     setup({ el, App, props, plugin }) {
         const app = createApp({ render: () => h(App, props) });
