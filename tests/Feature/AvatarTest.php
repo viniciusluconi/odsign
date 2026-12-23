@@ -80,7 +80,7 @@ class AvatarTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)->post(route('settings.avatar.store'), ['avatar' => $this->photo()]);
-        $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('users.0.avatar_url', $admin->refresh()->avatarUrl()));
+        $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('users.data.0.avatar_url', $admin->refresh()->avatarUrl()));
     }
 
     public function test_superadmin_screens_receive_avatar_url(): void

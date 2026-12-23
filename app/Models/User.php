@@ -10,8 +10,10 @@ use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
 use App\Support\Avatar;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -125,6 +127,15 @@ class User extends Authenticatable
     protected function phone(): Attribute
     {
         return Attribute::make(set: fn ($value) => Phone::stored(is_string($value) ? $value : null));
+    }
+
+    /** Pesquisa de Usuários, como a de Contatos: o nome sem diferença de acentos, o e-mail e, sem letras, o celular. */
+    public function scopeSearch(Builder $q, string $text): Builder
+    {
+        $digits = (string) preg_replace('/\D+/', '', $text);
+
+        return $q->where(fn ($w) => $w->where(fn ($n) => NameSearch::apply($n, $text))->orWhereLike('email', '%'.addcslashes($text, '%_\\').'%')
+            ->when(strlen($digits) >= 3 && ! preg_match('/[\p{L}@_]/u', $text), fn ($p) => $p->orWhereLike('phone', "%{$digits}%")));
     }
 
     public function account(): BelongsTo

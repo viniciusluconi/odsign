@@ -22,6 +22,7 @@ class ListPagerTest extends TestCase
             'modelos' => ['templates.index', [], 'templates', false],
             'envios em massa' => ['batches.index', [], 'batches', false],
             'contatos' => ['contacts.index', [], 'contacts', false],
+            'usuários da conta' => ['settings.users', [], 'users', false],
             'contas' => ['superadmin.accounts.index', [], 'accounts', true],
             'usuários' => ['superadmin.users.index', [], 'users', true],
             'faturas' => ['superadmin.billing.index', [], 'payments', true],

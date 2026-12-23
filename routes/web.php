@@ -215,6 +215,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/envios-em-massa/{batch}/anular', [BatchController::class, 'void'])->whereNumber('batch')->name('batches.void');
     Route::get('/envios-em-massa/{batch}/relatorio', [BatchController::class, 'report'])->whereNumber('batch')->name('batches.report');
     Route::middleware(['feature:templates', 'feature:bulk_send', 'can:send'])->group(function () {
+        Route::get('/envios-em-massa/modelos', [BatchController::class, 'templates'])->middleware('throttle:120,1')->name('batches.templates');
         Route::get('/modelos/{template}/envio-em-massa', [BatchController::class, 'create'])->name('batches.create');
         Route::get('/modelos/{template}/envio-em-massa/planilha', [BatchController::class, 'sample'])->name('batches.sample');
         Route::post('/modelos/{template}/envio-em-massa/conferir', [BatchController::class, 'preview'])->middleware('throttle:20,1')->name('batches.preview');

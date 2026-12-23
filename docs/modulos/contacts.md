@@ -34,7 +34,8 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
   ignora envelope sem conta. Contato de outra conta dá 404 (binding com o escopo), também no lote.
 - **Sugestões do Nome** (22/12/2026): a partir de 2 letras, os contatos da conta com todas as palavras digitadas no nome,
   em qualquer ordem e sem diferença de acentos nem maiúsculas (`NameSearch`: "jose silva" acha "José da Silva"; a mesma
-  procura vale na lista, na busca global e nos apps); antes vêm os nomes que começam com o texto. Só com letras, vale o
+  procura vale na lista, na busca global, nos apps e em Configurações › Usuários, que tem páginas e a pesquisa a partir de
+  26 pessoas, 23/12/2026); antes vêm os nomes que começam com o texto. Só com letras, vale o
   nome (o e-mail de outra pessoa não traz ninguém); com número, `@`, ponto ou `_`, também o e-mail, o celular e o CPF ou
   CNPJ. Cada sugestão tem o nome e, embaixo, o e-mail e o celular, que distinguem homônimos; dois contatos com o mesmo
   e-mail aparecem os dois. Depois dos contatos vêm, como **Envio recente**, as pessoas que já receberam envelopes, também

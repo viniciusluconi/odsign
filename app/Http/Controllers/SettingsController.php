@@ -28,6 +28,8 @@ use App\Services\OAuth\OAuthServer;
 use App\Services\PhoneVerification;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
+use App\Support\ListPage;
+use App\Support\NameSearch;
 use App\Support\OutboundUrl;
 use App\Support\Phone;
 use App\Support\RecentPassword;
@@ -329,16 +331,26 @@ class SettingsController extends Controller
     public function users(Request $request): Response
     {
         $q = User::where('account_id', $request->user()->account_id);
+        $total = $q->count();
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->search($s);
+        }
+        $page = ListPage::of($q->orderBy('name')->orderBy('id'));
 
         return Inertia::render('Settings/Users', [
-            'users' => $q->orderBy('name')->get(['id', 'name', 'email', 'phone', 'phone_verified_at', 'avatar_path', 'role', 'status', 'last_login_at', 'invited_at'])
-                ->map(fn (User $u) => $u->only(['id', 'name', 'email', 'phone', 'role', 'status', 'last_login_at']) + [
+            'users' => [
+                'data' => collect($page->items())->map(fn (User $u) => $u->only(['id', 'name', 'email', 'phone', 'role', 'status', 'last_login_at']) + [
                     'avatar_url' => $u->avatarUrl(),
                     'phone_verified' => (bool) $u->phone_verified_at,
                     // Quem ainda não entrou: o último convite e se o link dele ainda vale (PasswordLinks::DAYS).
                     'invited_at' => $u->invited_at?->toIso8601String(),
                     'invite' => PasswordLinks::inviteStatus($u),
-                ]),
+                ])->all(),
+                'meta' => ListPage::meta($page),
+            ],
+            // Quantos a conta tem, também durante uma pesquisa: é o número que conta no limite do plano.
+            'total' => $total,
+            'filters' => ['q' => $s],
             'roles' => User::ROLES,
             'limit' => $request->user()->account->limit('max_users'),
             'linkDays' => PasswordLinks::DAYS,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ChevronRight, LayoutTemplate, Send } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -11,28 +11,52 @@ import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiDateCell from '@/Components/ui/UiDateCell.vue';
+import UiSearchError from '@/Components/ui/UiSearchError.vue';
+import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import BatchStatus from '@/Components/Batches/BatchStatus.vue';
 import PlanLock from '@/Components/Plans/PlanLock.vue';
 import { useFeature } from '@/composables/useFeature';
 import { formatDate } from '@/lib/format';
+import { http } from '@/lib/http';
 import type { Paginated } from '@/types';
 import type { BatchRow } from '@/Components/Batches/types';
 
-/** `templates`: os modelos da conta com documento, para o Novo envio em massa (a janela escolhe e segue para o envio dele). */
-const props = defineProps<{ batches: Paginated<BatchRow>; templates: { id: string; name: string }[]; canCreate: boolean }>();
+/** Novo envio em massa: a janela pede os modelos com documento ao abrir, e a cada pesquisa, e segue para o envio do escolhido. */
+defineProps<{ batches: Paginated<BatchRow>; canCreate: boolean }>();
 // Sem o envio em massa no plano, os envios já feitos seguem aqui (acompanhar, cancelar e anular); só o novo pede o plano.
 const { has } = useFeature();
 
 const choosing = ref(false);
 const q = ref('');
+const found = ref<{ items: { id: string; name: string }[]; more: boolean } | null>(null);
+const failed = ref(false);
+/** Mais modelos do que cabem à vista: com eles, a janela tem a pesquisa. */
+const searchable = ref(false);
+let ticket = 0;
+let typing: ReturnType<typeof setTimeout> | undefined;
+async function load() {
+    const mine = ++ticket;
+    failed.value = false;
+    try {
+        const res = await http<{ items: { id: string; name: string }[]; more: boolean }>(route('batches.templates', { q: q.value.trim() }));
+        if (mine !== ticket) return;
+        found.value = res;
+        if (!q.value.trim()) searchable.value = res.items.length > 6;
+    } catch {
+        if (mine === ticket) failed.value = true;
+    }
+}
 function choose() {
     q.value = '';
+    found.value = null;
     choosing.value = true;
+    void load();
 }
-const shown = computed(() => {
-    const s = q.value.trim().toLocaleLowerCase('pt-BR');
-    return s ? props.templates.filter((t) => t.name.toLocaleLowerCase('pt-BR').includes(s)) : props.templates;
+watch(q, () => {
+    clearTimeout(typing);
+    if (choosing.value) typing = setTimeout(load, 250);
 });
+onBeforeUnmount(() => clearTimeout(typing));
 </script>
 
 <template>
@@ -74,12 +98,14 @@ const shown = computed(() => {
 
         <!-- Escolher o modelo: um clique segue para o envio em massa dele (planilha, conferência e envio). -->
         <UiModal v-model:open="choosing" title="Novo envio em massa" size="sm">
-            <template v-if="templates.length">
+            <p v-if="!found && !failed" class="py-6 text-center"><UiSpinner label="Carregando os modelos" /></p>
+            <template v-else-if="failed || searchable || found?.items.length">
                 <p class="text-sm text-on-surface-variant">Escolha o modelo. Cada linha da planilha vira um envelope com os documentos e as funções dele.</p>
-                <UiSearchInput v-if="templates.length > 6" v-model="q" class="mt-4 w-full" placeholder="Pesquisar modelos" />
-                <div class="ods-list--bleed mt-3">
+                <UiSearchInput v-if="searchable" v-model="q" class="mt-4 w-full" placeholder="Pesquisar modelos" />
+                <UiSearchError v-if="failed" class="-mx-4 mt-3" @retry="load" />
+                <div v-else-if="found" class="ods-list--bleed mt-3">
                     <Link
-                        v-for="t in shown"
+                        v-for="t in found.items"
                         :key="t.id"
                         :href="route('batches.create', t.id)"
                         class="ods-list-item"
@@ -89,7 +115,8 @@ const shown = computed(() => {
                         <span class="ods-list-text">{{ t.name }}</span>
                         <ChevronRight :size="20" aria-hidden="true" />
                     </Link>
-                    <p v-if="!shown.length" class="px-6 py-2 text-sm text-on-surface-variant">Nenhum modelo encontrado.</p>
+                    <p v-if="!found.items.length" class="px-6 py-2 text-sm text-on-surface-variant">Nenhum modelo encontrado.</p>
+                    <p v-else-if="found.more" class="px-6 py-2 text-xs text-on-surface-variant">Há mais modelos: pesquise pelo nome.</p>
                 </div>
             </template>
             <template v-else>

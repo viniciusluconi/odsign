@@ -20,6 +20,7 @@ import BatchStatus from '@/Components/Batches/BatchStatus.vue';
 import BatchPeople from '@/Components/Batches/BatchPeople.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
 import { formatDateTime } from '@/lib/format';
+import type { Paginated } from '@/types';
 import type { BatchRow } from '@/Components/Batches/types';
 
 interface Row {
@@ -33,15 +34,17 @@ interface Row {
 }
 const props = defineProps<{
     batch: BatchRow & { pending: number; canceled: number; in_progress: number; completed: number; save_contacts: boolean; template_id: string | null };
-    rows: Row[];
+    rows: Paginated<Row>;
+    filter: 'all' | 'failed';
 }>();
 
-const filter = ref('all');
-const shown = computed(() => (filter.value === 'failed' ? props.rows.filter((r) => r.status === 'failed' || r.status === 'canceled') : props.rows));
 const rowTabs = computed(() => [
-    { key: 'all', label: 'Todas', count: props.rows.length },
+    { key: 'all', label: 'Todas', count: props.batch.total },
     { key: 'failed', label: 'Não enviadas', count: props.batch.failed + props.batch.canceled },
 ]);
+/** Outra página ou outra aba das linhas: só elas mudam. */
+const showRows = (filter: string | undefined, page = 1) =>
+    router.get(route('batches.show', props.batch.id), { ...(filter === 'failed' ? { linhas: 'nao-enviadas' } : {}), ...(page > 1 ? { page } : {}) }, { only: ['batch', 'rows', 'filter'], preserveState: true, preserveScroll: true, replace: true });
 /** Linha sem envelope: não enviada em vermelho, cancelada no cinza de rascunho, na fila em névoa (a mesma no celular e no computador). */
 const rowTone = (r: Row) => (r.status === 'failed' ? 'danger' : r.status === 'canceled' ? 'rascunho' : 'accent');
 const done = computed(() => props.batch.sent + props.batch.failed + props.batch.canceled);
@@ -109,12 +112,12 @@ function voidAll() {
             <UiAlert v-if="batch.failed" tone="warning" class="mt-4">{{ batch.failed === 1 ? '1 linha não foi enviada' : `${batch.failed} linhas não foram enviadas` }}. O motivo está em cada linha e no relatório; corrija a planilha e envie só essas linhas de novo.</UiAlert>
 
             <h2 class="ods-section-label mt-6">Linhas da planilha</h2>
-            <UiPageTabs v-if="batch.failed || batch.canceled" v-model="filter" :tabs="rowTabs" label="Filtrar linhas da planilha" />
-            <UiDataTable>
+            <UiPageTabs v-if="batch.failed || batch.canceled" :model-value="filter" :tabs="rowTabs" label="Filtrar linhas da planilha" @update:model-value="(f) => showRows(f)" />
+            <UiDataTable :meta="rows.meta.last_page > 1 ? rows.meta : null" @page="(n) => showRows(filter, n)">
                 <table class="ods-table">
                     <thead><tr><th class="w-16">Linha</th><th class="max-md:pr-6 max-sm:pr-4">Pessoas</th><th class="hidden md:table-cell">Situação</th><th class="hidden md:table-cell"><span class="sr-only">Envelope</span></th></tr></thead>
                     <tbody>
-                        <tr v-for="r in shown" :key="r.id">
+                        <tr v-for="r in rows.data" :key="r.id">
                             <td>{{ r.line }}</td>
                             <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4 md:w-auto md:max-w-none">
                                 <BatchPeople :people="r.people" />

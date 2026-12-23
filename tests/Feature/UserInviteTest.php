@@ -48,7 +48,7 @@ class UserInviteTest extends TestCase
 
         // Na lista: convite enviado (ainda não entrou).
         $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('linkDays', PasswordLinks::DAYS)
-            ->where('users', fn ($users) => collect($users)->firstWhere('id', $bruno->id)['invite'] === 'sent'));
+            ->where('users.data', fn ($users) => collect($users)->firstWhere('id', $bruno->id)['invite'] === 'sent'));
 
         // A pessoa abre o link (sem sessão), cria a senha e vai ao login com o e-mail preenchido.
         $this->post(route('logout'));
@@ -97,7 +97,7 @@ class UserInviteTest extends TestCase
         $outsider = User::factory()->create();
         $this->actingAs($admin);
 
-        $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('users', fn ($users) => collect($users)->firstWhere('id', $never->id)['invite'] === 'expired'
+        $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('users.data', fn ($users) => collect($users)->firstWhere('id', $never->id)['invite'] === 'expired'
             && collect($users)->firstWhere('id', $entered->id)['invite'] === null));
 
         $this->post(route('settings.users.password-link', $never))->assertSessionHas('success', "Convite reenviado para {$never->email}.");
@@ -127,8 +127,28 @@ class UserInviteTest extends TestCase
         // Excluído (de vez): some da lista e não há convite para reenviar.
         $this->delete(route('settings.users.destroy', $never))->assertSessionMissing('undo');
         $this->assertModelMissing($never);
-        $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('users', fn ($users) => collect($users)->doesntContain('id', $never->id)));
+        $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('users.data', fn ($users) => collect($users)->doesntContain('id', $never->id)));
         $this->post(route('settings.users.password-link', $never->id))->assertNotFound();
+    }
+
+    public function test_a_big_team_has_pages_and_a_search(): void
+    {
+        $admin = User::factory()->create(['name' => 'Aline Administradora']);
+        foreach (range(1, 30) as $i) {
+            User::factory()->role('sender')->create(['account_id' => $admin->account_id, 'name' => sprintf('Pessoa %02d', $i), 'email' => "pessoa{$i}@empresa.test"]);
+        }
+        User::factory()->create(['account_id' => $admin->account_id, 'name' => 'José da Conceição', 'email' => 'zeca@empresa.test', 'phone' => '5511987654321']);
+        User::factory()->create(['name' => 'José de outra conta', 'phone' => '5511987654321']);
+        $this->actingAs($admin);
+        $page = fn (array $query = []) => $this->get(route('settings.users', $query))->assertOk()->viewData('page')['props'];
+
+        $first = $page();
+        $this->assertCount(25, $first['users']['data']);
+        $this->assertSame([32, 32, 2], [$first['total'], $first['users']['meta']['total'], $first['users']['meta']['last_page']]);
+        foreach (['conceicao jose', 'ZECA@', '(11) 98765-4321'] as $q) {
+            $found = $page(['q' => $q]);
+            $this->assertSame([['José da Conceição'], $q, 32], [array_column($found['users']['data'], 'name'), $found['filters']['q'], $found['total']], 'o total segue o da conta');
+        }
     }
 
     /** O link leva o endereço: com ele corrigido, só um convite novo serve, e sai na hora, sem o intervalo entre dois envios. */

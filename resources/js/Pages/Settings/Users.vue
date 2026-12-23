@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiDateCell from '@/Components/ui/UiDateCell.vue';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import { formatPhone, normalizePhone, phoneFieldValue } from '@/lib/phone';
@@ -17,16 +17,20 @@ import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiInfoTip from '@/Components/ui/UiInfoTip.vue';
+import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
+import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import { formatDateTime } from '@/lib/format';
 import { useConfirm } from '@/composables/useConfirm';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import type { Paginated } from '@/types';
 
 /**
  * Usuários da conta. Convidar pede só nome, e-mail e papel: a pessoa recebe por e-mail o convite com o link para criar a
  * própria senha (vale por `linkDays` dias e uma vez só). Ninguém define a senha de outra pessoa: na edição, o
  * administrador envia o link para criar uma nova (ou reenvia o convite, para quem ainda não entrou). O e-mail de login e o
  * celular da própria pessoa trocam em Meu perfil, e o e-mail de outra só muda quando ela confirma pelo link. Excluir é
- * definitivo (com confirmação): os envelopes, modelos e pastas da pessoa passam para quem exclui.
+ * definitivo (com confirmação): os envelopes, modelos e pastas da pessoa passam para quem exclui. A pesquisa só aparece
+ * quando a equipe passa de uma página.
  */
 interface U {
     id: number;
@@ -42,8 +46,16 @@ interface U {
     invited_at: string | null;
     invite: 'sent' | 'expired' | null;
 }
-const props = defineProps<{ users: U[]; roles: Record<string, string>; limit: number | null; linkDays: number }>();
+const props = defineProps<{ users: Paginated<U>; total: number; filters: { q: string }; roles: Record<string, string>; limit: number | null; linkDays: number }>();
 const page = usePage();
+const q = ref(props.filters.q);
+const apply = (p: Record<string, unknown>) => router.get(route('settings.users'), { ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true });
+let typing: ReturnType<typeof setTimeout> | undefined;
+watch(q, (v) => {
+    clearTimeout(typing);
+    typing = setTimeout(() => apply({ q: v }), 350);
+});
+onBeforeUnmount(() => clearTimeout(typing));
 const appName = computed(() => page.props.app.name);
 const meId = computed(() => page.props.auth.user?.id);
 const drawer = ref(false);
@@ -105,12 +117,12 @@ const passwordHelp = computed(() => {
     return `Só a pessoa conhece a senha. Ela recebe por e-mail um link para criar uma nova (vale por ${props.linkDays} dias); a atual continua valendo até lá.`;
 });
 
-// Limite do plano: conta todos os usuários da lista (os bloqueados também).
-const atLimit = computed(() => props.limit !== null && props.users.length >= props.limit);
+// Limite do plano: conta todos os usuários da conta (os bloqueados também).
+const atLimit = computed(() => props.limit !== null && props.total >= props.limit);
 const countLabel = computed(() => {
-    const n = props.users.length;
-    if (props.limit !== null) return `${n} de ${props.limit} ${props.limit === 1 ? 'usuário' : 'usuários'} do plano`;
-    return n === 1 ? '1 usuário' : `${n} usuários`;
+    const n = props.total.toLocaleString('pt-BR');
+    if (props.limit !== null) return `${n} de ${props.limit.toLocaleString('pt-BR')} ${props.limit === 1 ? 'usuário' : 'usuários'} do plano`;
+    return props.total === 1 ? '1 usuário' : `${n} usuários`;
 });
 /** Situação: bloqueado; convite enviado ou vencido (quem ainda não entrou); ativo. */
 function status(u: U): { tone: 'success' | 'danger' | 'warning' | 'accent'; label: string; tip: string | null } {
@@ -152,9 +164,11 @@ function actions(u: U) {
         </template>
         <!-- Quantos usuários a conta tem e quantos o plano permite. -->
         <template #description><span :class="{ 'text-warning-600': atLimit }">{{ countLabel }}</span></template>
-        <UiDataTable>
-            <UiEmptyState v-if="!users.length" title="Nenhum usuário" description="Convide as pessoas da sua equipe que vão usar a conta.">
+        <UiFilterBar v-if="filters.q || total > users.meta.per_page!"><UiSearchInput v-model="q" caption="Pesquisa" placeholder="Pesquisar usuários" /></UiFilterBar>
+        <UiDataTable :meta="total > users.meta.per_page! ? users.meta : null" @page="(n) => apply({ page: n })">
+            <UiEmptyState v-if="!users.data.length" title="Nenhum usuário encontrado" description="Tente outro nome, e-mail ou celular.">
                 <template #icon><UsersIcon :size="48" /></template>
+                <UiButton variant="secondary" @click="q = ''">Limpar pesquisa</UiButton>
             </UiEmptyState>
             <table v-else class="ods-table">
                 <thead>
@@ -167,7 +181,7 @@ function actions(u: U) {
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="u in users" :key="u.id">
+                    <tr v-for="u in users.data" :key="u.id">
                         <td class="w-full max-w-0">
                             <div class="flex items-center gap-3">
                                 <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />

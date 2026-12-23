@@ -11,9 +11,11 @@ use App\Services\EnvelopeService;
 use App\Support\Csv;
 use App\Support\Dates;
 use App\Support\ListPage;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Str;
@@ -69,9 +71,24 @@ class BatchController extends Controller implements HasMiddleware
                 'data' => collect($page->items())->map(fn (EnvelopeBatch $b) => $this->row($b))->values(),
                 'meta' => ListPage::meta($page),
             ],
-            // Novo envio em massa: os modelos da conta que podem ser enviados (com documento), para escolher na janela.
-            'templates' => $canCreate ? Envelope::templates()->whereHas('documents')->orderBy('template_name')->get(['id', 'template_name'])
-                ->map(fn (Envelope $t) => ['id' => $t->id, 'name' => $t->template_name ?: 'Modelo sem título'])->values() : [],
+        ]);
+    }
+
+    /** Modelos da janela Novo envio em massa. */
+    public const TEMPLATES = 25;
+
+    /** Os modelos da conta que podem ser enviados (com documento), pedidos quando a janela abre e a cada pesquisa nela (JSON). */
+    public function templates(Request $request): JsonResponse
+    {
+        $q = Envelope::templates()->whereHas('documents');
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->templatesMatching($s);
+        }
+        $found = $q->orderBy('template_name')->orderBy('id')->limit(self::TEMPLATES + 1)->get(['id', 'template_name']);
+
+        return response()->json([
+            'items' => $found->take(self::TEMPLATES)->map(fn (Envelope $t) => ['id' => $t->id, 'name' => $t->template_name ?: 'Modelo sem título'])->values(),
+            'more' => $found->count() > self::TEMPLATES,
         ]);
     }
 
@@ -153,31 +170,39 @@ class BatchController extends Controller implements HasMiddleware
         return redirect()->route('batches.show', $batch)->with('success', $batch->total === 1 ? 'Envio em massa iniciado: 1 envelope na fila.' : "Envio em massa iniciado: {$batch->total} envelopes na fila.");
     }
 
-    public function show(EnvelopeBatch $batch): Response
+    /** Os números do envio inteiro e uma página das linhas: enquanto envia, a tela pede de novo só isso a cada 3 segundos. */
+    public function show(Request $request, EnvelopeBatch $batch): Response
     {
         $this->authorizeBatch($batch);
         $batch->load('user');
-        $rows = $batch->rows()->with('envelope')->get();
+        $failed = $request->input('linhas') === 'nao-enviadas';
+        $byStatus = $batch->rows()->reorder()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $envelopes = $batch->envelopes()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $page = ListPage::of($batch->rows()->with('envelope')->when($failed, fn ($q) => $q->whereIn('status', ['failed', 'canceled'])));
 
         return Inertia::render('Batches/Show', [
             'batch' => $this->row($batch) + [
-                'pending' => $rows->where('status', 'pending')->count(),
-                'canceled' => $rows->where('status', 'canceled')->count(),
-                'in_progress' => $rows->filter(fn (EnvelopeBatchRow $r) => $r->envelope?->isInProgress())->count(),
-                'completed' => $rows->filter(fn (EnvelopeBatchRow $r) => $r->envelope?->status === 'completed')->count(),
+                'pending' => (int) ($byStatus['pending'] ?? 0),
+                'canceled' => (int) ($byStatus['canceled'] ?? 0),
+                'in_progress' => (int) $envelopes->only(Envelope::IN_PROGRESS)->sum(),
+                'completed' => (int) ($envelopes['completed'] ?? 0),
                 'save_contacts' => (bool) ($batch->options['save_contacts'] ?? true),
                 'template_id' => $batch->template_id,
             ],
-            'rows' => $rows->map(fn (EnvelopeBatchRow $r) => [
-                'id' => $r->id,
-                'line' => $r->line,
-                'status' => $r->status,
-                // Envelope excluído: a linha fica na contagem do lote, sem as pessoas.
-                'status_label' => $r->envelope_id && ! $r->envelope ? 'Envelope excluído' : (EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status),
-                'error' => $r->error,
-                'people' => collect($r->data['people'] ?? [])->map(fn ($p) => ['role' => $p['role'] ?? '', 'name' => $p['name'] ?? '', 'contact' => ($p['channel'] ?? 'email') === 'email' ? ($p['email'] ?? '') : Phone::format($p['phone'] ?? null)])->values(),
-                'envelope' => $r->envelope ? ['id' => $r->envelope->id, 'status' => $r->envelope->status, 'status_label' => $r->envelope->statusLabel()] : null,
-            ])->values(),
+            'filter' => $failed ? 'failed' : 'all',
+            'rows' => [
+                'data' => collect($page->items())->map(fn (EnvelopeBatchRow $r) => [
+                    'id' => $r->id,
+                    'line' => $r->line,
+                    'status' => $r->status,
+                    // Envelope excluído: a linha fica na contagem do lote, sem as pessoas.
+                    'status_label' => $r->envelope_id && ! $r->envelope ? 'Envelope excluído' : (EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status),
+                    'error' => $r->error,
+                    'people' => collect($r->data['people'] ?? [])->map(fn ($p) => ['role' => $p['role'] ?? '', 'name' => $p['name'] ?? '', 'contact' => ($p['channel'] ?? 'email') === 'email' ? ($p['email'] ?? '') : Phone::format($p['phone'] ?? null)])->values(),
+                    'envelope' => $r->envelope ? ['id' => $r->envelope->id, 'status' => $r->envelope->status, 'status_label' => $r->envelope->statusLabel()] : null,
+                ])->values(),
+                'meta' => ListPage::meta($page),
+            ],
         ]);
     }
 

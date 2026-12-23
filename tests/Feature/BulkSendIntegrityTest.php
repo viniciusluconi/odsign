@@ -302,7 +302,8 @@ class BulkSendIntegrityTest extends TestCase
         FeatureOverride::create(['scope' => 'account', 'scope_id' => $sender->account_id, 'feature_key' => 'bulk_send', 'enabled' => false]);
         app(FeatureManager::class)->flush();
 
-        $this->get(route('batches.index'))->assertOk()->assertInertia(fn ($p) => $p->where('canCreate', false)->where('templates', [])->has('batches.data', 1));
+        $this->get(route('batches.index'))->assertOk()->assertInertia(fn ($p) => $p->where('canCreate', false)->has('batches.data', 1));
+        $this->getJson(route('batches.templates'))->assertForbidden();
         $this->get(route('batches.show', $batch))->assertOk();
         $this->get(route('batches.report', $batch))->assertOk();
         $this->actingAs($colleague)->get(route('batches.show', $batch))->assertForbidden();
