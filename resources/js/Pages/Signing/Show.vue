@@ -85,8 +85,8 @@ const props = defineProps<{
     initials?: { text: string; pages: number; done: boolean; date: string } | null;
     /** Documentos pedidos pelo remetente, com os arquivos já enviados. */
     attachments?: SignerRequestInfo[];
-    envelope: { id: string; subject: string; message: string | null; sender: { name: string; email: string }; status: string; void_reason: string | null; has_final: boolean; final_url?: string | null; expires_at: string | null; proofs?: { package: boolean; timestamp_issued: boolean } | null };
-    recipient: { id: number; name: string; email: string; type: string; initials: string; has_signature: boolean; signature_type?: string | null; signature_image?: string | null; initials_image?: string | null };
+    envelope: { id: string; subject: string; message: string | null; sender: { name: string; email: string }; status: string; void_reason: string | null; has_final: boolean; has_signers: boolean; final_url?: string | null; expires_at: string | null; proofs?: { package: boolean; timestamp_issued: boolean } | null };
+    recipient: { id: number; name: string; email: string; type: string; shared: boolean; initials: string; has_signature: boolean; signature_type?: string | null; signature_image?: string | null; initials_image?: string | null };
     documents: DocumentInfo[];
     fields: FieldInfo[];
     savedSignature: { full_name: string; initials: string; type: string; font: string | null } | null;
@@ -774,12 +774,14 @@ watch(away, (gone) => {
 });
 // Os avisos seguintes chegam pela forma de envio de cada um (e-mail, WhatsApp ou SMS): os textos não citam o canal.
 const doneInfo = computed(() => {
+    // Só com cópias ou quem visualiza, ninguém assinou nada.
+    const [all, file] = props.envelope.has_signers ? ['Todos assinaram. ', 'documento assinado'] : ['', 'documento'];
     switch (props.state) {
         case 'signed': return { icon: CircleCheck, tone: 'text-success-600', title: 'Pronto! Você concluiu sua parte.', text: 'Quando todos concluírem, você receberá o documento assinado.' };
         case 'finalizing': return finalizePolls.value >= FINALIZE_POLLS
             ? { icon: Clock, tone: 'text-on-surface-variant', title: 'Finalizando o documento', text: 'Está demorando mais que o normal. Você receberá o documento assinado assim que ele ficar pronto.' }
-            : { icon: null, tone: '', title: 'Finalizando o documento…', text: 'Todos assinaram. Estamos gerando o documento assinado; ele aparece aqui em instantes.' };
-        case 'completed': return { icon: CircleCheck, tone: 'text-success-600', title: 'Documento concluído', text: props.envelope.final_url ? 'Todos assinaram. Baixe o documento assinado ou confira abaixo.' : props.envelope.has_final ? 'Todos assinaram. Baixe o documento assinado.' : 'Todos assinaram.' };
+            : { icon: null, tone: '', title: 'Finalizando o documento…', text: `${all}Estamos gerando o ${file}; ele aparece aqui em instantes.` };
+        case 'completed': return { icon: CircleCheck, tone: 'text-success-600', title: 'Documento concluído', text: props.envelope.final_url ? `${all}Baixe o ${file} ou confira abaixo.` : props.envelope.has_final ? `${all}Baixe o ${file}.` : all.trim() };
         case 'declined': return { icon: CircleX, tone: 'text-danger-600', title: 'Documento recusado', text: 'Este documento foi recusado e não pode mais ser assinado.' };
         case 'voided': return { icon: Ban, tone: 'text-on-surface-variant', title: 'Documento anulado', text: props.envelope.void_reason ? `O remetente anulou este documento. Motivo: ${props.envelope.void_reason}` : 'O remetente anulou este documento.' };
         case 'expired': return { icon: Clock, tone: 'text-warning-600', title: 'Documento expirado', text: 'O prazo para assinatura terminou. Fale com o remetente.' };
@@ -902,7 +904,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <div class="px-4 pt-4 sm:pt-6">
                 <section class="ods-panel mx-auto mb-4 w-full p-4 sm:p-5" :style="alignStyle">
                     <h2 class="text-base font-semibold break-words">{{ envelope.subject }}</h2>
-                    <p class="mt-1 text-sm"><b class="font-semibold">{{ envelope.sender.name }}</b> enviou este documento para você {{ purpose }}.</p>
+                    <p class="mt-1 text-sm"><b class="font-semibold">{{ envelope.sender.name }}</b> enviou este documento para <b v-if="recipient.shared" class="font-semibold">{{ recipient.name }}</b><template v-else>você</template> {{ purpose }}.</p>
                     <p v-if="method" class="mt-1 text-sm text-on-surface-variant">{{ stepsText }}</p>
                     <p class="mt-0.5 flex flex-wrap gap-x-2 text-xs text-on-surface-variant">
                         <span class="min-w-0 [overflow-wrap:anywhere]">{{ envelope.sender.email }}</span>

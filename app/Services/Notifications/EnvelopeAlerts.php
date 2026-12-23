@@ -84,7 +84,7 @@ class EnvelopeAlerts
         NotificationCenter::safely(function () use ($e) {
             $this->center->resolve('envelope.action_required', 'envelope', $e->id);
             if ($sender = $this->sender($e)) {
-                $this->center->send($sender, 'envelope.completed', $this->base($e), 'envelope', $e->id, "completed:{$e->id}", once: true);
+                $this->center->send($sender, 'envelope.completed', $this->base($e) + ($e->hasSigners() ? [] : ['unsigned' => true]), 'envelope', $e->id, "completed:{$e->id}", once: true);
             }
         });
     }
@@ -251,7 +251,7 @@ class EnvelopeAlerts
         $qr = app(QrConnection::class);
 
         return (! $qr->connected() || $qr->pausedUntil())
-            && ! WhatsappMessage::where('provider', 'qr')->where('sent_at', '>=', now()->subMinutes(self::WAITING_MINUTES))->exists();
+            && ! WhatsappMessage::where('provider', 'qr')->where('status', '!=', 'uncertain')->where('sent_at', '>=', now()->subMinutes(self::WAITING_MINUTES))->exists();
     }
 
     /**

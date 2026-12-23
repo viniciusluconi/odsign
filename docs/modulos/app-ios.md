@@ -162,6 +162,10 @@ No app do Android o mesmo aviso sai pelo Firebase Cloud Messaging, sempre só co
   a partir do dia (`LegalInfo::appleSubprocessor`, meia-noite de Brasília), o texto completo do sino.
 - Resposta `BadDeviceToken`, `Unregistered`, `DeviceTokenNotForTopic` ou `ExpiredToken`: o token sai do aparelho (o app
   manda outro ao abrir). Sem credenciais, nada sai e nada quebra.
+- Falha passageira (sem conexão, 429, 5xx ou o token de acesso vencido; também no Android): `PushUnavailable`, e o aviso é
+  tentado de novo até 3 vezes (10 s e 1 min depois). É um trabalho por aparelho na fila (`SendPushNotification`, 23/12/2026),
+  para a repetição não chegar a quem já recebeu. A credencial recusada não se repete. No fim das tentativas fica só o log, e o
+  aviso continua na central do app.
 - O push segue a preferência "no app" de cada tipo (Configurações › Preferências de notificação): quem desliga o aviso do sino não
   recebe o push.
 
@@ -308,7 +312,8 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
 - Servidor: `tests/Feature/MobileAppLoginTest.php` (login, PKCE, uso único, prazo, recusas),
   `MobileAppApiTest.php` (envio sem campos, listas, assinar agora, reenviar, anular, arquivos, notificações só de
   envelopes, push com JWT conferido e token morto, Universal Links, tokens que não se cruzam, conta suspensa, exclusão,
-  recentes, nada de plano) e `MobileAppFixturesTest.php`; o novo aviso da equipe em `NotificationCenterTest.php`.
+  recentes, nada de plano), `PushRetryTest.php` (nova tentativa do push, no iPhone e no Android) e
+  `MobileAppFixturesTest.php`; o novo aviso da equipe em `NotificationCenterTest.php`.
 - Núcleo (Linux): `docker run --rm -v "$PWD/ios/ODSignCore":/pkg:ro swift:6.2-noble bash -c 'cp -r /pkg /tmp/p && cd /tmp/p && swift test'`.
 - App (macOS, CI): testes de unidade e de interface no simulador (`.github/workflows/ios.yml`).
 

@@ -169,15 +169,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // Hospedagem compartilhada (HOSTING=shared, docs/hostinger.md): sem workers permanentes nem agentes do systemd,
         // o cron da hospedagem chama este agendador a cada minuto e ele roda as filas (cada execução por até
         // hosting.queue_max_time segundos; a seguinte só começa quando a anterior termina): dois workers da default
-        // (avisos, para um lote de e-mails não segurar os outros) e um da slow (App\Support\Queues). Roda
-        // também o agente da hospedagem (troca de versão) e o backup diário do banco às 06:00 UTC (03:00 de Brasília),
-        // como na VPS.
+        // (avisos, para um lote de e-mails não segurar os outros) e um da slow e, com ela vazia, da webhooks
+        // (App\Support\Queues). Roda também o agente da hospedagem (troca de versão) e o backup diário do banco às
+        // 06:00 UTC (03:00 de Brasília), como na VPS.
         if (Hosting::shared()) {
             $max = '--max-time='.max(10, (int) config('hosting.queue_max_time', 55));
             foreach (['default-1', 'default-2'] as $name) {
                 $schedule->command('queue:work', ['--queue=default', '--name='.$name, '--tries=3', '--sleep=1', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
             }
-            $schedule->command('queue:work', ['--queue='.Queues::SLOW, '--tries=3', '--timeout=200', '--sleep=2', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
+            $schedule->command('queue:work', ['--queue='.Queues::SLOW.','.Queues::WEBHOOKS, '--tries=3', '--timeout=200', '--sleep=2', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
             $schedule->exec('bash '.escapeshellarg(base_path('scripts/hostinger/agent.sh')))->everyMinute()->withoutOverlapping(60)->runInBackground();
             $schedule->exec('bash '.escapeshellarg(base_path('scripts/hostinger/backup-db.sh')))->dailyAt('06:00')->withoutOverlapping(60)->runInBackground();
         }

@@ -207,13 +207,16 @@ class WahaClient
     // ---------------------------------------------------------------- envio
 
     /**
-     * Conversa do celular no WhatsApp (o número com ou sem o 9º dígito, como o WhatsApp tem): null quando o número não
-     * tem WhatsApp. $phone: só dígitos, com o 55.
+     * Conversa do celular no WhatsApp (o número com ou sem o 9º dígito, como o WhatsApp tem): null só quando o WAHA diz que
+     * o número não tem WhatsApp. $phone: só dígitos, com o 55.
      */
     public function chatId(string $phone): ?string
     {
         $res = $this->call('get', '/api/contacts/check-exists', ['phone' => $phone, 'session' => $this->session]);
-        if (empty($res['numberExists'])) {
+        if (! isset($res['numberExists'])) {
+            throw new WahaException('O WAHA respondeu sem dizer se o número tem WhatsApp.');
+        }
+        if (! $res['numberExists']) {
             return null;
         }
 
@@ -247,7 +250,8 @@ class WahaClient
 
     /**
      * ID da mensagem na resposta do envio, que muda de motor para motor ("true_<conversa>_<id>", {id: {_serialized}},
-     * {key: {id}}): fica só a parte final, a mesma que volta no message.ack.
+     * {key: {id}}): fica só a parte final, a mesma que volta no message.ack. Numa resposta sem ele, vazia ou de um
+     * intermediário no caminho, a mensagem pode ter saído ou não, como na falta de resposta.
      */
     protected function messageId(array $res): string
     {
@@ -255,8 +259,9 @@ class WahaClient
         if (is_array($raw)) {
             $raw = $raw['_serialized'] ?? $raw['id'] ?? null;
         }
+        $id = is_string($raw) ? self::shortId($raw) : '';
 
-        return self::shortId((string) $raw);
+        return $id !== '' ? $id : throw new WahaException('A resposta do WAHA veio sem o ID da mensagem, que pode ter saído.', unconfirmed: true);
     }
 
     public static function shortId(string $id): string

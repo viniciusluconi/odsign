@@ -134,4 +134,10 @@ class UploadLimitsTest extends TestCase
         $this->assertStringContainsString('dois.pdf: ', session('error'));
         $this->assertStringContainsString('quatro.pdf: ', session('error'));
     }
+
+    /** Sem o buffer, cinco pessoas baixando um documento grande numa internet lenta prendiam todos os processos do PHP. */
+    public function test_a_slow_download_does_not_hold_a_php_process(): void
+    {
+        $this->assertMatchesRegularExpression('/^\s*proxy_buffering on;/m', (string) file_get_contents(base_path('docker/waf/site.conf.template')));
+    }
 }

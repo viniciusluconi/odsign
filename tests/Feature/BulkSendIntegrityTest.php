@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\FakesSms;
 use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
@@ -29,7 +30,7 @@ use Tests\TestCase;
  */
 class BulkSendIntegrityTest extends TestCase
 {
-    use SendsEnvelopes;
+    use FakesSms, SendsEnvelopes;
 
     /** @param  list<array<string, mixed>>  $roles */
     private function template(User $sender, array $roles = [['role_name' => 'Cliente']], bool $order = false): Envelope
@@ -257,6 +258,24 @@ class BulkSendIntegrityTest extends TestCase
         $this->assertSame([[], [], [], ['O limite mensal de mensagens por WhatsApp do seu plano não comporta os convites desta linha. Use o e-mail ou envie menos linhas.'], []], $res->json('rows.*.errors'));
         $batch = $this->start($template, $csv);
         $this->assertSame([4, 4, 0], [$batch->total, $batch->sent, $batch->failed]);
+    }
+
+    /** Uma mensagem por canal no saldo, e o fiador do modelo recebe por SMS: a linha 3, que o SMS recusa, não gasta o WhatsApp da 4. */
+    public function test_a_refused_line_does_not_use_the_quota_of_the_next_ones(): void
+    {
+        $this->whatsappReady();
+        $this->smsReady(['signing_invite']);
+        $sender = User::factory()->create();
+        $sender->account->update(['plan_id' => Plan::factory()->create(['max_whatsapp_month' => 1, 'max_sms_month' => 1])->id]);
+        app(FeatureManager::class)->flush();
+        $template = $this->template($sender->fresh(), [['role_name' => 'Cliente'], ['role_name' => 'Fiador', 'name' => 'Bia', 'phone' => '11987654321', 'channel' => 'sms']]);
+        $csv = "Cliente - Nome;Cliente - E-mail;Cliente - Celular;Fiador - Nome;Fiador - E-mail\nAna;ana@teste.test;;;\nCaio;;11987654322;;\nEva;;11987654324;Fabio;fabio@teste.test\n";
+
+        $rows = $this->check($template, $csv)->assertOk()->json('rows');
+        $this->assertSame([['email', 'sms'], ['whatsapp', 'sms'], ['whatsapp', 'email']], array_map(fn ($r) => array_column($r['people'], 'channel'), $rows));
+        $this->assertSame([[], ['O limite mensal de SMS do seu plano não comporta os convites desta linha. Use o e-mail ou envie menos linhas.'], []], array_column($rows, 'errors'));
+        $batch = $this->start($template, $csv);
+        $this->assertSame([2, 2, 0], [$batch->total, $batch->sent, $batch->failed]);
     }
 
     /** @return array<string, array{\Closure(string): string}> */

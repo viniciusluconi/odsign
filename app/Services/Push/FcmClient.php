@@ -78,7 +78,7 @@ class FcmClient
     public function send(string $deviceToken, array $message): array
     {
         $c = $this->credentials() ?? throw new RuntimeException('Push do Android não configurado (integração FCM).');
-        $response = Http::timeout(max(2, (int) config('mobile.fcm.timeout', 10)))
+        $response = Http::connectTimeout(5)->timeout(max(2, (int) config('mobile.fcm.timeout', 10)))
             ->withToken($this->accessToken($c))
             ->post("https://fcm.googleapis.com/v1/projects/{$c['project_id']}/messages:send", ['message' => ['token' => $deviceToken] + $message]);
         if ($response->status() === 401) {
@@ -108,10 +108,13 @@ class FcmClient
     public function accessToken(array $c, string $scope = self::SCOPE): string
     {
         return Cache::remember($this->tokenKey($c, $scope), now()->addMinutes(self::TOKEN_MINUTES), function () use ($c, $scope) {
-            $response = Http::asForm()->timeout(10)->post(self::TOKEN_URI, [
+            $response = Http::asForm()->connectTimeout(5)->timeout(10)->post(self::TOKEN_URI, [
                 'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
                 'assertion' => self::assertion($c, time(), $scope),
             ]);
+            if ($response->serverError() || $response->status() === 429) {
+                throw new PushUnavailable('O Google não deu o token de acesso do Firebase agora (HTTP '.$response->status().').');
+            }
             $token = (string) $response->json('access_token');
             if (! $response->successful() || $token === '') {
                 throw new RuntimeException('O Google recusou a conta de serviço do Firebase ('.($response->json('error') ?? 'HTTP '.$response->status()).').');

@@ -288,7 +288,7 @@ class NotificationCatalog
                 'body' => self::waiting((array) ($v['pending'] ?? [])),
                 'url' => $envelopeUrl,
             ],
-            'envelope.completed' => ['title' => "{$doc} foi concluído", 'body' => 'Todos assinaram. O documento assinado já pode ser baixado.', 'url' => $envelopeUrl],
+            'envelope.completed' => ['title' => "{$doc} foi concluído", 'body' => empty($v['unsigned']) ? 'Todos assinaram. O documento assinado já pode ser baixado.' : 'O documento já pode ser baixado.', 'url' => $envelopeUrl],
             'envelope.declined' => [
                 'actor' => $v['actor'] ?? null,
                 'title' => ($v['actor'] ?? 'Um destinatário')." recusou {$doc}",

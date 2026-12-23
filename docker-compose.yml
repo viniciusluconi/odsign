@@ -71,8 +71,9 @@ services:
       retries: 30
 
   # Filas do app (App\Support\Queues), em dois processos: este leva a default (conclusão do envelope, e-mails, WhatsApp, SMS e
-  # push) e, sem nada nela, a slow (provas, webhooks e lotes); o queue-fast leva só a default. Assim a conclusão de um envelope
-  # grande, um selo ou o sistema de um cliente que não responde não seguram códigos e convites.
+  # push), sem nada nela a slow (provas e lotes) e, com as duas vazias, a webhooks; o queue-fast leva só a default. Assim a
+  # conclusão de um envelope grande ou um selo não seguram códigos e convites, e o sistema de um cliente que não responde não
+  # segura as provas nem os envios das outras contas.
   queue: &queue
     # init (tini como PID 1): recolhe os processos órfãos (git, qpdf); sem ele viram zumbis e esgotam o
     # limite de processos do container ("Failed to start thread: EAGAIN", signal 6).
@@ -89,7 +90,7 @@ services:
       - ./docker:/var/www/html/docker:ro
       - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
       - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
-    command: php artisan queue:work --queue=default,slow --tries=3 --sleep=2
+    command: php artisan queue:work --queue=default,slow,webhooks --tries=3 --sleep=2
     # Acima do job mais longo (CompleteEnvelope, 300 s): recriar ou reiniciar o container espera ele terminar.
     stop_grace_period: 310s
     environment:

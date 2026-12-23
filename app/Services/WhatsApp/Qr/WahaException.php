@@ -8,8 +8,8 @@ use RuntimeException;
  * Erro do WAHA (WhatsApp por QR Code). $status: o HTTP da resposta (0 = sem resposta). $restriction: 463 (o WhatsApp
  * bloqueou por um tempo o envio a contatos novos) ou 475 (o número atingiu a cota de mensagens): nos dois, insistir
  * piora a situação do número, por isso o envio para (QrConnection::pause) e o código vai pela reserva. $unconfirmed: o WAHA
- * recebeu o pedido e não respondeu; a mensagem pode ter saído e não é mandada de novo. $sessionDown: o número não está
- * conectado agora; o aviso espera na fila.
+ * recebeu o pedido e não respondeu, ou respondeu sem o ID da mensagem; ela pode ter saído e não é mandada de novo.
+ * $sessionDown: o número não está conectado agora; o aviso espera na fila.
  */
 class WahaException extends RuntimeException
 {

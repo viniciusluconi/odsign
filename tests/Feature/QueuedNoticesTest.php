@@ -6,10 +6,12 @@ use App\Jobs\HandleWhatsAppSigningReply;
 use App\Jobs\SendWhatsAppMessage;
 use App\Jobs\SendWhatsAppSigningDocument;
 use App\Models\AuditEvent;
+use App\Models\Integration;
 use App\Models\Payment;
 use App\Models\Recipient;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Services\Sms\SmsCodes;
@@ -17,6 +19,7 @@ use App\Services\Sms\SmsService;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Trail;
+use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
@@ -359,6 +362,29 @@ class QueuedNoticesTest extends TestCase
 
     // ---------------------------------------------------------------- nunca duas vezes
 
+    /**
+     * Quem envia (e-mail, SMS e WhatsApp) distingue a conexão que não abriu, que pode ser repetida, da resposta que não veio, com a
+     * mensagem talvez já entregue, pela exceção do cliente HTTP. Num servidor de verdade: uma versão nova da biblioteca que junte
+     * as duas faria o convite sair duas vezes.
+     */
+    public function test_a_lost_answer_is_not_a_connection_that_never_opened(): void
+    {
+        Http::allowStrayRequests(['http://127.0.0.1:*']);
+        $server = stream_socket_server('tcp://127.0.0.1:0');
+        $url = 'http://'.stream_socket_get_name($server, false);
+        $reason = function () use ($url) {
+            try {
+                Http::connectTimeout(1)->timeout(1)->withOptions(['proxy' => ''])->post($url, ['a' => 1]);
+            } catch (ConnectionException $e) {
+                return $e->getPrevious() instanceof ConnectException;
+            }
+            $this->fail('Ninguém responde neste endereço.');
+        };
+        $this->assertFalse($reason(), 'recebeu o pedido e não respondeu');
+        fclose($server);
+        $this->assertTrue($reason(), 'ninguém atende');
+    }
+
     /** O WhatsApp recebeu o pedido e não respondeu a tempo: a mensagem pode ter saído. */
     public function test_unanswered_whatsapp_is_not_sent_again(): void
     {
@@ -375,6 +401,65 @@ class QueuedNoticesTest extends TestCase
         $this->assertSame(1, WhatsappMessage::countingQuota($this->sender->account_id)->count());
         $this->assertSame([], $this->trail($env->recipients->first()));
         $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+    }
+
+    /** Ela conta nos limites por hora e por dia, que protegem o número: o que pode ter saído pesa como o que saiu. */
+    public function test_unconfirmed_message_counts_in_the_limits_of_the_number(): void
+    {
+        $tries = 0;
+        Http::fake(['waha:3000/api/sendText' => function () use (&$tries) {
+            $tries++;
+            throw new ConnectionException('cURL error 28: Operation timed out after 30001 milliseconds');
+        }]);
+        $this->whatsappReady();
+        $i = Integration::where('type', 'whatsapp_qr')->first();
+        $i->update(['credentials' => ['hourly_limit' => 2, 'daily_limit' => 3] + $i->credentials]);
+        app(QrConnection::class)->forget();
+        $this->sent($this->sender, array_map(fn (int $n) => $this->person("Pessoa {$n}", null, "(11) 98765-432{$n}"), range(1, 5)));
+        $this->workFor(50);
+        $this->assertSame(2, $tries, 'por hora');
+        $this->workFor(120);
+        $this->assertSame(3, $tries, 'por dia');
+        $this->assertSame([3, 2], [WhatsappMessage::where('status', 'uncertain')->count(), WhatsappMessage::where('status', 'queued')->count()]);
+    }
+
+    /** Resposta sem o ID da mensagem (vazia, a página de um intermediário): também pode ter saído, e quem enviou fica sabendo. */
+    public function test_answer_without_the_message_id_is_not_a_confirmed_send(): void
+    {
+        [$tries, $answer] = [0, ''];
+        Http::fake(['waha:3000/api/sendText' => function () use (&$tries, &$answer) {
+            $tries++;
+
+            return Http::response($answer, 201);
+        }]);
+        $this->whatsappReady();
+        foreach (['', '<html>Em manutenção</html>', '[]', '{"id":null,"ack":0}', '{"id":{"fromMe":true}}'] as $i => $answer) {
+            $env = $this->sent($this->sender, [$this->person('Carlos Souza', null, '(11) 98765-4321')]);
+            $this->workFor(40);
+            $m = WhatsappMessage::where('envelope_id', $env->id)->sole();
+            $this->assertSame([$i + 1, 'uncertain', null, []], [$tries, $m->status, $m->wamid, $this->trail($env->recipients->first())], $answer);
+            $this->artisan('notifications:sweep')->run();
+            $bell = UserNotification::where('user_id', $this->sender->id)->where('type', 'envelope.delivery_failed')->where('subject_id', $env->id)->sole();
+            $this->assertSame('unconfirmed', $bell->data['problem']);
+        }
+        $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+    }
+
+    /** O mesmo na consulta do número: sem resposta que se entenda, nada saiu ainda, e o número não leva a culpa. */
+    public function test_unreadable_answer_about_the_number_is_asked_again(): void
+    {
+        $page = true;
+        Http::fake(['waha:3000/api/contacts/check-exists*' => function () use (&$page) {
+            return $page ? Http::response('<html>Em manutenção</html>') : null;
+        }]);
+        $this->whatsappReady();
+        $this->sent($this->sender, [$this->person('Carlos Souza', null, '(11) 98765-4321')]);
+        $this->work();
+        $this->assertSame(['queued', null], [WhatsappMessage::first()->status, WhatsappMessage::first()->error_code]);
+        $page = false;
+        $this->workFor(5);
+        $this->assertSame('accepted', WhatsappMessage::first()->status);
+        $this->assertCount(1, $this->whatsappTexts());
     }
 
     /** Aviso posto na fila antes desta versão, sem o tipo do aviso nem cifra: sai e entra na trilha do mesmo jeito. */

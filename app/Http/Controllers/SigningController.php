@@ -10,6 +10,7 @@ use App\Models\RecipientAttachment;
 use App\Models\UserSignature;
 use App\Services\AuditLogger;
 use App\Services\Identity\IdDocumentService;
+use App\Services\Pdf\PdfService;
 use App\Services\Proofs\ProofPackage;
 use App\Services\SignerAttachments;
 use App\Services\SigningService;
@@ -103,6 +104,7 @@ class SigningController extends Controller
                 'status' => $e->status,
                 'void_reason' => $e->status === 'voided' ? $e->void_reason : null,
                 'has_final' => (bool) $e->final_document_path,
+                'has_signers' => $e->hasSigners(),
                 // Documento assinado exibido na própria página depois da conclusão.
                 'final_url' => $state === 'completed' && $e->final_document_path && ! $locked ? route('signing.final', $token) : null,
                 'proofs' => $e->final_document_path ? ['package' => $e->hasIssuedProofs(), 'timestamp_issued' => (bool) $e->proof('timestamp')?->isIssued()] : null,
@@ -113,6 +115,7 @@ class SigningController extends Controller
                 'name' => $r->name,
                 'email' => $r->email,
                 'type' => $r->type,
+                'shared' => $e->sharesContact($r),
                 'initials' => mb_strtoupper(collect(preg_split('/\s+/', trim((string) $r->name)))->filter()->map(fn ($p) => mb_substr($p, 0, 1))->take(3)->implode('')),
                 'has_signature' => (bool) $r->signature_path,
                 'signature_type' => $r->signature_type,
@@ -255,13 +258,13 @@ class SigningController extends Controller
         return back();
     }
 
-    public function document(string $token, Document $document, DocumentStorage $storage)
+    public function document(string $token, Document $document, DocumentStorage $storage, PdfService $pdf)
     {
         $r = $this->signing->resolve($token);
         abort_unless($document->envelope_id === $r->envelope_id, 404);
         abort_unless($this->signing->showsDocument($r), 403);
 
-        return response($storage->get($document->pdf_path), 200, ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store']);
+        return response($pdf->delivered($storage->get($document->pdf_path)), 200, ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store']);
     }
 
     public function field(Request $request, string $token, Field $field)

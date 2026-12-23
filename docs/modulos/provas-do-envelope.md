@@ -96,6 +96,8 @@ número. Quem fixa o arquivo é o envio (`ProofPackage::keepOriginal`):
 Por que não o arquivo do computador de quem enviou: ele pode ser um Word ou uma foto, ou trazer comentários, camadas desligadas e
 propriedades que quem assina não viu. O original que vale como prova é o PDF mostrado a quem assinou; o arquivo como veio fica
 guardado (`documents.original_path`), sem download, e o `LEIA-ME.txt` do pacote diz que ele tem outro SHA-256.
+Os documentos guardados antes de 22/12/2026 ainda têm essas partes no arquivo: elas saem na hora de entregar, na página de quem
+assina e no envelope novo feito de um modelo assim (`PdfService::delivered`, 23/12/2026).
 
 Antes, o número era o de uma junção feita na hora do envio e jogada fora, que não correspondia a arquivo nenhum. O envelope que
 estava em curso recebe o número certo na conclusão. **O já concluído fica como está**: o número impresso nele não muda, e o

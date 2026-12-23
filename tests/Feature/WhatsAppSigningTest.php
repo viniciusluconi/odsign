@@ -846,14 +846,19 @@ class WhatsAppSigningTest extends TestCase
         }
     }
 
-    /** A Meta recebeu o pedido e não respondeu a tempo: nada é mandado de novo, e a situação que chega confirma o envio. */
+    /**
+     * A Meta recebeu o pedido e não respondeu a tempo, ou a resposta veio sem o ID da mensagem (vazia, a página de um
+     * intermediário): nada é mandado de novo, e a situação que chega confirma o envio.
+     */
     public function test_unanswered_send_is_not_repeated_and_the_status_of_meta_confirms_it(): void
     {
         $this->ready();
         $tries = [];
-        $this->fakeMeta(['graph.facebook.com/v27.0/222/messages*' => function (HttpRequest $r) use (&$tries) {
+        $answer = null;
+        $this->fakeMeta(['graph.facebook.com/v27.0/222/messages*' => function (HttpRequest $r) use (&$tries, &$answer) {
             $tries[] = $r['biz_opaque_callback_data'];
-            throw new ConnectionException('cURL error 28: Operation timed out after 20001 milliseconds');
+
+            return $answer === null ? throw new ConnectionException('cURL error 28: Operation timed out after 20001 milliseconds') : Http::response($answer);
         }]);
         $status = fn (string $mark, string $wamid) => $this->signedPost(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => 'messages', 'value' => ['statuses' => [
             ['id' => $wamid, 'status' => 'delivered', 'timestamp' => (string) now()->timestamp, 'biz_opaque_callback_data' => $mark],
@@ -861,18 +866,20 @@ class WhatsAppSigningTest extends TestCase
         $trail = fn (Envelope $e) => AuditEvent::where('envelope_id', $e->id)->whereNotNull('recipient_id')->orderBy('id')->pluck('action')->all();
 
         // O pedido com o PDF (o convite com o link seria o segundo) e o convite comum.
-        foreach (['signing_whatsapp' => [['whatsapp_sign'], 'whatsapp_signing_sent'], 'signing_invite' => [['link'], 'whatsapp_sent']] as $action => [$auth, $event]) {
-            $env = $this->draft($this->sender(), ['auth_methods' => $auth]);
-            $tries = [];
-            $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
-            $m = WhatsappMessage::where('envelope_id', $env->id)->sole();
-            $this->assertSame([$action, 'uncertain', ["odsign:{$m->id}"], []], [$m->action, $m->status, $tries, $trail($env)]);
+        foreach ([null, '', '<html>Em manutenção</html>', '{"messages":[{"message_status":"accepted"}]}'] as $i => $answer) {
+            foreach (['signing_whatsapp' => [['whatsapp_sign'], 'whatsapp_signing_sent'], 'signing_invite' => [['link'], 'whatsapp_sent']] as $action => [$auth, $event]) {
+                $env = $this->draft($this->sender(), ['auth_methods' => $auth]);
+                $tries = [];
+                $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+                $m = WhatsappMessage::where('envelope_id', $env->id)->sole();
+                $this->assertSame([$action, 'uncertain', ["odsign:{$m->id}"], []], [$m->action, $m->status, $tries, $trail($env)], (string) $answer);
 
-            $status($tries[0], "wamid.{$action}");
-            $this->assertSame(['delivered', "wamid.{$action}"], [$m->refresh()->status, $m->wamid]);
-            $this->assertSame(['sent', $event], $trail($env));
-            $status($tries[0], "wamid.{$action}");
-            $this->assertCount(2, $trail($env));
+                $status($tries[0], "wamid.{$action}{$i}");
+                $this->assertSame(['delivered', "wamid.{$action}{$i}"], [$m->refresh()->status, $m->wamid]);
+                $this->assertSame(['sent', $event], $trail($env));
+                $status($tries[0], "wamid.{$action}{$i}");
+                $this->assertCount(2, $trail($env));
+            }
         }
     }
 

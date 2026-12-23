@@ -2,6 +2,7 @@
 
 namespace App\Services\Sms;
 
+use App\Services\CompletionService;
 use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppActions;
 
@@ -123,7 +124,7 @@ final class SmsActions
             'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'link'],
             'quota' => true,
             'required' => ['link'],
-            'default' => '{{app}}: o documento "{{documento}}" foi assinado por todos. Baixe a via assinada: {{link}}',
+            'default' => '{{app}}: o documento "{{documento}}" foi concluído. Baixe em até '.CompletionService::LINK_DAYS.' dias: {{link}}',
         ],
         'billing_reminder' => [
             'group' => 'billing',

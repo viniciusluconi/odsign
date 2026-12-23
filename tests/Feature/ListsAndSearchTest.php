@@ -146,7 +146,8 @@ class ListsAndSearchTest extends TestCase
     {
         $user = User::factory()->create();
         $joao = $this->draft($user, ['subject' => 'Contrato de Locação 100%'], ['name' => 'João D’Ávila Souza', 'email' => 'cliente@teste.test']);
-        $this->draft($user, ['subject' => 'Contrato 1000'], ['name' => 'Joana Prado', 'email' => 'joana@teste.test']);
+        $other = $this->draft($user, ['subject' => 'Contrato 1000'], ['name' => 'Joana Prado', 'email' => 'joana@teste.test']);
+        $this->draft($user, ['subject' => 'Procuração'], ['name' => 'Bia Lima', 'email' => 'bia@teste.test']);
         $search = [
             'site' => fn (string $q) => array_column($this->actingAs($user)->get('/envelopes?'.http_build_query(['q' => $q]))->assertOk()->viewData('page')['props']['envelopes']['data'], 'id'),
             'cabeçalho' => fn (string $q) => array_column($this->actingAs($user)->getJson(route('search', ['q' => $q]))->assertOk()->json('envelopes'), 'id'),
@@ -163,6 +164,8 @@ class ListsAndSearchTest extends TestCase
             // % e _ são texto, e não "qualquer coisa".
             $this->assertSame([], $find('jo_o'), $where);
             $this->assertSame([], $find('%%'), $where);
+            // Uma letra só também filtra (na busca do cabeçalho, a partir de duas).
+            $this->assertEqualsCanonicalizing($where === 'cabeçalho' ? [] : [$joao->id, $other->id], $find('0'), $where);
         }
     }
 

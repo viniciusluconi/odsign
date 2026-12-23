@@ -945,11 +945,12 @@ class OpenApiSpec
                 'description' => self::EVENT_DESCRIPTIONS[$event] ?? $event,
                 'parameters' => [
                     ['name' => 'X-Event', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string', 'const' => $event]],
+                    ['name' => 'X-Delivery', 'in' => 'header', 'required' => true, 'description' => 'Identificador da entrega, o mesmo em todas as tentativas dela: guarde os já processados para não tratar o mesmo evento duas vezes.', 'schema' => ['type' => 'string', 'example' => '48213']],
                     ['name' => 'X-Signature', 'in' => 'header', 'required' => true, 'description' => 'HMAC-SHA256 do corpo bruto com o segredo do webhook, em hexadecimal minúsculo (64 caracteres).', 'schema' => ['type' => 'string', 'pattern' => '^[0-9a-f]{64}$']],
                 ],
                 'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/WebhookEvent'], 'example' => self::exampleWebhook($event)]]],
                 'responses' => [
-                    '2XX' => ['description' => 'Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois).'],
+                    '2XX' => ['description' => 'Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos.'],
                 ],
             ]];
         }

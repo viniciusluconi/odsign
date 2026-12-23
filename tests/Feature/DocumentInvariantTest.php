@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Services\EnvelopeService;
 use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\ComparesPdfPages;
 use Tests\Support\SamplePdf;
 use Tests\TestCase;
@@ -168,19 +170,26 @@ class DocumentInvariantTest extends TestCase
         $this->assertGreaterThanOrEqual($this->inked($plain, 71, 842 - 714, 329, 14), $this->inked($this->draw($final)[0], 71, 842 - 714, 329, 14));
     }
 
-    public function test_content_of_a_hidden_layer_never_appears_in_the_signed_document(): void
+    /** Vale o que a tela mostra, com a camada escondida pela configuração do arquivo ou pelo uso dela; o da impressão não conta. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function test_content_of_a_hidden_layer_never_appears_in_the_signed_document(bool $byUsage): void
     {
         $pdf = new SamplePdf;
         $on = $pdf->add('<< /Type /OCG /Name (Visivel) >>');
         $off = $pdf->add('<< /Type /OCG /Name (Rascunho) >>');
         $screenOff = $pdf->add('<< /Type /OCG /Name (SoImpressao) /Usage << /View << /ViewState /OFF >> >> >>');
-        $pdf->catalog['OCProperties'] = "<< /OCGs [{$on} 0 R {$off} 0 R {$screenOff} 0 R] /D << /ON [{$on} 0 R {$screenOff} 0 R] /OFF [{$off} 0 R] >> >>";
+        $printOff = $pdf->add('<< /Type /OCG /Name (SoTela) /Usage << /Print << /PrintState /OFF >> /View << /ViewState /ON >> >> >>');
+        $used = $byUsage ? " {$screenOff} 0 R" : '';
+        $pdf->catalog['OCProperties'] = "<< /OCGs [{$on} 0 R {$off} 0 R {$printOff} 0 R{$used}] /D << /ON [{$on} 0 R {$printOff} 0 R{$used}] /OFF [{$off} 0 R] "
+            ."/AS [<< /Event /Print /Category [/Print] /OCGs [{$printOff} 0 R] >> << /Event /View /Category [/View] /OCGs [{$printOff} 0 R{$used}] >>] >> >>";
         $link = '<< /Type /Annot /Subtype /Link /Rect [71 40 300 56] /Border [0 0 0] /A << /S /URI /URI (https://example.com/com-camadas) >> >>';
-        $pdf->page(SamplePdf::contract(more: "/OC /L1 BDC\n".SamplePdf::text(71, 60, 'Camada ligada')."EMC\n/OC /L2 BDC\n".SamplePdf::text(71, 40, 'Clausula escondida de R$ 1.000.000,00')."EMC\n/OC /L3 BDC\n".SamplePdf::text(71, 20, 'Outra escondida')."EMC\n"),
-            annots: [$link], resources: "/Properties << /L1 {$on} 0 R /L2 {$off} 0 R /L3 {$screenOff} 0 R >>");
+        $pdf->page(SamplePdf::contract(more: "/OC /L1 BDC\n".SamplePdf::text(71, 60, 'Camada ligada')."EMC\n/OC /L2 BDC\n".SamplePdf::text(71, 40, 'Clausula escondida de R$ 1.000.000,00')."EMC\n/OC /L3 BDC\n".SamplePdf::text(71, 20, $byUsage ? 'Outra escondida' : '')."EMC\n/OC /L4 BDC\n".SamplePdf::text(300, 60, 'Fora da impressao')."EMC\n"),
+            annots: [$link], resources: "/Properties << /L1 {$on} 0 R /L2 {$off} 0 R /L3 {$screenOff} 0 R /L4 {$printOff} 0 R >>");
         [$screen, $final] = $this->finish(['camadas' => $pdf->bytes()]);
         foreach ([$screen[0], $final] as $bytes) {
             $this->assertStringContainsString('Camada ligada', $this->words($bytes));
+            $this->assertStringContainsString('Fora da impressao', $this->words($bytes));
             $this->assertStringNotContainsString('scondida', $this->words($bytes));
             $this->assertStringContainsString('https://example.com/com-camadas', $bytes);
         }
@@ -218,6 +227,23 @@ class DocumentInvariantTest extends TestCase
             $this->assertStringContainsString('https://example.com/regras', $bytes, $where);
         }
         $this->assertPagesKept($this->draw($screen[0]), $this->draw($final), 'com comentários');
+
+        // Guardado como veio, antes de 22/12/2026: nem na página de quem assina, nem no envelope novo feito de um modelo assim.
+        $env = $this->draft();
+        $this->upload($env, 'antigo', $original)->assertOk();
+        $old = $env->documents()->sole();
+        app(DocumentStorage::class)->put($old->pdf_path, $original);
+        $copy = app(EnvelopeService::class)->duplicate($env->fresh(), $env->sender)->documents()->sole();
+        $copied = app(DocumentStorage::class)->get($copy->pdf_path);
+        $this->assertSame([hash('sha256', $copied), strlen($copied)], [$copy->sha256, (int) $copy->size]);
+        $env->forceFill(['status' => 'sent', 'current_routing_order' => 1])->save();
+        $token = Recipient::create(['envelope_id' => $env->id, 'type' => 'signer', 'name' => 'Ana', 'email' => 'ana@example.com', 'channel' => 'email', 'auth_method' => 'link', 'routing_order' => 1, 'status' => 'sent'])->issueToken();
+        auth()->logout();
+        foreach (['cópia' => $copied, 'página' => (string) $this->get(route('signing.document', [$token, $old->id]))->assertOk()->getContent()] as $where => $bytes) {
+            $this->assertStringNotContainsString('Comentario interno', $bytes, $where);
+            $this->assertStringContainsString('https://example.com/regras', $bytes, $where);
+            $this->assertPagesKept($this->draw($screen[0]), $this->draw($bytes), $where);
+        }
     }
 
     public function test_file_that_cannot_be_kept_whole_is_refused_with_what_to_do(): void

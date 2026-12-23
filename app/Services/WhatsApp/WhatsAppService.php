@@ -591,7 +591,7 @@ class WhatsAppService
         }
     }
 
-    /** A Meta recebeu o pedido e não respondeu: nada é mandado de novo; a situação chega pelo webhook (statuses). */
+    /** A Meta recebeu o pedido e não confirmou o envio: nada é mandado de novo; a situação chega pelo webhook (statuses). */
     protected function unconfirmed(WhatsappMessage $message, MetaApiException $e): WhatsappMessage
     {
         $message->update(['status' => 'uncertain', 'error' => $e->getMessage()]);

@@ -77,7 +77,7 @@ As ACs intermediárias conferidas na instalação ficam em `seal_certificates.ch
 ## Selagem do comprovante
 1. Na conclusão, com a integração ativa e um certificado válido, a prova `seal` fica pendente; `SealCompletionCertificate`
    (fila, depois do carimbo) roda `SealService::sealEnvelope`.
-2. Reconfere vigência, cadeia e LCR (cache de até 60 min, nunca depois da hora em que a LCR vence; a vencida é baixada de novo),
+2. Reconfere vigência, cadeia e LCR (cache de até 60 min, nunca depois da hora em que a LCR vence; a vencida é baixada de novo; com a AC fora do ar, vale a última baixada, até o vencimento dela, e uma resposta que não é LCR não a substitui),
    gera o comprovante (`PdfService::certificate`: o layout da
    trilha de assinaturas, `resources/views/pdf/certificate.blade.php` no modo `certificate`, com ID do envelope, SHA-256
    do contrato final, assinaturas, método de cada participante, log, anexos e as provas de integridade com o estado real

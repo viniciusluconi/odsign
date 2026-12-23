@@ -161,11 +161,15 @@ const links = computed(() =>
 
         <UiCard title="Como funciona" class="self-start">
             <div class="space-y-4 text-sm">
-                <p class="text-on-surface-variant">A cada evento escolhido, o {{ appName }} faz um <code>POST</code> com o JSON do evento para a URL do webhook, com dois cabeçalhos:</p>
+                <p class="text-on-surface-variant">A cada evento escolhido, o {{ appName }} faz um <code>POST</code> com o JSON do evento para a URL do webhook, com três cabeçalhos:</p>
                 <dl class="space-y-2">
                     <div>
                         <dt><code>X-Event</code></dt>
                         <dd class="text-on-surface-variant">o nome do evento, como <code>envelope.completed</code>;</dd>
+                    </div>
+                    <div>
+                        <dt><code>X-Delivery</code></dt>
+                        <dd class="text-on-surface-variant">o identificador da entrega, o mesmo em todas as tentativas, para o seu sistema não processar o evento duas vezes;</dd>
                     </div>
                     <div>
                         <dt><code>X-Signature</code></dt>

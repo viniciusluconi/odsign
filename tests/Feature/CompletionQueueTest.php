@@ -104,7 +104,7 @@ class CompletionQueueTest extends TestCase
         $this->travel(5)->minutes();
         $this->work();
 
-        foreach (['p1@teste.test', 'p2@teste.test', 'p3@teste.test'] as $email) {
+        foreach (['p1@teste.test', 'p2@teste.test', 'p3@teste.test', 'remetente@teste.test'] as $email) {
             $this->assertCount(1, $this->completedMails($email), $email);
         }
         $this->assertSame(0, DB::table('jobs')->count());
@@ -180,8 +180,10 @@ class CompletionQueueTest extends TestCase
         preg_match('/^  queue: &queue\n(?:(?!^  \S).*\n)*?    stop_grace_period: (\d+)s$/m', $compose, $grace);
         $this->assertGreaterThan($longest, (int) ($grace[1] ?? 0), 'parar o contêiner espera o trabalho em andamento');
         preg_match_all('/queue:work --queue=(\S+)/', $compose, $workers);
-        // Um dos processos nunca pega trabalho demorado: códigos e convites não esperam por ele.
-        $this->assertContains('default,'.Queues::SLOW, $workers[1]);
+        // Um dos processos nunca pega trabalho demorado: códigos e convites não esperam por ele. O outro atende todas as filas, na
+        // ordem em que App\Support\Queues as traz: os webhooks são os últimos.
+        $this->assertContains(implode(',', ['default', ...array_values((new ReflectionClass(Queues::class))->getConstants())]), $workers[1]);
+        $this->assertContains('default,slow,webhooks', $workers[1]);
         $this->assertContains('default', $workers[1]);
     }
 }
