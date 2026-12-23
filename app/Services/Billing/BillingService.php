@@ -1051,6 +1051,29 @@ class BillingService
         Cache::lock('asaas-webhook:'.$data['id'], 30)->block(15, fn () => $this->applyPaymentEvent($event, $data));
     }
 
+    /** Trava (24 h) do registro de avisos recusados. */
+    protected const REFUSED = 'asaas-webhook-refused';
+
+    /**
+     * O Asaas avisou e foi recusado pelo token. Se a cobrança é daqui, os pagamentos pararam de entrar (o token foi trocado só
+     * num dos lados, ou a integração está desligada): uma linha no log e um aviso à equipe, no máximo uma vez por dia. O que
+     * não é de nenhuma conta, como o pedido de um estranho, não deixa nada.
+     */
+    public function webhookRefused(array $payload): void
+    {
+        $data = is_array($payload['payment'] ?? null) ? $payload['payment'] : [];
+        if (self::text($data, 'id') === '' || Cache::has(self::REFUSED)) {
+            return;
+        }
+        $account = $this->accountOf($data);
+        if ($account === null || ! Cache::add(self::REFUSED, 1, now()->addDay())) {
+            return;
+        }
+        $off = ! config('services.asaas.webhook_token');
+        Log::warning('Webhook do Asaas recusado: '.($off ? 'não há token configurado aqui' : 'o token não é o configurado aqui').'. Os pagamentos não estão entrando.', ['account' => $account]);
+        app(PlatformAlerts::class)->asaas('webhook', now()->toDateString(), ['off' => $off]);
+    }
+
     protected function applyPaymentEvent(string $event, array $data): void
     {
         $target = self::EVENT_STATUS[$event] ?? self::REMOTE_STATUS[self::text($data, 'status')] ?? null;

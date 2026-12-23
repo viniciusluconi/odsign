@@ -112,7 +112,7 @@ class NotificationCatalog
         'platform.account_suspended' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'danger',
             'label' => 'Conta suspensa por inadimplência', 'description' => 'A suspensão automática por cobrança vencida.'],
         'platform.asaas' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'danger',
-            'label' => 'Cobrança pelo Asaas com problema', 'description' => 'Contas em atraso que o Asaas não confirma se pagaram: elas não são suspensas até ele responder.'],
+            'label' => 'Cobrança pelo Asaas com problema', 'description' => 'Avisos de pagamento do Asaas recusados ou contas em atraso que ele não confirma.'],
         'platform.contact' => ['category' => 'platform', 'audience' => 'team', 'icon' => 'Mail', 'tone' => 'accent',
             'label' => 'Mensagem pelo Fale conosco', 'description' => 'Cada mensagem enviada pelo formulário do site.'],
         'platform.account_deletion' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Trash2', 'tone' => 'danger',
@@ -600,6 +600,9 @@ class NotificationCatalog
         $account = $many ? null : ($v['account'] ?? null);
         $status = $v['status'] ?? null;
         [$title, $body] = match ($v['problem'] ?? null) {
+            'webhook' => ['O Asaas não consegue avisar os pagamentos', 'Um aviso de pagamento foi recusado: '.(! empty($v['off'])
+                ? 'a integração está desligada ou sem o token do webhook, e nenhum pagamento entra. Depois de ligar, reative a fila de webhooks no painel do Asaas se ela tiver parado.'
+                : 'o token do webhook daqui é diferente do que está no Asaas. Deixe os dois iguais e, no painel do Asaas, reative a fila de webhooks se ela tiver parado.')],
             'unconfirmed' => [
                 $many ? (int) $v['total'].' contas em atraso sem confirmação do Asaas' : ($account ?? 'Uma conta').' está em atraso, e o Asaas não confirma',
                 'Desde '.(Dates::date((string) ($v['since'] ?? '')) ?? '—').' não dá para saber se '.($many ? 'elas pagaram, e nada muda nelas' : 'a conta pagou, e nada muda nela').' até ele responder. '.match (true) {

@@ -6,13 +6,16 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Notifications\NotificationCatalog;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Testing\TestResponse;
 use Tests\Concerns\BillsWithAsaas;
 use Tests\Support\FakeAsaas;
 use Tests\TestCase;
 
 /**
  * O aviso do pagamento pode não chegar: a conta só é suspensa por atraso pelo que o Asaas confirma que segue em aberto, e a
- * equipe fica sabendo quando ele não responde.
+ * equipe fica sabendo quando ele não responde ou quando os avisos dele são recusados.
  */
 class OverdueConfirmationTest extends TestCase
 {
@@ -284,5 +287,74 @@ class OverdueConfirmationTest extends TestCase
 
         $this->assertSame(['active', 'suspended'], [$there->account->fresh()->status, $here->account->fresh()->status]);
         $this->assertSame([['Padaria Aurora está em atraso, e o Asaas não confirma', 'Desde 30/01/2027 não dá para saber se a conta pagou, e nada muda nela até ele responder. A integração está desligada: ligue em Integrações › Asaas.']], $this->warnings());
+    }
+
+    // ---------------------------------------------------------------- avisos do Asaas recusados
+
+    /** @param  array<string, mixed>  $payload */
+    protected function refused(array $payload, ?string $token): TestResponse
+    {
+        return $this->postJson(route('webhooks.asaas'), $payload, $token === null ? [] : ['asaas-access-token' => $token])->assertUnauthorized();
+    }
+
+    /** As linhas do log a partir daqui. @return \ArrayObject<int, string> */
+    protected function logged(): \ArrayObject
+    {
+        $lines = new \ArrayObject;
+        Event::listen(MessageLogged::class, fn (MessageLogged $m) => $lines[] = $m->level.' '.$m->message.' '.json_encode($m->context));
+
+        return $lines;
+    }
+
+    public function test_the_team_is_told_once_a_day_when_the_asaas_is_refused(): void
+    {
+        $admin = $this->customer(account: ['name' => 'Padaria Aurora']);
+        $sub = $this->contract($admin, 'Team');
+        $log = $this->logged();
+        // O token foi trocado só aqui: o Asaas segue mandando o antigo.
+        config(['services.asaas.webhook_token' => 'token-novo-daqui']);
+        $payment = $this->asaas->payments[$this->firstCharge($sub->id)];
+        foreach (range(1, 20) as $i) {
+            $this->refused(['event' => 'PAYMENT_RECEIVED', 'payment' => $payment], 'tok-123');
+        }
+
+        $this->assertSame([['O Asaas não consegue avisar os pagamentos', 'Um aviso de pagamento foi recusado: o token do webhook daqui é diferente do que está no Asaas. Deixe os dois iguais e, no painel do Asaas, reative a fila de webhooks se ela tiver parado.']], $this->warnings());
+        $this->assertCount(1, $log);
+        $this->assertStringStartsWith('warning Webhook do Asaas recusado', $log[0]);
+        $this->assertStringNotContainsString('tok-123', $log[0]);
+        $this->assertStringNotContainsString('token-novo-daqui', $log[0]);
+
+        $this->travel(25)->hours();
+        $this->refused(['event' => 'PAYMENT_RECEIVED', 'payment' => $payment], 'tok-123');
+        $this->assertSame([2, 2], [count($this->warnings()), count($log)], 'no dia seguinte, de novo');
+    }
+
+    public function test_the_charge_is_recognized_by_the_subscription_or_the_customer(): void
+    {
+        $admin = $this->customer();
+        $sub = $this->contract($admin, 'Team');
+        config(['services.asaas.webhook_token' => null]);
+        // A mensalidade nova, que ainda não existe aqui: pela assinatura e, sem ela, pelo cliente.
+        foreach (['subscription' => $sub->asaas_subscription_id, 'customer' => $admin->account->fresh()->asaas_customer_id] as $key => $id) {
+            $before = count($this->warnings());
+            $this->refused(['event' => 'PAYMENT_CREATED', 'payment' => ['id' => 'pay_nova_'.$key, $key => $id]], 'tok-123');
+            $this->assertCount($before + 1, $this->warnings(), $key);
+            $this->travel(2)->days();
+        }
+        $this->assertSame('Um aviso de pagamento foi recusado: a integração está desligada ou sem o token do webhook, e nenhum pagamento entra. Depois de ligar, reative a fila de webhooks no painel do Asaas se ela tiver parado.', $this->warnings()[0][1]);
+    }
+
+    public function test_a_stranger_leaves_no_notice_and_no_log(): void
+    {
+        $this->contract($this->customer(), 'Team');
+        $log = $this->logged();
+        foreach ([null, '', 'qualquer', 'tok-1234'] as $token) {
+            foreach ([[], ['event' => 'PAYMENT_RECEIVED'], ['event' => 'PAYMENT_RECEIVED', 'payment' => 'texto'], ['payment' => ['id' => ['x'], 'customer' => 1]], ['payment' => ['customer' => 'cus_x']],
+                ['event' => 'PAYMENT_RECEIVED', 'payment' => ['id' => 'pay_inventado', 'customer' => 'cus_inventado', 'subscription' => 'sub_inventado', 'value' => 10]]] as $payload) {
+                $this->refused($payload, $token);
+            }
+        }
+
+        $this->assertSame([[], 0], [$this->warnings(), count($log)]);
     }
 }

@@ -11,7 +11,10 @@ class AsaasWebhookController extends Controller
     public function __invoke(Request $request, BillingService $billing)
     {
         $expected = (string) config('services.asaas.webhook_token');
-        abort_if($expected === '' || ! hash_equals($expected, (string) $request->header('asaas-access-token')), 401);
+        if ($expected === '' || ! hash_equals($expected, (string) $request->header('asaas-access-token'))) {
+            $billing->webhookRefused($request->all());
+            abort(401);
+        }
         Tenant::clear();
         $billing->handleWebhook($request->all());
 
