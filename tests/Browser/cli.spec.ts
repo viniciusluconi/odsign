@@ -36,7 +36,8 @@ const screen = (page: Page): Locator => page.locator('.ods-cli .xterm-rows').fir
 async function enter(page: Page): Promise<void> {
     await password(page).fill(PASSWORD);
     await page.keyboard.press('Enter');
-    await expect(screen(page)).toContainText('#');
+    // O sinal do terminal pronto: # como root, $ como o usuário comum do GitHub Actions.
+    await expect(screen(page)).toContainText(/[#$]/);
 }
 async function run(page: Page, line: string): Promise<void> {
     await page.keyboard.type(line);

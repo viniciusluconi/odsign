@@ -679,7 +679,10 @@ class DocumentInvariantTest extends TestCase
         $scan = $pdf->stream((string) ob_get_clean(), '/Type /XObject /Subtype /Image /Width 1240 /Height 1754 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode');
         $draw = "q {$w} 0 0 {$h} 0 0 cm /I Do Q";
 
-        return $pdf->page($draw, $w, $h, resources: "/XObject << /I {$scan} 0 R >>")->page($draw, $w, $h, resources: "/XObject << /I {$scan} 0 R >>")->bytes();
+        // Declara transparência, como a página final com o carimbo: sem ela, o Ghostscript 10.06 reduz a mesma imagem por outro caminho.
+        $resources = "/XObject << /I {$scan} 0 R >> /ExtGState << /T << /ca .5 >> >>";
+
+        return $pdf->page($draw, $w, $h, resources: $resources)->page($draw, $w, $h, resources: $resources)->bytes();
     }
 
     /** @return array<string, array{0: float, 1: float, 2: float, 3: int}> */
