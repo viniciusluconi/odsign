@@ -37,7 +37,10 @@ class AiFillModel(private val prepare: PrepareModel) {
 
     /** Entrou um documento e a pergunta ainda não teve resposta; a que chega com a IA lendo espera ela terminar. */
     private var asking by mutableStateOf(false)
-    private var applying by mutableStateOf(false)
+
+    /** As pessoas estão entrando na lista, uma a uma: Enviar espera a última. */
+    var applying by mutableStateOf(false)
+        private set
     private var job: Job? = null
 
     fun documentAdded() {

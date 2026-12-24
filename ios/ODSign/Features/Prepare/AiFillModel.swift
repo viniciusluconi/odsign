@@ -20,7 +20,8 @@ final class AiFillModel {
     private(set) var step = 0
     /// Entrou um documento e a pergunta ainda não teve resposta; a que chega com a IA lendo espera ela terminar.
     private var asking = false
-    private var applying = false
+    /// As pessoas estão entrando na lista, uma a uma: Enviar espera a última.
+    private(set) var applying = false
     @ObservationIgnored private var task: Task<Void, Never>?
     /// O envelope em montagem, que é o dono deste modelo.
     @ObservationIgnored weak var prepare: NewEnvelopeModel?

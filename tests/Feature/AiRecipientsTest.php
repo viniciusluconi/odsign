@@ -397,6 +397,15 @@ class AiRecipientsTest extends TestCase
         $this->travel(2)->hours();
         $this->artisan('system:prune');
         $this->assertSame([], $disk->allFiles('envelopes'));
+        // O agendador ou o armazenamento parado por dias não deixa documento para trás: uma vez por dia, a limpeza vê todas as contas.
+        $app->postJson('/api/app/ai-readings', ['files' => [$this->fixturePdf()]])->assertCreated();
+        $this->travel(4)->days();
+        $this->travelTo(now()->setTime(5, 20));
+        $this->artisan('system:prune');
+        $this->assertCount(1, $disk->allFiles('envelopes'));
+        $this->travelTo(now()->setTime(6, 20));
+        $this->artisan('system:prune');
+        $this->assertSame([], $disk->allFiles('envelopes'));
     }
 
     public function test_apps_send_the_role_of_who_signs(): void

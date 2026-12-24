@@ -51,6 +51,22 @@ final class AiFillModelTests: XCTestCase {
         XCTAssertFalse(model.ai.isAsking(app))
     }
 
+    /// As pessoas entram uma a uma: enviar no meio mandaria o envelope sem parte de quem assina.
+    func testSendingWaitsForEveryoneToBeOnTheList() async throws {
+        let server = TestServer(ai: true)
+        let people = (0..<6).map { #"{"name":"Pessoa \#($0)","email":"p\#($0)@x.test","roles":[],"reason":"Parte","check":[]}"# }.joined(separator: ",")
+        server.answer("GET ai-readings/1", 200, #"{"data":{"id":1,"status":"done","recipients":[\#(people)],"omitted":0,"mentioned":[]}}"#)
+        let (app, model) = try await preparing(server, "Contrato.pdf")
+        model.ai.accept(app)
+        await wait("a primeira pessoa") { !model.draft.recipients.isEmpty }
+        XCTAssertTrue(model.ai.applying)
+        await model.send(app)
+        XCTAssertFalse(server.calls.contains("POST envelopes"))
+        await wait("todas") { model.draft.recipients.count == 6 && !model.ai.applying }
+        await model.send(app)
+        XCTAssertTrue(server.calls.contains("POST envelopes"))
+    }
+
     func testCancellingLeavesTheManualWayAndTheQuestionOfTheNextDocument() async throws {
         let server = TestServer(ai: true)
         server.answer("GET ai-readings/1", 200, #"{"data":{"id":1,"status":"reading","document_type":null,"recipients":[],"omitted":0,"mentioned":[],"error":null}}"#)

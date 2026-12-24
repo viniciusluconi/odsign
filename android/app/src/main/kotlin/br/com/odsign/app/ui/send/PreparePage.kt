@@ -316,7 +316,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                                 if (model.created == null) scroll.animateScrollTo(0)
                             }
                         },
-                        icon = "SendFilled", enabled = !model.sending, loading = model.sending, compact = compact, testTag = "send-envelope",
+                        icon = "SendFilled", enabled = !model.sending && !model.ai.applying, loading = model.sending, compact = compact, testTag = "send-envelope",
                     )
                 }
             }

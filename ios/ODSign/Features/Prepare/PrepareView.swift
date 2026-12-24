@@ -98,7 +98,7 @@ final class NewEnvelopeModel {
     func send(_ app: AppModel) async {
         attempted = true
         error = nil
-        guard !sending, !readingPhotos, draft.problems(capabilities: app.me?.capabilities).isEmpty else { return }
+        guard !sending, !readingPhotos, !ai.applying, draft.problems(capabilities: app.me?.capabilities).isEmpty else { return }
         // Enviar com a IA lendo: vale a lista que a pessoa montou.
         ai.cancel()
         sending = true
@@ -315,7 +315,7 @@ struct PrepareView: View {
                 ButtonLabel("Enviar para assinatura", symbol: "paperplane.fill", loading: model.sending || model.readingPhotos)
             }
             .pill(.filled)
-            .disabled(model.sending || model.readingPhotos)
+            .disabled(model.sending || model.readingPhotos || model.ai.applying)
             .accessibilityIdentifier("send-envelope")
         }
         .padding(.horizontal, Theme.pageMargin)

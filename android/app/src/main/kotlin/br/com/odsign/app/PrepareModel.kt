@@ -111,7 +111,7 @@ class PrepareModel(whatsapp: Boolean = false) {
     suspend fun send(app: AppModel) {
         attempted = true
         error = null
-        if (sending || draft.problems(app.me?.capabilities).isNotEmpty()) return
+        if (sending || ai.applying || draft.problems(app.me?.capabilities).isNotEmpty()) return
         // Enviar com a IA lendo: vale a lista que a pessoa montou.
         ai.cancel()
         sending = true

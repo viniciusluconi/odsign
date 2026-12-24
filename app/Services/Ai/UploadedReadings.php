@@ -30,6 +30,9 @@ class UploadedReadings
     /** Dentro da pasta da conta: excluir a conta apaga também o que estiver aqui. */
     protected const FOLDER = 'leituras-ia';
 
+    /** Hora do dia (UTC) em que a limpeza vê todas as contas: 3h de Brasília. */
+    protected const SWEEP_HOUR = 6;
+
     public function __construct(protected AiReadings $ai, protected EnvelopeService $envelopes, protected DocumentStorage $storage) {}
 
     /**
@@ -120,11 +123,15 @@ class UploadedReadings
         }
     }
 
-    /** O que uma fila parada deixou para trás (system:prune). Devolve quantos arquivos saíram. */
+    /**
+     * O que uma fila parada deixou para trás (system:prune, de hora em hora): as contas com leituras recentes e, uma vez por dia, todas,
+     * porque o agendador ou o armazenamento também podem ter ficado dias parados. Devolve quantos arquivos saíram.
+     */
     public function prune(): int
     {
         $erased = 0;
-        $old = AiReading::whereNull('envelope_id')->whereBetween('created_at', [now()->subDays(2), now()->subHour()]);
+        $old = AiReading::whereNull('envelope_id')->where('created_at', '<=', now()->subHour())
+            ->when(now()->hour !== self::SWEEP_HOUR, fn ($q) => $q->where('created_at', '>=', now()->subDays(2)));
         foreach ($old->distinct()->pluck('account_id') as $account) {
             $folder = "envelopes/{$account}/".self::FOLDER;
             foreach (rescue(fn () => $this->storage->disk()->files($folder), [], false) as $path) {

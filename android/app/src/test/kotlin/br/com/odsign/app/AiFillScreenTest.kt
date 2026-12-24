@@ -1,5 +1,6 @@
 package br.com.odsign.app
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -9,6 +10,8 @@ import br.com.odsign.app.AiFillModel.Status
 import br.com.odsign.core.api.NetworkException
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.mock.SampleData
+import br.com.odsign.core.models.AiReading
+import br.com.odsign.core.models.AiSuggestion
 import br.com.odsign.core.models.DataEnvelope
 import br.com.odsign.core.models.JsonCoding
 import br.com.odsign.core.models.Me
@@ -190,6 +193,32 @@ class AiFillScreenTest : ScreenTest() {
         tap("ai-accept")
         reads { model.draft.recipients.size == 3 && model.ai.status == Status.DONE }
         assertTrue(model.draft.recipients.all { it.channel == Channel.WHATSAPP && it.email.isEmpty() })
+    }
+
+    /** As pessoas entram uma a uma: enviar no meio mandaria o envelope sem parte de quem assina. */
+    @Test
+    fun sendingWaitsForEveryoneToBeOnTheList() {
+        val reading = SampleData.aiReading.copy(recipients = List(6) { AiSuggestion(name = "Pessoa $it", email = "p$it@x.test") })
+        val ai = AiServer()
+        val sample = ai.server.answer
+        ai.server.answer = { request, route ->
+            if (request.method == "GET" && route == "ai-readings/1") TestServer.json(JsonCoding.json.encodeToString(DataEnvelope.serializer(AiReading.serializer()), DataEnvelope(reading))) else sample(request, route)
+        }
+        val app = ai.open("Contrato.pdf")
+        tap("ai-accept")
+        val model = app.newEnvelope!!.model
+        waitUntil(30_000) {
+            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+            model.draft.recipients.isNotEmpty()
+        }
+        assertTrue(model.draft.recipients.size < 6)
+        compose.onNodeWithTag("send-envelope").assertIsNotEnabled()
+        compose.runOnIdle { app.launch { model.send(app) } }
+        assertTrue(ai.server.calls("POST envelopes").isEmpty())
+        reads { model.draft.recipients.size == 6 && !model.ai.applying }
+        tap("send-envelope")
+        waitFor("Envelope enviado")
+        assertTrue(ai.server.body("POST envelopes").contains("recipients[5][name]"))
     }
 
     @Test
