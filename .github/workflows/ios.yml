@@ -82,10 +82,11 @@ jobs:
           UDID="$(ios/scripts/ci/simulator.sh 'iPhone 17 Pro')"
           # No TestFlight, só os testes de unidade: os de interface e as capturas ficam na lane testes e nas tags (na
           # máquina Intel, os de interface estouram o tempo).
+          # Assinado só para esta máquina (-), sem certificado: ao app sem assinatura nenhuma, o simulador nega o Keychain.
           ONLY=""
           if [ "${{ inputs.lane }}" = "testflight" ]; then ONLY="-only-testing:ODSignTests"; fi
           if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" $ONLY \
-              -resultBundlePath build/iphone-17-pro.xcresult CODE_SIGNING_ALLOWED=NO > build/iphone-17-pro.log 2>&1; then
+              -resultBundlePath build/iphone-17-pro.xcresult CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > build/iphone-17-pro.log 2>&1; then
             grep -E 'error:|failed|Failing tests' build/iphone-17-pro.log | head -80
             tail -60 build/iphone-17-pro.log
             exit 1
@@ -97,7 +98,7 @@ jobs:
           UDID="$(ios/scripts/ci/simulator.sh 'iPhone 17 Pro Max')"
           if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" \
               -only-testing:ODSignUITests/ODSignUITests/testMainScreensWithSampleData \
-              -resultBundlePath build/iphone-17-pro-max.xcresult CODE_SIGNING_ALLOWED=NO > build/iphone-17-pro-max.log 2>&1; then
+              -resultBundlePath build/iphone-17-pro-max.xcresult CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > build/iphone-17-pro-max.log 2>&1; then
             tail -60 build/iphone-17-pro-max.log
             exit 1
           fi

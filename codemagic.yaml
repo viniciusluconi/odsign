@@ -73,7 +73,7 @@ workflows:
           mkdir -p build
           UDID="$(ios/scripts/ci/simulator.sh 'iPhone 17 Pro')"
           if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" \
-              -resultBundlePath build/iphone-17-pro.xcresult CODE_SIGNING_ALLOWED=NO > build/iphone-17-pro.log 2>&1; then
+              -resultBundlePath build/iphone-17-pro.xcresult CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > build/iphone-17-pro.log 2>&1; then
             grep -E 'error:|failed|Failing tests' build/iphone-17-pro.log | head -80
             tail -60 build/iphone-17-pro.log
             exit 1
@@ -85,7 +85,7 @@ workflows:
           UDID="$(ios/scripts/ci/simulator.sh 'iPhone 17 Pro Max')"
           if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" \
               -only-testing:ODSignUITests/ODSignUITests/testMainScreensWithSampleData \
-              -resultBundlePath build/iphone-17-pro-max.xcresult CODE_SIGNING_ALLOWED=NO > build/iphone-17-pro-max.log 2>&1; then
+              -resultBundlePath build/iphone-17-pro-max.xcresult CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > build/iphone-17-pro-max.log 2>&1; then
             tail -60 build/iphone-17-pro-max.log
             exit 1
           fi
@@ -149,7 +149,7 @@ workflows:
           UDID="$(ios/scripts/ci/simulator.sh 'iPhone 17 Pro')"
           if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" \
               -only-testing:ODSignUITests/ODSignUITests/testMainScreensWithSampleData \
-              -resultBundlePath build/iphone-17-pro.xcresult CODE_SIGNING_ALLOWED=NO > build/iphone-17-pro.log 2>&1; then
+              -resultBundlePath build/iphone-17-pro.xcresult CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > build/iphone-17-pro.log 2>&1; then
             tail -60 build/iphone-17-pro.log
             exit 1
           fi

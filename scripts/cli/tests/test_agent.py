@@ -213,7 +213,7 @@ class AgentTest(unittest.TestCase):
         self.peer.type(1, "false; (exit 3)\n")
         self.assertTrue(self.peer.shows(1, rb'\x1b\]633;E;false\\x3b \(exit 3\);' + mark + rb'\x07\x1b\]133;C\x07.*\x1b\]133;D;3\x07'), self.peer.output[1])
         self.peer.type(1, "echo 'a\\b'\n")
-        self.assertTrue(self.peer.shows(1, rb"633;E;echo 'a\\\\b';" + mark), self.peer.output[1])
+        self.assertTrue(self.peer.shows(1, rb"633;E;echo 'a\\\\b';" + mark + rb'.*133;D;0\x07'), self.peer.output[1])
         # Enter numa linha vazia não é um comando.
         before = self.peer.output[1].count(b'133;D')
         self.peer.type(1, '\n\n')
