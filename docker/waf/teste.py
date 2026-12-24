@@ -235,6 +235,9 @@ def pedidos():
         meta = {'source': 'camera', 'auto': False, 'camera': camera, 'facing': 'environment', 'video': [1920, 1080], 'crop': [1200, 760], 'metrics': {'brightness': 131, 'glare': 0.01, 'edges': {'top': True}}, 'attempt': 1, 'device': 'mobile'}
         for lado in ('front', 'back', 'selfie'):
             yield 'foto do documento e selfie', f'{lado}, {camera}', multi(f'{a}/documento-pessoal', [('side', lado), ('document_type', 'rg'), ('meta', json.dumps(meta, ensure_ascii=False))], [('image', f'{lado}.jpg', 'image/jpeg', JPG)])
+    for n in ['(11) 98765-4321', '+55 11 98765-4321', '5511987654321', '11 98765 4321']:
+        yield 'entrar com o celular', n, js('POST', '/login/telefone', {'phone': n, 'remember': True, 'channel': 'whatsapp'})
+        yield 'entrar com o celular', f'{n}, por SMS', js('POST', '/login/telefone', {'phone': n, 'channel': 'sms', 'recaptcha': '03AFcWeA' + 'Zx9_-k' * 300})
     # Senhas: a que o gerenciador inventa tem de tudo, e a pessoa não tem como saber qual sinal foi barrado.
     for i in range(60):
         s = senha(i)
@@ -306,6 +309,8 @@ def pedidos():
     # Entradas com o Google e a Apple, aplicativo conectado e links com origem.
     yield 'Google', 'volta da autorização', get('/login/google/retorno', state='a1' * 20, code='4/0AeanS0a-_' + 'b2' * 30, scope='email profile openid https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email', authuser='0', prompt='consent')
     yield 'Google', 'volta da autorização pelo app', get('/entrar/google/callback', state='a1' * 20, code='4/0AeanS0a-_' + 'b2' * 30, scope='email profile openid', hd='exemplo.com.br')
+    yield 'Meta', 'volta da conexão do WhatsApp', get('/superadmin/whatsapp/meta/retorno', code='AQ' + 'Bx9-_' * 60, state='a1' * 20)
+    yield 'Meta', 'conexão do WhatsApp cancelada', get('/superadmin/whatsapp/meta/retorno', error='access_denied', error_code='200', error_description='Permissions error', error_reason='user_denied', state='a1' * 20)
     yield 'Apple', 'volta da autorização', form('/login/apple/retorno', {'state': 'a1' * 20, 'code': 'c4f' * 15 + '.0.mrtu.' + 'x' * 22, 'id_token': jwt(5, 60, 500, 256), 'user': json.dumps({'name': {'firstName': "Joana", 'lastName': "D'Ávila"}, 'email': 'joana@exemplo.com.br'}, ensure_ascii=False)}, Origin='https://appleid.apple.com')
     yield 'aplicativo conectado', 'pedido', get('/oauth/authorize', client_id='orvya', redirect_uri='https://app.exemplo.com.br/integracoes/odsign/retorno', response_type='code', scope='envelopes:read envelopes:write', state='x' * 40, code_challenge='E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', code_challenge_method='S256')
     yield 'aplicativo conectado', 'troca do código', form('/oauth/token', {'grant_type': 'authorization_code', 'code': 'z9' * 20, 'redirect_uri': 'https://app.exemplo.com.br/integracoes/odsign/retorno', 'client_id': 'orvya', 'client_secret': senha(9), 'code_verifier': 'v' * 60}, **{'User-Agent': 'GuzzleHttp/7'})
@@ -323,6 +328,7 @@ def ataques():
     yield 'tipo da assinatura', js('POST', f'{a}/assinatura', {'type': q, 'full_name': 'Ana', 'initials': 'A', 'signature': imagem(1)})
     yield 'imagem fora das rotas de assinatura', js('POST', '/contatos', {'name': x, 'signature': x})
     yield 'e-mail na entrada', js('POST', '/login', {'email': q, 'password': 'senha123'})
+    yield 'celular na entrada', js('POST', '/login/telefone', {'phone': q})
     yield 'busca', get('/envelopes', busca=q)
     yield 'arquivo do servidor na URL', get('/marca/logo', arquivo='../../../../etc/passwd')
     yield 'script na URL', get('/envelopes', situacao=x)

@@ -12,18 +12,19 @@ use RuntimeException;
 
 /**
  * Códigos de 6 dígitos enviados pelo WhatsApp (modelo de autenticação da Meta): confirmação do celular,
- * recuperação de senha, autenticação do signatário e verificação em duas etapas (11/12/2026, App\Services\Auth\TwoFactor). Regras (HMAC, 10 min, 5 tentativas, reenvio a cada 60 s,
+ * recuperação de senha, autenticação do signatário, verificação em duas etapas (11/12/2026, App\Services\Auth\TwoFactor)
+ * e entrar com o celular (24/12/2026, App\Services\Auth\PhoneLogin). Regras (HMAC, 10 min, 5 tentativas, reenvio a cada 60 s,
  * 5 por hora) em VerificationCodes, as mesmas do SMS.
  *
  * Com o WhatsApp por QR Code (15/12/2026), o código que não sai pelo número nem pela Cloud API (QrUnavailable) vai, o
- * mesmo código, por SMS quando a finalidade tem SMS (celular, senha e signatário); na verificação em duas etapas, que não
+ * mesmo código, por SMS quando a finalidade tem SMS (celular, senha, signatário e entrar); na verificação em duas etapas, que não
  * tem SMS, a pessoa tenta de novo ou usa um código de recuperação. O código continua conferido aqui, e o registro guarda por
  * onde ele saiu: a tela, a trilha e a evidência da assinatura dizem esse canal (sentVia).
  */
 class WhatsAppCodes extends VerificationCodes
 {
     /** Finalidade do código => ação do WhatsApp que envia o modelo. */
-    public const PURPOSES = ['phone' => 'phone_verification', 'password' => 'password_reset', 'signing' => 'signing_code', 'two_factor' => 'two_factor_code'];
+    public const PURPOSES = ['phone' => 'phone_verification', 'password' => 'password_reset', 'signing' => 'signing_code', 'two_factor' => 'two_factor_code', 'login' => 'login_code'];
 
     public function __construct(protected WhatsAppService $whatsapp) {}
 

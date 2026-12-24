@@ -23,6 +23,8 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
     // Entrar com código por SMS: o e-mail digitado no login; o código vai ao celular confirmado da conta.
     Route::post('/login/sms', [LoginController::class, 'sendSms'])->middleware('throttle:login')->name('login.sms');
+    // Entrar com o celular confirmado, sem senha: código pelo WhatsApp ou SMS (docs/modulos/login-telefone.md).
+    Route::post('/login/telefone', [LoginController::class, 'sendPhone'])->middleware('throttle:login')->name('login.phone');
     Route::get('/login/codigo', [LoginController::class, 'codeForm'])->name('login.code');
     Route::post('/login/codigo', [LoginController::class, 'verifyCode'])->middleware('throttle:10,1')->name('login.code.verify');
     // Verificação em duas etapas: o código do app autenticador depois da senha, do Google ou da Apple. As tentativas do código

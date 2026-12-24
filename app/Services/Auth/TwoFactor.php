@@ -72,7 +72,7 @@ class TwoFactor
     /** No pedido: a sessão do Firebase que já vem com a segunda etapa (ID token e refresh token do mfaSignIn). */
     public const TOKENS_ATTRIBUTE = 'firebase_mfa_tokens';
 
-    /** No pedido: a segunda etapa conferida agora (totp, whatsapp ou recovery), para a declaração ods_2fa da sessão. */
+    /** No pedido: a segunda etapa conferida agora (totp, whatsapp, recovery ou sms, só do PhoneLogin), para a declaração ods_2fa da sessão. */
     public const VERIFIED_ATTRIBUTE = 'two_factor_verified';
 
     public function __construct(protected WhatsAppCodes $codes, protected WhatsAppService $whatsapp, protected FirebaseAuth $firebase) {}
@@ -551,7 +551,7 @@ class TwoFactor
 
     /**
      * Declarações do ODSign na sessão aberta pelo custom token: a segunda etapa conferida pelo ODSign neste pedido
-     * (ods_2fa: totp, whatsapp ou recovery).
+     * (ods_2fa: totp, whatsapp, recovery ou, só na entrada com o celular, sms).
      *
      * @return array<string, string>
      */

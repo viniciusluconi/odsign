@@ -82,7 +82,7 @@ final class SmsActions
         'login_code' => [
             'group' => 'account',
             'label' => 'Código para entrar',
-            'description' => 'Código para entrar sem a senha (Receber código por SMS, no login) e para confirmar a primeira entrada com o Google numa conta já usada.',
+            'description' => 'Código para entrar sem a senha (com o celular ou por Receber código por SMS, no login) e para confirmar a primeira entrada com o Google numa conta já usada.',
             'variables' => self::CODE_VARS,
             'quota' => false,
             'required' => ['codigo'],

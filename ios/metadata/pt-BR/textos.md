@@ -57,7 +57,7 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 
 ## Novidades desta versão (4.000)
 
-Versão 1.6.0 (ainda não enviada):
+Versão 1.6.0 (build 206, enviada para a revisão em 24/12/2026):
 
 Visual novo, no mesmo desenho do ODSign no computador, e a IA que preenche os destinatários.
 • Preencher com IA: ao adicionar um documento, o app pergunta se a IA pode ler e preencher quem assina; você confere tudo antes de enviar
@@ -67,7 +67,7 @@ Visual novo, no mesmo desenho do ODSign no computador, e a IA que preenche os de
 • Meu perfil, senha e verificação em duas etapas direto no app
 • Melhorias e correções
 
-Versão 1.5.0 (no TestFlight em 17/12/2026; entrou na 1.6.0):
+Versão 1.5.0 (no TestFlight em 17/12/2026; já liberada na App Store):
 
 Visual novo, no mesmo desenho do ODSign no computador.
 • Menu lateral com os itens do site: Enviar documento, Início, Envelopes por situação e pastas, Modelos, Contatos e Relatórios
@@ -117,5 +117,5 @@ Principal: Negócios. Secundária: Produtividade.
 
 ## Capturas
 
-Do artefato `capturas-app-store` do GitHub Actions (iOS › testes): `iphone-17-pro-max/` para 6,9" (1320×2868) e
+Do artefato `capturas-app-store` do GitHub Actions (iOS › capturas, com `maquina` = `macos-26`): `iphone-17-pro-max/` para 6,9" (1320×2868) e
 `iphone-17-pro/` para 6,3" (1206×2622), nesta ordem: 01-inicio, 02-envelopes, 03-envelope, 04-notificacoes, 05-enviar.

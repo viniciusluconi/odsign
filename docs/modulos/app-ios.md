@@ -365,7 +365,9 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    script (o `.p12` do Codemagic em `ios/signing/codemagic` é o mesmo certificado revogado).
 
    Na opção `testflight`, o simulador roda só os testes de unidade; os de interface e as capturas ficam na `testes` e nas
-   tags. A máquina do macOS vem da variável `IOS_MACOS_RUNNER` (hoje `macos-15-intel`, por falta de máquinas arm64).
+   tags. A máquina do macOS vem da variável `IOS_MACOS_RUNNER` (hoje `macos-15-intel`, por falta de máquinas arm64); o campo
+   `maquina` troca só naquele disparo. A opção `capturas` refaz só as da loja, nos dois tamanhos: usar `macos-26`, porque
+   o iPhone 17 Pro Max trava no Intel (24/12/2026). Sem máquina livre, o GitHub cancela em 15 min: é só repetir.
    **Codemagic** (alternativa ao `testflight`, desde 30/11/2026, na conta pessoal do Codemagic, ao lado do app do
    Orvya, da mesma empresa): app `odsign` ligado ao repositório, workflow `ios-app-store` do `codemagic.yaml`
    (XcodeGen, perfil "ODSign App Store", número do build acima do último do App Store Connect e envio sem mandar

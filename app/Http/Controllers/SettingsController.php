@@ -16,6 +16,7 @@ use App\Services\Ai\AiReadings;
 use App\Services\Auth\EmailChanges;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\PasswordLinks;
+use App\Services\Auth\PhoneLogin;
 use App\Services\Auth\TwoFactor;
 use App\Services\Auth\UserSessions;
 use App\Services\Docs\OpenApiSpec;
@@ -106,13 +107,14 @@ class SettingsController extends Controller
         ]);
     }
 
-    /** Formas de entrar do perfil: Google (vínculo) e código por SMS (quando vale para a pessoa). */
+    /** Formas de entrar do perfil: Google (vínculo), celular e código por SMS (quando valem para a pessoa). */
     protected function logins(User $u): array
     {
         $google = $u->identities()->where('provider', UserIdentity::GOOGLE)->first();
 
         return [
             'google' => $google || (app(GoogleOAuth::class)->configured() && feature('login.google', $u)) ? ['email' => $google?->email, 'linked_at' => $google?->linked_at?->toIso8601String()] : null,
+            'phone' => $u->phone && app(PhoneLogin::class)->offered() && app(PhoneLogin::class)->allowed($u) ? Phone::mask($u->phone) : null,
             'sms' => LoginController::smsAllowed($u, app(SmsService::class)) ? Phone::mask($u->phone) : null,
         ];
     }

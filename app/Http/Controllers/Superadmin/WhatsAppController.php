@@ -14,6 +14,7 @@ use App\Services\WhatsApp\ConversationWindows;
 use App\Services\WhatsApp\ExamplePdf;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\MetaClient;
+use App\Services\WhatsApp\MetaLogin;
 use App\Services\WhatsApp\PlainTexts;
 use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
@@ -40,7 +41,7 @@ class WhatsAppController extends Controller
 {
     use ListsFailedSends;
 
-    public function __construct(protected WhatsAppService $whatsapp) {}
+    public function __construct(protected WhatsAppService $whatsapp, protected MetaLogin $metaLogin) {}
 
     public function index(Request $request): Response
     {
@@ -69,6 +70,14 @@ class WhatsAppController extends Controller
                 'tested_at' => $integration?->last_tested_at?->toIso8601String(),
                 'waba_id' => $credentials['waba_id'] ?? null,
                 'phone_number_id' => $credentials['phone_number_id'] ?? null,
+                // Conexão pela tela da Meta: pronta para abrir, o endereço de retorno a cadastrar no aplicativo e, na volta, os
+                // números que a pessoa pode conectar (sem o token dela).
+                'meta' => [
+                    'ready' => $this->metaLogin->ready(),
+                    'in_use' => $integration?->credential('connected_via') === 'meta',
+                    'redirect_uri' => $this->metaLogin->redirectUri(),
+                    'choices' => $this->metaLogin->choices($request->session()),
+                ],
                 'app_ready' => ! empty($credentials['app_id']) && ! empty($this->whatsapp->webhookSecrets()['app_secret']),
                 'api_version' => $this->whatsapp->client()->version(),
                 'snapshot' => $this->whatsapp->snapshot(),
@@ -216,23 +225,12 @@ class WhatsAppController extends Controller
     /** Webhook automático: endereço e campos no app (com ID e segredo do app), inscrição do app na conta e fim do desvio no número. */
     public function subscribe()
     {
-        $secrets = $this->whatsapp->webhookSecrets();
-        $client = $this->whatsapp->client();
         try {
-            $done = [];
-            if (! empty($this->whatsapp->credentials()['app_id']) && $secrets['app_secret'] && $secrets['verify_token']) {
-                $client->subscribeAppWebhook(route('webhooks.whatsapp'), $secrets['verify_token']);
-                $done[] = 'endereço e eventos configurados no app';
-            }
-            $client->subscribeApp();
-            $done[] = 'app inscrito na conta WhatsApp Business';
-            if ($client->phoneNumberId() && ($other = $client->clearNumberOverride(route('webhooks.whatsapp')))) {
-                $done[] = 'número de volta ao ODSign (os eventos iam para '.(parse_url($other, PHP_URL_HOST) ?: 'outro endereço').')';
-            }
+            $done = $this->whatsapp->connectWebhook();
         } catch (MetaApiException $e) {
             return back()->with('error', $e->getMessage());
         }
-        $this->whatsapp->refreshSnapshot($client);
+        $this->whatsapp->refreshSnapshot();
 
         return back()->with('success', 'Webhook: '.implode('; ', $done).'.');
     }
