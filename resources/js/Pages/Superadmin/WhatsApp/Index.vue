@@ -52,7 +52,7 @@ const tab = useTabUrl(props.tab, ['overview', 'actions', 'templates', 'falhas', 
 const SETUP_STEPS = [
     'No Meta for Developers, crie um app do tipo Empresa e adicione o produto WhatsApp.',
     'No Gerenciador de Negócios, crie um usuário do sistema, dê acesso ao app e à conta WhatsApp Business e gere um token permanente com whatsapp_business_management e whatsapp_business_messaging.',
-    'Cole o token, o ID da conta WhatsApp Business e o ID do número na aba Conexão e teste a conexão.',
+    'Cole o token, o ID da conta WhatsApp Business e o ID do número na aba Conexão e teste a conexão. Pela tela da Meta, na mesma aba, o token é gerado sem copiar.',
 ];
 /** Sincronizar e Novo modelo valem para os números e os modelos: ficam só nas abas que tratam deles. */
 const templateTabs = computed(() => ['overview', 'templates', 'actions'].includes(tab.value));
