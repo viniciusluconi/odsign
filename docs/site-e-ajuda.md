@@ -18,7 +18,8 @@ entrega (decisão do dono de 23/12/2026). A central "odsign" do Libredesk não e
 - **Artigo novo:** tudo isso, a lista da coleção e o menu lateral, que se repete em **todas** as páginas.
 - **Endereços:** `/pt-BR/articles/{slug}` e `/pt-BR/collections/{slug}`; os antigos (`/hc/odsign/...` e `odsign.com.br/ajuda/...`)
   redirecionam. O slug não muda: o site e o app apontam para ele (`App\Services\Help\HelpCenter`). As capturas de tela ficam no site, em
-  `odsign.com.br/media/docs/`: não apague essa pasta.
+  `odsign.com.br/media/docs/`: não apague essa pasta. Tela que mudou: captura nova com outro nome (o
+  hash no fim do nome), feita com dados fictícios e com os planos e recursos da produção, para não mostrar o que não se vende.
 - **Publicar:** gerar numa cópia, conferir os links, a busca e 390 px, guardar a versão atual fora da pasta pública, enviar e limpar o
   cache do domínio.
 - **Links no app:** seguem desligados desde 22/12/2026 (`DOCS_DOMAIN` vazio), e a ajuda dentro do app é o Fale conosco. Ligar é decisão do
