@@ -108,6 +108,16 @@ class UsageSendTest extends TestCase
         $this->assertSame(0, UsageRecord::count());
     }
 
+    public function test_the_apps_do_not_say_the_limit_is_over_when_the_overage_keeps_sending(): void
+    {
+        $user = $this->withOverage();
+        $this->deliver($user);
+        [, $token] = ApiToken::issue($user, 'App do celular', 'device');
+        $this->withToken($token)->getJson('/api/app/home')->assertOk()->assertJsonPath('data.usage', null);
+        $this->allow(UsageBilling::OVERAGE, $user->account, false);
+        $this->withToken($token)->getJson('/api/app/home')->assertJsonPath('data.usage', ['used' => 1, 'limit' => 1]);
+    }
+
     public function test_each_envelope_sent_on_usage_is_recorded_once_with_the_same_time(): void
     {
         $user = $this->account('Uso');

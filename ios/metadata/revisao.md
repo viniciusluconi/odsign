@@ -49,6 +49,9 @@ Main features to review:
 4. "Enviar documento": pick a PDF from Files, scan a paper document with the camera or choose
    photos; add a recipient (name + e-mail) and tap "Enviar para assinatura". The recipient receives
    an e-mail invite.
+   After a document is added, the app asks "Preencher os destinatários com IA?" (guideline 5.1.2(i)): it
+   names the AI provider (Anthropic) and sends the document only if the user taps "Preencher com IA".
+   "Preencher manualmente" keeps everything on the usual flow. The user reviews every field first.
 5. In the envelope "Aditivo contratual nº 2", tap "Assinar" to sign your own part in our secure
    signing page (SFSafariViewController).
 6. Notificações: envelope notices; push notifications when someone signs (optional permission).

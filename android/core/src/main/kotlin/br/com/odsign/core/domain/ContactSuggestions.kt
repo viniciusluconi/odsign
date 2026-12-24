@@ -28,6 +28,6 @@ object ContactSuggestions {
     }
 
     /** Em minúsculas, sem acentos e com um espaço só entre as palavras. */
-    private fun simple(text: String): String =
+    fun simple(text: String): String =
         Normalizer.normalize(text, Normalizer.Form.NFD).replace(marks, "").lowercase().trim().replace(spaces, " ")
 }

@@ -5,6 +5,7 @@ import br.com.odsign.core.api.HttpResponse
 import br.com.odsign.core.api.HttpTransport
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.domain.EnvelopeStatus
+import br.com.odsign.core.models.AiReading
 import br.com.odsign.core.models.AppNotification
 import br.com.odsign.core.models.AuthOptions
 import br.com.odsign.core.models.CodeSent
@@ -149,6 +150,12 @@ class MockStore(now: Instant = Instant.now()) {
                     byFilter && (search.isEmpty() || row.subject.lowercase().contains(search) || row.recipients.lowercase().contains(search))
                 }
                 ok(Page.serializer(EnvelopeRow.serializer()), Page(list, PageMeta(1, 20, list.size, 1)))
+            }
+            // A leitura começa em curso, e a primeira consulta já traz as sugestões.
+            first == "ai-readings" -> when (method) {
+                "POST" -> data(AiReading.serializer(), AiReading(id = SampleData.aiReading.id, status = "reading"), status = 201)
+                "GET" -> data(AiReading.serializer(), SampleData.aiReading)
+                else -> HttpResponse(204, ByteArray(0))
             }
             method == "POST" && first == "envelopes" && parts.size == 1 -> createEnvelope(body)
             first == "envelopes" && parts.size >= 2 -> envelopeAction(method, parts)

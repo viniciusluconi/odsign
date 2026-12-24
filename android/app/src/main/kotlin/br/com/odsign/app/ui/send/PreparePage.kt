@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import br.com.odsign.app.AiFillModel
 import br.com.odsign.app.AppModel
 import br.com.odsign.app.NewEnvelopeRequest
 import br.com.odsign.app.design.Icon
@@ -75,6 +78,7 @@ import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.EnvelopeDetail
+import br.com.odsign.core.models.SignRole
 import br.com.odsign.core.models.UploadFile
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -102,22 +106,30 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
     val capabilities = app.me?.capabilities
     val c = Ods.colors
     val scroll = rememberScrollState()
+    val people = remember { BringIntoViewRequester() }
+    val reading = model.ai.status == AiFillModel.Status.READING
+    // Com o destinatário ou uma confirmação aberta, a pergunta espera.
+    val asking = model.ai.isAsking(app) && editing == null && !confirmDiscard && app.linkToConfirm == null
 
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         scope.launch {
-            for (uri in uris) {
-                val file = withContext(Dispatchers.IO) { IncomingFiles.read(context, uri) }
-                if (file != null) model.add(file) else app.show("Não foi possível ler ${uri.lastPathSegment ?: "o arquivo"}.", isError = true)
+            model.addAll {
+                for (uri in uris) {
+                    val file = withContext(Dispatchers.IO) { IncomingFiles.read(context, uri) }
+                    if (file != null) model.add(file) else app.show("Não foi possível ler ${uri.lastPathSegment ?: "o arquivo"}.", isError = true)
+                }
             }
         }
     }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
         scope.launch {
-            var number = model.draft.files.count { it.mimeType == "image/jpeg" }
-            for (uri in uris) {
-                number += 1
-                val file = withContext(Dispatchers.IO) { IncomingFiles.photo(context, uri, "Foto $number.jpg") }
-                if (file != null) model.add(file) else number -= 1
+            model.addAll {
+                var number = model.draft.files.count { it.mimeType == "image/jpeg" }
+                for (uri in uris) {
+                    number += 1
+                    val file = withContext(Dispatchers.IO) { IncomingFiles.photo(context, uri, "Foto $number.jpg") }
+                    if (file != null) model.add(file) else number -= 1
+                }
             }
         }
     }
@@ -162,8 +174,8 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
     }
 
     fun close() {
-        // Com o envio em curso, descartar prometeria que nada sai.
-        if (model.sending) return
+        // Com o envio em curso, descartar prometeria que nada sai; a pergunta da IA só fecha com a resposta.
+        if (model.sending || asking) return
         if (model.isDirty && model.created == null) confirmDiscard = true else onClose()
     }
 
@@ -238,11 +250,15 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                         }
 
                         // Destinatários: um cartão só com a lista (08/12/2026), o Adicionar e a ordem.
-                        ContentCard(title = "Destinatários") {
-                            model.draft.recipients.forEachIndexed { index, recipient ->
+                        ContentCard(Modifier.bringIntoViewRequester(people), title = "Destinatários") {
+                            AiResult(model.ai, app.me?.features?.aiRecipients?.reason?.takeIf { model.draft.files.isNotEmpty() })
+                            if (reading) {
+                                AiReadingPanel(model.ai.step, model.ai::cancel)
+                            } else model.draft.recipients.forEachIndexed { index, recipient ->
                                 DraftRecipientRow(
                                     recipient,
                                     order = if (model.draft.signingOrder) index + 1 else null,
+                                    roles = app.me?.signRoles.orEmpty(),
                                     problem = if (model.attempted) (if (whatsapp) recipient.whatsappProblems() else recipient.problems(capabilities)).firstOrNull() else null,
                                     whatsapp = whatsapp,
                                     canMoveUp = model.draft.signingOrder && index > 0,
@@ -252,7 +268,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                                 ) { editing = Editing(recipient, isNew = false) }
                                 ListDivider()
                             }
-                            ListRow(
+                            if (!reading) ListRow(
                                 "Adicionar destinatário", icon = "UserPlus", iconTint = c.accent, titleColor = c.accent,
                                 onClick = {
                                     editing = Editing(DraftRecipient(channel = if (whatsapp) Channel.WHATSAPP else capabilities?.defaultChannel ?: Channel.EMAIL), isNew = true)
@@ -264,6 +280,10 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                                 "Seguir a ordem da lista", model.draft.signingOrder, { inOrder -> model.edit { it.copy(signingOrder = inOrder) } }, icon = "ListOrdered",
                                 supporting = if (model.draft.signingOrder) "Cada pessoa recebe o convite depois que a anterior concluir." else "Todos recebem o convite ao mesmo tempo.",
                             )
+                        }
+
+                        if (model.ai.status == AiFillModel.Status.DONE && model.ai.mentioned.isNotEmpty()) {
+                            AiMentionedCard(model.ai.mentioned) { model.ai.add(it, app) }
                         }
 
                         ContentCard(title = "Mensagem") {
@@ -296,7 +316,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                                 if (model.created == null) scroll.animateScrollTo(0)
                             }
                         },
-                        icon = "SendFilled", enabled = !model.sending, loading = model.sending, compact = compact, testTag = "send-envelope",
+                        icon = "SendFilled", enabled = !model.sending && !model.ai.applying, loading = model.sending, compact = compact, testTag = "send-envelope",
                     )
                 }
             }
@@ -309,6 +329,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                 capabilities = capabilities,
                 whatsapp = whatsapp,
                 recent = model.recent,
+                roles = app.me?.signRoles.orEmpty(),
                 suggest = { model.suggestContacts(app, it) },
                 onSave = { model.upsert(it) },
                 onDelete = { model.remove(item.recipient.id) },
@@ -317,6 +338,16 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
         }
     }
 
+    if (asking) {
+        AiOfferDialog(
+            model.draft.files.size,
+            onAccept = {
+                model.ai.accept(app)
+                scope.launch { people.bringIntoView() }
+            },
+            onDecline = model.ai::decline,
+        )
+    }
     if (confirmDiscard) {
         ConfirmDialog(
             title = "Descartar este envelope?",
@@ -345,6 +376,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
 private fun DraftRecipientRow(
     recipient: DraftRecipient,
     order: Int?,
+    roles: List<SignRole>,
     problem: String?,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
@@ -362,7 +394,7 @@ private fun DraftRecipientRow(
         if (order != null) OrderBadge(order)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(recipient.name.ifEmpty { "Sem nome" }, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
-            Text(contact(recipient), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            contact(recipient).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(recipient.channel.icon, size = 16.dp, tint = c.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
@@ -375,6 +407,8 @@ private fun DraftRecipientRow(
                     style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
+            recipient.roleText(roles)?.let { Text("Assina como $it", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant) }
+            AiRowNote(recipient)
             problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.danger) }
         }
         if (canMoveUp || canMoveDown) {

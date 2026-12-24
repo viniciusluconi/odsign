@@ -52,17 +52,19 @@ struct RecipientEditorView: View {
     let capabilities: Capabilities?
     let recent: [RecentRecipient]
     let whatsappOnly: Bool
+    let roles: [SignRole]
     let suggest: (String) async -> [Contact]
     let onSave: (DraftRecipient) -> Void
     let onDelete: () -> Void
 
-    init(recipient: DraftRecipient, isNew: Bool, capabilities: Capabilities?, recent: [RecentRecipient], whatsappOnly: Bool = false, suggest: @escaping (String) async -> [Contact] = { _ in [] }, onSave: @escaping (DraftRecipient) -> Void, onDelete: @escaping () -> Void) {
+    init(recipient: DraftRecipient, isNew: Bool, capabilities: Capabilities?, recent: [RecentRecipient], whatsappOnly: Bool = false, roles: [SignRole] = [], suggest: @escaping (String) async -> [Contact] = { _ in [] }, onSave: @escaping (DraftRecipient) -> Void, onDelete: @escaping () -> Void) {
         _recipient = State(initialValue: recipient)
         _suggestions = State(initialValue: NameSuggestions(name: recipient.name))
         self.isNew = isNew
         self.capabilities = capabilities
         self.recent = whatsappOnly ? recent.filter { $0.phone != nil } : recent
         self.whatsappOnly = whatsappOnly
+        self.roles = roles
         self.suggest = suggest
         self.onSave = onSave
         self.onDelete = onDelete
@@ -77,88 +79,122 @@ struct RecipientEditorView: View {
         Channel.allCases.filter { capabilities?.isAvailable(channel: $0) ?? ($0 == .email) }
     }
 
+    // Em partes pequenas: junto, o compilador não termina de analisar os tipos.
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    if isNew {
-                        fill
-                    }
-                    if !problems.isEmpty {
-                        Callout(problems.joined(separator: "\n"), title: "Falta acertar")
-                    }
-                    VStack(spacing: 8) {
-                        OutlinedField("Nome completo", text: $recipient.name, content: .name, capitalization: .words, identifier: "recipient-name")
-                        if !suggested.isEmpty {
-                            suggestionList
-                        }
-                    }
-                    if whatsappOnly {
-                        OutlinedField("Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0, previous: recipient.phone) }), supporting: "O documento chega no WhatsApp deste número.", keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
-                    } else {
-                        standardFields
-                    }
-                    if !isNew {
-                        Button {
-                            confirmRemove = true
-                        } label: {
-                            ButtonLabel("Remover destinatário", symbol: "trash")
-                        }
-                        .pill(.dangerText)
-                        .padding(.leading, -12)
-                        .accessibilityIdentifier("remove-recipient")
-                    }
-                }
-                .padding(.horizontal, 24)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background(Theme.card)
-            .navigationTitle(isNew ? (whatsappOnly ? "Quem vai aceitar" : "Novo destinatário") : "Destinatário")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Theme.card, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
+            page
+                .confirmationDialog("Remover este destinatário?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                    Button("Remover", role: .destructive) {
+                        onDelete()
                         dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
                     }
-                    .accessibilityLabel("Cancelar")
+                    Button("Cancelar", role: .cancel) {}
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Salvar") {
-                        save()
+                .sensoryFeedback(.error, trigger: problems.count) { old, new in new > old }
+                .task(id: recipient.name) {
+                    await suggestions.typed(recipient.name, suggest: suggest)
+                }
+                .onChange(of: contactText) { _, _ in
+                    suggestions.settle(recipient.name)
+                }
+                .onChange(of: recipient.channel) { _, channel in
+                    // O código por e-mail só vale com o envio por e-mail.
+                    if channel != .email && recipient.authMethod == .email {
+                        recipient.authMethod = .link
                     }
-                    .fontWeight(.semibold)
-                    .accessibilityIdentifier("save-recipient")
                 }
-            }
-            .confirmationDialog("Remover este destinatário?", isPresented: $confirmRemove, titleVisibility: .visible) {
-                Button("Remover", role: .destructive) {
-                    onDelete()
-                    dismiss()
-                }
-                Button("Cancelar", role: .cancel) {}
-            }
-            .sensoryFeedback(.error, trigger: problems.count) { old, new in new > old }
-            .task(id: recipient.name) {
-                await suggestions.typed(recipient.name, suggest: suggest)
-            }
-            .onChange(of: recipient.email + "\n" + recipient.phone) { _, _ in
-                suggestions.settle(recipient.name)
-            }
-            .onChange(of: recipient.channel) { _, channel in
-                // O código por e-mail só vale com o envio por e-mail.
-                if channel != .email && recipient.authMethod == .email {
-                    recipient.authMethod = .link
-                }
-            }
         }
         .tint(Theme.accent)
         .presentationCornerRadius(Theme.Radius.xl)
         .presentationBackground(Theme.card)
+    }
+
+    private var contactText: String { recipient.email + "\n" + recipient.phone }
+
+    private var title: String {
+        guard isNew else { return "Destinatário" }
+        return whatsappOnly ? "Quem vai aceitar" : "Novo destinatário"
+    }
+
+    /// A folha rolável, com o título e os botões da barra.
+    private var page: some View {
+        ScrollView {
+            fields
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.card)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Theme.card, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .accessibilityLabel("Cancelar")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Salvar") {
+                    save()
+                }
+                .fontWeight(.semibold)
+                .accessibilityIdentifier("save-recipient")
+            }
+        }
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            if isNew {
+                fill
+            }
+            notices
+            nameField
+            if whatsappOnly {
+                whatsappFields
+            } else {
+                standardFields
+            }
+            if !isNew {
+                removeButton
+            }
+        }
+    }
+
+    /// O que falta acertar e o que a IA leu do documento.
+    @ViewBuilder
+    private var notices: some View {
+        if !problems.isEmpty {
+            Callout(problems.joined(separator: "\n"), title: "Falta acertar")
+        }
+        if let note = recipient.ai {
+            AiNoteCard(note: note)
+        }
+    }
+
+    private var nameField: some View {
+        VStack(spacing: 8) {
+            OutlinedField("Nome completo", text: $recipient.name, supporting: check("name"), content: .name, capitalization: .words, identifier: "recipient-name")
+            if !suggested.isEmpty {
+                suggestionList
+            }
+        }
+    }
+
+    private var removeButton: some View {
+        Button {
+            confirmRemove = true
+        } label: {
+            ButtonLabel("Remover destinatário", symbol: "trash")
+        }
+        .pill(.dangerText)
+        .padding(.leading, -12)
+        .accessibilityIdentifier("remove-recipient")
     }
 
     /// No Aceite via WhatsApp, só quem tem celular.
@@ -209,13 +245,24 @@ struct RecipientEditorView: View {
         )
     }
 
+    /// No Aceite via WhatsApp: o celular e o papel.
+    @ViewBuilder
+    private var whatsappFields: some View {
+        OutlinedField("Celular com DDD", text: typedPhone, supporting: check("phone") ?? "O documento chega no WhatsApp deste número.", keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
+        if !roles.isEmpty {
+            section("Assina como") {
+                SignRolesField(recipient: $recipient, roles: roles, attempted: attempted)
+            }
+        }
+    }
+
     /// O envio padrão: a forma de envio, o e-mail e o celular, o papel, a forma de autenticação e o CPF.
     @ViewBuilder
     private var standardFields: some View {
         channelSection
         VStack(spacing: 16) {
-            OutlinedField(recipient.channel == .email ? "E-mail" : "E-mail (opcional)", text: $recipient.email, keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "recipient-email")
-            OutlinedField(recipient.channel == .email ? "Celular com DDD (opcional)" : "Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0, previous: recipient.phone) }), keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
+            OutlinedField(recipient.channel == .email ? "E-mail" : "E-mail (opcional)", text: $recipient.email, supporting: check("email"), keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "recipient-email")
+            OutlinedField(recipient.channel == .email ? "Celular com DDD (opcional)" : "Celular com DDD", text: typedPhone, supporting: check("phone"), keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
         }
         section("Papel") {
             VStack(spacing: 0) {
@@ -228,6 +275,11 @@ struct RecipientEditorView: View {
             .padding(.horizontal, -16)
         }
         if recipient.kind.signs {
+            if !roles.isEmpty {
+                section("Assina como") {
+                    SignRolesField(recipient: $recipient, roles: roles, attempted: attempted)
+                }
+            }
             section("Forma de autenticação") {
                 VStack(spacing: 0) {
                     ForEach(methods) { method in
@@ -245,6 +297,16 @@ struct RecipientEditorView: View {
             SwitchRow("Pedir CPF ou CNPJ antes de assinar", detail: "O número digitado vai para a trilha de assinaturas.", symbol: "person.text.rectangle", isOn: $recipient.requireTaxId, identifier: "require-tax-id")
                 .padding(.horizontal, -16)
         }
+    }
+
+    /// O celular, com a máscara enquanto a pessoa digita.
+    private var typedPhone: Binding<String> {
+        Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0, previous: recipient.phone) })
+    }
+
+    /// O campo que a IA leu com dúvida, até a pessoa mudá-lo.
+    private func check(_ field: String) -> String? {
+        recipient.needsCheck(field) ? "Confira este campo." : nil
     }
 
     /// Título de grupo dentro da folha (14/20 500) e o conteúdo.
@@ -326,9 +388,8 @@ struct RecipientEditorView: View {
                         HStack(spacing: 8) {
                             ForEach(recent.prefix(6)) { item in
                                 Button {
-                                    let filled = DraftRecipient(recent: item)
-                                    recipient = DraftRecipient(id: recipient.id, name: filled.name, email: filled.email, phone: filled.phone, kind: recipient.kind, channel: filled.channel, authMethod: filled.authMethod, requireTaxId: recipient.requireTaxId)
-                                    suggestions.settle(filled.name)
+                                    recipient.fill(with: item)
+                                    suggestions.settle(recipient.name)
                                 } label: {
                                     HStack(spacing: 8) {
                                         Avatar(item.name, colorIndex: Avatar.colorIndex(for: item.name), size: 24)

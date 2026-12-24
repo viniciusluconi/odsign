@@ -68,7 +68,7 @@ class UrlConnectionTransport(internal val stallMillis: Long = ApiClient.SENDING_
         val stalled = AtomicBoolean(false)
         try {
             connection.requestMethod = request.method
-            connection.connectTimeout = 15_000
+            connection.connectTimeout = minOf(15_000, request.timeoutMillis)
             connection.readTimeout = request.timeoutMillis
             connection.instanceFollowRedirects = true
             connection.useCaches = false

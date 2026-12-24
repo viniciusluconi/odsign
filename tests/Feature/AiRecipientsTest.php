@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use Anthropic\Client;
 use App\Jobs\ExtractRecipients;
+use App\Jobs\ReadUploadedDocuments;
 use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\AiReading;
+use App\Models\ApiToken;
 use App\Models\Contact;
 use App\Models\Envelope;
 use App\Models\Feature;
@@ -18,9 +20,13 @@ use App\Services\Ai\AiReadings;
 use App\Services\Ai\AnthropicReader;
 use App\Services\Ai\DocumentReader;
 use App\Services\FeatureManager;
+use App\Services\Storage\DocumentStorage;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
@@ -294,6 +300,125 @@ class AiRecipientsTest extends TestCase
         $this->assertNull($env->ai_extraction);
         // A leitura de um envelope enviado não começa.
         $this->postJson(route('envelopes.ai.start', $env))->assertStatus(422);
+    }
+
+    /** O app do celular desta pessoa: o token do aparelho e, no me, se a IA aparece. */
+    protected function device(User $user): string
+    {
+        return ApiToken::issue($user, 'App do celular', 'device')[1];
+    }
+
+    public function test_apps_read_the_documents_before_sending_and_nothing_is_left(): void
+    {
+        $user = User::factory()->create();
+        $app = $this->withToken($this->device($user));
+        $app->getJson('/api/app/me')->assertJsonPath('data.features.ai_recipients', ['available' => false, 'locked' => null, 'reason' => null]);
+        $app->postJson('/api/app/ai-readings', ['files' => [$this->fixturePdf()]])->assertStatus(422)->assertJsonValidationErrors('ai');
+
+        $this->enableAi();
+        $app->getJson('/api/app/me')->assertJsonPath('data.features.ai_recipients.available', true)->assertJsonPath('data.sign_roles.0', ['key' => 'party', 'label' => 'Parte'])
+            ->assertJsonMissing(['key' => 'approve']);
+        $started = $app->postJson('/api/app/ai-readings', ['files' => [$this->fixturePdf(), $this->fixturePdf()]])->assertCreated()
+            ->assertJsonPath('data.status', 'done')->assertJsonPath('data.recipients.0.email', 'maria@exemplo.com.br')->assertJsonCount(1, 'data.mentioned');
+        $id = $started->json('data.id');
+        $reading = AiReading::sole();
+        $this->assertSame([$id, 'done', 4, 3], [$reading->id, $reading->status, $reading->pages, $reading->suggested], 'os dois documentos, juntos');
+        $this->assertNull($reading->envelope_id);
+        $this->assertSame(1, app(AiReadings::class)->usedThisMonth($user->account_id));
+        $app->getJson("/api/app/ai-readings/{$id}")->assertOk()->assertJsonCount(3, 'data.recipients');
+
+        // Nem rascunho na lista, nem documento guardado, nem nomes no registro de atividades ou no cache sem cifra.
+        $this->assertSame(0, Envelope::withoutGlobalScopes()->count());
+        $this->assertSame([], app(DocumentStorage::class)->disk()->allFiles('envelopes'));
+        $this->assertStringNotContainsString('Maria', (string) Cache::get("ai-upload:{$id}"));
+        $this->assertSame(['ai_requested', 'ai_suggested'], ActivityLog::where('account_id', $user->account_id)->whereLike('action', 'ai_%')->orderBy('id')->pluck('action')->all());
+        $this->assertStringNotContainsString('Maria', ActivityLog::whereLike('action', 'ai_%')->get()->toJson());
+
+        $app->deleteJson("/api/app/ai-readings/{$id}")->assertNoContent();
+        $this->assertNull(Cache::get("ai-upload:{$id}"));
+        $app->getJson("/api/app/ai-readings/{$id}")->assertOk()->assertJsonPath('data.status', 'failed');
+    }
+
+    public function test_app_reading_belongs_to_who_asked_and_a_broken_file_does_not_count(): void
+    {
+        $this->enableAi();
+        $user = User::factory()->create();
+        $app = $this->withToken($this->device($user));
+        $app->postJson('/api/app/ai-readings', ['files' => [UploadedFile::fake()->createWithContent('contrato.pdf', "%PDF-1.4\nisto não é um PDF")]])->assertStatus(422);
+        $app->postJson('/api/app/ai-readings', [])->assertStatus(422)->assertJsonValidationErrors('files');
+        $this->assertSame(0, AiReading::count());
+        $id = $app->postJson('/api/app/ai-readings', ['files' => [$this->fixturePdf()]])->assertCreated()->json('data.id');
+
+        $colleague = User::factory()->create(['account_id' => $user->account_id]);
+        $other = $this->withToken($this->device($colleague));
+        $other->getJson("/api/app/ai-readings/{$id}")->assertNotFound();
+        $other->deleteJson("/api/app/ai-readings/{$id}")->assertNotFound();
+        $other->getJson('/api/app/ai-readings/abc')->assertNotFound();
+        $viewer = $this->withToken($this->device(User::factory()->role('viewer')->create(['account_id' => $user->account_id])));
+        $viewer->postJson('/api/app/ai-readings', ['files' => [$this->fixturePdf()]])->assertForbidden();
+        $viewer->getJson('/api/app/me')->assertJsonPath('data.features.ai_recipients.available', false);
+    }
+
+    public function test_app_reading_that_fails_is_cancelled_or_waits_too_long_leaves_the_manual_way(): void
+    {
+        $this->enableAi();
+        $user = User::factory()->create();
+        $app = $this->withToken($this->device($user));
+        $this->failure = new AiReadingFailed('A Anthropic recusou a chave da API.');
+        $app->postJson('/api/app/ai-readings', ['files' => [$this->fixturePdf()]])->assertCreated()
+            ->assertJsonPath('data.status', 'failed')->assertJsonPath('data.error', 'Não consegui ler os destinatários deste documento. Preencha abaixo.');
+        $this->assertStringContainsString('recusou a chave', AiReading::sole()->error);
+        $this->assertSame([], app(DocumentStorage::class)->disk()->allFiles('envelopes'));
+
+        // A fila ainda não pegou a leitura: os documentos esperam cifrados, e cancelar os apaga antes de irem para a IA.
+        $this->failure = null;
+        Queue::fake();
+        $calls = count($this->calls);
+        $id = $app->postJson('/api/app/ai-readings', ['files' => [$this->fixturePdf()]])->assertCreated()->assertJsonPath('data.status', 'reading')->json('data.id');
+        $disk = app(DocumentStorage::class)->disk();
+        [$waiting] = $disk->allFiles('envelopes');
+        $this->assertStringStartsWith("envelopes/{$user->account_id}/", $waiting, 'na pasta da conta, que sai com ela');
+        $this->assertStringNotContainsString('%PDF', (string) $disk->get($waiting));
+        $app->deleteJson("/api/app/ai-readings/{$id}")->assertNoContent();
+        $this->assertSame([], $disk->allFiles('envelopes'));
+        app()->call([new ReadUploadedDocuments($id), 'handle']);
+        $this->assertCount($calls, $this->calls, 'cancelada: nada vai para a IA');
+        $this->assertSame('failed', AiReading::findOrFail($id)->status);
+
+        // Sem resposta da fila, a leitura vira falha e o documento sai; o que sobrar, na limpeza do servidor.
+        $id = $app->postJson('/api/app/ai-readings', ['files' => [$this->fixturePdf()]])->json('data.id');
+        $this->travel(6)->minutes();
+        $app->getJson("/api/app/ai-readings/{$id}")->assertJsonPath('data.status', 'failed');
+        $this->assertSame([], $disk->allFiles('envelopes'));
+        $app->postJson('/api/app/ai-readings', ['files' => [$this->fixturePdf()]])->assertCreated();
+        touch($disk->path($disk->allFiles('envelopes')[0]), now()->getTimestamp());
+        $this->artisan('system:prune');
+        $this->assertCount(1, $disk->allFiles('envelopes'));
+        $this->travel(2)->hours();
+        $this->artisan('system:prune');
+        $this->assertSame([], $disk->allFiles('envelopes'));
+        // O agendador ou o armazenamento parado por dias não deixa documento para trás: uma vez por dia, a limpeza vê todas as contas.
+        $app->postJson('/api/app/ai-readings', ['files' => [$this->fixturePdf()]])->assertCreated();
+        $this->travel(4)->days();
+        $this->travelTo(now()->setTime(5, 20));
+        $this->artisan('system:prune');
+        $this->assertCount(1, $disk->allFiles('envelopes'));
+        $this->travelTo(now()->setTime(6, 20));
+        $this->artisan('system:prune');
+        $this->assertSame([], $disk->allFiles('envelopes'));
+    }
+
+    public function test_apps_send_the_role_of_who_signs(): void
+    {
+        $user = User::factory()->create();
+        $app = $this->withToken($this->device($user));
+        $send = fn (array $roles, ?string $label = null) => $app->postJson('/api/app/envelopes', [
+            'subject' => 'Contrato', 'files' => [$this->fixturePdf()],
+            'recipients' => [['name' => 'Maria da Silva', 'email' => 'maria@exemplo.com.br', 'sign_as' => $roles, 'sign_as_label' => $label]],
+        ]);
+        $send(['surety', 'witness'])->assertCreated()->assertJsonPath('data.recipients.0.sign_as', ['surety', 'witness']);
+        $send(['other'], 'Curadora')->assertCreated()->assertJsonPath('data.recipients.0.sign_as_label', 'Curadora');
+        $send(['inexistente'])->assertStatus(422);
     }
 
     public function test_long_documents_send_only_the_first_and_last_pages(): void

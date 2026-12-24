@@ -17,6 +17,8 @@ data class Me(
     val firebaseSession: String? = null,
     /** Os itens do menu do site na gaveta (16/12/2026); ausente nas respostas antigas. */
     val features: AppFeatures = AppFeatures(),
+    /** Os papéis de quem assina, com os nomes do site; vazio no servidor que ainda não os manda, e a escolha não aparece. */
+    val signRoles: List<SignRole> = emptyList(),
 )
 
 @Serializable

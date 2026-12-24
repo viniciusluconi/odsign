@@ -30,6 +30,12 @@ enum AppConfig {
     /// `-ODSignDark`: abre no modo escuro, qualquer que seja o do aparelho (capturas de revisão do desenho).
     static var forcesDarkMode: Bool { ProcessInfo.processInfo.arguments.contains("-ODSignDark") }
 
+    /// `-ODSignAi` (com `-ODSignMock`): a conta com o Preencher com IA, que pergunta a cada documento adicionado.
+    static var showsAi: Bool { ProcessInfo.processInfo.arguments.contains("-ODSignAi") }
+
+    /// `-ODSignFile` (com `-ODSignMock`): abre Preparar com o documento de exemplo, como o que chega pelo Compartilhar.
+    static var startsWithFile: Bool { ProcessInfo.processInfo.arguments.contains("-ODSignFile") }
+
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0" }
     static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1" }
 

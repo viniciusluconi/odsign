@@ -25,7 +25,36 @@ public enum SampleData {
             reports: FeatureState(available: true),
             folders: FeatureState(available: true),
             whatsappSigning: FeatureState(available: true, code: nil, reason: nil)
-        )
+        ),
+        signRoles: [
+            SignRole("party", "Parte"), SignRole("contractor", "Contratante"), SignRole("contractee", "Contratada"), SignRole("witness", "Testemunha"),
+            SignRole("surety", "Fiador"), SignRole("lessor", "Locador"), SignRole("lessee", "Locatário"), SignRole("legal_representative", "Representante legal"),
+            SignRole("other", "Outro"),
+        ]
+    )
+
+    /// Os itens da conta com o Preencher com IA ligado: a pergunta aparece a cada documento adicionado.
+    public static let featuresWithAi = AppFeatures(
+        templates: FeatureState(available: true),
+        contacts: FeatureState(available: true),
+        reports: FeatureState(available: true),
+        folders: FeatureState(available: true),
+        whatsappSigning: FeatureState(available: true, code: nil, reason: nil),
+        aiRecipients: FeatureState(available: true)
+    )
+
+    /// A leitura de exemplo: quem está na agenda, quem falta conferir, uma testemunha sem nome e um citado.
+    public static let aiReading = AiReading(
+        id: 1, status: "done", documentType: "Contrato de prestação de serviços",
+        recipients: [
+            AiSuggestion(
+                name: "Ana Souza", taxIdFormatted: "529.982.247-25", email: "ana.souza@grupovertice.com.br", phone: "5511987654311", roles: ["contractor", "legal_representative"],
+                represents: "Grupo Vértice", reason: "Contratante na qualificação (pág. 1) e assina na pág. 6", page: 1, excerpt: "representada por ANA SOUZA, brasileira, CPF 529.982.247-25"
+            ),
+            AiSuggestion(name: "Marcos Teixeira", roles: ["surety"], reason: "Fiador na cláusula 9ª (pág. 4) e assina na pág. 6", page: 4, excerpt: "figura como fiador MARCOS TEIXEIRA", check: ["name", "tax_id"]),
+            AiSuggestion(roles: ["witness"], reason: "Testemunha 1 sem nome no documento", page: 6),
+        ],
+        mentioned: [AiMention(name: "Dr. Carlos Lima", reason: "Advogado da contratada, não assina")]
     )
 
     struct Seed {

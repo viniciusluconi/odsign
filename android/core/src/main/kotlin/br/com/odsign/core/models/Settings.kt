@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
 
 /** Um item do menu: disponível ou, fora do plano, o nome do plano mais barato que tem (o cadeado do site). */
 @Serializable
-data class FeatureItem(val available: Boolean = false, val locked: String? = null)
+data class FeatureItem(val available: Boolean = false, val locked: String? = null, val reason: String? = null)
 
 /** Aceite via WhatsApp: além do disponível, o código (`off` e `not_ready` escondem o item) e o motivo. */
 @Serializable
@@ -27,6 +27,8 @@ data class AppFeatures(
     val reports: FeatureItem = FeatureItem(),
     val folders: FeatureItem = FeatureItem(),
     val whatsappSigning: WhatsAppFeature = WhatsAppFeature(),
+    /** Preencher com IA: sem leituras no mês, indisponível com o motivo; desligada (ou no servidor antigo), sem motivo, e nada aparece. */
+    val aiRecipients: FeatureItem = FeatureItem(),
 )
 
 /** Meu perfil e o estado da Segurança (`GET /profile`). */

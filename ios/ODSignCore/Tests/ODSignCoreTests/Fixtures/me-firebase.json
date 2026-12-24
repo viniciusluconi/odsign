@@ -11,7 +11,7 @@
         },
         "account": {
             "id": 1,
-            "name": "Salgado Comercial Ltda."
+            "name": "Medina Comercial Ltda."
         },
         "capabilities": {
             "auth_methods": [
@@ -101,13 +101,114 @@
             "unread": 0
         },
         "links": {
-            "web": "http://localhost:8000",
-            "help": "https://ajuda.odsign.com.br",
+            "web": "https://app.odsign.com.br",
+            "help": "https://odsign.com.br/contato",
             "terms": "https://odsign.com.br/termos-de-uso",
             "privacy": "https://odsign.com.br/privacidade",
             "plan": "https://app.odsign.com.br/configuracoes/plano"
         },
-        "firebase_session": "active",
+        "sign_roles": [
+            {
+                "key": "party",
+                "label": "Parte"
+            },
+            {
+                "key": "contractor",
+                "label": "Contratante"
+            },
+            {
+                "key": "contractee",
+                "label": "Contratada"
+            },
+            {
+                "key": "witness",
+                "label": "Testemunha"
+            },
+            {
+                "key": "surety",
+                "label": "Fiador"
+            },
+            {
+                "key": "guarantor",
+                "label": "Avalista"
+            },
+            {
+                "key": "joint_debtor",
+                "label": "Devedor solidário"
+            },
+            {
+                "key": "co_responsible",
+                "label": "Responsável solidário"
+            },
+            {
+                "key": "lessor",
+                "label": "Locador"
+            },
+            {
+                "key": "lessee",
+                "label": "Locatário"
+            },
+            {
+                "key": "seller",
+                "label": "Vendedor"
+            },
+            {
+                "key": "buyer",
+                "label": "Comprador"
+            },
+            {
+                "key": "transferor",
+                "label": "Cedente"
+            },
+            {
+                "key": "transferee",
+                "label": "Cessionário"
+            },
+            {
+                "key": "service_provider",
+                "label": "Prestador(a) de serviços"
+            },
+            {
+                "key": "employer",
+                "label": "Empregador(a)"
+            },
+            {
+                "key": "employee",
+                "label": "Empregado(a)"
+            },
+            {
+                "key": "legal_representative",
+                "label": "Representante legal"
+            },
+            {
+                "key": "attorney",
+                "label": "Procurador"
+            },
+            {
+                "key": "intervening",
+                "label": "Interveniente"
+            },
+            {
+                "key": "consenting_intervenor",
+                "label": "Interveniente anuente"
+            },
+            {
+                "key": "consenting",
+                "label": "Anuente"
+            },
+            {
+                "key": "issuer",
+                "label": "Emitente"
+            },
+            {
+                "key": "endorser",
+                "label": "Endossante"
+            },
+            {
+                "key": "other",
+                "label": "Outro"
+            }
+        ],
         "features": {
             "templates": {
                 "available": true,
@@ -130,7 +231,13 @@
                 "locked": null,
                 "code": "not_ready",
                 "reason": "ainda não foi ativada na plataforma."
+            },
+            "ai_recipients": {
+                "available": false,
+                "locked": null,
+                "reason": null
             }
-        }
+        },
+        "firebase_session": "active"
     }
 }

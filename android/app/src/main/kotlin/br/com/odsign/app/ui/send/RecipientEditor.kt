@@ -63,6 +63,7 @@ import br.com.odsign.core.models.Capabilities
 import br.com.odsign.core.models.Contact
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.RecentRecipient
+import br.com.odsign.core.models.SignRole
 import kotlinx.coroutines.delay
 
 /** Papel do destinatário com os nomes do web (Preparar: "Só recebe uma cópia" e "Só visualiza"). */
@@ -84,6 +85,7 @@ fun RecipientEditor(
     capabilities: Capabilities?,
     recent: List<RecentRecipient>,
     whatsapp: Boolean = false,
+    roles: List<SignRole> = emptyList(),
     suggest: suspend (String) -> List<Contact> = { emptyList() },
     onSave: (DraftRecipient) -> Unit,
     onDelete: () -> Unit,
@@ -159,6 +161,7 @@ fun RecipientEditor(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (problems.isNotEmpty()) ProblemList(problems)
+                value.ai?.let { AiNoteCard(it) }
 
                 if (whatsapp) ContentCard(title = "Destinatário") {
                     // Aceite via WhatsApp: o nome, o celular e o que a pessoa confirma na conversa.
@@ -167,8 +170,11 @@ fun RecipientEditor(
                             value.name, ::rename, "Nome", capitalization = KeyboardCapitalization.Words,
                             imeAction = ImeAction.Next, testTag = "recipient-name",
                         )
+                        if (value.toCheck("name")) CheckNotice()
                         Suggestions(if (whatsapp) suggestions.filter { it.phone != null } else suggestions) { settle(value.filledWith(it, capabilities)) }
                         PhoneField(value.phone, { settle(value.copy(phone = it, channel = Channel.WHATSAPP)) }, "Celular com DDD (WhatsApp)", testTag = "recipient-phone")
+                        if (value.toCheck("phone")) CheckNotice()
+                        SignRoles(value, roles, attempted) { value = it }
                     }
                 }
                 if (whatsapp) ContentCard(title = "O que a pessoa confirma") {
@@ -192,6 +198,7 @@ fun RecipientEditor(
                             value.name, ::rename, "Nome", capitalization = KeyboardCapitalization.Words,
                             imeAction = ImeAction.Next, testTag = "recipient-name",
                         )
+                        if (value.toCheck("name")) CheckNotice()
                         Suggestions(if (whatsapp) suggestions.filter { it.phone != null } else suggestions) { settle(value.filledWith(it, capabilities)) }
                         Text("Forma de envio", style = MaterialTheme.typography.labelLarge, color = c.onSurface, modifier = Modifier.padding(top = 8.dp))
                         SegmentedControl(
@@ -207,11 +214,14 @@ fun RecipientEditor(
                             keyboardType = KeyboardType.Email, capitalization = KeyboardCapitalization.None, autoCorrect = false,
                             imeAction = ImeAction.Next, testTag = "recipient-email", modifier = Modifier.padding(top = 8.dp),
                         )
+                        if (value.toCheck("email")) CheckNotice()
                         PhoneField(
                             value.phone, { settle(value.copy(phone = it)) }, if (value.channel == Channel.EMAIL) "Celular com DDD (opcional)" else "Celular com DDD",
                             testTag = "recipient-phone",
                         )
+                        if (value.toCheck("phone")) CheckNotice()
                         SelectField("Papel", value.kind, RecipientKind.entries, { it.roleLabel() }, { value = value.copy(kind = it) }, testTag = "recipient-kind")
+                        if (value.kind.signs) SignRoles(value, roles, attempted) { value = it }
                     }
                 }
 

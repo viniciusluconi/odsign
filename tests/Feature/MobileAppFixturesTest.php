@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\ApiToken;
 use App\Models\Contact;
+use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\Folder;
 use App\Models\Integration;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Models\UserDevice;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappTemplate;
+use App\Services\Ai\DocumentReader;
 use App\Services\Auth\Totp;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
@@ -149,6 +151,29 @@ class MobileAppFixturesTest extends TestCase
         $refused = $this->save('update-required', $this->getJson('/api/app/auth/options?platform=ios', ['User-Agent' => 'ODSign-iOS/1.5.0 (150; iOS 26.1)'])->assertForbidden());
         $this->assertSame('inactive', $refused['code']);
         $this->assertTrue($refused['update']);
+    }
+
+    /** Preencher com IA: a leitura dos documentos do envelope em montagem, com a Anthropic trocada por um leitor falso. */
+    public function test_ai_reading_shape(): void
+    {
+        Feature::where('key', 'envelopes.ai_recipients')->update(['default_enabled' => true]);
+        app(FeatureManager::class)->flush();
+        Integration::create(['type' => 'anthropic', 'active' => true, 'credentials' => ['api_key' => 'sk-ant-teste']]);
+        $this->mock(DocumentReader::class)->shouldReceive('read')->once()->andReturn(['model' => 'claude-haiku-5-5', 'input_tokens' => 4000, 'output_tokens' => 600, 'data' => [
+            'document_type' => 'Contrato de locação residencial',
+            'signers' => [
+                ['name' => 'Maria da Silva', 'tax_id' => '529.982.247-25', 'email' => 'maria@exemplo.test', 'phone' => '(11) 99876-5432', 'roles' => ['lessor'], 'role_label' => null, 'represents' => 'Imobiliária Aurora', 'reason' => 'Locadora na qualificação (pág. 1) e assina na pág. 3', 'page' => 1, 'excerpt' => 'MARIA DA SILVA, brasileira, CPF 529.982.247-25', 'low_confidence' => []],
+                ['name' => 'João Souza', 'tax_id' => '111.111.111-12', 'email' => null, 'phone' => null, 'roles' => ['lessee', 'other'], 'role_label' => 'Morador', 'represents' => null, 'reason' => 'Locatário', 'page' => null, 'excerpt' => null, 'low_confidence' => ['name']],
+                ['name' => null, 'tax_id' => null, 'email' => null, 'phone' => null, 'roles' => ['witness'], 'role_label' => null, 'represents' => null, 'reason' => 'Testemunha 1 sem nome no documento', 'page' => 3, 'excerpt' => null, 'low_confidence' => []],
+            ],
+            'mentioned' => [['name' => 'Dr. Carlos Lima', 'reason' => 'Advogado da locadora, não assina']],
+        ]]);
+        $user = User::factory()->create();
+        Contact::create(['account_id' => $user->account_id, 'name' => 'Maria da Silva', 'email' => 'maria@exemplo.test', 'phone' => '5511998765432', 'tax_id' => '52998224725']);
+        [, $plain] = ApiToken::issue($user, 'App do celular (iPhone)', 'device');
+        $reading = $this->save('ai-reading', $this->withToken($plain)->postJson('/api/app/ai-readings', ['files' => [$this->fixturePdf()]])->assertCreated());
+        $this->assertSame(['id', 'status', 'document_type', 'recipients', 'omitted', 'mentioned', 'error', 'finished_at'], array_keys($reading['data']));
+        $this->assertSame('done', $reading['data']['status']);
     }
 
     /** WhatsApp ligado com a ação da verificação em duas etapas pronta e a Meta falsa (nunca chamada de verdade). */

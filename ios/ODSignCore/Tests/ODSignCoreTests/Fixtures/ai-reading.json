@@ -1,0 +1,99 @@
+{
+    "data": {
+        "id": 1,
+        "status": "done",
+        "document_type": "Contrato de locação residencial",
+        "recipients": [
+            {
+                "name": "Maria da Silva",
+                "tax_id": "52998224725",
+                "tax_id_formatted": "529.982.247-25",
+                "email": "maria@exemplo.test",
+                "phone": "5511998765432",
+                "roles": [
+                    "lessor"
+                ],
+                "role_label": null,
+                "represents": "Imobiliária Aurora",
+                "reason": "Locadora na qualificação (pág. 1) e assina na pág. 3",
+                "page": 1,
+                "excerpt": "MARIA DA SILVA, brasileira, CPF 529.982.247-25",
+                "ai": [
+                    "name",
+                    "email",
+                    "phone",
+                    "roles",
+                    "tax_id"
+                ],
+                "contact": [],
+                "contact_id": 1,
+                "contact_name": "Maria da Silva",
+                "contact_email": "maria@exemplo.test",
+                "contact_phone": "5511998765432",
+                "check": []
+            },
+            {
+                "name": "João Souza",
+                "tax_id": null,
+                "tax_id_formatted": null,
+                "email": null,
+                "phone": null,
+                "roles": [
+                    "lessee",
+                    "other"
+                ],
+                "role_label": "Morador",
+                "represents": null,
+                "reason": "Locatário",
+                "page": null,
+                "excerpt": null,
+                "ai": [
+                    "name",
+                    "roles"
+                ],
+                "contact": [],
+                "contact_id": null,
+                "contact_name": null,
+                "contact_email": null,
+                "contact_phone": null,
+                "check": [
+                    "name",
+                    "tax_id"
+                ]
+            },
+            {
+                "name": null,
+                "tax_id": null,
+                "tax_id_formatted": null,
+                "email": null,
+                "phone": null,
+                "roles": [
+                    "witness"
+                ],
+                "role_label": null,
+                "represents": null,
+                "reason": "Testemunha 1 sem nome no documento",
+                "page": 3,
+                "excerpt": null,
+                "ai": [
+                    "roles"
+                ],
+                "contact": [],
+                "contact_id": null,
+                "contact_name": null,
+                "contact_email": null,
+                "contact_phone": null,
+                "check": []
+            }
+        ],
+        "omitted": 0,
+        "mentioned": [
+            {
+                "name": "Dr. Carlos Lima",
+                "reason": "Advogado da locadora, não assina"
+            }
+        ],
+        "error": null,
+        "finished_at": "2026-12-24T01:10:20+00:00"
+    }
+}

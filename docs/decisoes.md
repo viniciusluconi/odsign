@@ -145,6 +145,8 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | No site, o Pague pelo uso com um preço só em destaque e três contas prontas do mês, em cartão branco, no lugar dos preços por faixa sobre fundo azul; como fazem os serviços que cobram por documento | `docs/modulos/pague-pelo-uso.md` |
 | 23/12/2026 | A central de ajuda que vale é a da Hostinger (`ajuda.odsign.com.br`), sempre atualizada junto com o app; a do Libredesk acabou, e dele fica só o chat | `docs/site-e-ajuda.md` |
 | 24/12/2026 | A cada documento adicionado, uma janela pergunta se a IA pode ler e preencher os destinatários (Preencher com IA ou Preencher manualmente), dizendo que a análise é gratuita; o botão Preencher com IA sai de Preparar. No app web; os apps do celular ainda não têm a IA | `docs/integracoes/anthropic.md` |
+| 24/12/2026 | Preencher com IA também nos apps do iPhone (1.6.0) e do Android (1.5.0), com a mesma pergunta a cada documento adicionado; os documentos vão só para a leitura, sem criar rascunho, e são apagados em seguida. Com ela, o papel de quem assina (Assina como) nos apps. No iPhone, a janela diz que o documento vai para a Anthropic (regra 5.1.2(i) da App Store) e não que a análise é gratuita (3.1.3). Com o excedente ligado, o Início dos apps deixa de dizer que o limite do mês acabou | `docs/integracoes/anthropic.md`, `docs/modulos/app-ios.md` |
+| 24/12/2026 | Repositório público de novo, com o GitHub Actions ativo, e os apps enviados às lojas por ele (Android nos testes internos, iPhone no TestFlight) | `docs/modulos/app-android.md`, `docs/modulos/app-ios.md` |
 
 ## Decisões substituídas
 

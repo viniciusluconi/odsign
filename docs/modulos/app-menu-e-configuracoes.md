@@ -24,7 +24,8 @@ Todas com o token do aparelho (`auth.token:device`); erros em português no `mes
 
 | Rota | Corpo | Resposta (`data`) |
 |---|---|---|
-| `GET /me` | | `features` (`templates`, `contacts`, `reports`, `folders`: `{available, locked}`; `whatsapp_signing`: `{available, locked, code, reason}`) e `links.plan` (só o administrador) |
+| `POST /ai-readings` (multipart, `files[]`) · `GET` e `DELETE /ai-readings/{id}` | os documentos do envelope em montagem, só para a IA ler | a leitura: `id`, `status` (`reading`, `done`, `failed`), `document_type`, `recipients`, `omitted`, `mentioned`, `error` (24/12/2026, `docs/integracoes/anthropic.md`); `DELETE`, 204 |
+| `GET /me` | | `sign_roles` (`[{key, label}]`, os papéis de quem assina), `features.ai_recipients` (`{available, reason}`), `features` (`templates`, `contacts`, `reports`, `folders`: `{available, locked}`; `whatsapp_signing`: `{available, locked, code, reason}`) e `links.plan` (só o administrador) |
 | `GET /profile` · `PUT /profile` | `{name}` | perfil: `name`, `email`, `phone`, `phone_verified`, `email_change` (o e-mail pendente ou null), `two_factor {enabled, method, phone, whatsapp_available, required, codes_left}` |
 | `POST /profile/email` | `{email, current_password}` | perfil (o código vai ao e-mail novo) |
 | `POST /profile/email/confirm` · `DELETE /profile/email` | `{code}` | perfil |

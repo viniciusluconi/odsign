@@ -248,6 +248,21 @@ public final class APIClient: Sendable {
         return try await send("POST", "envelopes", body: form.finished(), contentType: form.contentType, headers: Self.sendKey(key), timeout: Self.sendingTimeout, as: DataEnvelope<EnvelopeDetail>.self).data
     }
 
+    /// Preencher com IA: manda os documentos do envelope em montagem só para a leitura.
+    public func startAiReading(_ draft: EnvelopeDraft) async throws -> AiReading {
+        let form = draft.readingForm()
+        return try await send("POST", "ai-readings", body: form.finished(), contentType: form.contentType, timeout: Self.sendingTimeout, as: DataEnvelope<AiReading>.self).data
+    }
+
+    public func aiReading(id: Int, timeout: TimeInterval = 30) async throws -> AiReading {
+        try await send("GET", "ai-readings/\(id)", timeout: timeout, as: DataEnvelope<AiReading>.self).data
+    }
+
+    /// As sugestões já estão na tela, ou a pessoa preferiu preencher: nada da leitura fica no servidor.
+    public func deleteAiReading(id: Int) async throws {
+        _ = try await raw("DELETE", "ai-readings/\(id)")
+    }
+
     public func sendDraft(id: String) async throws -> EnvelopeDetail {
         try await send("POST", "envelopes/\(id)/send", timeout: Self.sendingTimeout, as: DataEnvelope<EnvelopeDetail>.self).data
     }

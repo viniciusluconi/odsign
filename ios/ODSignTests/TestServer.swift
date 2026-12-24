@@ -10,13 +10,15 @@ final class TestServer: HTTPTransport, @unchecked Sendable {
     private var _failures: [String: URLError.Code] = [:]
     private var _closed: Set<String> = []
     private var _pages: [String] = []
-    private let mock = MockTransport(store: MockStore())
+    private let mock: MockTransport
     private let total: Int
     /// Como o `URLSession` do app: o pedido cancelado vai até o fim.
     var finishesCancelled = false
 
-    init(total: Int = 0) {
+    /// `ai`: a conta com o Preencher com IA.
+    init(total: Int = 0, ai: Bool = false) {
         self.total = total
+        mock = MockTransport(store: MockStore(ai: ai))
     }
 
     /// A falha da rede em todos os pedidos (`timedOut`: o pedido pode ter chegado).

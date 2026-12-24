@@ -88,6 +88,10 @@ Route::prefix('app')->name('mobile.')->middleware(EnsureAppVersion::class)->grou
         Route::post('/account-deletion', [Mobile\AccountController::class, 'requestDeletion'])->middleware('throttle:5,1')->name('account-deletion');
         Route::get('/envelopes', [Mobile\EnvelopeController::class, 'index'])->name('envelopes.index');
         Route::post('/envelopes', [Mobile\EnvelopeController::class, 'store'])->middleware(['throttle:20,1', SendOnce::class])->name('envelopes.store');
+        // Preencher com IA (24/12/2026): os documentos do envelope em montagem, só para a leitura.
+        Route::post('/ai-readings', [Mobile\AiReadingController::class, 'store'])->middleware('throttle:20,1')->name('ai-readings.store');
+        Route::get('/ai-readings/{reading}', [Mobile\AiReadingController::class, 'show'])->name('ai-readings.show');
+        Route::delete('/ai-readings/{reading}', [Mobile\AiReadingController::class, 'destroy'])->name('ai-readings.destroy');
         Route::get('/envelopes/{envelope}', [Mobile\EnvelopeController::class, 'show'])->name('envelopes.show');
         Route::post('/envelopes/{envelope}/send', [Mobile\EnvelopeController::class, 'send'])->name('envelopes.send');
         Route::post('/envelopes/{envelope}/resend', [Mobile\EnvelopeController::class, 'resend'])->name('envelopes.resend');

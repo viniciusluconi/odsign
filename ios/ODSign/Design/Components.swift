@@ -240,11 +240,13 @@ struct Callout: View {
     let message: String
     var title: String?
     var tone: Tone = .danger
+    var symbol: String?
     var actionTitle: String?
     var action: (() -> Void)?
 
-    init(_ message: String, title: String? = nil, tone: Tone = .danger, actionTitle: String? = nil, action: (() -> Void)? = nil) {
+    init(_ message: String, title: String? = nil, tone: Tone = .danger, symbol: String? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil) {
         self.message = message
+        self.symbol = symbol
         self.title = title
         self.tone = tone
         self.actionTitle = actionTitle
@@ -254,7 +256,7 @@ struct Callout: View {
     var body: some View {
         let colors = Theme.tone(tone)
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: Self.symbol(tone))
+            Image(systemName: symbol ?? Self.symbol(tone))
                 .font(.system(size: 18))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {

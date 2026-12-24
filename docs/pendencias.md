@@ -87,7 +87,7 @@ decidiu em 23/12/2026.
 
 O dono aprovou todas em 23/12/2026, com a sugestão de cada uma (`docs/decisoes.md`). O que cabia no código já está feito. Dos documentos
 concluídos antes das correções, nenhum é refeito: quem foi afetado recebe a oferta de um novo envio. O que falta é no servidor, no Superadmin,
-no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro.md` (servidor, passo a passo) e `docs/relatorios/2026-12-revisao-site.md` (site e artigos da central).
+no site, nas lojas e nos textos legais: o roteiro do servidor (fora do repositório desde 24/12/2026, porque ele voltou a ser público) e `docs/relatorios/2026-12-revisao-site.md` (site e artigos da central).
 
 ### Aprovado, para depois desta publicação
 
@@ -125,13 +125,15 @@ no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro
 
 ### Apps do celular
 
-17. **iPhone:** a 1.5.0 espera o certificado de assinatura novo nos secrets do GitHub para ir ao TestFlight. **Android:**
-    conferir a aprovação da 1.4.0, enviada em 17/12/2026 (`modulos/app-ios.md`, `modulos/app-android.md`).
+17. **Publicar os apps com o Preencher com IA** (24/12/2026). Antes, o servidor: sem as rotas `/api/app/ai-readings`, a pergunta não
+    aparece. **iPhone 1.6.0:** `ios-testes` e `ios-app-store` no Codemagic, que em 24/12/2026 recusou o build (402: sem minutos grátis e
+    sem forma de pagamento); no GitHub, o certificado dos secrets segue revogado. O app ainda não foi compilado num Mac com estas
+    mudanças. **Android 1.5.0 (versão 8):** `interno` e, depois, `promover` no `android.yml`, que gasta minutos do GitHub Actions
+    (`modulos/app-ios.md`, `modulos/app-android.md`).
 18. **Lojas:** levar ao App Store Connect e ao Play Console o que já está em `ios/metadata` e `android/metadata`: os passos da
     revisão, as declarações de dados (com o CPF ou CNPJ dos contatos) e, no iPhone, a URL de suporte, que passa da central de ajuda
     para o Fale conosco.
-19. **Falta nos apps:** o Preencher com IA, com a pergunta ao adicionar um documento. No Superadmin, a tela das credenciais do
-    push. Depois que as versões antigas saírem de uso, tirar `archive`/`unarchive` da API.
+19. **Falta nos apps:** no Superadmin, a tela das credenciais do push. Depois que as versões antigas saírem de uso, tirar `archive`/`unarchive` da API.
 
 ### Site e central de ajuda (fora deste repositório)
 
@@ -141,8 +143,8 @@ no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro
 
 ### Repositório
 
-- **CI parado:** em 23/12/2026 o GitHub Actions está desativado no repositório. Até voltar, os testes, o Pint, o vue-tsc, o ESLint e o
-  `docker/waf/teste.py --todos` só rodam à mão, antes de cada push.
+- **CI:** o GitHub Actions voltou em 24/12/2026, com o repositório público. Os ambientes `google-play` e `app-store` só aceitam envio das
+  branches liberadas nas regras de proteção deles.
 
 ### Produto e técnica
 
