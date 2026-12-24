@@ -18,8 +18,11 @@ use RuntimeException;
  * desligada.
  *
  * Quem pede vê sempre a mesma resposta: número sem conta, não confirmado, confirmado em mais de uma conta ou de quem não
- * pode entrar assim não recebe nada, e a tela não diz. O Superadmin também entra, e a verificação em duas etapas dele
- * continua depois do código (LoginHandoffs::complete); as demais pessoas com duas etapas não entram por aqui.
+ * pode entrar assim não recebe nada, e a tela não diz.
+ *
+ * Quem usa o código pelo WhatsApp nas duas etapas entra só com este código, sem o segundo no mesmo celular (coversSecondStep),
+ * o Superadmin inclusive. Com o app autenticador, o Superadmin o digita depois do código, e as demais pessoas não entram por
+ * aqui.
  */
 class PhoneLogin
 {
@@ -58,8 +61,17 @@ class PhoneLogin
             return false;
         }
 
-        // O Superadmin passa pelas duas etapas depois do código; sem elas ativas, entra antes com a senha para ativar.
-        return $user->is_superadmin ? ! TwoFactor::missing($user) : ! TwoFactor::enabled($user);
+        // O Superadmin sem as duas etapas ativas entra antes com a senha, para ativar.
+        return $user->is_superadmin ? ! TwoFactor::missing($user) : (! TwoFactor::enabled($user) || self::coversSecondStep($user));
+    }
+
+    /**
+     * O código recebido aqui já vale pelas duas etapas: a segunda seria outro código no mesmo celular (24/12/2026). Só para
+     * quem usa o WhatsApp nelas; o app autenticador continua sendo pedido.
+     */
+    public static function coversSecondStep(User $user): bool
+    {
+        return TwoFactor::method($user) === TwoFactor::WHATSAPP;
     }
 
     /** O dono do número confirmado; null também quando mais de uma conta o confirmou (entra pelo e-mail). */
@@ -128,7 +140,12 @@ class PhoneLogin
             $box->returnEarly();
 
             // Pelo WhatsApp, o código pode ter saído por SMS (reserva do QR Code, WhatsAppCodes).
-            return [$user, $channel === 'whatsapp' && $row->getAttribute('via') !== 'sms' ? 'whatsapp' : 'sms'];
+            $method = $channel === 'whatsapp' && $row->getAttribute('via') !== 'sms' ? 'whatsapp' : 'sms';
+            if (self::coversSecondStep($user)) {
+                request()->attributes->set(TwoFactor::VERIFIED_ATTRIBUTE, $method);
+            }
+
+            return [$user, $method];
         }, self::REFUSAL_MICROSECONDS);
     }
 

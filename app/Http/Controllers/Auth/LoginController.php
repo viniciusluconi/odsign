@@ -224,7 +224,7 @@ class LoginController extends Controller
             }
             $request->session()->forget(self::SMS_SESSION);
 
-            return $handoffs->complete($request, $entry[0], $entry[1], (bool) ($pending['remember'] ?? true));
+            return $handoffs->complete($request, $entry[0], $entry[1], (bool) ($pending['remember'] ?? true), secondFactor: PhoneLogin::coversSecondStep($entry[0]));
         }
         $user = $pending ? User::where('email', $pending['email'])->where('status', 'active')->first() : null;
         try {

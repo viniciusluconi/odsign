@@ -383,6 +383,8 @@ por ela no fim.
   (`docs/modulos/app-login.md`).
 - **Código por SMS no login:** quem usa a verificação (qualquer forma) não entra só com o código por SMS
   (`LoginController::smsAllowed`).
+- **Entrar com o celular:** quem usa o WhatsApp na verificação entra só com o código do celular, sem o segundo (24/12/2026,
+  `docs/modulos/login-telefone.md`).
 - **Superadmin:** obrigatória (`SUPERADMIN_TWO_FACTOR=true`, padrão): sem ela, a área do Superadmin leva a Segurança para
   ativar (`TwoFactor::missing`), e ele não desativa (gera códigos novos e altera a forma). Pode usar o app ou o WhatsApp
   (11/12/2026). `false` só numa emergência.

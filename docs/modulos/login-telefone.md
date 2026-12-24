@@ -21,7 +21,7 @@ site; os apps vêm depois (`app-login.md`).
 |---|---|
 | `POST /login/telefone` → `LoginController::sendPhone` (`login.phone`, `throttle:login`) | Valida o número (`Phone`), conta os limites, guarda na sessão o número, o canal e o "Manter conectado" e leva ao código. O envio (`PhoneLogin::send`) sai **depois da resposta**. Sem `phone`, vale o do pedido em andamento (reenviar e trocar o canal). |
 | `GET /login/codigo` → `codeForm` | A mesma tela do código por SMS (`LoginCode.vue`), com o número mascarado, a contagem do reenvio e o outro canal (**Receber por SMS** ou **Receber pelo WhatsApp**). |
-| `POST /login/codigo` → `verifyCode` | `PhoneLogin::verify` e `LoginHandoffs::complete`: a mesma sessão, o mesmo destino e o mesmo OAuth da senha. Atividades: "código pelo WhatsApp" ou "código por SMS". |
+| `POST /login/codigo` → `verifyCode` | `PhoneLogin::verify` e `LoginHandoffs::complete` (com `secondFactor` para quem usa o WhatsApp nas duas etapas): a mesma sessão, o mesmo destino e o mesmo OAuth da senha. Atividades: "código pelo WhatsApp" ou "código por SMS". |
 | `App\Services\Auth\PhoneLogin` | Quem pode entrar, o envio e a conferência. Códigos de `WhatsAppCodes` e `SmsCodes` (finalidade `login`, ação `login_code` nos dois canais), sem tabela nova. |
 | Configurações › Segurança | O celular na lista **Como você entra**, quando vale para a pessoa. |
 
@@ -32,10 +32,13 @@ site; os apps vêm depois (`app-login.md`).
   WhatsApp falhou: o outro canal fica sempre à vista. A espera também não diz: a resposta leva o `Content-Length` (com o `php -S`
   da produção, sem ele o navegador esperaria o envio terminar), e o código recusado leva pelo menos 0,7 s (`Timebox`).
 - **O mesmo número confirmado em mais de uma conta** não entra em nenhuma, também quando uma delas está bloqueada.
-- **Superadmin entra** (decisão do dono), e as duas etapas, obrigatórias para ele, vêm depois do código. Sem elas ativas, ele
-  entra antes com a senha. Quem usa o WhatsApp nas duas etapas recebe os dois códigos no mesmo celular: o app autenticador é a
-  forma mais segura para o Superadmin.
-- **As demais pessoas com duas etapas não entram pelo celular**, como no código por SMS.
+- **Duas etapas pelo WhatsApp:** o código de entrar já vale pelas duas (decisão do dono, 24/12/2026), pelo WhatsApp ou por SMS: a
+  segunda seria outro código no mesmo celular. Vale para todos, o Superadmin inclusive (`PhoneLogin::coversSecondStep`, e a
+  sessão leva a declaração `ods_2fa`). Com a senha, o Google ou a Apple, a segunda etapa continua. Quem entra assim tem só o
+  celular como prova: o app autenticador é a forma mais segura para o Superadmin.
+- **Duas etapas pelo app autenticador:** o Superadmin digita o código do app depois do código do celular; as demais pessoas não
+  entram pelo celular, como no código por SMS.
+- **Superadmin sem as duas etapas ativas** entra antes com a senha, para ativar.
 - **Só o último código vale**, de qualquer canal, e só no celular que o recebeu. Se o segundo envio falha, o anterior continua
   valendo.
 - **Limites:** 10 min, 5 tentativas, 60 s para reenviar e 5 por hora por canal (`VerificationCodes`); 8 por hora por número,
