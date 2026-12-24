@@ -6,7 +6,7 @@
 # - TestFlight: build Release assinado e enviado ao App Store Connect, com "testflight" no disparo manual (antes, só os
 #   testes de unidade no simulador) ou na tag (com os de interface e as capturas).
 # - App Store, no Linux e só no disparo manual: "situacao" (só leitura), "preparar" (versão, textos, capturas e build,
-#   sem enviar) e "revisao" (envia a versão preparada para a Apple; o lançamento segue manual).
+#   sem enviar) e "revisao" (envia a versão preparada para a Apple; aprovada, ela sai sozinha).
 #
 # Secrets (criados por ios/scripts/asc.php): IOS_DIST_CERT_BASE64, IOS_DIST_KEY_BASE64, IOS_PROFILE_BASE64,
 # ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY_BASE64. Variáveis: IOS_TEAM_ID e, opcional, IOS_MACOS_RUNNER (a imagem do

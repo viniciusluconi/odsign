@@ -1,7 +1,7 @@
 # App do iPhone no Codemagic (ios/, docs/modulos/app-ios.md): build Release assinado e enviado ao App Store Connect
 # (TestFlight), sem Mac, os testes no simulador com as capturas e a versão da loja. Só quando disparado à mão no Codemagic
 # (Start new build), nesta ordem: ios-testes, ios-app-store, ios-preparar (versão, textos, capturas e build, sem enviar) e
-# ios-revisao (envia a versão preparada para a Apple; o lançamento segue manual).
+# ios-revisao (envia a versão preparada para a Apple; aprovada, ela sai sozinha).
 #
 # Xcode fixo, o mesmo do .github/workflows/ios.yml: "latest" trocaria o SDK (e o visual) sem aviso. A Apple pede o SDK do
 # iOS 27 a partir de abril de 2027.

@@ -371,7 +371,7 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    (XcodeGen, perfil "ODSign App Store", número do build acima do último do App Store Connect e envio sem mandar
    para a revisão). O workflow `ios-testes` (07/12/2026) roda os testes no simulador e guarda as capturas da loja em
    `capturas-app-store.zip`; o `ios-preparar` cria a versão do `project.yml` na App Store com o último build, os textos e
-   capturas novas, sem enviar, e o `ios-revisao` envia essa versão à Apple (lançamento manual). Os dois param no primeiro erro; se a Apple falhar no meio das capturas, é só rodar o `ios-preparar` de novo (08/12/2026). Credenciais só no Codemagic: integração Developer Portal "ODSign App Store Connect" (chave da
+   capturas novas, sem enviar, e o `ios-revisao` envia essa versão à Apple (aprovada, sai sozinha). Os dois param no primeiro erro; se a Apple falhar no meio das capturas, é só rodar o `ios-preparar` de novo (08/12/2026). Credenciais só no Codemagic: integração Developer Portal "ODSign App Store Connect" (chave da
    API) e, em Code signing identities, o certificado Apple Distribution `odsign_distribution_cm` (gerado pelo
    Codemagic, que guarda a chave) e o perfil `odsign_app_store` (buscado da Apple). O perfil "ODSign App Store" leva
    os dois certificados, o do GitHub Actions e o do Codemagic (`asc.php profile --extra-certificates=6D95LLJ3D9`);
@@ -384,7 +384,7 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    **Atualizações pelo GitHub Actions** (07/12/2026, iOS › Run workflow, no Linux): `situacao` mostra versões, builds e
    envios (só leitura); `preparar` (versão, build e o id da execução com as capturas) cria a versão com a descrição, as
    novidades "Versão X.Y.Z" de `textos.md`, as notas de `revisao.md` e as capturas, sem enviar; `revisao` (versão e
-   build) envia para a Apple. O lançamento é sempre manual. Renovando só a conta (sem `--senha`), não grave a saída por
+   build) envia para a Apple. Aprovada, a versão sai sozinha para os clientes (lançamento automático, 24/12/2026). Renovando só a conta (sem `--senha`), não grave a saída por
    cima do `revisao-apple.txt`, que guarda a senha.
 8. Depois de publicado: `IOS_APP_STORE_ID` no `.env` (link "Baixar o app") e a página da central de ajuda.
 
