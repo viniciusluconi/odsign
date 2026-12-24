@@ -56,7 +56,7 @@ env:
 jobs:
   core:
     name: Núcleo (Linux)
-    if: "!contains(fromJSON('[\"situacao\", \"preparar\", \"revisao\"]'), inputs.lane)"
+    if: "!contains(fromJSON('[\"situacao\", \"preparar\", \"revisao\", \"retirar\"]'), inputs.lane)"
     runs-on: ubuntu-latest
     # A mesma imagem oficial pelo espelho da AWS: o Docker Hub recusa (429) os runners do GitHub sem login.
     container: public.ecr.aws/docker/library/swift:6.2-noble

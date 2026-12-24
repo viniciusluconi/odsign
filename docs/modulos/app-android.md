@@ -233,7 +233,8 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
   menu do site e Configurações editáveis) seguiu o mesmo caminho em 17/12/2026: `interno` e, depois, `promover`.
   A versão 7 (1.4.1, correções da revisão de 23/12/2026) não foi enviada: as correções dela vão na versão 8 (1.5.0, com o Preencher com IA e
   o papel de quem assina), enviada aos testes internos e, no mesmo dia (24/12/2026), à Produção, em análise. A versão 9 (1.6.0)
-  soma a entrada pelo celular e está nos testes internos desde 24/12/2026. Rode `interno` antes de `promover`, que leva a mais nova dos testes internos.
+  soma a entrada pelo celular e ficou nos testes internos; a versão 10 (1.6.0), com os
+  blocos sem borda, foi à Produção em 24/12/2026, no lugar da 8. Rode `interno` antes de `promover`, que leva a mais nova dos testes internos.
 
 ## Resumo das regras
 
