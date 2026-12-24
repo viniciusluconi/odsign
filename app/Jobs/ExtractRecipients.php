@@ -55,19 +55,12 @@ class ExtractRecipients implements ShouldQueue
             $out = $extractor->extract($envelope, (string) $integration->credential('api_key'), AiReadings::model($integration));
         } catch (\Throwable $e) {
             $reading->fill(['duration_ms' => (int) ((microtime(true) - $started) * 1000)]);
-            $this->giveUp($reading, $envelope, $e instanceof AiReadingFailed ? $e->getMessage() : 'Erro inesperado: '.class_basename($e));
+            $this->giveUp($reading, $envelope, AiReadingFailed::reason($e));
 
             return;
         }
 
-        [$in, $outPrice] = config("ai.prices.{$out['model']}") ?? config('ai.prices.'.AiReadings::model($integration)) ?? [0, 0];
-        $reading->update([
-            'status' => 'done', 'model' => $out['model'], 'pages' => $out['pages'], 'pages_sent' => $out['pages_sent'],
-            'input_tokens' => $out['input_tokens'], 'output_tokens' => $out['output_tokens'],
-            'cost_usd' => round(($out['input_tokens'] * $in + $out['output_tokens'] * $outPrice) / 1_000_000, 6),
-            'duration_ms' => (int) ((microtime(true) - $started) * 1000),
-            'suggested' => count($out['result']['recipients']),
-        ]);
+        $reading->finish($out, AiReadings::model($integration), $started);
         $this->store($envelope, $reading, ['status' => 'done', 'finished_at' => now()->toIso8601String()] + $out['result']);
         // Só a contagem: o log de atividades nunca leva nomes nem dados lidos do documento.
         ActivityLog::record('ai_suggested', $envelope, ['suggested' => count($out['result']['recipients'])], 'Destinatários sugeridos pela IA', system: true);

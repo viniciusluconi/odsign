@@ -22,7 +22,8 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(me.capabilities.channels.map(\.key), ["email", "whatsapp", "sms"])
         XCTAssertTrue(me.capabilities.isAvailable(channel: .email))
         XCTAssertTrue(me.capabilities.isAvailable(method: .link))
-        XCTAssertEqual(me.capabilities.authMethods.count, AuthMethod.allCases.count)
+        // O servidor manda também a assinatura pelo WhatsApp, que é do Aceite e não uma forma do envio padrão.
+        XCTAssertEqual(me.capabilities.authMethods.map(\.key).sorted(), (AuthMethod.allCases.map(\.rawValue) + [EnvelopeDraft.whatsappSignMethod]).sorted())
         XCTAssertEqual(me.capabilities.maxFileMb, 25)
         XCTAssertEqual(me.capabilities.maxTotalMb, 30)
         // O endereço de Plano e cobrança é do app do Android; o do iPhone não o lê (23/12/2026). Fora dele, nada de plano.

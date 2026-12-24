@@ -47,32 +47,34 @@ class RecipientExtractor
      */
     public function extract(Envelope $envelope, string $apiKey, string $model): array
     {
-        $document = $this->document($envelope);
+        return $this->read($envelope->documents()->get()->map(fn ($d) => $this->storage->get($d->pdf_path))->all(), $envelope->account_id, $apiKey, $model);
+    }
+
+    /**
+     * Os documentos em PDF, na ordem: os do envelope ou os que o app do celular mandou antes de enviar (UploadedReadings).
+     *
+     * @param  array<int, string>  $documents
+     * @return array{result: array<string, mixed>, model: string, input_tokens: int, output_tokens: int, pages: int, pages_sent: int}
+     *
+     * @throws AiReadingFailed
+     */
+    public function read(array $documents, int $accountId, string $apiKey, string $model): array
+    {
+        $contents = array_values(array_filter($documents));
+        if (! $contents) {
+            throw new AiReadingFailed('Envelope sem documentos para ler.');
+        }
+        $document = $this->prepare(count($contents) === 1 ? $contents[0] : $this->pdf->merge($contents));
         $answer = $this->reader->read($apiKey, $model, self::system(), $document['pdf'], self::instruction($document), self::schema(), (int) config('ai.timeout', 60));
 
         return [
-            'result' => $this->normalize($answer['data'], $envelope->account_id),
+            'result' => $this->normalize($answer['data'], $accountId),
             'model' => $answer['model'],
             'input_tokens' => $answer['input_tokens'],
             'output_tokens' => $answer['output_tokens'],
             'pages' => $document['total'],
             'pages_sent' => $document['sent'],
         ];
-    }
-
-    /**
-     * Os documentos do envelope num PDF só; acima de max_pages, só as primeiras e as últimas páginas.
-     *
-     * @return array{pdf: string, total: int, sent: int, cut: bool}
-     */
-    public function document(Envelope $envelope): array
-    {
-        $contents = $envelope->documents()->get()->map(fn ($d) => $this->storage->get($d->pdf_path))->filter()->values()->all();
-        if (! $contents) {
-            throw new AiReadingFailed('Envelope sem documentos para ler.');
-        }
-
-        return $this->prepare(count($contents) === 1 ? $contents[0] : $this->pdf->merge($contents));
     }
 
     /**

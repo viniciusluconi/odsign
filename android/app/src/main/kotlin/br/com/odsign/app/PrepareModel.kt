@@ -1,6 +1,7 @@
 package br.com.odsign.app
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import br.com.odsign.core.api.ApiError
@@ -30,6 +31,22 @@ class PrepareModel(whatsapp: Boolean = false) {
     var unanswered by mutableStateOf(false)
     private val sendKey = SendKey<EnvelopeDraft>()
 
+    /** Preencher com IA: a pergunta a cada documento adicionado, a leitura e o que ela trouxe. */
+    val ai = AiFillModel(this)
+
+    /** Arquivos escolhidos que ainda estão sendo lidos do aparelho: a pergunta da IA vale para todos e espera o último. */
+    private var adding by mutableIntStateOf(0)
+    val isAdding: Boolean get() = adding > 0
+
+    suspend fun addAll(read: suspend () -> Unit) {
+        adding += 1
+        try {
+            read()
+        } finally {
+            adding -= 1
+        }
+    }
+
     val isDirty: Boolean get() = draft.files.isNotEmpty() || draft.recipients.isNotEmpty() || draft.subject.isNotEmpty()
     val stage: DraftStage
         get() = when {
@@ -51,9 +68,13 @@ class PrepareModel(whatsapp: Boolean = false) {
         if (!sending) draft = change(draft)
     }
 
-    fun add(file: UploadFile) = edit {
-        val subject = if (!subjectEdited && it.subject.isEmpty()) PlainText.limited(file.baseName, PlainText.SUBJECT) else it.subject
-        it.copy(files = it.files + file, subject = subject)
+    fun add(file: UploadFile) {
+        if (sending) return
+        edit {
+            val subject = if (!subjectEdited && it.subject.isEmpty()) PlainText.limited(file.baseName, PlainText.SUBJECT) else it.subject
+            it.copy(files = it.files + file, subject = subject)
+        }
+        ai.documentAdded()
     }
 
     fun upsert(recipient: DraftRecipient) = edit { draft ->
@@ -91,6 +112,8 @@ class PrepareModel(whatsapp: Boolean = false) {
         attempted = true
         error = null
         if (sending || draft.problems(app.me?.capabilities).isNotEmpty()) return
+        // Enviar com a IA lendo: vale a lista que a pessoa montou.
+        ai.cancel()
         sending = true
         try {
             created = app.api.createEnvelope(draft, sendKey.of(draft))

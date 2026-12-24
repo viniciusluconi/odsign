@@ -362,11 +362,12 @@ fun Callout(
     modifier: Modifier = Modifier,
     tone: Tone = Tone.DANGER,
     title: String? = null,
+    icon: String? = null,
     actionTitle: String? = null,
     action: (() -> Unit)? = null,
 ) {
     val colors = Ods.colors.tone(tone)
-    val icon = when (tone) {
+    val symbol = icon ?: when (tone) {
         Tone.DANGER -> "CircleAlert"
         Tone.WARNING -> "TriangleAlert"
         Tone.SUCCESS -> "CircleCheck"
@@ -376,7 +377,7 @@ fun Callout(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(colors.container).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(icon, size = 20.dp, tint = colors.ink)
+        Icon(symbol, size = 20.dp, tint = colors.ink)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             title?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = colors.ink) }

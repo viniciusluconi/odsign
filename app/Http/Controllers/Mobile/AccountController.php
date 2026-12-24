@@ -9,7 +9,9 @@ use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Models\UserDevice;
+use App\Services\Ai\AiReadings;
 use App\Services\Billing\AccountUsage;
+use App\Services\Billing\UsageBilling;
 use App\Services\Firebase\FirebaseDeviceSessions;
 use App\Services\Mobile\MobileEnvelopes;
 use App\Services\Notifications\NotificationCenter;
@@ -66,6 +68,8 @@ class AccountController extends Controller
             'capabilities' => app(SendingCapabilities::class)->forUser($user, neutral: true),
             'notifications' => app(NotificationCenter::class)->summary($user, MobileApp::NOTIFICATION_TYPES),
             'links' => MobileApp::links() + ($user->isAdmin() && $account ? ['plan' => route('settings.plan')] : []),
+            // Papéis de quem assina (Assinar como, em Preparar), com os nomes do site.
+            'sign_roles' => collect(Recipient::SIGN_AS)->filter(fn ($o) => $o['kind'] === 'sign')->map(fn ($o, $key) => ['key' => $key, 'label' => $o['label']])->values()->all(),
             // Itens do menu lateral do site na gaveta do app (16/12/2026): disponível ou o plano que libera (cadeado).
             'features' => self::features($user),
         ];
@@ -79,6 +83,7 @@ class AccountController extends Controller
             'available' => (! $needsAccount || $user->account_id) && feature($key, $user),
             'locked' => $locked[$key] ?? null,
         ];
+        $ai = app(AiReadings::class)->state($user);
         $whatsapp = $user->account_id ? app(SendModes::class)->availability($user, 'whatsapp') : ['available' => false, 'reason' => null, 'code' => 'off'];
 
         return [
@@ -93,6 +98,8 @@ class AccountController extends Controller
                 'code' => $whatsapp['code'] ?? null,
                 'reason' => $whatsapp['reason'] ?? null,
             ],
+            // Preencher com IA (24/12/2026): desligado, nada aparece; sem leituras no mês, o motivo fica em Destinatários.
+            'ai_recipients' => ['available' => $ai['available'] && $user->can('send'), 'locked' => null, 'reason' => $ai['reason']],
         ];
     }
 
@@ -212,10 +219,14 @@ class AccountController extends Controller
         ]]);
     }
 
-    /** @return array{used: int, limit: int}|null */
+    /**
+     * Com o excedente ligado, os envios continuam depois do limite: a faixa, que diz que ele acabou, não aparece, como no site.
+     *
+     * @return array{used: int, limit: int}|null
+     */
     protected function usage(User $user): ?array
     {
-        if (! $user->isAdmin() || ! $user->account) {
+        if (! $user->isAdmin() || ! $user->account || app(UsageBilling::class)->overageOn($user->account)) {
             return null;
         }
         $env = app(AccountUsage::class)->summary($user->account)['usage']['envelopes'] ?? null;

@@ -20,9 +20,12 @@ final class NewEnvelopeModel {
     private var photosToRead = 0
     var readingPhotos: Bool { photosToRead > 0 }
     @ObservationIgnored private var sendKey = SendKey<EnvelopeDraft>()
+    /// Preencher com IA: a pergunta a cada documento adicionado, a leitura e o que ela trouxe.
+    @ObservationIgnored let ai = AiFillModel()
 
     init(files: [UploadFile] = [], mode: SendMode = .standard) {
         draft.mode = mode
+        ai.prepare = self
         for file in files {
             add(file)
         }
@@ -48,6 +51,7 @@ final class NewEnvelopeModel {
         if !subjectEdited && draft.subject.isEmpty {
             draft.subject = PlainText.limited(file.baseName, to: PlainText.subject)
         }
+        ai.documentAdded()
     }
 
     /// Uma por vez, e as do iCloud demoram: até a última chegar, Enviar espera, para o envelope não sair sem ela. Devolve
@@ -95,6 +99,8 @@ final class NewEnvelopeModel {
         attempted = true
         error = nil
         guard !sending, !readingPhotos, draft.problems(capabilities: app.me?.capabilities).isEmpty else { return }
+        // Enviar com a IA lendo: vale a lista que a pessoa montou.
+        ai.cancel()
         sending = true
         defer {
             sending = false
@@ -139,6 +145,8 @@ struct PrepareView: View {
     @State private var editing: EditingRecipient?
     @State private var confirmingDiscard = false
     @State private var previewURL: URL?
+    /// Quantas vezes a IA começou a ler: a tela vai até os destinatários.
+    @State private var aiAccepted = 0
 
     struct EditingRecipient: Identifiable {
         let recipient: DraftRecipient
@@ -151,6 +159,7 @@ struct PrepareView: View {
     }
 
     private var isWhatsApp: Bool { model.draft.isWhatsApp }
+    private var isAskingAi: Bool { model.ai.isAsking(app) && !isCovered && !confirmingDiscard && app.linkToConfirm == nil }
 
     var body: some View {
         @Bindable var model = model
@@ -176,6 +185,19 @@ struct PrepareView: View {
             }
         }
         .background(Theme.canvas.ignoresSafeArea())
+        // Com outra tela por cima ou uma confirmação aberta, a pergunta espera.
+        .accessibilityHidden(isAskingAi)
+        .overlay {
+            if isAskingAi {
+                AiOfferDialog(documents: model.draft.files.count) {
+                    model.ai.accept(app)
+                    aiAccepted += 1
+                } decline: {
+                    model.ai.decline()
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: isAskingAi)
         .interactiveDismissDisabled(model.isDirty && model.created == nil)
         .sensoryFeedback(.success, trigger: model.created?.id)
         .confirmationDialog("Descartar este envelope?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
@@ -215,7 +237,7 @@ struct PrepareView: View {
         }
         .quickLookPreview($previewURL)
         .sheet(item: $editing) { item in
-            RecipientEditorView(recipient: item.recipient, isNew: item.isNew, capabilities: app.me?.capabilities, recent: model.recent, whatsappOnly: isWhatsApp, suggest: suggestContacts) { saved in
+            RecipientEditorView(recipient: item.recipient, isNew: item.isNew, capabilities: app.me?.capabilities, recent: model.recent, whatsappOnly: isWhatsApp, roles: app.me?.signRoles ?? [], suggest: suggestContacts) { saved in
                 model.upsert(saved)
             } onDelete: {
                 model.remove(item.recipient.id)
@@ -304,6 +326,15 @@ struct PrepareView: View {
     // MARK: - Conteúdo
 
     private var form: some View {
+        ScrollViewReader { proxy in
+            fields
+                .onChange(of: aiAccepted) { _, _ in
+                    withAnimation { proxy.scrollTo("recipients", anchor: .top) }
+                }
+        }
+    }
+
+    private var fields: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let notice = app.waitingNotice {
@@ -322,6 +353,10 @@ struct PrepareView: View {
                 }
                 documentsCard
                 recipientsCard
+                    .id("recipients")
+                if model.ai.status == .done, !model.ai.mentioned.isEmpty {
+                    AiMentionedCard(mentioned: model.ai.mentioned) { model.ai.add($0, app) }
+                }
                 if isWhatsApp {
                     confirmationCard
                 }
@@ -431,38 +466,49 @@ struct PrepareView: View {
         @Bindable var model = model
         return ContentCard(isWhatsApp ? "Quem vai aceitar" : "Destinatários", padded: false) {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(model.draft.recipients.enumerated()), id: \.element.id) { index, recipient in
-                    if index > 0 {
-                        RowDivider(leading: 68)
-                    }
-                    DraftRecipientRow(recipient: recipient, order: model.draft.signingOrder && !isWhatsApp ? index + 1 : nil, problem: model.attempted ? (isWhatsApp ? recipient.whatsappProblems() : recipient.problems(capabilities: app.me?.capabilities)).first : nil, canMoveUp: index > 0, canMoveDown: index < model.draft.recipients.count - 1, whatsappOnly: isWhatsApp) {
-                        editing = EditingRecipient(recipient: recipient, isNew: false)
-                    } move: { offset in
-                        withAnimation { model.move(recipient.id, by: offset) }
-                    } remove: {
-                        withAnimation { model.remove(recipient.id) }
-                    }
+                AiResult(ai: model.ai, unavailable: model.draft.files.isEmpty ? nil : app.me?.features?.aiRecipients?.reason)
+                if model.ai.status == .reading {
+                    AiReadingPanel(step: model.ai.step) { model.ai.cancel() }
+                } else {
+                    people
                 }
-                if !model.draft.recipients.isEmpty {
-                    RowDivider(leading: 0)
-                }
-                Button {
-                    editing = EditingRecipient(recipient: DraftRecipient(channel: isWhatsApp ? .whatsapp : (app.me?.capabilities.defaultChannel ?? .email)), isNew: true)
-                } label: {
-                    Label(isWhatsApp ? "Adicionar quem vai aceitar" : "Adicionar destinatário", systemImage: "person.badge.plus")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.accent)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(RowButtonStyle())
-                .accessibilityIdentifier("add-recipient")
                 if !isWhatsApp {
                     RowDivider(leading: 0)
                     signingOrderRow
                 }
             }
         }
+    }
+
+    /// A lista de quem recebe e o Adicionar; enquanto a IA lê, o lugar dela é do andamento.
+    @ViewBuilder
+    private var people: some View {
+        ForEach(Array(model.draft.recipients.enumerated()), id: \.element.id) { index, recipient in
+            if index > 0 {
+                RowDivider(leading: 68)
+            }
+            DraftRecipientRow(recipient: recipient, order: model.draft.signingOrder && !isWhatsApp ? index + 1 : nil, problem: model.attempted ? (isWhatsApp ? recipient.whatsappProblems() : recipient.problems(capabilities: app.me?.capabilities)).first : nil, canMoveUp: index > 0, canMoveDown: index < model.draft.recipients.count - 1, whatsappOnly: isWhatsApp, roles: app.me?.signRoles ?? []) {
+                editing = EditingRecipient(recipient: recipient, isNew: false)
+            } move: { offset in
+                withAnimation { model.move(recipient.id, by: offset) }
+            } remove: {
+                withAnimation { model.remove(recipient.id) }
+            }
+        }
+        if !model.draft.recipients.isEmpty {
+            RowDivider(leading: 0)
+        }
+        Button {
+            editing = EditingRecipient(recipient: DraftRecipient(channel: isWhatsApp ? .whatsapp : (app.me?.capabilities.defaultChannel ?? .email)), isNew: true)
+        } label: {
+            Label(isWhatsApp ? "Adicionar quem vai aceitar" : "Adicionar destinatário", systemImage: "person.badge.plus")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(RowButtonStyle())
+        .accessibilityIdentifier("add-recipient")
     }
 
     private var signingOrderRow: some View {
@@ -588,6 +634,8 @@ struct DraftRecipientRow: View {
     var canMoveDown = false
     /// No Aceite via WhatsApp: só o celular e a assinatura pelo WhatsApp.
     var whatsappOnly = false
+    /// Os nomes dos papéis na assinatura.
+    var roles: [SignRole] = []
     let edit: () -> Void
     let move: (Int) -> Void
     let remove: () -> Void
@@ -626,6 +674,13 @@ struct DraftRecipientRow: View {
                         }
                         .font(.caption)
                         .foregroundStyle(Theme.onSurfaceVariant)
+                        if let role = recipient.roleText(roles) {
+                            Text("Assina como \(role)")
+                                .font(.caption)
+                                .foregroundStyle(Theme.onSurfaceVariant)
+                                .multilineTextAlignment(.leading)
+                        }
+                        AiRowNote(recipient: recipient)
                         if let problem {
                             Text(problem)
                                 .font(.caption)

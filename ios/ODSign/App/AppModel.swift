@@ -183,7 +183,7 @@ final class AppModel {
         let firebaseSession = FirebaseKeychainStore()
         self.firebaseSession = firebaseSession
         if mock {
-            api = APIClient(baseURL: AppConfig.baseURL, transport: MockTransport(store: MockStore(), latency: AppConfig.isScreenshotRun ? 0 : 250), userAgent: "ODSign-iOS/demo") { "ods_exemplo_do_app" }
+            api = APIClient(baseURL: AppConfig.baseURL, transport: MockTransport(store: MockStore(ai: AppConfig.showsAi), latency: AppConfig.isScreenshotRun ? 0 : 250), userAgent: "ODSign-iOS/demo") { "ods_exemplo_do_app" }
         } else {
             api = APIClient(baseURL: AppConfig.baseURL, transport: transport ?? URLSessionTransport(), userAgent: AppConfig.userAgent, firebase: firebaseSession) { tokens.value }
         }
@@ -204,6 +204,9 @@ final class AppModel {
             summary = me?.notifications ?? SampleData.me.notifications
             state = .signedIn
             openWaiting()
+            if AppConfig.startsWithFile {
+                startNewEnvelope(files: [UploadFile(filename: "Contrato de prestação de serviços.pdf", mimeType: "application/pdf", data: SampleData.pdf, pages: 1)])
+            }
             return
         }
         // O Keychain sobrevive à reinstalação do app: na primeira abertura depois de instalar, começa sem login.
@@ -382,6 +385,12 @@ final class AppModel {
         remember(fresh)
         summary = fresh.notifications
         await updateBadge()
+    }
+
+    /// Relê a conta sem incomodar a pessoa: sem resposta, fica o que já estava.
+    func refreshAccount() async {
+        guard state == .signedIn else { return }
+        try? await loadMe()
     }
 
     private func remember(_ person: Me) {

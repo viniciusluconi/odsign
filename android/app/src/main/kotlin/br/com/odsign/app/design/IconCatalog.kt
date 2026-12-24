@@ -96,6 +96,7 @@ internal val iconCatalog: Map<String, Int> = mapOf(
     "Smartphone" to R.drawable.ic_smartphone,
     "Smile" to R.drawable.ic_smile,
     "Sms" to R.drawable.ic_sms,
+    "Sparkles" to R.drawable.ic_sparkles,
     "Sun" to R.drawable.ic_sun,
     "Trash" to R.drawable.ic_trash,
     "Trash2" to R.drawable.ic_trash2,

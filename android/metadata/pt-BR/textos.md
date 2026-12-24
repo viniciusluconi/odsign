@@ -49,7 +49,15 @@ Já usa o ODSign? Entre com a sua conta. Se ainda não usa, crie a sua conta no 
 
 ## Notas da versão (500)
 
-Versão 1.4.1 (versão 7, ainda não enviada):
+Versão 1.5.0 (versão 8, ainda não enviada):
+
+• Preencher com IA: ao adicionar um documento, o app pergunta se a IA pode ler e preencher quem assina; você confere tudo antes de enviar
+• Papel de quem assina: contratante, fiador, testemunha e outros, que aparecem na trilha
+• Um envio sem resposta avisa que pode ter saído, e tentar de novo não manda outro igual
+• Listas longas, documentos grandes e uso sem internet mais estáveis
+• Melhorias e correções
+
+Versão 1.4.1 (versão 7, não enviada; entrou na 1.5.0):
 
 • Enviar documento mais seguro: um envio sem resposta avisa que pode ter saído, e tentar de novo não manda outro igual
 • Celular digitado tecla a tecla sempre na ordem certa

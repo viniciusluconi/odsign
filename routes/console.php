@@ -2,6 +2,7 @@
 
 use App\Models\OauthClient;
 use App\Models\User;
+use App\Services\Ai\UploadedReadings;
 use App\Services\Auth\TwoFactor;
 use App\Services\Billing\BillingReminders;
 use App\Services\Billing\BillingService;
@@ -171,6 +172,8 @@ Artisan::command('system:prune', function () {
             $files += (int) (is_dir($path) ? File::deleteDirectory($path) : @unlink($path));
         }
     }
+    // Documentos que os apps mandaram para a IA ler e que uma fila parada deixou para trás.
+    $files += app(UploadedReadings::class)->prune();
     $this->info("Limpeza: {$expired} linha(s) do cache e {$files} temporário(s).");
 })->purpose('Apaga o que só cresce: cache vencido, falhas da fila com mais de 30 dias, links de senha vencidos e temporários');
 

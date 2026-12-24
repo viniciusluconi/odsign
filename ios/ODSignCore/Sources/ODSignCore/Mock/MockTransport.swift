@@ -14,8 +14,11 @@ public actor MockStore {
     var pendingSetup: TwoFactorSetup?
     var contacts = SampleData.contacts
     var templates: [TemplateDetail]
+    let ai: Bool
 
-    public init(now: Date = Date()) {
+    /// `ai`: a conta com o Preencher com IA.
+    public init(now: Date = Date(), ai: Bool = false) {
+        self.ai = ai
         rows = SampleData.rows(now: now)
         notifications = SampleData.notifications(now: now)
         templates = SampleData.templates(now: now)
@@ -101,6 +104,13 @@ public actor MockStore {
                 return byFilter && (search.isEmpty || row.subject.lowercased().contains(search) || row.recipients.lowercased().contains(search))
             }
             return try ok(Page(data: list, meta: PageMeta(page: 1, perPage: 20, total: list.count, lastPage: 1)))
+        // A leitura começa em curso, e a primeira consulta já traz as sugestões.
+        case ("POST", "ai-readings", 1):
+            return try ok(DataEnvelope(data: AiReading(id: SampleData.aiReading.id, status: "reading")), status: 201)
+        case ("GET", "ai-readings", 2):
+            return try ok(DataEnvelope(data: SampleData.aiReading))
+        case ("DELETE", "ai-readings", 2):
+            return (204, Data(), [:])
         case ("POST", "envelopes", 1):
             let detail = createEnvelope(subject: Self.field("subject", in: body) ?? "Novo envelope", message: Self.field("message", in: body), signingOrder: Self.field("signing_order", in: body) == "1", name: Self.field("recipients[0][name]", in: body), email: Self.field("recipients[0][email]", in: body), channel: Self.field("recipients[0][channel]", in: body), authMethod: Self.field("recipients[0][auth_method]", in: body) ?? Self.field("recipients[0][auth_methods][]", in: body))
             return try ok(DataEnvelope(data: detail), status: 201)
@@ -172,7 +182,7 @@ public actor MockStore {
     }
 
     func me() -> Me {
-        Me(user: SampleData.me.user, account: SampleData.me.account, capabilities: SampleData.me.capabilities, notifications: summary(), links: SampleData.me.links, features: SampleData.me.features)
+        Me(user: SampleData.me.user, account: SampleData.me.account, capabilities: SampleData.me.capabilities, notifications: summary(), links: SampleData.me.links, features: ai ? SampleData.featuresWithAi : SampleData.me.features, signRoles: SampleData.me.signRoles)
     }
 
     /// Envelope novo e enviado (Preparar, o Aceite via WhatsApp e o Usar modelo), no topo da lista.

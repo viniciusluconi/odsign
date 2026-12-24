@@ -5,6 +5,9 @@ import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.Formatting
 import br.com.odsign.core.domain.RecipientStatus
+import br.com.odsign.core.models.AiMention
+import br.com.odsign.core.models.AiReading
+import br.com.odsign.core.models.AiSuggestion
 import br.com.odsign.core.models.AppLinks
 import br.com.odsign.core.models.AppNotification
 import br.com.odsign.core.models.AuditEvent
@@ -39,6 +42,7 @@ import br.com.odsign.core.models.ProofInfo
 import br.com.odsign.core.models.Proofs
 import br.com.odsign.core.models.RecentRecipient
 import br.com.odsign.core.models.Recipient
+import br.com.odsign.core.models.SignRole
 import java.time.Instant
 
 /** Dados fictícios do app (prévias, testes de interface e capturas da Play Store). Nenhuma pessoa ou empresa real. */
@@ -68,6 +72,28 @@ object SampleData {
             folders = FeatureItem(available = true),
             whatsappSigning = WhatsAppFeature(available = true),
         ),
+        signRoles = listOf(
+            SignRole("party", "Parte"), SignRole("contractor", "Contratante"), SignRole("contractee", "Contratada"), SignRole("witness", "Testemunha"),
+            SignRole("surety", "Fiador"), SignRole("lessor", "Locador"), SignRole("lessee", "Locatário"), SignRole("legal_representative", "Representante legal"),
+            SignRole("other", "Outro"),
+        ),
+    )
+
+    /** A conta com o Preencher com IA ligado: a pergunta aparece a cada documento adicionado. */
+    val meWithAi: Me = me.copy(features = me.features.copy(aiRecipients = FeatureItem(available = true)))
+
+    /** A leitura de exemplo: quem está na agenda, quem falta conferir, uma testemunha sem nome e um citado. */
+    val aiReading = AiReading(
+        id = 1, status = "done", documentType = "Contrato de prestação de serviços",
+        recipients = listOf(
+            AiSuggestion(
+                name = "Ana Souza", taxIdFormatted = "529.982.247-25", email = "ana.souza@grupovertice.com.br", phone = "5511987654311", roles = listOf("contractor", "legal_representative"),
+                represents = "Grupo Vértice", reason = "Contratante na qualificação (pág. 1) e assina na pág. 6", page = 1, excerpt = "representada por ANA SOUZA, brasileira, CPF 529.982.247-25",
+            ),
+            AiSuggestion(name = "Marcos Teixeira", roles = listOf("surety"), reason = "Fiador na cláusula 9ª (pág. 4) e assina na pág. 6", page = 4, excerpt = "figura como fiador MARCOS TEIXEIRA", check = listOf("name", "tax_id")),
+            AiSuggestion(roles = listOf("witness"), reason = "Testemunha 1 sem nome no documento", page = 6),
+        ),
+        mentioned = listOf(AiMention("Dr. Carlos Lima", "Advogado da contratada, não assina")),
     )
 
     /** Pastas, modelos, contatos, perfil e relatórios do servidor falso (16/12/2026). */

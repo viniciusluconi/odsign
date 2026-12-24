@@ -1,6 +1,6 @@
 {
     "status": "signed_in",
-    "token": "ods_vHlcJSHj428ithDHR3Wscc37qF0IJJP7CdlfuD5IeZWZfS3T",
+    "token": "ods_RhzMsvJayaZsOU3oGzKiRZiOJ0NnsT2xhEF6PYSvAvaX4pvm",
     "data": {
         "user": {
             "id": 1,
@@ -13,7 +13,7 @@
         },
         "account": {
             "id": 1,
-            "name": "Salgado Comercial Ltda."
+            "name": "Medina Comercial Ltda."
         },
         "capabilities": {
             "auth_methods": [
@@ -103,14 +103,146 @@
             "unread": 0
         },
         "links": {
-            "web": "http://localhost:8000",
-            "help": "https://ajuda.odsign.com.br",
+            "web": "https://app.odsign.com.br",
+            "help": "https://odsign.com.br/contato",
             "terms": "https://odsign.com.br/termos-de-uso",
-            "privacy": "https://odsign.com.br/privacidade"
+            "privacy": "https://odsign.com.br/privacidade",
+            "plan": "https://app.odsign.com.br/configuracoes/plano"
+        },
+        "sign_roles": [
+            {
+                "key": "party",
+                "label": "Parte"
+            },
+            {
+                "key": "contractor",
+                "label": "Contratante"
+            },
+            {
+                "key": "contractee",
+                "label": "Contratada"
+            },
+            {
+                "key": "witness",
+                "label": "Testemunha"
+            },
+            {
+                "key": "surety",
+                "label": "Fiador"
+            },
+            {
+                "key": "guarantor",
+                "label": "Avalista"
+            },
+            {
+                "key": "joint_debtor",
+                "label": "Devedor solidário"
+            },
+            {
+                "key": "co_responsible",
+                "label": "Responsável solidário"
+            },
+            {
+                "key": "lessor",
+                "label": "Locador"
+            },
+            {
+                "key": "lessee",
+                "label": "Locatário"
+            },
+            {
+                "key": "seller",
+                "label": "Vendedor"
+            },
+            {
+                "key": "buyer",
+                "label": "Comprador"
+            },
+            {
+                "key": "transferor",
+                "label": "Cedente"
+            },
+            {
+                "key": "transferee",
+                "label": "Cessionário"
+            },
+            {
+                "key": "service_provider",
+                "label": "Prestador(a) de serviços"
+            },
+            {
+                "key": "employer",
+                "label": "Empregador(a)"
+            },
+            {
+                "key": "employee",
+                "label": "Empregado(a)"
+            },
+            {
+                "key": "legal_representative",
+                "label": "Representante legal"
+            },
+            {
+                "key": "attorney",
+                "label": "Procurador"
+            },
+            {
+                "key": "intervening",
+                "label": "Interveniente"
+            },
+            {
+                "key": "consenting_intervenor",
+                "label": "Interveniente anuente"
+            },
+            {
+                "key": "consenting",
+                "label": "Anuente"
+            },
+            {
+                "key": "issuer",
+                "label": "Emitente"
+            },
+            {
+                "key": "endorser",
+                "label": "Endossante"
+            },
+            {
+                "key": "other",
+                "label": "Outro"
+            }
+        ],
+        "features": {
+            "templates": {
+                "available": true,
+                "locked": null
+            },
+            "contacts": {
+                "available": true,
+                "locked": null
+            },
+            "reports": {
+                "available": true,
+                "locked": null
+            },
+            "folders": {
+                "available": true,
+                "locked": null
+            },
+            "whatsapp_signing": {
+                "available": false,
+                "locked": null,
+                "code": "not_ready",
+                "reason": "ainda não foi ativada na plataforma."
+            },
+            "ai_recipients": {
+                "available": false,
+                "locked": null,
+                "reason": null
+            }
         }
     },
     "firebase": {
-        "id_token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6ImZiIn0.eyJzdWIiOiJvZHMtMSIsImlzcyI6Imh0dHBzOi8vc2VjdXJldG9rZW4uZ29vZ2xlLmNvbS9vZHNpZ24tdGVzdGUiLCJhdWQiOiJvZHNpZ24tdGVzdGUiLCJhdXRoX3RpbWUiOjE3OTc0Mjg3MTYsImlhdCI6MTc5NzQyODcxNiwiZXhwIjoxNzk3NDMyMzE2LCJmaXJlYmFzZSI6eyJzaWduX2luX3Byb3ZpZGVyIjoicGFzc3dvcmQifX0.UtYKNx7Hf4Z1hyHxK-lupfDf8TE7gb6Nnq20KwV0YNBcGxtzNRvOJ46CJAnKTE9lrv_xBI_KQAsDzYMFvGq6S5tRx_yUMMTfYk1bbHVi9Wflb9Py3xOGfiq3VdO_in3xc8JXFqOHnVR8t5HtHaes8luyITCLXs-7wmHmwllQN298Kwbp4djPp5GL3Uo8uhAKyqs2a8sQ4bpKOTcoHwz0lZsFK5LFi8LLSIKgy6sS9qd_AnF_muAg8CIQi1tbV01HN_1I5nErMwz0Ih5u8cMhPsuItYYUJ5Dqllg5yViImm5KGlPp6vQPf8sv0ZVpMOJx2EUvA7a8_XlvtYx7JSSOBg",
+        "id_token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6ImZiIn0.eyJzdWIiOiJvZHMtMSIsImZpcmViYXNlIjp7InNpZ25faW5fcHJvdmlkZXIiOiJjdXN0b20ifSwiaXNzIjoiaHR0cHM6Ly9zZWN1cmV0b2tlbi5nb29nbGUuY29tL29kc2lnbi10ZXN0ZSIsImF1ZCI6Im9kc2lnbi10ZXN0ZSIsImF1dGhfdGltZSI6MTc5ODA3NDYyMSwiaWF0IjoxNzk4MDc0NjIxLCJleHAiOjE3OTgwNzgyMjF9.XAAQSrPdXthZXaM4YjAkCyVUpM9jjuA9XDA7F7D-twa3ARakYYEsQYVrd3iNYNibFn3HJDSS-RaUSO50rxbX6tWlOwDEkdnfuQErcocGSRqmAb9VQc4MeAqLljK1SuX99QX9s29BPwT9FJtNtM4NHA7jhb4a3H3PRRmPSCzoBk7zk_sawTV4DPVNYLapwe5SkGXLN3csbzjZ7T9E6bVM_fnx6RLs4JPJYUYQof3jIwl-kLQ7tihtWfIip-fddxOvjDFVkFUzbN4e5vvsjEBP09r5ocrl8fTfLohNQVE81l0P2PkWbddpd4ZBmwwsslWK9Dzv73U_SLIUhAYEoXVJWA",
         "refresh_token": "rt-ods-1",
         "expires_in": 3600
     }

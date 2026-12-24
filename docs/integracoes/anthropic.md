@@ -21,7 +21,7 @@ textos legais da 2.17 em diante (`docs/legal/textos-2.17.md`). A IA só aparece 
   - A pergunta sem resposta fica no envelope (`ai_extraction.status = offered`, `AiReadings::offer`): recarregar a tela ou
     voltar ao rascunho depois não a perde. Respondida, só volta com outro documento.
   - Não aparece: no modelo e na correção, com a IA desligada (na plataforma, para a pessoa ou na conta), sem leituras no mês (o
-    motivo fica em Adicionar destinatários) e no "acessar como". Os rascunhos da API e dos apps do celular não perguntam.
+    motivo fica em Adicionar destinatários) e no "acessar como". Os rascunhos da API não perguntam.
 - Enquanto a IA lê: o ícone da IA com brilho, o indicador linear contínuo, as etapas ("Abrindo o documento",
   "Entendendo o tipo de documento", "Encontrando quem assina", "Preenchendo nome, CPF e contato", "Escolhendo a forma
   de envio"; a última espera o resultado) e dois cartões esqueleto. **Preencher manualmente** cancela a espera. Com o
@@ -36,6 +36,22 @@ textos legais da 2.17 em diante (`docs/legal/textos-2.17.md`). A IA só aparece 
 - Mais gente do que cabe no envelope (50 pessoas): entram as primeiras, e um aviso diz quantas faltam (22/12/2026).
 - Nada sai sem a pessoa conferir e apertar **Enviar para assinatura**. Quem já estava na lista nunca é apagado nem
   trocado: ganha só o motivo. Você mesmo vira o Incluir-me.
+
+### Nos apps do celular (24/12/2026)
+
+A mesma pergunta, a cada documento que entra em Preparar (da escolha de arquivos, das fotos, da digitalização ou do Compartilhar),
+no envio padrão e no Aceite via WhatsApp, com as mesmas etapas, o motivo de cada pessoa, "Falta o contato", "Confira…", os citados e as
+regras de não apagar nem trocar o que já estava (`AiFill` nos dois núcleos, com os mesmos testes). O que muda:
+
+- O envelope em montagem fica no aparelho, e não num rascunho do servidor. Com o sim, o app manda os documentos **só para a leitura**
+  (`POST /api/app/ai-readings`) e consulta o resultado. No envio, eles vão de novo.
+- A pergunta sem resposta fica com o envelope em montagem, e some com ele. Arquivo que o servidor recusaria (formato, tamanho) não é
+  perguntado até a pessoa o trocar. Sem rede no começo, a pergunta volta; arquivo que não se lê diz o motivo.
+- O trecho lido, o CPF ou CNPJ e o campo a conferir aparecem ao abrir o destinatário. Os papéis entram em **Assina como**, que os apps
+  passaram a ter (até três, com o "Outro"; `sign_as` em `POST /api/app/envelopes`, nomes em `me.sign_roles`).
+- **No iPhone**, a janela não diz que a análise é gratuita (o app não fala de preço, regra 3.1.3 da App Store) e diz que o documento vai
+  para a Anthropic, porque a regra 5.1.2(i) pede o nome do terceiro de IA antes da permissão.
+- `me.features.ai_recipients` (`available` e `reason`) decide se a pergunta aparece. Sem ele (servidor antigo), nada aparece.
 
 ## Regras
 
@@ -69,6 +85,7 @@ textos legais da 2.17 em diante (`docs/legal/textos-2.17.md`). A IA só aparece 
 | Resultado | `envelopes.ai_extraction` (a pergunta sem resposta ou a leitura: situação, sugestões e citados), apagado ao aplicar na tela, em Preencher manualmente, no envio e com o envelope |
 | Uso e custo | `ai_readings` (modelo, páginas, tokens, custo estimado, tempo, quantos sugeridos, erro), sem nada do documento; resumo do mês em Superadmin › Integrações › Anthropic |
 | Rotas | `envelopes.store` com `ai=1`; `POST/GET/DELETE /envelopes/{envelope}/ia` (`envelopes.ai.start`, `.status`, `.discard`) |
+| Apps do celular | `App\Services\Ai\UploadedReadings` (documentos cifrados na pasta da conta, `envelopes/{conta}/leituras-ia`, até a IA os ler; sugestões cifradas no cache por até 15 min), `App\Jobs\ReadUploadedDocuments` e `POST`, `GET` e `DELETE /api/app/ai-readings` (`Mobile\AiReadingController`), só para quem pediu a leitura. O que uma fila parada deixar sai na `system:prune`, de hora em hora |
 | Registro | `ai_requested` e `ai_suggested` no log de atividades, só com a contagem (`Envelope::activityChanges` tira `ai_extraction` do que o log guarda de cada mudança); a trilha do PDF não muda |
 | Configuração | `config/ai.php`: modelo padrão, esforço, tempo máximo, páginas (acima de 20, as 5 primeiras e as 5 últimas), tamanho máximo, proporção do limite e preços para a estimativa |
 
@@ -114,4 +131,5 @@ documento é uma chamada paga: só roda com a chave configurada e a autorizaçã
 
 Vai à Anthropic só o PDF do envelope (nos longos, as primeiras e as últimas páginas), quando quem envia pede. Volta a
 sugestão de quem assina. O ODSign guarda só as sugestões, até aplicá-las ou enviar, e nunca o texto do documento nem a
-resposta bruta (nem no log). A chave nunca vai para o log nem para a tela (só os 4 últimos caracteres).
+resposta bruta (nem no log). Dos apps, os documentos mandados para a leitura saem assim que a IA os lê (ou a pessoa cancela), e as
+sugestões, quando o app as recebe ou em 15 minutos. A chave nunca vai para o log nem para a tela (só os 4 últimos caracteres).

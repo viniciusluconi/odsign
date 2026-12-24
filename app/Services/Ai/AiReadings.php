@@ -122,6 +122,15 @@ class AiReadings
         return true;
     }
 
+    /** Recusa a leitura quando a IA não aparece para a pessoa ou as leituras do mês acabaram. */
+    public function assertAvailable(User $user): void
+    {
+        $state = $this->state($user);
+        if (! $state['available']) {
+            throw ValidationException::withMessages(['ai' => $state['reason'] ?? 'O Preencher com IA não está disponível nesta conta.']);
+        }
+    }
+
     /**
      * Começa a leitura do envelope: confere o que for preciso, registra a leitura e a põe na fila. Na hospedagem
      * compartilhada (fila pelo cron), roda depois da resposta, no mesmo processo, para não esperar até um minuto.
@@ -130,13 +139,7 @@ class AiReadings
      */
     public function start(Envelope $envelope, User $user): array
     {
-        $state = $this->state($user);
-        if (! $state['shown']) {
-            throw ValidationException::withMessages(['ai' => 'O Preencher com IA não está disponível nesta conta.']);
-        }
-        if (! $state['available']) {
-            throw ValidationException::withMessages(['ai' => $state['reason']]);
-        }
+        $this->assertAvailable($user);
         if (! $envelope->isDraft() || $envelope->is_template) {
             throw ValidationException::withMessages(['ai' => 'A IA só preenche envelopes que ainda não foram enviados.']);
         }
@@ -181,6 +184,17 @@ class AiReadings
             $envelope->forceFill(['ai_extraction' => $x])->save();
         }
 
+        return self::shape($x);
+    }
+
+    /**
+     * A leitura no formato das telas, no site e nos apps.
+     *
+     * @param  array<string, mixed>  $x
+     * @return array<string, mixed>
+     */
+    public static function shape(array $x): array
+    {
         return [
             'status' => $x['status'],
             'document_type' => $x['document_type'] ?? null,

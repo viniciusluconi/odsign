@@ -357,6 +357,12 @@ class AppModel(
         summary = fresh.notifications
     }
 
+    /** Relê a conta sem incomodar a pessoa: sem resposta, fica o que já estava. */
+    suspend fun refreshAccount() {
+        if (state != SessionState.SignedIn || isMock) return
+        runCatching { loadMe() }.onFailure { if (it is CancellationException) throw it }
+    }
+
     /** Conta parada e app desatualizado trocam de tela, já com o motivo. */
     private fun stopped(error: Throwable): Boolean {
         state = when (error) {

@@ -43,6 +43,15 @@ public struct DraftRecipient: Hashable, Identifiable, Sendable {
     public var channel: Channel
     public var authMethod: AuthMethod
     public var requireTaxId: Bool
+    /// Papéis na assinatura (`me.sign_roles`), até `maxRoles`; vazio, a pessoa só assina. "other" usa o `signAsLabel`.
+    public var signAs: [String] = []
+    public var signAsLabel = ""
+    /// O que a IA leu sobre a pessoa, quando foi ela que preencheu.
+    public var ai: AiNote?
+
+    public static let maxRoles = 3
+    public static let otherRole = "other"
+    public static let witnessRole = "witness"
 
     public init(id: UUID = UUID(), name: String = "", email: String = "", phone: String = "", kind: RecipientKind = .signer, channel: Channel = .email, authMethod: AuthMethod = .link, requireTaxId: Bool = true) {
         self.id = id
@@ -77,6 +86,72 @@ public struct DraftRecipient: Hashable, Identifiable, Sendable {
 
     public var normalizedPhone: String? { PhoneNumber.normalize(phone) }
 
+    /// Preenchido por um dos últimos destinatários: o papel e o que a IA leu continuam.
+    public mutating func fill(with recent: RecentRecipient) {
+        let filled = DraftRecipient(recent: recent)
+        name = filled.name
+        email = filled.email
+        phone = filled.phone
+        channel = filled.channel
+        authMethod = filled.authMethod
+    }
+
+    /// Os papéis por extenso ("Locador e Fiador"); nil sem papel ou com um que o app não conhece.
+    public func roleText(_ roles: [SignRole]) -> String? {
+        guard kind.signs else { return nil }
+        let names = signAs.compactMap { key -> String? in
+            guard key == Self.otherRole else { return roles.first { $0.key == key }?.label }
+            let label = signAsLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            return label.isEmpty ? nil : label
+        }
+        return names.isEmpty ? nil : Self.joined(names)
+    }
+
+    /// O papel da posição `index` trocado por `key` (nil tira): sem repetir, e testemunha sempre informa o CPF.
+    public mutating func setRole(_ key: String?, at index: Int) {
+        var roles = signAs
+        if roles.indices.contains(index) {
+            roles.remove(at: index)
+        }
+        if let key {
+            roles.insert(key, at: min(index, roles.count))
+        }
+        var seen: Set<String> = []
+        signAs = Array(roles.filter { seen.insert($0).inserted }.prefix(Self.maxRoles))
+        requireTaxId = requireTaxId || key == Self.witnessRole
+    }
+
+    private func roleProblems(_ who: String) -> [String] {
+        let blank = signAsLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return kind.signs && signAs.contains(Self.otherRole) && blank ? ["Escreva o papel de \(who)."] : []
+    }
+
+    /// Nem e-mail nem celular: o documento não traz, e não há contato com o CPF.
+    public var missingContact: Bool {
+        ai != nil && (email + phone).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// O campo que a IA leu com dúvida, enquanto continua como ela preencheu: `name`, `email`, `phone` ou `roles`.
+    public func needsCheck(_ field: String) -> Bool {
+        guard let ai, ai.check.contains(field) else { return false }
+        switch field {
+        case "name": return !name.isEmpty && name == ai.name
+        case "email": return !email.isEmpty && email == ai.email
+        case "phone": return !phone.isEmpty && phone == ai.phone
+        default: return signAs == ai.signAs
+        }
+    }
+
+    /// O que conferir nesta pessoa, numa linha para a lista.
+    public var checkNotice: String? {
+        let fields = [("name", "o nome"), ("email", "o e-mail"), ("phone", "o celular"), ("roles", "o papel")].filter { needsCheck($0.0) }.map(\.1)
+        return fields.isEmpty ? nil : "Confira \(Self.joined(fields))."
+    }
+
+    private static func joined(_ names: [String]) -> String {
+        names.count < 2 ? names.first ?? "" : names.dropLast().joined(separator: ", ") + " e " + (names.last ?? "")
+    }
+
     /// No Aceite via WhatsApp, só o nome e o celular (a pessoa confirma com o CPF na conversa).
     public func whatsappProblems() -> [String] {
         var problems: [String] = []
@@ -87,6 +162,7 @@ public struct DraftRecipient: Hashable, Identifiable, Sendable {
         if normalizedPhone == nil {
             problems.append("Informe o celular com DDD de \(blank ? "quem vai aceitar" : name).")
         }
+        problems.append(contentsOf: roleProblems(blank ? "quem vai aceitar" : name))
         return problems
     }
 
@@ -120,6 +196,7 @@ public struct DraftRecipient: Hashable, Identifiable, Sendable {
                 problems.append("\(authMethod.label): \(capabilities.option(method: authMethod)?.reason ?? "indisponível.")")
             }
         }
+        problems.append(contentsOf: roleProblems(who))
         return problems
     }
 }
@@ -163,6 +240,52 @@ public struct EnvelopeDraft: Hashable, Sendable {
         requiresDocumentPhoto ? [Self.whatsappSignMethod, AuthMethod.document.rawValue] : [Self.whatsappSignMethod]
     }
 
+    /// A IA pode ler os documentos: há algum, e todos passam nas conferências do servidor. O que não passa segue no aviso de Enviar, e a
+    /// pergunta espera a pessoa trocar o arquivo.
+    public func canBeRead(capabilities: Capabilities?) -> Bool {
+        !files.isEmpty && !(isWhatsApp && files.count > 1) && fileProblems(capabilities).isEmpty
+    }
+
+    /// Formulário do POST /api/app/ai-readings: só os documentos.
+    public func readingForm(boundary: String = "ODSign-\(UUID().uuidString)") -> MultipartForm {
+        var form = MultipartForm(boundary: boundary)
+        for (index, file) in files.enumerated() {
+            form.add("files[\(index)]", file: file.data, filename: file.filename, mimeType: file.mimeType)
+        }
+        return form
+    }
+
+    /// Os arquivos que o servidor não aceitaria.
+    private func fileProblems(_ capabilities: Capabilities?) -> [String] {
+        guard let capabilities else { return [] }
+        var problems: [String] = []
+        if files.count > capabilities.maxFiles {
+            problems.append("Envie até \(capabilities.maxFiles) documentos por envelope.")
+        }
+        for file in files where file.data.count > capabilities.maxFileBytes {
+            problems.append("\(file.filename) passa de \(capabilities.maxFileMb) MB.")
+        }
+        if files.reduce(0, { $0 + $1.data.count }) > capabilities.maxTotalBytes {
+            problems.append("Os documentos somam mais de \(capabilities.totalMb) MB. Envie arquivos menores ou em envelopes separados.")
+        }
+        for file in files where !capabilities.fileTypes.contains(file.fileExtension) {
+            problems.append("\(file.filename): formato não aceito (\(capabilities.fileTypes.map { $0.uppercased() }.joined(separator: ", "))).")
+        }
+        return problems
+    }
+
+    /// Papel de quem assina no formulário do envio.
+    private func addRoles(of recipient: DraftRecipient, prefix: String, to form: inout MultipartForm) {
+        guard recipient.kind.signs else { return }
+        for role in recipient.signAs {
+            form.add("\(prefix)[sign_as][]", role)
+        }
+        let label = recipient.signAsLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if recipient.signAs.contains(DraftRecipient.otherRole), !label.isEmpty {
+            form.add("\(prefix)[sign_as_label]", label)
+        }
+    }
+
     /// Problemas do envelope inteiro (vazio = pronto para enviar).
     public func problems(capabilities: Capabilities?) -> [String] {
         if isWhatsApp {
@@ -172,20 +295,7 @@ public struct EnvelopeDraft: Hashable, Sendable {
         if files.isEmpty {
             problems.append("Adicione pelo menos um documento.")
         }
-        if let capabilities {
-            if files.count > capabilities.maxFiles {
-                problems.append("Envie até \(capabilities.maxFiles) documentos por envelope.")
-            }
-            for file in files where file.data.count > capabilities.maxFileBytes {
-                problems.append("\(file.filename) passa de \(capabilities.maxFileMb) MB.")
-            }
-            if files.reduce(0, { $0 + $1.data.count }) > capabilities.maxTotalBytes {
-                problems.append("Os documentos somam mais de \(capabilities.totalMb) MB. Envie arquivos menores ou em envelopes separados.")
-            }
-            for file in files where !capabilities.fileTypes.contains(file.fileExtension) {
-                problems.append("\(file.filename): formato não aceito (\(capabilities.fileTypes.map { $0.uppercased() }.joined(separator: ", "))).")
-            }
-        }
+        problems.append(contentsOf: fileProblems(capabilities))
         if subject.trimmingCharacters(in: .whitespaces).isEmpty {
             problems.append("Dê um assunto ao envelope.")
         } else if PlainText.count(subject) > PlainText.subject {
@@ -210,14 +320,7 @@ public struct EnvelopeDraft: Hashable, Sendable {
         } else if files.count > 1 {
             problems.append("O aceite via WhatsApp vale para um documento por vez. Deixe um arquivo só.")
         }
-        if let capabilities {
-            for file in files where file.data.count > capabilities.maxFileBytes {
-                problems.append("\(file.filename) passa de \(capabilities.maxFileMb) MB.")
-            }
-            for file in files where !capabilities.fileTypes.contains(file.fileExtension) {
-                problems.append("\(file.filename): formato não aceito (\(capabilities.fileTypes.map { $0.uppercased() }.joined(separator: ", "))).")
-            }
-        }
+        problems.append(contentsOf: fileProblems(capabilities))
         if subject.trimmingCharacters(in: .whitespaces).isEmpty {
             problems.append("Dê um assunto ao envelope.")
         } else if PlainText.count(subject) > PlainText.subject {
@@ -260,6 +363,7 @@ public struct EnvelopeDraft: Hashable, Sendable {
                 form.add("\(prefix)[phone]", phone)
             }
             if recipient.kind.signs {
+                addRoles(of: recipient, prefix: prefix, to: &form)
                 form.add("\(prefix)[auth_method]", recipient.authMethod.rawValue)
                 form.add("\(prefix)[require_tax_id]", recipient.requireTaxId ? "1" : "0")
             }
@@ -289,6 +393,7 @@ public struct EnvelopeDraft: Hashable, Sendable {
             if let phone = PhoneNumber.sendable(recipient.phone) {
                 form.add("\(prefix)[phone]", phone)
             }
+            addRoles(of: recipient, prefix: prefix, to: &form)
             for method in whatsappAuthMethods {
                 form.add("\(prefix)[auth_methods][]", method)
             }

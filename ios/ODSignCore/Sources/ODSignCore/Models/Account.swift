@@ -11,8 +11,10 @@ public struct Me: Codable, Hashable, Sendable {
     public let firebaseSession: String?
     /// Itens do menu lateral do site na gaveta (16/12/2026); ausente nas respostas antigas (a gaveta fica só com o básico).
     public let features: AppFeatures?
+    /// Os papéis de quem assina, com os nomes do site; ausente no servidor que ainda não os manda, e a escolha não aparece.
+    public let signRoles: [SignRole]?
 
-    public init(user: MeUser, account: MeAccount, capabilities: Capabilities, notifications: NotificationSummary, links: AppLinks, firebaseSession: String? = nil, features: AppFeatures? = nil) {
+    public init(user: MeUser, account: MeAccount, capabilities: Capabilities, notifications: NotificationSummary, links: AppLinks, firebaseSession: String? = nil, features: AppFeatures? = nil, signRoles: [SignRole]? = nil) {
         self.user = user
         self.account = account
         self.capabilities = capabilities
@@ -20,6 +22,7 @@ public struct Me: Codable, Hashable, Sendable {
         self.links = links
         self.firebaseSession = firebaseSession
         self.features = features
+        self.signRoles = signRoles
     }
 
     /// A pessoa pode enviar e a conta tem o Aceite via WhatsApp no menu (disponível, com o cadeado ou
@@ -38,13 +41,16 @@ public struct AppFeatures: Codable, Hashable, Sendable {
     public let reports: FeatureState
     public let folders: FeatureState
     public let whatsappSigning: FeatureState
+    /// Preencher com IA: sem leituras no mês, indisponível com o motivo; desligada, sem motivo, e nada aparece. Ausente no servidor antigo.
+    public let aiRecipients: FeatureState?
 
-    public init(templates: FeatureState, contacts: FeatureState, reports: FeatureState, folders: FeatureState, whatsappSigning: FeatureState) {
+    public init(templates: FeatureState, contacts: FeatureState, reports: FeatureState, folders: FeatureState, whatsappSigning: FeatureState, aiRecipients: FeatureState? = nil) {
         self.templates = templates
         self.contacts = contacts
         self.reports = reports
         self.folders = folders
         self.whatsappSigning = whatsappSigning
+        self.aiRecipients = aiRecipients
     }
 }
 

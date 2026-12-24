@@ -4,6 +4,7 @@ import br.com.odsign.core.auth.AppLogin
 import br.com.odsign.core.domain.ContactSuggestions
 import br.com.odsign.core.domain.EnvelopeFile
 import br.com.odsign.core.domain.EnvelopeFilter
+import br.com.odsign.core.models.AiReading
 import br.com.odsign.core.models.AuditEvent
 import br.com.odsign.core.models.AuthOptions
 import br.com.odsign.core.models.AuthResponse
@@ -208,6 +209,22 @@ class ApiClient(
             "POST", "envelopes", body = form.finished(), contentType = form.contentType, headers = sendKey(key), timeoutMillis = SENDING_TIMEOUT,
             serializer = dataOf(EnvelopeDetail.serializer()),
         ).data
+    }
+
+    /** Preencher com IA: manda os documentos do envelope em montagem só para a leitura. */
+    suspend fun startAiReading(draft: EnvelopeDraft): AiReading {
+        val form = draft.readingForm()
+        return send(
+            "POST", "ai-readings", body = form.finished(), contentType = form.contentType, timeoutMillis = SENDING_TIMEOUT,
+            serializer = dataOf(AiReading.serializer()),
+        ).data
+    }
+
+    suspend fun aiReading(id: Int): AiReading = send("GET", "ai-readings/$id", serializer = dataOf(AiReading.serializer())).data
+
+    /** As sugestões já estão na tela, ou a pessoa preferiu preencher: nada da leitura fica no servidor. */
+    suspend fun deleteAiReading(id: Int) {
+        raw("DELETE", "ai-readings/$id")
     }
 
     suspend fun sendDraft(id: String): EnvelopeDetail =

@@ -98,7 +98,8 @@ class DecodingTest {
         assertEquals(listOf("email", "whatsapp", "sms"), me.capabilities.channels.map { it.key })
         assertTrue(me.capabilities.isAvailable(Channel.EMAIL))
         assertTrue(me.capabilities.isAvailable(AuthMethod.LINK))
-        assertEquals(AuthMethod.entries.size, me.capabilities.authMethods.size)
+        // O servidor manda também a assinatura pelo WhatsApp, que é do Aceite e não uma forma do envio padrão.
+        assertEquals(AuthMethod.entries.map { it.raw }.toSet() + "whatsapp_sign", me.capabilities.authMethods.map { it.key }.toSet())
         assertEquals(25, me.capabilities.maxFileMb)
         assertEquals(30, me.capabilities.maxTotalMb)
         // Plano e cobrança só como o endereço do site para o administrador (16/12/2026); fora dele, nada de plano.

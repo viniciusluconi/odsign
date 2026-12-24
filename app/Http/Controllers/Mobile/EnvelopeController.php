@@ -70,13 +70,13 @@ class EnvelopeController extends Controller
 
     /**
      * Novo envelope pelo app (multipart): subject, message, files[], recipients[i][name|email|phone|channel|auth_method|
-     * require_tax_id|type|routing_order], signing_order; send=true envia em seguida (se o envio falhar, nada fica salvo).
+     * require_tax_id|sign_as[]|sign_as_label|type|routing_order], signing_order; send=true envia em seguida (se o envio falhar, nada fica salvo).
      */
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();
         abort_unless($user->can('send'), 403, 'O seu perfil não envia envelopes. Fale com o administrador da conta.');
-        $types = feature('docx_conversion', $user) ? [...AccountController::FILE_TYPES, 'doc', 'docx'] : AccountController::FILE_TYPES;
+        $types = AiReadingController::fileTypes($user);
         $data = $request->validate([
             'subject' => ['required', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
@@ -94,6 +94,10 @@ class EnvelopeController extends Controller
             'recipients.*.auth_methods' => ['nullable', 'array', 'max:6'],
             'recipients.*.auth_methods.*' => [Rule::in(array_keys(Recipient::AUTH_METHODS))],
             'recipients.*.require_tax_id' => ['nullable', 'boolean'],
+            // Papel na assinatura (24/12/2026): o que a IA sugere ou a pessoa escolhe, como em Preparar.
+            'recipients.*.sign_as' => ['nullable', 'array', 'max:'.Recipient::MAX_SIGN_AS],
+            'recipients.*.sign_as.*' => ['string', Rule::in(array_keys(Recipient::SIGN_AS))],
+            'recipients.*.sign_as_label' => ['nullable', 'string', 'max:60'],
             'recipients.*.routing_order' => ['nullable', 'integer', 'min:1', 'max:50'],
             'send' => ['nullable', 'boolean'],
             // Aceite via WhatsApp (16/12/2026, o item do menu): o envelope no modo WhatsApp, com um documento só.
@@ -147,6 +151,8 @@ class EnvelopeController extends Controller
                 ] + (in_array($type, Recipient::SIGNER_TYPES, true) ? [
                     'auth_methods' => array_values(array_unique($r['auth_methods'] ?? [$r['auth_method'] ?? 'link'])),
                     'require_tax_id' => (bool) ($r['require_tax_id'] ?? false),
+                    'sign_as' => $r['sign_as'] ?? [],
+                    'sign_as_label' => $r['sign_as_label'] ?? null,
                 ] : []);
             })->all(), (bool) ($data['signing_order'] ?? false));
             if ($request->boolean('send', true)) {

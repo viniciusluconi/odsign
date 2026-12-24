@@ -55,6 +55,8 @@ enum Theme {
     static let info = color(0x0B61A4, 0xA0C9FF)
     static let infoContainer = color(0xD2E4FF, 0x00497F)
     static let infoInk = color(0x00497F, 0xD2E4FF)
+    /// O fim do degradê do ícone da IA: o azul da informação do claro nos dois temas, para as faíscas em branco aparecerem.
+    static let sparkEnd = color(0x0B61A4, 0x0B61A4)
 
     /// Véu sobre a página com a gaveta aberta (o scrim do Material, preto a 32%).
     static let scrim = Color.black.opacity(0.32)

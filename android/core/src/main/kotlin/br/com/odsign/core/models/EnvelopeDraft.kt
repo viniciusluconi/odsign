@@ -59,6 +59,11 @@ data class DraftRecipient(
     val requireTaxId: Boolean = true,
     /** Aceite via WhatsApp: além da assinatura pelo WhatsApp, pede a foto do documento pessoal (16/12/2026). */
     val whatsappDocument: Boolean = false,
+    /** Papéis na assinatura (`me.sign_roles`), até [MAX_ROLES]; vazio, a pessoa só assina. "other" usa o [signAsLabel]. */
+    val signAs: List<String> = emptyList(),
+    val signAsLabel: String = "",
+    /** O que a IA leu sobre a pessoa, quando foi ela que preencheu. */
+    val ai: AiNote? = null,
 ) {
     val normalizedPhone: String? get() = PhoneNumber.normalize(phone)
 
@@ -75,6 +80,46 @@ data class DraftRecipient(
         val to = if (filled.phone.isEmpty() || keepsEmail) Channel.EMAIL else byPhone ?: Channel.EMAIL
         return filled.copy(channel = to, authMethod = if (to != Channel.EMAIL && authMethod == AuthMethod.EMAIL) AuthMethod.LINK else authMethod)
     }
+
+    /** Os papéis por extenso ("Locador e Fiador"); nulo sem papel ou com um que o app não conhece. */
+    fun roleText(roles: List<SignRole>): String? {
+        if (!kind.signs) return null
+        val names = signAs.mapNotNull { key -> if (key == OTHER_ROLE) signAsLabel.trim().ifEmpty { null } else roles.firstOrNull { it.key == key }?.label }
+        return if (names.size < 2) names.firstOrNull() else names.dropLast(1).joinToString(", ") + " e " + names.last()
+    }
+
+    /** O papel da posição [index] trocado por [key] (nulo tira): sem repetir, e testemunha sempre informa o CPF. */
+    fun withRole(index: Int, key: String?): DraftRecipient {
+        val roles = signAs.toMutableList()
+        if (index < roles.size) roles.removeAt(index)
+        if (key != null) roles.add(index.coerceAtMost(roles.size), key)
+        return copy(signAs = roles.distinct().take(MAX_ROLES), requireTaxId = requireTaxId || key == WITNESS_ROLE)
+    }
+
+    private fun roleProblems(who: String): List<String> =
+        if (kind.signs && OTHER_ROLE in signAs && signAsLabel.isBlank()) listOf("Escreva o papel de $who.") else emptyList()
+
+    /** Nem e-mail nem celular: o documento não traz, e não há contato com o CPF. */
+    val missingContact: Boolean get() = ai != null && email.isBlank() && phone.isBlank()
+
+    /** O campo que a IA leu com dúvida, enquanto continua como ela preencheu: `name`, `email`, `phone` ou `roles`. */
+    fun toCheck(field: String): Boolean {
+        val note = ai ?: return false
+        return field in note.check && when (field) {
+            "name" -> name.isNotBlank() && name == note.name
+            "email" -> email.isNotBlank() && email == note.email
+            "phone" -> phone.isNotBlank() && phone == note.phone
+            else -> signAs == note.signAs
+        }
+    }
+
+    /** O que conferir nesta pessoa, numa linha para a lista. */
+    val checkNotice: String?
+        get() {
+            val fields = listOf("name" to "o nome", "email" to "o e-mail", "phone" to "o celular", "roles" to "o papel").filter { toCheck(it.first) }.map { it.second }
+            if (fields.isEmpty()) return null
+            return "Confira " + (if (fields.size == 1) fields[0] else fields.dropLast(1).joinToString(", ") + " e " + fields.last()) + "."
+        }
 
     /** Problemas deste destinatário, com as mesmas regras do servidor (o servidor confere de novo). */
     fun problems(capabilities: Capabilities?): List<String> {
@@ -104,6 +149,7 @@ data class DraftRecipient(
                 problems += "${authMethod.label}: ${capabilities.option(authMethod)?.reason ?: "indisponível."}"
             }
         }
+        problems += roleProblems(who)
         return problems
     }
 
@@ -113,10 +159,15 @@ data class DraftRecipient(
         return buildList {
             if (name.isBlank()) add("Informe o nome do destinatário.")
             if (normalizedPhone == null) add("Informe um celular válido com DDD para $who.")
+            addAll(roleProblems(who))
         }
     }
 
     companion object {
+        const val MAX_ROLES = 3
+        const val OTHER_ROLE = "other"
+        const val WITNESS_ROLE = "witness"
+
         fun fromRecent(recent: RecentRecipient): DraftRecipient = DraftRecipient(
             name = recent.name,
             email = recent.email.orEmpty(),
@@ -137,8 +188,13 @@ data class EnvelopeDraft(
     /** Aceite via WhatsApp (o item do menu, 16/12/2026): um documento, cada pessoa pelo WhatsApp, com a assinatura por lá. */
     val whatsapp: Boolean = false,
 ) {
-    /** Problemas do envelope inteiro (vazio = pronto para enviar). */
-    fun problems(capabilities: Capabilities?): List<String> {
+    /**
+     * A IA pode ler os documentos: há algum, e todos passam nas conferências do servidor. O que não passa segue no aviso de Enviar, e a
+     * pergunta espera a pessoa trocar o arquivo.
+     */
+    fun canBeRead(capabilities: Capabilities?): Boolean = files.isNotEmpty() && fileProblems(capabilities).isEmpty()
+
+    private fun fileProblems(capabilities: Capabilities?): List<String> {
         val problems = mutableListOf<String>()
         if (files.isEmpty()) {
             problems += "Adicione pelo menos um documento."
@@ -163,6 +219,21 @@ data class EnvelopeDraft(
                 }
             }
         }
+        return problems
+    }
+
+    /** Formulário do POST /api/app/ai-readings: só os documentos. */
+    fun readingForm(boundary: String = "ODSign-${UUID.randomUUID()}"): MultipartForm = MultipartForm(boundary).also(::addFiles)
+
+    private fun addFiles(form: MultipartForm) {
+        files.forEachIndexed { index, file ->
+            form.addFile("files[$index]", file.data, file.filename, file.mimeType)
+        }
+    }
+
+    /** Problemas do envelope inteiro (vazio = pronto para enviar). */
+    fun problems(capabilities: Capabilities?): List<String> {
+        val problems = fileProblems(capabilities).toMutableList()
         val trimmed = subject.trim()
         if (trimmed.isEmpty()) {
             problems += "Dê um assunto ao envelope."
@@ -204,6 +275,10 @@ data class EnvelopeDraft(
                 form.add("$prefix[email]", email)
             }
             PhoneNumber.sendable(recipient.phone)?.let { form.add("$prefix[phone]", it) }
+            if (recipient.kind.signs) {
+                recipient.signAs.forEachIndexed { i, role -> form.add("$prefix[sign_as][$i]", role) }
+                recipient.signAsLabel.trim().takeIf { DraftRecipient.OTHER_ROLE in recipient.signAs && it.isNotEmpty() }?.let { form.add("$prefix[sign_as_label]", it) }
+            }
             if (whatsapp && recipient.kind.signs) {
                 form.add("$prefix[auth_methods][0]", "whatsapp_sign")
                 if (recipient.whatsappDocument) form.add("$prefix[auth_methods][1]", "document")
@@ -213,9 +288,7 @@ data class EnvelopeDraft(
                 form.add("$prefix[require_tax_id]", if (recipient.requireTaxId) "1" else "0")
             }
         }
-        files.forEachIndexed { index, file ->
-            form.addFile("files[$index]", file.data, file.filename, file.mimeType)
-        }
+        addFiles(form)
         return form
     }
 }

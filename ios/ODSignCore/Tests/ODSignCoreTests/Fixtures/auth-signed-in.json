@@ -1,6 +1,6 @@
 {
     "status": "signed_in",
-    "token": "ods_QrYFG61J1gAWyO7rGTcp3qqJfarmdLzvcMGl3Q4UX0QI7cUw",
+    "token": "ods_MG3vYh6mDuPmPysJOsyKarrKq1WcYhDadsGGcLKaO6VHgX11",
     "data": {
         "user": {
             "id": 1,
@@ -13,7 +13,7 @@
         },
         "account": {
             "id": 1,
-            "name": "Soares-Delgado"
+            "name": "Salas Ltda."
         },
         "capabilities": {
             "auth_methods": [
@@ -38,8 +38,8 @@
                 {
                     "key": "sms",
                     "label": "Código por SMS",
-                    "available": true,
-                    "reason": null
+                    "available": false,
+                    "reason": "o envio de códigos por SMS ainda não foi ativado na plataforma."
                 },
                 {
                     "key": "whatsapp",
@@ -58,6 +58,12 @@
                     "label": "Selfie com documento",
                     "available": true,
                     "reason": null
+                },
+                {
+                    "key": "whatsapp_sign",
+                    "label": "Assinatura pelo WhatsApp",
+                    "available": false,
+                    "reason": "ainda não foi ativada na plataforma."
                 }
             ],
             "channels": [
@@ -76,8 +82,8 @@
                 {
                     "key": "sms",
                     "label": "SMS",
-                    "available": true,
-                    "reason": null
+                    "available": false,
+                    "reason": "O envio por SMS não está disponível para esta conta."
                 }
             ],
             "file_types": [
@@ -98,9 +104,141 @@
         },
         "links": {
             "web": "https://app.odsign.com.br",
-            "help": "https://ajuda.odsign.com.br",
+            "help": "https://odsign.com.br/contato",
             "terms": "https://odsign.com.br/termos-de-uso",
-            "privacy": "https://odsign.com.br/privacidade"
+            "privacy": "https://odsign.com.br/privacidade",
+            "plan": "https://app.odsign.com.br/configuracoes/plano"
+        },
+        "sign_roles": [
+            {
+                "key": "party",
+                "label": "Parte"
+            },
+            {
+                "key": "contractor",
+                "label": "Contratante"
+            },
+            {
+                "key": "contractee",
+                "label": "Contratada"
+            },
+            {
+                "key": "witness",
+                "label": "Testemunha"
+            },
+            {
+                "key": "surety",
+                "label": "Fiador"
+            },
+            {
+                "key": "guarantor",
+                "label": "Avalista"
+            },
+            {
+                "key": "joint_debtor",
+                "label": "Devedor solidário"
+            },
+            {
+                "key": "co_responsible",
+                "label": "Responsável solidário"
+            },
+            {
+                "key": "lessor",
+                "label": "Locador"
+            },
+            {
+                "key": "lessee",
+                "label": "Locatário"
+            },
+            {
+                "key": "seller",
+                "label": "Vendedor"
+            },
+            {
+                "key": "buyer",
+                "label": "Comprador"
+            },
+            {
+                "key": "transferor",
+                "label": "Cedente"
+            },
+            {
+                "key": "transferee",
+                "label": "Cessionário"
+            },
+            {
+                "key": "service_provider",
+                "label": "Prestador(a) de serviços"
+            },
+            {
+                "key": "employer",
+                "label": "Empregador(a)"
+            },
+            {
+                "key": "employee",
+                "label": "Empregado(a)"
+            },
+            {
+                "key": "legal_representative",
+                "label": "Representante legal"
+            },
+            {
+                "key": "attorney",
+                "label": "Procurador"
+            },
+            {
+                "key": "intervening",
+                "label": "Interveniente"
+            },
+            {
+                "key": "consenting_intervenor",
+                "label": "Interveniente anuente"
+            },
+            {
+                "key": "consenting",
+                "label": "Anuente"
+            },
+            {
+                "key": "issuer",
+                "label": "Emitente"
+            },
+            {
+                "key": "endorser",
+                "label": "Endossante"
+            },
+            {
+                "key": "other",
+                "label": "Outro"
+            }
+        ],
+        "features": {
+            "templates": {
+                "available": true,
+                "locked": null
+            },
+            "contacts": {
+                "available": true,
+                "locked": null
+            },
+            "reports": {
+                "available": true,
+                "locked": null
+            },
+            "folders": {
+                "available": true,
+                "locked": null
+            },
+            "whatsapp_signing": {
+                "available": false,
+                "locked": null,
+                "code": "not_ready",
+                "reason": "ainda não foi ativada na plataforma."
+            },
+            "ai_recipients": {
+                "available": false,
+                "locked": null,
+                "reason": null
+            }
         }
     }
 }

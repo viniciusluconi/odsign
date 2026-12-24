@@ -61,7 +61,7 @@ Rotas em `routes/api.php` (nomes `mobile.*`, **fora do contrato público da API 
 | `DELETE /api/app/sessions/current` | Sai do app |
 | `GET /api/app/me` | Pessoa, conta, formas de envio e de autenticação disponíveis, formatos, contadores, links |
 | `PUT /api/app/device` | Dados do aparelho, plataforma (`ios` ou `android`) e token do push (o mesmo token em outro aparelho é retirado de lá) |
-| `GET /api/app/home` | Números do Início (`MobileEnvelopes::overview`), o que aguarda a pessoa, `recent` (desde 02/12/2026 os **Últimos envelopes**: os 5 mais recentes que a pessoa enviou ou assinou) e `usage` (`{used, limit}` do mês para o administrador de conta com limite, sem plano nem preço; senão `null`) |
+| `GET /api/app/home` | Números do Início (`MobileEnvelopes::overview`), o que aguarda a pessoa, `recent` (desde 02/12/2026 os **Últimos envelopes**: os 5 mais recentes que a pessoa enviou ou assinou) e `usage` (`{used, limit}` do mês para o administrador de conta com limite, sem plano nem preço; senão, e com o excedente ligado, `null`) |
 | `GET /api/app/recipients` | Destinatários dos últimos envelopes (um por e-mail ou celular) |
 | `POST /api/app/account-deletion` | Pedido de exclusão (um por dia vale como o mesmo; 5/min) |
 | `GET /api/app/envelopes?filter=all\|action\|waiting\|completed\|drafts\|ended&q=&page=` | Lista (`MobileEnvelopes`) |
@@ -136,6 +136,11 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
   para o topo não leva os outros junto); o envelope aberto que já não é da situação sai dela; puxar para atualizar recomeça do topo. A busca começa vazia ao
   ser aberta de novo. Sair da tela ou trocar de lista antes da
   resposta não é erro, e a lista que a tela quer segue carregando até a resposta dela.
+- **Preencher com IA** (24/12/2026, [`anthropic.md`](../integracoes/anthropic.md) › Nos apps do celular): a pergunta aberta sai do
+  `AiFillModel` do envelope em montagem (`isAsking`), que espera a última foto, o fim de outra leitura e o que estiver por cima da
+  tela. Descartar o envelope ou enviar com a IA lendo para a leitura. No iPhone, `-ODSignAi` e `-ODSignFile` (com `-ODSignMock`)
+  abrem o app já na pergunta.
+- **Papel de quem assina** (24/12/2026): Assina como, no destinatário, com os nomes de `me.sign_roles`; testemunha liga o Pedir CPF/CNPJ.
 - **Usar modelo:** cada pessoa vai com o `id` do papel que ocupa. No modelo só com o documento, sem papéis, a tela pergunta quem
   recebe (de 1 a 50 pessoas, com o Adicionar destinatário), e essas vão sem `id`.
 - **Bloqueio pela biometria:** fica acima de tudo, também do que o app apresenta por cima (Preparar, folhas, confirmações,

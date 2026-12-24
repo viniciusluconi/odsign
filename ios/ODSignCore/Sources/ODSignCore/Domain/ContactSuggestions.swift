@@ -24,7 +24,7 @@ public enum ContactSuggestions {
     }
 
     /// Em minúsculas, sem acentos e com um espaço só entre as palavras.
-    private static func simple(_ text: String) -> String {
+    static func simple(_ text: String) -> String {
         text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }

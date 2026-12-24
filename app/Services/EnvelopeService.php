@@ -88,9 +88,14 @@ class EnvelopeService
         return $envelope;
     }
 
-    public function addDocument(Envelope $envelope, UploadedFile $file): Document
+    /**
+     * O arquivo recebido como PDF pronto para o envelope (e para a leitura dos apps pela IA), com as páginas dele. O que não se lê
+     * é erro do arquivo, com a frase para a tela.
+     *
+     * @return array{pdf: string, info: array<string, mixed>, restricted: bool} restricted: o arquivo veio com restrição de edição
+     */
+    public function readPdf(UploadedFile $file): array
     {
-        $this->assertDocumentsEditable($envelope);
         $protection = $this->pdf->protection($file->getRealPath());
         if ($protection === 'password') {
             throw ValidationException::withMessages(['files' => DocumentConverter::PROTECTED]);
@@ -102,8 +107,6 @@ class EnvelopeService
         } catch (\RuntimeException $e) {
             throw ValidationException::withMessages(['files' => $e->getMessage()]);
         }
-        $base = "envelopes/{$envelope->account_id}/{$envelope->id}/".Str::random(12);
-        $originalExt = strtolower($file->getClientOriginalExtension() ?: 'bin');
         try {
             try {
                 $info = $this->pdf->inspect($pdfPath);
@@ -111,13 +114,22 @@ class EnvelopeService
                 Log::info('Documento enviado que não pode ser montado', ['reason' => $e->getMessage()]);
                 throw ValidationException::withMessages(['files' => 'Não foi possível ler o arquivo '.$file->getClientOriginalName().'. Confira se ele abre no computador, salve de novo como PDF e envie outra vez.']);
             }
-            $pdfBytes = (string) file_get_contents($pdfPath);
+
+            return ['pdf' => (string) file_get_contents($pdfPath), 'info' => $info, 'restricted' => $protection === 'restricted'];
         } finally {
             // PDF convertido/normalizado é temporário (o upload em si o PHP apaga sozinho).
             if ($pdfPath !== $file->getRealPath()) {
                 @unlink($pdfPath);
             }
         }
+    }
+
+    public function addDocument(Envelope $envelope, UploadedFile $file): Document
+    {
+        $this->assertDocumentsEditable($envelope);
+        ['pdf' => $pdfBytes, 'info' => $info, 'restricted' => $restricted] = $this->readPdf($file);
+        $base = "envelopes/{$envelope->account_id}/{$envelope->id}/".Str::random(12);
+        $originalExt = strtolower($file->getClientOriginalExtension() ?: 'bin');
         $name = (string) Text::nfc($file->getClientOriginalName());
         $written = [];
         try {
@@ -155,7 +167,7 @@ class EnvelopeService
             throw $e;
         }
 
-        $notices = array_filter(['restricted' => $protection === 'restricted', 'digitally_signed' => PdfService::isDigitallySigned($file->getRealPath())]);
+        $notices = array_filter(['restricted' => $restricted, 'digitally_signed' => PdfService::isDigitallySigned($file->getRealPath())]);
         if ($notices) {
             // Só avisos para quem envia, em Preparar: nunca impedem o envio.
             rescue(fn () => $doc->forceFill($notices)->save());

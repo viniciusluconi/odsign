@@ -1,8 +1,8 @@
 import XCTest
 
 /// Percorre o app com os dados de exemplo (-ODSignMock) e guarda as capturas de cada tela. As da App Store são as de 01 a
-/// 05 (iPhone 17 Pro Max para 6,9" e iPhone 17 Pro para 6,3"; ver .github/workflows/ios.yml); as de 80 em diante são só
-/// para a revisão do desenho e não vão para a loja: 80 a 89 as páginas do menu do site (Modelos, Contatos, Relatórios,
+/// 05 (iPhone 17 Pro Max para 6,9" e iPhone 17 Pro para 6,3"; ver .github/workflows/ios.yml); as de 70 em diante são só
+/// para a revisão do desenho e não vão para a loja: 70 a 72 o Preencher com IA, 80 a 89 as páginas do menu do site (Modelos, Contatos, Relatórios,
 /// Aceite via WhatsApp, Segurança e Meu perfil) e 90 a 99 a gaveta, Configurações, o destinatário, o modo escuro e as
 /// boas-vindas.
 final class ODSignUITests: XCTestCase {
@@ -232,6 +232,30 @@ final class ODSignUITests: XCTestCase {
         XCTAssertTrue(app.buttons["whatsapp-send"].waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, containing: "Como funciona").exists)
         capture(app, "86-aceite-whatsapp")
+    }
+
+    /// Preencher com IA (24/12/2026): a pergunta ao adicionar um documento, e as pessoas que ela traz para conferir.
+    func testFillWithAi() {
+        let app = launch(["-ODSignAi", "-ODSignFile"])
+        let accept = app.buttons["ai-accept"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["ai-decline"].exists)
+        XCTAssertTrue(element(app, containing: "Anthropic").exists, "para quem vai o documento")
+        XCTAssertFalse(element(app, containing: "gratuita").exists, "nada de preço (regra 3.1.3 da App Store)")
+        // A janela entra com animação.
+        sleep(1)
+        capture(app, "70-ia-pergunta")
+        accept.tap()
+        XCTAssertTrue(element(app, containing: "Preenchido pela IA").waitForExistence(timeout: 15))
+        let ana = row(app, startingWith: "Ana Souza")
+        XCTAssertTrue(ana.waitForExistence(timeout: 5))
+        XCTAssertFalse(accept.exists)
+        sleep(1)
+        capture(app, "71-ia-preenchido")
+        ana.tap()
+        XCTAssertTrue(app.navigationBars["Destinatário"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, containing: "representada por ANA SOUZA").waitForExistence(timeout: 5), "o trecho lido")
+        capture(app, "72-ia-destinatario")
     }
 
     func testRecipientEditor() {
