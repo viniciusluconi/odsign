@@ -4,6 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.animateContentSize
@@ -88,6 +94,7 @@ import br.com.odsign.app.ui.components.ButtonKind
 import br.com.odsign.app.ui.components.Callout
 import br.com.odsign.app.ui.components.CodeBoxes
 import br.com.odsign.app.ui.components.ListDivider
+import br.com.odsign.app.ui.components.LoginField
 import br.com.odsign.app.ui.components.OdsButton
 import br.com.odsign.app.ui.components.OdsIconButton
 import br.com.odsign.app.ui.components.OdsTextField
@@ -105,6 +112,8 @@ import br.com.odsign.app.ui.theme.tabular
 import br.com.odsign.core.auth.TwoFactorFlow
 import br.com.odsign.core.auth.TwoFactorMode
 import br.com.odsign.core.domain.Tone
+import br.com.odsign.core.models.PhoneCodeSent
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -131,7 +140,12 @@ fun AuthFlow(auth: AuthModel, google: GoogleSignIn) {
     AnimatedContent(auth.step, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "entrada") { step ->
         when (step) {
             AuthStep.WELCOME -> WelcomePage(auth, open, onGoogle = { scope.launch { auth.continueWithGoogle(google) } })
-            AuthStep.LOGIN -> LoginPage(auth) { scope.launch { auth.signIn() } }
+            AuthStep.LOGIN -> LoginPage(auth, onGoogle = { scope.launch { auth.continueWithGoogle(google) } }) { scope.launch { auth.submitLogin() } }
+            AuthStep.PHONE_CODE -> PhoneCodePage(
+                auth,
+                onSubmit = { scope.launch { auth.verifyPhone() } },
+                onResend = { channel -> scope.launch { auth.resendPhone(channel) } },
+            )
             AuthStep.FORGOT_EMAIL -> ForgotEmailPage(auth) { scope.launch { auth.sendResetCode() } }
             AuthStep.FORGOT_RESET -> ForgotResetPage(
                 auth,
@@ -278,15 +292,9 @@ private fun EntryOptions(kind: AuthSheet, auth: AuthModel, open: (String) -> Uni
         // A largura da seta, para o título ficar no meio do painel.
         Spacer(Modifier.width(48.dp))
     }
-    if (auth.googleAvailable) {
-        OdsButton(
-            "Continuar com Google", onGoogle, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY,
-            enabled = auth.busy == null || auth.busy == AuthBusy.GOOGLE, loading = auth.busy == AuthBusy.GOOGLE, testTag = "sheet-google",
-            leading = { Image(painterResource(R.drawable.brand_google), contentDescription = null, modifier = Modifier.size(18.dp)) },
-        )
-    }
+    GoogleButton(auth, onGoogle, testTag = "sheet-google")
     OdsButton(
-        if (signup) "Continuar com um e-mail" else "Usar e-mail e senha",
+        if (signup) "Continuar com um e-mail" else if (auth.acceptsPhone) "Usar e-mail ou telefone" else "Usar e-mail e senha",
         { if (signup) auth.startSignup() else auth.backToLogin() },
         Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY, enabled = auth.busy == null,
         icon = if (signup) "Mail" else "CircleUser", testTag = "sheet-email",
@@ -294,10 +302,24 @@ private fun EntryOptions(kind: AuthSheet, auth: AuthModel, open: (String) -> Uni
     TermsText(auth.termsLink, auth.privacyLink, open)
 }
 
+@Composable
+private fun GoogleButton(auth: AuthModel, onGoogle: () -> Unit, testTag: String) {
+    if (!auth.googleAvailable) return
+    OdsButton(
+        "Continuar com Google", onGoogle, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY,
+        enabled = auth.busy == null || auth.busy == AuthBusy.GOOGLE, loading = auth.busy == AuthBusy.GOOGLE, testTag = testTag,
+        leading = { Image(painterResource(R.drawable.brand_google), contentDescription = null, modifier = Modifier.size(18.dp)) },
+    )
+}
+
 // Login
 
+/**
+ * O Google sempre à vista e um campo só, de e-mail ou número de telefone, como no site (docs/modulos/login-telefone.md): com o
+ * e-mail reconhecido, a senha desliza por baixo; com o telefone, Continuar leva ao código, sem senha.
+ */
 @Composable
-private fun LoginPage(auth: AuthModel, onSubmit: () -> Unit) {
+private fun LoginPage(auth: AuthModel, onGoogle: () -> Unit, onSubmit: () -> Unit) {
     AuthFrame(
         "Entre na sua conta do ODSign", onClose = auth::backToWelcome,
         footer = if (auth.signupAvailable) {
@@ -307,18 +329,79 @@ private fun LoginPage(auth: AuthModel, onSubmit: () -> Unit) {
         },
     ) {
         auth.error?.let { Callout(it) }
-        EmailField(auth, testTag = "login-email")
-        OdsTextField(
-            auth.password, { auth.password = it; auth.edited("password") }, "Senha",
-            error = auth.fieldError("password"), password = true, imeAction = ImeAction.Done, onDone = onSubmit,
-            autofill = ContentType.Password, testTag = "login-password",
+        GoogleButton(auth, onGoogle, testTag = "login-google")
+        val open = auth.showsPassword
+        Column {
+            LoginField(
+                auth.email, auth::updateLogin, phones = auth.acceptsPhone, error = auth.fieldError("email"),
+                onNext = onSubmit.takeIf { !open }, testTag = "login-email",
+            )
+            AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                OdsTextField(
+                    auth.password, { auth.password = it; auth.edited("password") }, "Senha", Modifier.padding(top = 16.dp),
+                    error = auth.fieldError("password"), password = true, imeAction = ImeAction.Done, onDone = onSubmit,
+                    autofill = ContentType.Password, testTag = "login-password",
+                )
+            }
+        }
+        SubmitButton(
+            if (open) "Entrar" else "Continuar", onSubmit, auth, filled = auth.email.isNotBlank() && (!open || auth.password.isNotEmpty()),
+            testTag = "login-button",
         )
-        SubmitButton("Entrar", onSubmit, auth, filled = auth.email.isNotBlank() && auth.password.isNotEmpty(), testTag = "login-button")
         if (auth.passwordResetAvailable) {
             OdsButton("Esqueceu a senha?", auth::startPasswordReset, kind = ButtonKind.GHOST, testTag = "forgot-password")
         }
     }
 }
+
+/**
+ * O código para entrar com o número de telefone, pelo WhatsApp ou por SMS. A tela é a mesma com e sem conta, então nunca diz se
+ * o código saiu.
+ */
+@Composable
+private fun PhoneCodePage(auth: AuthModel, onSubmit: () -> Unit, onResend: (String) -> Unit) {
+    val sent = auth.phoneSent ?: return
+    AuthFrame(
+        "Digite o código", onClose = { auth.back() }, closeIsBack = true, icon = channelIcon(sent.channel),
+        subtitle = buildAnnotatedString {
+            append(sent.message.substringBefore(sent.phone))
+            withStyle(SpanStyle(fontWeight = FontWeight.W500, color = Ods.colors.onSurface)) { append(sent.phone) }
+            append(sent.message.substringAfter(sent.phone))
+        },
+    ) {
+        auth.error?.let { Callout(it) }
+        CodeBoxes(auth.code, { auth.code = it; auth.edited("code") }, error = auth.fieldError("code"), onDone = onSubmit, testTag = "phone-code")
+        SubmitButton("Entrar", onSubmit, auth, filled = auth.code.length == 6, testTag = "phone-code-button")
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            ResendCodeButton(auth.resendIn, auth.codeRound, busy = auth.busy == AuthBusy.RESEND, onResend = { onResend(sent.channel) }, enabled = auth.busy == null)
+        }
+        OtherWays(
+            listOfNotNull(
+                sent.other?.let { other ->
+                    var wait by remember(other, auth.codeRound) { mutableIntStateOf(auth.phoneWait(other)) }
+                    LaunchedEffect(other, auth.codeRound) {
+                        while (wait > 0) {
+                            delay(1_000)
+                            wait = auth.phoneWait(other)
+                        }
+                    }
+                    OtherWay(
+                        channelIcon(other), if (other == PhoneCodeSent.SMS) "Receber por SMS" else "Receber pelo WhatsApp",
+                        if (wait > 0) "Disponível em $wait s" else null, tag = "phone-code-other", enabled = wait == 0 && auth.busy == null,
+                    ) { onResend(other) }
+                },
+                OtherWay("Mail", "Entrar com o e-mail", tag = "phone-code-email") { auth.backToLogin("") },
+            ),
+            Modifier.padding(top = 8.dp),
+        )
+        Text(
+            "Não chegou? Entre com o e-mail e confirme o celular em Meu perfil.", style = MaterialTheme.typography.bodySmall,
+            color = Ods.colors.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+private fun channelIcon(channel: String): String = if (channel == PhoneCodeSent.SMS) "Sms" else "brand-whatsapp"
 
 // Senha nova
 

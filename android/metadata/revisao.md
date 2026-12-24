@@ -8,7 +8,7 @@
 
 Texto para colar (até 500 caracteres):
 
-> Toque em "Já tenho uma conta" e em "Usar e-mail e senha", digite o e-mail e a senha abaixo e toque em "Entrar". Há
+> Toque em "Já tenho uma conta" e em "Usar e-mail ou telefone", digite o e-mail e a senha abaixo e toque em "Entrar". Há
 > envelopes de exemplo e um documento para assinar: Início › Aguardando você › Assinar. O app não vende nada: "Plano e
 > cobrança", no menu, abre a página do site, só para o administrador. "Primeiros passos" cria uma conta grátis, com o e-mail
 > confirmado por código. Excluir a conta: menu › Configurações › Excluir minha conta.

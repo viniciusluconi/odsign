@@ -36,6 +36,7 @@ import br.com.odsign.core.models.NotificationPage
 import br.com.odsign.core.models.NotificationSummary
 import br.com.odsign.core.models.NotificationUpdate
 import br.com.odsign.core.models.Page
+import br.com.odsign.core.models.PhoneCodeSent
 import br.com.odsign.core.models.RecentRecipient
 import br.com.odsign.core.models.SignupDetailsResponse
 import br.com.odsign.core.models.SignupProgress
@@ -85,6 +86,14 @@ class ApiClient(
     /** E-mail e senha. Senha errada: 422 com `errors.email`. */
     suspend fun login(email: String, password: String, device: DeviceUpdate): AuthResult =
         auth("auth/login", LoginBody(email, password, device), LoginBody.serializer())
+
+    /** Código para entrar com o número de telefone, pelo WhatsApp (o padrão) ou por SMS. A resposta é a mesma com e sem conta. */
+    suspend fun phoneCode(phone: String, channel: String? = null): PhoneCodeSent =
+        sendJson("POST", "auth/phone/code", PhoneBody(phone, channel), PhoneBody.serializer(), PhoneCodeSent.serializer())
+
+    /** Entra com o código recebido no telefone. Código errado ou vencido: 422 com `errors.code`. */
+    suspend fun phoneVerify(phone: String, code: String, device: DeviceUpdate): AuthResult =
+        auth("auth/phone/verify", PhoneVerifyBody(phone, code, device), PhoneVerifyBody.serializer())
 
     /** ID token do Google (Credential Manager); com `password`, confirma o vínculo a uma conta que já existe. */
     suspend fun google(idToken: String, password: String?, device: DeviceUpdate): AuthResult =
@@ -544,6 +553,12 @@ class ApiClient(
 
     @Serializable
     private data class LoginBody(val email: String, val password: String, val device: DeviceUpdate)
+
+    @Serializable
+    private data class PhoneBody(val phone: String, val channel: String?)
+
+    @Serializable
+    private data class PhoneVerifyBody(val phone: String, val code: String, val device: DeviceUpdate)
 
     @Serializable
     private data class GoogleBody(val idToken: String, val password: String?, val device: DeviceUpdate)

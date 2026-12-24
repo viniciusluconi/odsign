@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performTextReplacement
 import br.com.odsign.app.ui.root.RootScreen
 import br.com.odsign.app.ui.theme.OdsTheme
 import br.com.odsign.core.domain.Formatting
@@ -86,11 +87,11 @@ class ScreensTest {
         captureScreenRoboImage("build/outputs/roborazzi/$name.png")
     }
 
-    /** Boas-vindas › Já tenho uma conta › Usar e-mail e senha. */
+    /** Boas-vindas › Já tenho uma conta › Usar e-mail ou telefone. */
     private fun openLogin() {
         waitFor("Já tenho uma conta")
         compose.onNodeWithTag("welcome-sign-in").performClick()
-        waitFor("Usar e-mail e senha")
+        waitFor("Usar e-mail ou telefone")
         compose.onNodeWithTag("sheet-email").performClick()
         waitFor("Entre na sua conta do ODSign")
     }
@@ -110,6 +111,40 @@ class ScreensTest {
         waitFor("Boas-vindas, Carla")
         assertEquals(SessionState.SignedIn, app.state)
     }
+
+    /** Um campo só: o e-mail abre a senha; o telefone leva ao código, sem senha, pelo WhatsApp ou por SMS. */
+    @Test
+    fun phoneLoginScreens() {
+        val app = launch(mock = false)
+        openLogin()
+        compose.onNodeWithTag("login-google").assertExists()
+        compose.onNodeWithTag("login-password").assertDoesNotExist()
+        capture("00-login-1-campo-unico")
+        compose.onNodeWithTag("login-email").performTextInput("carla@odsign.com.br")
+        waitFor("Senha")
+        compose.onNodeWithTag("login-password").assertExists()
+        capture("00-login-2-email")
+        compose.onNodeWithTag("login-email").performTextReplacement("11987654321")
+        waitUntilGone("login-password")
+        capture("00-login-3-telefone")
+        compose.onNodeWithTag("login-button").performClick()
+        waitFor("Digite o código")
+        waitFor("pelo WhatsApp em instantes")
+        capture("00-login-4-codigo")
+        compose.onNodeWithTag("phone-code-other").performScrollTo().performClick()
+        waitFor("por SMS em instantes")
+        waitFor("Disponível em")
+        capture("00-login-5-codigo-sms")
+        compose.onNodeWithTag("phone-code").performScrollTo().performTextInput("000000")
+        compose.onNodeWithTag("phone-code-button").performScrollTo().performClick()
+        waitFor("Código incorreto ou expirado")
+        compose.onNodeWithTag("phone-code").performScrollTo().performTextReplacement("123456")
+        compose.onNodeWithTag("phone-code-button").performScrollTo().performClick()
+        waitFor("Boas-vindas, Carla")
+        assertEquals(SessionState.SignedIn, app.state)
+    }
+
+    private fun waitUntilGone(tag: String) = compose.waitUntil(5_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty() }
 
     @Test
     fun forgotPasswordScreens() {

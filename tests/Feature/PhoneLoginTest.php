@@ -255,7 +255,7 @@ class PhoneLoginTest extends TestCase
         }
         $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.99'])->ask()->assertSessionHasErrors('phone');
 
-        foreach (range(1, LoginController::SMS_PER_IP_HOUR) as $i) {
+        foreach (range(1, PhoneLogin::PER_CONNECTION_HOUR) as $i) {
             $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])->ask(['phone' => '55119000000'.sprintf('%02d', $i)])->assertSessionHasNoErrors();
         }
         $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])->ask(['phone' => '5511900000099'])->assertSessionHasErrors('phone');
@@ -283,6 +283,81 @@ class PhoneLoginTest extends TestCase
         $this->get(route('settings.security'))->assertInertia(fn ($p) => $p->where('logins.phone', null));
     }
 
+    // ── Nas telas dos apps (docs/modulos/app-login.md) ─────────────────────────────────────────────────────────────────
+
+    public function test_the_apps_offer_the_phone_only_when_the_login_takes_it(): void
+    {
+        $this->smsReady(['login_code']);
+        $this->getJson(route('mobile.auth.options'))->assertOk()->assertJsonPath('data.phone', null);
+        $this->askInApp()->assertForbidden()->assertJsonPath('code', 'refused');
+        $this->answerInApp('123456')->assertUnprocessable()->assertJsonPath('errors.code.0', self::WRONG);
+
+        $this->turn(true);
+        $this->getJson(route('mobile.auth.options'))->assertOk()->assertJsonPath('data.phone.channels', ['sms']);
+        $this->whatsappReady();
+        $this->getJson(route('mobile.auth.options', ['platform' => 'android']))->assertOk()->assertJsonPath('data.phone.channels', ['whatsapp', 'sms']);
+    }
+
+    public function test_the_code_opens_the_device_session_in_the_apps(): void
+    {
+        $this->ready();
+        $user = $this->person();
+        $this->askInApp(['phone' => '(11) 98765-4321'])->assertOk()->assertExactJson([
+            'phone' => '+55 11 •••••-4321', 'channel' => 'whatsapp', 'channels' => ['whatsapp', 'sms'], 'sms_reserve' => false,
+            'ttl' => VerificationCodes::TTL_MINUTES, 'resend_in' => VerificationCodes::RESEND_SECONDS,
+        ]);
+        $code = $this->lastCode();
+        $this->answerInApp($code === '000000' ? '111111' : '000000')->assertUnprocessable()->assertJsonPath('errors.code.0', self::WRONG);
+        $token = $this->answerInApp($code)->assertOk()->assertJsonPath('status', 'signed_in')->assertJsonPath('data.user.email', $user->email)->json('token');
+        $this->getJson(route('mobile.me'), ['Authorization' => "Bearer {$token}"])->assertOk();
+        $this->assertStringContainsString('(app do celular, código pelo WhatsApp)', (string) ActivityLog::where('action', 'login')->latest('id')->value('description'));
+        // O código vale uma vez só.
+        $this->answerInApp($code)->assertUnprocessable();
+
+        // Por SMS, sem o reCAPTCHA do navegador: sai pela SMS Mais.
+        $this->askInApp(['channel' => 'sms'])->assertOk()->assertJsonPath('channel', 'sms');
+        $this->answerInApp($this->lastSmsCode())->assertOk()->assertJsonPath('status', 'signed_in');
+        $this->assertStringContainsString('código por SMS', (string) ActivityLog::where('action', 'login')->latest('id')->value('description'));
+    }
+
+    public function test_the_apps_never_say_whether_the_number_has_an_account(): void
+    {
+        $this->ready();
+        $this->person(['phone' => '5511911112222', 'phone_verified_at' => null]);
+        foreach (['5511911112222', '5511933334444'] as $phone) {
+            $this->askInApp(['phone' => $phone])->assertOk()->assertJsonPath('channel', 'whatsapp')->assertHeader('Content-Length');
+            $this->answerInApp('123456', $phone)->assertUnprocessable()->assertJsonPath('errors.code.0', self::WRONG);
+        }
+        $this->assertSame([], $this->sent);
+        $this->askInApp(['phone' => '123'])->assertUnprocessable()->assertJsonValidationErrors('phone');
+    }
+
+    public function test_the_limits_of_the_site_and_of_the_apps_are_the_same(): void
+    {
+        $this->ready();
+        foreach (range(1, PhoneLogin::PER_PHONE_HOUR) as $i) {
+            $i % 2 ? $this->askInApp()->assertOk() : $this->ask()->assertSessionHasNoErrors();
+        }
+        $this->askInApp()->assertUnprocessable()->assertJsonValidationErrors('phone');
+    }
+
+    public function test_the_second_step_comes_after_the_code_in_the_apps(): void
+    {
+        $this->ready();
+        $this->person(['is_superadmin' => true, 'two_factor_secret' => Totp::secret(), 'two_factor_confirmed_at' => now(), 'two_factor_recovery_codes' => []]);
+        $this->askInApp()->assertOk();
+        $this->answerInApp($this->lastCode())->assertForbidden()->assertJsonPath('code', 'two_factor')->assertJsonPath('method', 'totp')->assertJsonMissingPath('token');
+    }
+
+    public function test_the_phone_code_is_enough_in_the_apps_for_who_uses_whatsapp_in_the_second_step(): void
+    {
+        $this->ready();
+        $this->person(['two_factor_method' => TwoFactor::WHATSAPP, 'two_factor_confirmed_at' => now()]);
+        $this->askInApp()->assertOk();
+        $this->answerInApp($this->lastCode())->assertOk()->assertJsonPath('status', 'signed_in');
+        $this->assertCount(1, $this->sent, 'Nenhum código das duas etapas saiu.');
+    }
+
     // ── Apoio ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     protected function person(array $extra = []): User
@@ -298,6 +373,16 @@ class PhoneLoginTest extends TestCase
     protected function answer(string $code): TestResponse
     {
         return $this->inertiaPost(route('login.code.verify'), ['code' => $code]);
+    }
+
+    protected function askInApp(array $data = []): TestResponse
+    {
+        return $this->postJson(route('mobile.auth.phone.code'), $data + ['phone' => self::PHONE]);
+    }
+
+    protected function answerInApp(string $code, string $phone = self::PHONE): TestResponse
+    {
+        return $this->postJson(route('mobile.auth.phone.verify'), ['phone' => $phone, 'code' => $code, 'device' => ['platform' => 'ios', 'name' => 'iPhone de Ana']]);
     }
 
     protected function lastCode(): string

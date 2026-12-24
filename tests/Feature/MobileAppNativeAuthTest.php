@@ -213,6 +213,7 @@ class MobileAppNativeAuthTest extends TestCase
 
     public function test_published_apps_still_sign_up_sending_the_phone_and_without_the_device_in_the_details(): void
     {
+        $this->freezeTime(); // O resend_in conta os segundos desde o envio: sem parar o relógio, 60 vira 59 ao acaso.
         $this->googleReady();
         $this->signupReady();
         $identity = $this->postJson(route('mobile.auth.google'), ['id_token' => $this->googleToken('nova@empresa.test', 'google-sub-nova')])->json('identity');

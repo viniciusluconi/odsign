@@ -46,9 +46,12 @@ public actor MockStore {
         case ("POST", "sessions", 1):
             return try ok(SessionResponse(token: "ods_exemplo_do_app", data: me()), status: 201)
         case ("GET", "auth", 2) where parts[1] == "options":
-            return try ok(DataEnvelope(data: AuthOptions(signup: true, google: AuthOptions.Google(clientId: "000-exemplo.apps.googleusercontent.com"), apple: true, termsUrl: "https://odsign.com.br/termos", privacyUrl: "https://odsign.com.br/privacidade")))
+            return try ok(DataEnvelope(data: AuthOptions(signup: true, google: AuthOptions.Google(clientId: "000-exemplo.apps.googleusercontent.com"), apple: true, phone: AuthOptions.Phone(channels: [.whatsapp, .sms]), termsUrl: "https://odsign.com.br/termos", privacyUrl: "https://odsign.com.br/privacidade")))
         case ("POST", "auth", 3) where parts[1] == "password" && parts[2] == "code":
             return try ok(CodeSent(message: "Se o e-mail estiver cadastrado, enviamos para ele um código de 6 dígitos."))
+        case ("POST", "auth", 3) where parts[1] == "phone" && parts[2] == "code":
+            // Demonstração da entrada com o telefone: o código "já foi enviado"; qualquer código entra.
+            return try ok(PhoneCodeSent(phone: "+55 11 •••••-4321", channel: PhoneChannel(rawValue: Self.json("channel", in: body) ?? "") ?? .whatsapp))
         case ("POST", "auth", 2) where parts[1] == "login" && Self.json("password", in: body) == "duas-etapas-whatsapp":
             // Demonstração da verificação em duas etapas pelo WhatsApp: o código "já foi enviado"; qualquer código entra.
             let challenge = #"{"message": "Enviamos um código pelo WhatsApp para +55 11 •••••-4321. Digite-o para entrar.", "code": "two_factor", "challenge": "desafio-de-exemplo", "expires_in": 600, "method": "whatsapp", "phone": "+55 11 •••••-4321", "resend_in": 60, "send_error": null}"#

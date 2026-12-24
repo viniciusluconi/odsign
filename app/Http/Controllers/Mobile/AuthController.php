@@ -13,15 +13,18 @@ use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\GoogleProfile;
 use App\Services\Auth\IdTokens;
 use App\Services\Auth\PasswordCheck;
+use App\Services\Auth\PhoneLogin;
 use App\Services\Auth\TwoFactor;
 use App\Services\Auth\UserSessions;
 use App\Services\Mobile\DeviceSessions;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
+use App\Services\PhoneVerification;
 use App\Services\SignupService;
 use App\Services\Verification\EmailCodes;
 use App\Services\Verification\VerificationCodes;
 use App\Support\MobileApp;
+use App\Support\Phone;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,6 +39,7 @@ use RuntimeException;
 
 /**
  * Login nas telas do próprio app do celular, sem abrir o navegador (docs/modulos/app-login.md): e-mail e senha,
+ * o celular confirmado com o código pelo WhatsApp ou por SMS (PhoneLogin),
  * Continuar com o Google, Iniciar sessão com a Apple (iPhone) e Esqueci minha senha com código por e-mail. Toda entrada
  * termina no DeviceSessions::open, com as mesmas recusas do login antigo (AppLogins::refusal). O cadastro fica no
  * Mobile\SignupController.
@@ -48,7 +52,7 @@ class AuthController extends Controller
     public function __construct(protected DeviceSessions $sessions) {}
 
     /** GET /api/app/auth/options: o que a tela de login mostra. */
-    public function options(Request $request, GoogleLogin $google, GoogleOAuth $oauth, AppleSignIn $apple, SignupService $signups): JsonResponse
+    public function options(Request $request, GoogleLogin $google, GoogleOAuth $oauth, AppleSignIn $apple, SignupService $signups, PhoneLogin $phones): JsonResponse
     {
         $platform = $request->query('platform') === 'android' ? 'android' : 'ios';
         $ids = $oauth->nativeClientIds();
@@ -59,6 +63,8 @@ class AuthController extends Controller
             'password_reset' => true,
             'google' => $client && $google->offered() ? ['client_id' => $client] : null,
             'apple' => $platform === 'ios' && $apple->offered(),
+            // Entrar com o celular (24/12/2026): os canais prontos, o padrão primeiro; null quando a entrada não o aceita.
+            'phone' => $phones->offered() ? ['channels' => $phones->channels()] : null,
             'terms_url' => $signups->termsUrl(),
             'privacy_url' => $signups->privacyUrl(),
             'password_min' => 6,
@@ -92,6 +98,52 @@ class AuthController extends Controller
         $guard->getProvider()->rehashPasswordIfRequired($user, $credentials);
 
         return $this->enter($user, 'password', $data['device'] ?? []);
+    }
+
+    /**
+     * POST /api/app/auth/phone/code: código no celular digitado, pelo WhatsApp (padrão) ou por SMS. A resposta é sempre a
+     * mesma e sai antes do envio, como no site: nem o texto nem a espera dizem se o número tem conta.
+     */
+    public function phoneCode(Request $request, PhoneLogin $logins, PhoneVerification $verification): JsonResponse
+    {
+        $data = $request->validate(['phone' => ['required', 'string', 'max:30', Phone::rule()], 'channel' => ['nullable', 'in:whatsapp,sms']], [], ['phone' => 'número de telefone']);
+        if (! $logins->offered()) {
+            return $this->refusedWith('Entrar com o número de telefone não está disponível. Use o e-mail.');
+        }
+        $phone = (string) Phone::normalize($data['phone']);
+        try {
+            $logins->hitConnection($request->ip());
+            $logins->hit($phone);
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['phone' => $e->getMessage()]);
+        }
+        $channel = $logins->channel($data['channel'] ?? null);
+        defer(fn () => $logins->send($phone, $channel))->always();
+        $response = response()->json([
+            'phone' => Phone::mask($phone),
+            'channel' => $channel,
+            'channels' => $logins->channels(),
+            // O canal de verdade diria se a conta existe: o texto do app cita a reserva sempre que ela pode entrar.
+            'sms_reserve' => $channel === 'whatsapp' && $verification->smsReserve(PhoneLogin::ACTION),
+            'ttl' => VerificationCodes::TTL_MINUTES,
+            'resend_in' => VerificationCodes::RESEND_SECONDS,
+        ]);
+        // Com o tamanho dito, o app não espera o fim do processo: o envio, só feito quando há conta, não aparece.
+        $response->headers->set('Content-Length', (string) strlen((string) $response->getContent()));
+
+        return $response;
+    }
+
+    /** POST /api/app/auth/phone/verify: o código certo entra; o app autenticador do Superadmin vem depois dele. */
+    public function phoneVerify(Request $request, PhoneLogin $logins): JsonResponse
+    {
+        $data = $request->validate(['phone' => ['required', 'string', 'max:30', Phone::rule()], 'code' => ['required', 'string', 'max:12']] + DeviceSessions::rules(), [], ['phone' => 'número de telefone', 'code' => 'código']);
+        $entry = $logins->offered() ? $logins->verify((string) Phone::normalize($data['phone']), $data['code']) : null;
+        if (! $entry) {
+            throw ValidationException::withMessages(['code' => 'Código incorreto ou expirado. Confira o código ou peça um novo.']);
+        }
+
+        return $this->enter($entry[0], $entry[1], $data['device'] ?? [], PhoneLogin::coversSecondStep($entry[0]));
     }
 
     /** POST /api/app/auth/google: id_token do Google recebido pelo app. */

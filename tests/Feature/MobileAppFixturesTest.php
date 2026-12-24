@@ -13,6 +13,7 @@ use App\Models\UserDevice;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappTemplate;
 use App\Services\Ai\DocumentReader;
+use App\Services\Auth\PhoneLogin;
 use App\Services\Auth\Totp;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
@@ -177,7 +178,7 @@ class MobileAppFixturesTest extends TestCase
     }
 
     /** WhatsApp ligado com a ação da verificação em duas etapas pronta e a Meta falsa (nunca chamada de verdade). */
-    protected function whatsappTwoFactorReady(): void
+    protected function whatsappTwoFactorReady(string ...$more): void
     {
         Integration::create(['type' => 'whatsapp', 'active' => true, 'credentials' => [
             'token' => 'EAAG-TOKEN', 'waba_id' => '111', 'phone_number_id' => '222', 'app_id' => '333', 'app_secret' => 'segredo', 'verify_token' => 'v', 'api_version' => 'v27.0',
@@ -187,7 +188,9 @@ class MobileAppFixturesTest extends TestCase
             ['type' => 'BODY', 'text' => '*{{1}}* é seu código de verificação. Para sua segurança, não o compartilhe.'],
             ['type' => 'BUTTONS', 'buttons' => [['type' => 'URL', 'text' => 'Copiar código', 'url' => 'https://www.whatsapp.com/otp/code/?otp_type=COPY_CODE&code=otp{{1}}']]],
         ]]);
-        WhatsappAction::create(['action' => 'two_factor_code', 'whatsapp_template_id' => $t->id, 'active' => true, 'mapping' => TemplateSchema::autoMapping($t, WhatsAppActions::get('two_factor_code')['variables'])]);
+        foreach (['two_factor_code', ...$more] as $action) {
+            WhatsappAction::create(['action' => $action, 'whatsapp_template_id' => $t->id, 'active' => true, 'mapping' => TemplateSchema::autoMapping($t, WhatsAppActions::get($action)['variables'])]);
+        }
         app(WhatsAppService::class)->forget();
         $n = 0;
         Http::fake(['graph.facebook.com/*' => function () use (&$n) {
@@ -216,13 +219,21 @@ class MobileAppFixturesTest extends TestCase
         $this->save('auth-two-factor', $this->postJson('/api/app/auth/login', ['email' => 'davi@empresa.test', 'password' => 'password'])->assertForbidden());
         // Pelo WhatsApp (11/12/2026): o código sai com o desafio (method whatsapp, phone, resend_in) e o Reenviar devolve
         // o envio.
-        $this->whatsappTwoFactorReady();
+        $this->whatsappTwoFactorReady('login_code');
         User::factory()->create(['name' => 'Elisa Rocha', 'email' => 'elisa@empresa.test', 'phone' => '5511987654321', 'phone_verified_at' => now(), 'two_factor_method' => 'whatsapp', 'two_factor_confirmed_at' => now(), 'two_factor_recovery_codes' => []]);
         $whatsapp = $this->save('auth-two-factor-whatsapp', $this->postJson('/api/app/auth/login', ['email' => 'elisa@empresa.test', 'password' => 'password'])->assertForbidden());
         $this->travel(61)->seconds();
         $this->save('two-factor-whatsapp-sent', $this->postJson('/api/app/auth/two-factor/whatsapp', ['challenge' => $whatsapp['challenge']])->assertOk());
+        // Entrar com o celular (24/12/2026): os canais nas opções, o envio do código (igual com e sem conta) e o código recusado.
+        app(FeatureManager::class)->sync();
+        Feature::where('key', PhoneLogin::FEATURE)->update(['default_enabled' => true]);
+        app(FeatureManager::class)->flush();
+        $this->smsReady(['login_code']);
+        $this->save('auth-options-phone', $this->getJson('/api/app/auth/options?platform=ios')->assertOk());
+        $this->save('auth-phone-code', $this->postJson('/api/app/auth/phone/code', ['phone' => '+5511987654321', 'channel' => 'whatsapp'])->assertOk());
+        $this->save('auth-phone-invalid', $this->postJson('/api/app/auth/phone/verify', ['phone' => '+5511987654321', 'code' => '000000'])->assertStatus(422));
         if (getenv('MOBILE_FIXTURES_OUT')) {
-            $this->assertCount(11, $this->written);
+            $this->assertCount(14, $this->written);
         }
     }
 
