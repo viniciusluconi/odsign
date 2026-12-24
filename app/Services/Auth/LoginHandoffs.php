@@ -26,12 +26,13 @@ class LoginHandoffs
      * @param  string|null  $intended  página do app depois de entrar, como caminho (route(..., false)); sem ela, a que a
      *                                 pessoa queria ou o início
      * @param  array<string, string>  $flash  mensagens para a primeira tela do app (success, error)
+     * @param  bool  $secondFactor  a segunda etapa já foi conferida nesta entrada (PhoneLogin::coversSecondStep)
      */
-    public function complete(Request $request, User $user, string $method, bool $remember, ?string $intended = null, array $flash = []): Response
+    public function complete(Request $request, User $user, string $method, bool $remember, ?string $intended = null, array $flash = [], bool $secondFactor = false): Response
     {
-        // Verificação em duas etapas: a entrada fica guardada até o código do app autenticador (TwoFactorController).
+        // Verificação em duas etapas: a entrada fica guardada até o código do app autenticador ou do WhatsApp (TwoFactorController).
         // O cadastro nunca pede: a conta acabou de nascer sem ela.
-        if ($method !== 'signup' && TwoFactor::enabled($user)) {
+        if ($method !== 'signup' && ! $secondFactor && TwoFactor::enabled($user)) {
             app(TwoFactor::class)->hold($request, $user, $method, $remember, $intended, $flash);
 
             return redirect()->route('login.two-factor');

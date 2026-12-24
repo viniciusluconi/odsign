@@ -140,7 +140,6 @@ class PhoneLoginTest extends TestCase
         $this->person(['phone' => '5511911110004']);
         $this->person(['phone' => '5511911110004', 'status' => 'blocked']);
         $this->person(['phone' => '5511911110005', 'two_factor_method' => TwoFactor::TOTP, 'two_factor_secret' => Totp::secret(), 'two_factor_confirmed_at' => now()]);
-        $this->person(['phone' => '5511911110006', 'two_factor_method' => TwoFactor::WHATSAPP, 'two_factor_confirmed_at' => now()]);
         $off = $this->person(['phone' => '5511911110007']);
         FeatureOverride::create(['scope' => 'user', 'scope_id' => $off->id, 'feature_key' => PhoneLogin::FEATURE, 'enabled' => false]);
         app(FeatureManager::class)->flush();
@@ -184,6 +183,45 @@ class PhoneLoginTest extends TestCase
         $this->assertGuest();
         $this->inertiaPost(route('login.two-factor.verify'), ['code' => Totp::code($secret, time())])->assertRedirect();
         $this->assertAuthenticatedAs($sa);
+    }
+
+    /** Duas etapas pelo WhatsApp: a segunda seria outro código no mesmo celular. Com a senha, ela continua. */
+    public function test_the_phone_code_is_enough_for_who_uses_whatsapp_in_the_second_step(): void
+    {
+        $this->ready();
+        config(['auth.two_factor.superadmin' => true]);
+        $twoFactor = ['two_factor_method' => TwoFactor::WHATSAPP, 'two_factor_confirmed_at' => now()];
+        $user = $this->person($twoFactor);
+        $this->actingAs($user)->get(route('settings.security'))->assertInertia(fn ($p) => $p->where('logins.phone', '+55 11 •••••-4321'));
+        $this->post(route('logout'));
+
+        foreach (['whatsapp', 'sms'] as $channel) {
+            $this->travel(2)->minutes();
+            $this->ask(['channel' => $channel]);
+            $this->answer($channel === 'sms' ? $this->lastSmsCode() : $this->lastCode())->assertRedirect(route('home'));
+            $this->assertAuthenticatedAs($user);
+            $this->post(route('logout'));
+            $this->assertGuest();
+        }
+        $this->assertCount(1, $this->sent, 'Nenhum código das duas etapas saiu.');
+        $this->inertiaPost(route('login'), ['email' => $user->email, 'password' => 'password'])->assertRedirect(route('login.two-factor'));
+        $this->assertGuest();
+        $user->delete();
+
+        $sa = User::factory()->superadmin()->create($twoFactor + ['phone' => self::PHONE, 'phone_verified_at' => now()]);
+        $this->travel(2)->minutes();
+        $this->ask();
+        $this->answer($this->lastCode())->assertRedirect();
+        $this->assertAuthenticatedAs($sa);
+        $this->get(route('superadmin.dashboard'))->assertOk();
+    }
+
+    public function test_who_uses_the_authenticator_app_does_not_enter_by_phone(): void
+    {
+        $this->ready();
+        $this->person(['two_factor_method' => TwoFactor::TOTP, 'two_factor_secret' => Totp::secret(), 'two_factor_confirmed_at' => now()]);
+        $this->ask()->assertRedirect(route('login.code'));
+        $this->assertSame([], $this->sent);
     }
 
     public function test_the_code_enters_only_on_the_phone_that_received_it(): void
