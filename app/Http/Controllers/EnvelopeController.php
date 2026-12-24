@@ -382,6 +382,9 @@ class EnvelopeController extends Controller implements HasMiddleware
         if (! $envelope->isEditable()) {
             return Inertia::location(route('envelopes.show', $envelope));
         }
+        // A versão antes dos dados: se outra aba grava enquanto esta tela é montada, a versão fica velha e o salvamento é
+        // recusado. Ao contrário, os dados velhos sairiam com a versão nova e apagariam o que a outra guardou.
+        $version = $envelope->is_template || ! $envelope->isDraft() ? null : $versions->of($envelope->refresh());
 
         return Inertia::render('Envelopes/Prepare', [
             'envelope' => $this->withContacts($envelope, Presenter::envelope($envelope)),
@@ -409,7 +412,7 @@ class EnvelopeController extends Controller implements HasMiddleware
             // Preencher com IA: se aparece, se dá para ler agora (e o motivo), e a pergunta sem resposta, a leitura em curso ou a última.
             'ai' => $envelope->is_template || ! $envelope->isDraft() ? null : app(AiReadings::class)->state(auth()->user()) + ['extraction' => app(AiReadings::class)->present($envelope)],
             // Rascunho guardado sozinho: a versão que esta tela tem e o sinal de que ela veio do servidor agora, e não do histórico.
-            'draft' => $envelope->is_template || ! $envelope->isDraft() ? null : ['version' => $versions->of($envelope), 'opened' => Str::random(12)],
+            'draft' => $version === null ? null : ['version' => $version, 'opened' => Str::random(12)],
             'categories' => ['Contrato de prestação de serviços', 'Contrato de trabalho', 'Acordo de confidencialidade (NDA)', 'Contrato de compra e venda', 'Locação', 'Procuração', 'Termo de adesão', 'Outro'],
         ]);
     }
