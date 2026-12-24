@@ -21,6 +21,7 @@ use App\Models\Webhook;
 use App\Models\WebhookDelivery;
 use App\Models\WhatsappCode;
 use App\Models\WhatsappMessage;
+use App\Models\WhatsappSigning;
 use App\Services\WhatsApp\Qr\QrSender;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -55,6 +56,7 @@ class PersonalTraces
     public function envelope(Envelope $e): void
     {
         $this->codes('recipient', $e->recipients()->select('id')->reorder());
+        $this->signings([$e->id]);
         $this->messages(fn (Builder $q) => $q->where('envelope_id', $e->id));
         // Só a linha que saiu: o rascunho apagado de uma linha que ainda vai sair, ou que falhou, não leva os dados dela.
         EnvelopeBatchRow::where('envelope_id', $e->id)->where('status', 'sent')->update(['data' => '[]']);
@@ -86,6 +88,7 @@ class PersonalTraces
     {
         $envelopes = Envelope::withoutGlobalScopes()->where('account_id', $a->id)->select('id');
         $this->codes('recipient', Recipient::whereIn('envelope_id', $envelopes)->select('id'));
+        $this->signings($envelopes);
         $this->messages(fn (Builder $q) => $q->where('account_id', $a->id));
         $users->each(fn (User $u) => $this->user($u));
         UserNotification::where('subject_type', 'account')->where('subject_id', (string) $a->id)->delete();
@@ -102,6 +105,17 @@ class PersonalTraces
         foreach (self::CODES as $model) {
             $model::where('subject_type', $type)->whereIn('subject_id', $ids)->delete();
         }
+    }
+
+    /**
+     * As assinaturas pelo WhatsApp, antes das mensagens: o PostgreSQL confere de novo todos os vínculos da mensagem que já mudou
+     * na transação e, com a assinatura saindo junto com o envelope, recusava a exclusão inteira (24/12/2026).
+     *
+     * @param  Builder<Envelope>|list<string>  $envelopes
+     */
+    protected function signings(Builder|array $envelopes): void
+    {
+        WhatsappSigning::whereIn('envelope_id', $envelopes)->delete();
     }
 
     protected function messages(Closure $which): void

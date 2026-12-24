@@ -18,6 +18,7 @@ use App\Models\WhatsappMessage;
 use App\Models\WhatsappSigning;
 use App\Models\WhatsappTemplate;
 use App\Services\EnvelopeService;
+use App\Services\Erasure;
 use App\Services\FeatureManager;
 use App\Services\IntegrationConfigurator;
 use App\Services\SigningService;
@@ -845,6 +846,31 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame(['declined', 'Não reconheço (informado pelo WhatsApp)'], [$r->status, $r->decline_reason]);
         $this->assertSame('declined', $env->fresh()->status);
         $this->assertSame('Recusa registrada. Quem enviou o documento foi avisado.', $this->lastSent()['text']['body']);
+    }
+
+    /** O PostgreSQL confere de novo os vínculos da mensagem que mudou na mesma transação: a exclusão falhava (24/12/2026). */
+    public function test_the_envelope_and_the_account_are_deleted_after_the_confirmation_was_opened(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $sender = $this->sender();
+        $envelopes = collect([1, 2])->map(function (int $n) use ($sender) {
+            $env = $this->draft($sender);
+            $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+            $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', "wamid.IN{$n}");
+
+            return $env;
+        });
+        $this->assertSame(2, WhatsappSigning::where('status', 'confirming')->whereNotNull('flow_message_id')->count());
+        $this->assertSame(4, WhatsappMessage::whereNotNull('whatsapp_signing_id')->count(), 'o pedido e a confirmação de cada um');
+
+        app(EnvelopeService::class)->void($envelopes[0]->fresh(), 'Teste');
+        $this->actingAs($sender)->delete(route('envelopes.destroy', $envelopes[0]))->assertSessionHas('success', 'Envelope excluído.');
+        $this->assertFalse(Envelope::withoutGlobalScopes()->whereKey($envelopes[0]->id)->exists());
+        $this->assertSame([$envelopes[1]->id], WhatsappSigning::pluck('envelope_id')->all(), 'a assinatura do outro envelope fica');
+
+        app(Erasure::class)->account($sender->account);
+        $this->assertSame([0, 0], [WhatsappSigning::count(), WhatsappMessage::where('to', '!=', '')->count()]);
     }
 
     public function test_invalid_or_different_cpf_does_not_sign(): void
