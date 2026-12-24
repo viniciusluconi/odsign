@@ -483,6 +483,13 @@ struct PrepareView: View {
         }
     }
 
+    /// O primeiro problema da pessoa, depois de tocar em Enviar.
+    private func problem(of recipient: DraftRecipient) -> String? {
+        guard model.attempted else { return nil }
+        let problems = isWhatsApp ? recipient.whatsappProblems() : recipient.problems(capabilities: app.me?.capabilities)
+        return problems.first
+    }
+
     /// A lista de quem recebe e o Adicionar; enquanto a IA lê, o lugar dela é do andamento.
     @ViewBuilder
     private var people: some View {
@@ -490,7 +497,7 @@ struct PrepareView: View {
             if index > 0 {
                 RowDivider(leading: 68)
             }
-            DraftRecipientRow(recipient: recipient, order: model.draft.signingOrder && !isWhatsApp ? index + 1 : nil, problem: model.attempted ? (isWhatsApp ? recipient.whatsappProblems() : recipient.problems(capabilities: app.me?.capabilities)).first : nil, canMoveUp: index > 0, canMoveDown: index < model.draft.recipients.count - 1, whatsappOnly: isWhatsApp, roles: app.me?.signRoles ?? []) {
+            DraftRecipientRow(recipient: recipient, order: model.draft.signingOrder && !isWhatsApp ? index + 1 : nil, problem: problem(of: recipient), canMoveUp: index > 0, canMoveDown: index < model.draft.recipients.count - 1, whatsappOnly: isWhatsApp, roles: app.me?.signRoles ?? []) {
                 editing = EditingRecipient(recipient: recipient, isNew: false)
             } move: { offset in
                 withAnimation { model.move(recipient.id, by: offset) }

@@ -143,8 +143,8 @@ no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro
 
 ### Repositório
 
-- **CI parado:** em 23/12/2026 o GitHub Actions está desativado no repositório. Até voltar, os testes, o Pint, o vue-tsc, o ESLint e o
-  `docker/waf/teste.py --todos` só rodam à mão, antes de cada push.
+- **CI:** o GitHub Actions voltou em 24/12/2026, com o repositório público. Os ambientes `google-play` e `app-store` só aceitam envio das
+  branches liberadas nas regras de proteção deles.
 
 ### Produto e técnica
 

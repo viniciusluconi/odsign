@@ -161,7 +161,7 @@ struct AiResult: View {
                 Callout(error, tone: .warning)
                     .accessibilityIdentifier("ai-error")
             } else if ai.status == .done {
-                Callout((ai.documentType.map { "\($0). " } ?? "") + "Confira nome, contato e papel de cada pessoa antes de enviar.", title: "Preenchido pela IA a partir do documento", tone: .accent, symbol: "sparkles")
+                Callout(summary, title: "Preenchido pela IA a partir do documento", tone: .accent, symbol: "sparkles")
                     .accessibilityIdentifier("ai-done")
             } else if ai.status == .idle, let unavailable {
                 Text(unavailable)
@@ -174,6 +174,12 @@ struct AiResult: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, hasContent ? 8 : 0)
+    }
+
+    private var summary: String {
+        let advice = "Confira nome, contato e papel de cada pessoa antes de enviar."
+        guard let type = ai.documentType else { return advice }
+        return "\(type). \(advice)"
     }
 
     private var hasContent: Bool {
@@ -332,7 +338,7 @@ struct SignRolesField: View {
                 }
             }
             if recipient.signAs.contains(DraftRecipient.otherRole) {
-                OutlinedField("Qual papel? Ex.: Síndico", text: Binding(get: { recipient.signAsLabel }, set: { recipient.signAsLabel = String($0.prefix(60)) }), error: attempted && recipient.signAsLabel.trimmingCharacters(in: .whitespaces).isEmpty ? "Escreva o papel desta pessoa." : nil, identifier: "sign-as-label")
+                OutlinedField("Qual papel? Ex.: Síndico", text: typedLabel, error: labelError, identifier: "sign-as-label")
             }
             if recipient.needsCheck("roles") {
                 Text("Confira este campo.")
@@ -340,6 +346,15 @@ struct SignRolesField: View {
                     .foregroundStyle(Theme.warning)
             }
         }
+    }
+
+    private var typedLabel: Binding<String> {
+        Binding(get: { recipient.signAsLabel }, set: { recipient.signAsLabel = String($0.prefix(60)) })
+    }
+
+    private var labelError: String? {
+        let blank = recipient.signAsLabel.trimmingCharacters(in: .whitespaces).isEmpty
+        return attempted && blank ? "Escreva o papel desta pessoa." : nil
     }
 
     private func label(_ key: String?) -> String {

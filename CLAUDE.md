@@ -2,7 +2,7 @@
 
 Assinatura eletrônica da Orvya Digital: app web com o login, a assinatura e os links curtos (`app.`, `/s/{token}`), Superadmin, verificação pública (`verificar.`, `routes/verify.php`), API v1 e os apps do iPhone (`ios/`) e do Android (`android/`). O site (`odsign.com.br`) e a central de ajuda ficam fora deste repositório, e nada deles volta para cá: o contrato é só a API pública (`PublicSiteController`, `SITE_API_KEY`, `/api/openapi.*`).
 
-Aqui só as regras em vigor. O detalhe está no documento citado em cada uma, e o histórico, em `docs/decisoes.md`. Mudou uma regra: no mesmo commit, a linha daqui, o documento do assunto e a decisão nova no histórico. **Trate o repositório como público** (é privado desde 23/12/2026, mas já foi público, e o histórico continua com quem o copiou): nunca segredo, acesso ou endereço de servidor, nem dado de cliente, em código, documento, commit ou PR.
+Aqui só as regras em vigor. O detalhe está no documento citado em cada uma, e o histórico, em `docs/decisoes.md`. Mudou uma regra: no mesmo commit, a linha daqui, o documento do assunto e a decisão nova no histórico. **O repositório é público** (de novo desde 24/12/2026): nunca segredo, acesso ou endereço de servidor, nem dado de cliente, em código, documento, commit ou PR.
 
 ## Stack e portões
 - Laravel 13 (PHP 8.5), Inertia 3, Vue 3 + TS, Tailwind 4 e PostgreSQL 19. pdf.js só pela build `pdfjs-dist/legacy` (a moderna quebra no Safari/iOS) e aberto só por `resources/js/lib/pdf.ts`, com os decodificadores que o build publica; FPDI + TCPDF 6 (fixo em ^6) + qpdf nos PDFs; DomPDF na trilha e no comprovante.
