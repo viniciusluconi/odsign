@@ -144,6 +144,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Corporate fora de venda, sem nenhuma conta nele; no site, o Pague pelo uso numa faixa acima dos cartões dos planos e logo abaixo da capa da inicial | `docs/modulos/pague-pelo-uso.md` |
 | 23/12/2026 | No site, o Pague pelo uso com um preço só em destaque e três contas prontas do mês, em cartão branco, no lugar dos preços por faixa sobre fundo azul; como fazem os serviços que cobram por documento | `docs/modulos/pague-pelo-uso.md` |
 | 23/12/2026 | A central de ajuda que vale é a da Hostinger (`ajuda.odsign.com.br`), sempre atualizada junto com o app; a do Libredesk acabou, e dele fica só o chat | `docs/site-e-ajuda.md` |
+| 24/12/2026 | A cada documento adicionado, uma janela pergunta se a IA pode ler e preencher os destinatários (Preencher com IA ou Preencher manualmente), dizendo que a análise é gratuita; o botão Preencher com IA sai de Preparar. No app web; os apps do celular ainda não têm a IA | `docs/integracoes/anthropic.md` |
 
 ## Decisões substituídas
 
@@ -162,8 +163,8 @@ Para não seguir uma linha antiga por engano. Na dúvida, vale a decisão mais n
 | Plano gratuito | 30/11 (10 envelopes; WhatsApp 0), 02/12 (30 mensagens de WhatsApp), 23/12 (teto de 30 WhatsApp e 30 SMS por mês) | 11/12: 5 envelopes por mês; 23/12 (última do dia): WhatsApp e SMS sem limite |
 | Volume do Enterprise | 23/11 (1.000 envelopes) | O cadastrado em Superadmin › Planos |
 | Lixeira, Desfazer e Arquivar | Tudo antes de 02/12 | 02/12: exclusão definitiva; **Desfazer** só no cancelamento do plano (13/11) e em Marcar todas como lidas, nas notificações |
-| Envio com IA | 07/12 ("Sem IA no produto"); 11/12 e 12/12 (botão e cartão Enviar com IA) | 12/12 (última do dia): só o **Preencher com IA**, em Preparar |
-| Janela do Enviar documento | 12/12 (duas formas; depois, um cartão por canal) | 12/12: sem janela; envio padrão no botão e Aceite via WhatsApp com item próprio no menu |
+| Envio com IA | 07/12 ("Sem IA no produto"); 11/12 e 12/12 (botão e cartão Enviar com IA); 12/12 (botão **Preencher com IA**, em Preparar) | 24/12: a pergunta numa janela a cada documento adicionado, sem botão na página |
+| Janela do Enviar documento | 12/12 (duas formas; depois, um cartão por canal) | 12/12: sem janela de escolha; envio padrão no botão e Aceite via WhatsApp com item próprio no menu (a da IA, de 24/12, só pergunta se ela preenche) |
 | Foto do documento pelo WhatsApp | 12/12 (frente e verso) | 12/12: uma foto só, o lado com a foto |
 | Menu lateral | 09/12 (38 px), 12/12 (32 px), 08/12 (plano só em Configurações) | 16/12: 36 px em pílula, com o texto no peso 400 (12/12); Plano e cobrança no menu, para o administrador (12/12) |
 | Últimos envelopes no Início | 02/12 | Fora do site (12/12) e dos apps (16/12) |

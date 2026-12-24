@@ -4,7 +4,7 @@ import { Head, router, usePage } from '@inertiajs/vue3';
 import { WhatsApp as WhatsAppIcon, UploadFilled, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, X, Mail, MessageSquareText, SendFilled, Contact, FilePlus2, Plus, Lock, Clock, Sparkles, ChevronDown } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
-import AiSparkIcon from '@/Components/AiSparkIcon.vue';
+import AiOfferDialog from '@/Components/AiOfferDialog.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
@@ -65,7 +65,7 @@ const props = defineProps<{
     remaining?: number | null;
     /**
      * Preencher com IA (null no modelo e na correção): se aparece, se dá para ler agora (o motivo quando não dá), as leituras
-     * que restam no mês e a leitura em curso ou a última.
+     * que restam no mês e a pergunta sem resposta, a leitura em curso ou a última.
      */
     ai?: { shown: boolean; available: boolean; reason: string | null; remaining: number | null; extraction: AiExtraction | null } | null;
     /** Rascunho guardado sozinho (null no modelo e na correção de um envelope enviado). */
@@ -95,7 +95,7 @@ interface AiSuggestion {
     contact_phone: string | null;
 }
 interface AiExtraction {
-    status: 'reading' | 'done' | 'failed';
+    status: 'offered' | 'reading' | 'done' | 'failed';
     document_type: string | null;
     recipients: AiSuggestion[];
     /** Pessoas que assinam e não couberam na resposta. */
@@ -358,12 +358,12 @@ async function autoLink(r: RecipientForm) {
 
 // ---------------------------------------------------------------- Preencher com IA
 /**
- * Preencher com IA (11/12/2026, docs/modulos/envelopes-send.md): a IA lê o documento e sugere só quem assina. Enquanto lê, o
+ * Preencher com IA (11/12/2026, docs/modulos/envelopes-send.md): a cada documento adicionado, uma janela pergunta se a IA pode ler e
+ * preencher quem assina (24/12/2026, no lugar do botão da página). A IA lê o documento e sugere só quem assina. Enquanto lê, o
  * cartão de destinatários mostra as etapas e os esqueletos; o resto da tela segue usável. Ao terminar, as pessoas entram
  * uma a uma, com os campos preenchidos pela IA destacados, e nada sai sem a pessoa conferir e enviar. Falhou ou demorou
  * demais, a tela segue como o envio manual. A forma de envio sai das regras de sempre (pickContact).
  */
-const aiShown = computed(() => !isTemplate && !!props.ai?.shown);
 const aiStatus = ref<'idle' | 'reading' | 'done' | 'failed'>('idle');
 const aiError = ref<string | null>(null);
 const aiDocumentType = ref<string | null>(null);
@@ -372,6 +372,11 @@ const aiOmitted = ref(0);
 const aiMentioned = ref<{ name: string; reason: string }[]>([]);
 const aiMentionedOpen = ref(false);
 const aiStarting = ref(false);
+/** A pergunta aberta, e a que espera a leitura em curso terminar (documento adicionado enquanto a IA lia). */
+const aiAsk = ref(false);
+const aiAskNext = ref(false);
+const aiApplying = ref(false);
+const aiBusy = computed(() => aiStatus.value === 'reading' || aiApplying.value);
 const AI_STEPS = ['Abrindo o documento', 'Entendendo o tipo de documento', 'Encontrando quem assina', 'Preenchendo nome, CPF e contato', 'Escolhendo a forma de envio'];
 const aiStep = ref(0);
 /** Quanto a tela espera a IA antes de cair no manual (o servidor desiste em 60 s). */
@@ -385,11 +390,22 @@ function stopAiTimers() {
     aiPoll = aiSteps = null;
 }
 onBeforeUnmount(stopAiTimers);
+/** Entrou um documento: pergunta agora ou, com a IA lendo ou preenchendo, assim que ela terminar. */
+function askAi() {
+    if (aiBusy.value) aiAskNext.value = true;
+    else aiAsk.value = documents.value.length > 0;
+}
+function askAiNext() {
+    if (!aiAskNext.value) return;
+    aiAskNext.value = false;
+    askAi();
+}
 const AI_FAILED = 'Não consegui ler os destinatários deste documento. Preencha abaixo.';
 function aiFail(message?: string | null) {
     stopAiTimers();
     aiStatus.value = 'failed';
     aiError.value = message || AI_FAILED;
+    askAiNext();
 }
 /** Etapas por tempo; a última espera o resultado real, para nunca parecer pronto antes da hora. */
 function watchAi() {
@@ -410,12 +426,15 @@ function watchAi() {
         }
     }, 1500);
 }
+/** Preencher com IA, na pergunta: a leitura começa e a tela vai até os destinatários. Se não começar, a pergunta continua aberta. */
 async function startAi() {
-    if (aiStarting.value || aiStatus.value === 'reading') return;
-    if (!documents.value.length) return toast('Adicione o documento antes de pedir para a IA preencher.', 'error');
+    if (aiStarting.value) return;
     aiStarting.value = true;
     try {
         const res = await http<{ ai: AiExtraction | null }>(route('envelopes.ai.start', props.envelope.id), 'POST');
+        aiAsk.value = false;
+        sections.recipients = true;
+        void nextTick(() => scrollToElement(document.getElementById('destinatarios'), 'start'));
         if (res.ai?.status === 'done') void applyAi(res.ai);
         else watchAi();
     } catch (e) {
@@ -424,11 +443,19 @@ async function startAi() {
         aiStarting.value = false;
     }
 }
-/** Preencher manualmente: para de esperar e a leitura sai do envelope (o resultado que chegar depois é descartado). */
-function cancelAi() {
+/** A pergunta respondida, a leitura cancelada ou as sugestões já na tela: nada disso fica guardado no envelope. */
+const discardAi = () => http(route('envelopes.ai.discard', props.envelope.id), 'DELETE').catch(() => undefined);
+/** Preencher manualmente, na pergunta: ela não volta até entrar outro documento. */
+function declineAi() {
+    aiAsk.value = false;
+    void discardAi();
+}
+/** Preencher manualmente, durante a leitura: para de esperar (o resultado que chegar depois é descartado). */
+async function cancelAi() {
     stopAiTimers();
     aiStatus.value = 'idle';
-    void http(route('envelopes.ai.discard', props.envelope.id), 'DELETE').catch(() => undefined);
+    await discardAi();
+    askAiNext();
 }
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const sameText = (a?: string | null, b?: string | null) => !!a && !!b && nameKey(a) === nameKey(b);
@@ -440,6 +467,7 @@ const emptyCard = (r: RecipientForm) => !r.locked && !r.name.trim() && !r.email.
  */
 async function applyAi(x: AiExtraction) {
     stopAiTimers();
+    aiApplying.value = true;
     aiStatus.value = 'done';
     aiDocumentType.value = x.document_type;
     aiOmitted.value = x.omitted;
@@ -494,8 +522,9 @@ async function applyAi(x: AiExtraction) {
     }
     if (!form.recipients.length) form.recipients.push(blank(1));
     if (!x.recipients.length) aiError.value = 'A IA não encontrou quem assina neste documento. Preencha abaixo.';
-    // As sugestões já estão na tela: nada do que a IA leu fica guardado no envelope.
-    void http(route('envelopes.ai.discard', props.envelope.id), 'DELETE').catch(() => undefined);
+    await discardAi();
+    aiApplying.value = false;
+    askAiNext();
 }
 /** O campo ainda tem o valor que a IA preencheu (editou, o destaque some). */
 function aiFilled(r: RecipientForm, field: 'name' | 'email' | 'phone' | 'roles' | 'contact'): boolean {
@@ -521,8 +550,11 @@ function addMentioned(m: { name: string }) {
 }
 onMounted(() => {
     const x = props.ai?.extraction;
-    if (!x) return;
-    if (x.status === 'reading') watchAi();
+    if (!x || autosave.old) return;
+    // No "acessar como", só consulta: a pergunta é de quem envia. Sem leituras no mês, não há o que perguntar.
+    if (x.status === 'offered') {
+        if (props.ai?.available && !page.props.auth.impersonating) askAi();
+    } else if (x.status === 'reading') watchAi();
     else if (x.status === 'done') void applyAi(x);
     else aiFail(x.error);
 });
@@ -531,6 +563,11 @@ onMounted(() => {
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 // Os formatos de texto são os de DocumentConverter::OFFICE (o servidor confere o conteúdo e a extensão do nome).
 const accept = computed(() => envelopeFileAccept(props.docxEnabled));
+/** O campo volta vazio: sem isso, o navegador ignora quem escolhe de novo o mesmo arquivo (excluído ou corrigido antes, por exemplo). */
+function pick(input: HTMLInputElement) {
+    void upload(input.files);
+    input.value = '';
+}
 async function upload(files: FileList | File[] | null) {
     if (!files || !files.length) return;
     // Um arquivo por requisição: juntos, vários arquivos passariam do limite do corpo (30 MB) e o proxy responde 413.
@@ -546,26 +583,30 @@ async function upload(files: FileList | File[] | null) {
     uploading.value = true;
     await autosave.hold();
     let added = 0;
+    let ask = false;
     try {
         for (const f of list.filter((x) => x.size <= MAX_UPLOAD_BYTES)) {
             const fd = new FormData();
             fd.append('files[]', f);
             try {
-                const res = await http<{ documents: DocumentInfo[]; subject: string | null; versions: [string, string] }>(route('documents.store', props.envelope.id), 'POST', fd);
+                const res = await http<{ documents: DocumentInfo[]; subject: string | null; versions: [string, string]; ask_ai: boolean }>(route('documents.store', props.envelope.id), 'POST', fd);
                 autosave.moved(res.versions);
                 documents.value.push(...res.documents);
                 added += res.documents.length;
+                ask = res.ask_ai;
                 if (!form.subject && res.subject) form.subject = res.subject;
             } catch (e) {
                 toast(`${f.name}: ${(e as Error).message}`, 'error');
             }
         }
-        if (added) toast(added > 1 ? 'Documentos adicionados.' : 'Documento adicionado.');
+        // Com a pergunta da IA abrindo agora, o aviso só cobriria a janela no celular.
+        if (added && (!ask || aiBusy.value)) toast(added > 1 ? 'Documentos adicionados.' : 'Documento adicionado.');
     } finally {
         uploading.value = false;
         dragOver.value = false;
         autosave.release();
     }
+    if (ask) askAi();
     void measureRooms();
 }
 /**
@@ -1118,7 +1159,7 @@ const autosave = useDraftSave<typeof form>({
                                         <template v-if="!docxEnabled && locked('docx_conversion')"> · Word no plano {{ locked('docx_conversion') }}</template>
                                     </span>
                                 </span>
-                                <input type="file" class="sr-only" :multiple="!waMode" :accept="accept" :disabled="uploading" @change="upload(($event.target as HTMLInputElement).files)" />
+                                <input type="file" class="sr-only" :multiple="!waMode" :accept="accept" :disabled="uploading" @change="pick($event.target as HTMLInputElement)" />
                             </label>
                             <p v-if="errors.documents" class="ods-error">{{ errors.documents }}</p>
                         </div>
@@ -1126,7 +1167,7 @@ const autosave = useDraftSave<typeof form>({
                 </section>
 
                 <!-- Destinatários -->
-                <section class="border-b border-outline-variant pb-6">
+                <section id="destinatarios" class="scroll-mt-20 border-b border-outline-variant pb-6">
                     <UiCollapseHeading v-model:open="sections.recipients" title="Adicionar destinatários" controls="secao-recipients" />
                     <UiCollapse id="secao-recipients" :open="sections.recipients">
                         <div class="space-y-4">
@@ -1134,13 +1175,8 @@ const autosave = useDraftSave<typeof form>({
                                 <UiCheckbox v-if="!isTemplate && !waMode" v-model="onlySigner" label="Sou o único signatário" />
                                 <UiCheckbox v-model="form.signing_order_enabled" label="Definir a ordem de assinatura" @update:model-value="setOrder" />
                             </div>
-                            <!-- Preencher com IA: lê o documento já anexado e preenche quem assina; o envio sem IA continua o padrão. -->
-                            <div v-if="aiShown && aiStatus !== 'reading'" class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                                <span v-tooltip="!documents.length ? 'Adicione o documento primeiro.' : !ai?.available ? ai?.reason : null" class="inline-flex">
-                                    <UiButton variant="secondary" class="ods-button--ai" :loading="aiStarting" :disabled="!documents.length || !ai?.available" @click="startAi"><AiSparkIcon v-if="!aiStarting" :size="20" />Preencher com IA</UiButton>
-                                </span>
-                                <span class="text-xs text-on-surface-variant">A IA lê o documento e sugere quem assina. Você confere antes de enviar.</span>
-                            </div>
+                            <!-- Sem leituras no mês, a pergunta não aparece ao adicionar um documento: o motivo fica aqui. -->
+                            <p v-if="ai?.shown && !ai.available && aiStatus === 'idle'" class="text-xs text-on-surface-variant">{{ ai.reason }}</p>
                             <UiAlert v-if="aiStatus === 'failed' || (aiStatus === 'done' && aiError)" tone="warning" :title="aiError ?? undefined" />
                             <UiAlert v-else-if="aiStatus === 'done'" tone="accent" :icon="Sparkles" title="Preenchido pela IA a partir do documento">
                                 <template v-if="aiDocumentType">{{ aiDocumentType }}. </template>Confira nome, contato e papel de cada pessoa antes de enviar.
@@ -1496,5 +1532,6 @@ const autosave = useDraftSave<typeof form>({
             </template>
         </UiModal>
         <ConfirmDialog v-model:request="confirmRequest" />
+        <AiOfferDialog v-model:open="aiAsk" :busy="aiStarting" :documents="documents.length" @accept="startAi" @decline="declineAi" />
     </FocusLayout>
 </template>

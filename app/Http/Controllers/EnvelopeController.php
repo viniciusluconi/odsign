@@ -244,6 +244,10 @@ class EnvelopeController extends Controller implements HasMiddleware
             }
         }
         $error = implode(' ', $failed) ?: null;
+        // Preparar abre perguntando se a IA pode preencher quem assina (AiReadings::offer).
+        if (count($files) > count($failed)) {
+            app(AiReadings::class)->offer($envelope, $request->user());
+        }
         // O Início envia um arquivo por requisição: o primeiro cria o envelope aqui e os demais vão por documents.store.
         if ($request->wantsJson()) {
             return response()->json(['id' => $envelope->id, 'url' => route('envelopes.prepare', $envelope), 'error' => $error], 201);
@@ -265,7 +269,7 @@ class EnvelopeController extends Controller implements HasMiddleware
         return redirect()->route('envelopes.prepare', $envelope);
     }
 
-    /** Preparar › Preencher com IA: começa a leitura do documento pela IA. */
+    /** Preencher com IA, na pergunta de Preparar: começa a leitura do documento pela IA. */
     public function aiStart(Request $request, Envelope $envelope, AiReadings $ai): JsonResponse
     {
         $this->authorizeManage($envelope);
@@ -281,7 +285,7 @@ class EnvelopeController extends Controller implements HasMiddleware
         return response()->json(['ai' => $ai->present($envelope)]);
     }
 
-    /** "Preencher manualmente" ou as sugestões já aplicadas: a leitura sai do envelope (nada do que a IA leu fica). */
+    /** "Preencher manualmente" (na pergunta ou durante a leitura) ou as sugestões já aplicadas: a leitura sai do envelope (nada do que a IA leu fica). */
     public function aiDiscard(Envelope $envelope): JsonResponse
     {
         $this->authorizeManage($envelope);
@@ -402,7 +406,7 @@ class EnvelopeController extends Controller implements HasMiddleware
             // Envelopes que ainda dá para enviar neste mês (null = sem limite; a correção não conta de novo): o aviso
             // aparece só quando faltam poucos.
             'remaining' => $envelope->is_template || $envelope->status === 'correct' ? null : $this->service->remainingThisMonth($envelope->account),
-            // Preencher com IA: se aparece, se dá para ler agora (e o motivo), e a leitura em curso ou a última.
+            // Preencher com IA: se aparece, se dá para ler agora (e o motivo), e a pergunta sem resposta, a leitura em curso ou a última.
             'ai' => $envelope->is_template || ! $envelope->isDraft() ? null : app(AiReadings::class)->state(auth()->user()) + ['extraction' => app(AiReadings::class)->present($envelope)],
             // Rascunho guardado sozinho: a versão que esta tela tem e o sinal de que ela veio do servidor agora, e não do histórico.
             'draft' => $envelope->is_template || ! $envelope->isDraft() ? null : ['version' => $versions->of($envelope), 'opened' => Str::random(12)],

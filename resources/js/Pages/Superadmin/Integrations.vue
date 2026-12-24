@@ -157,7 +157,7 @@ const OFF_IMPACT: Record<string, string> = {
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
     google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
-    anthropic: 'a opção Preencher com IA some de Preparar; o envio segue como sempre, sem IA.',
+    anthropic: 'a pergunta do Preencher com IA deixa de aparecer em Preparar; o envio segue como sempre, sem IA.',
 };
 /** Carimbo, selo e webhooks não têm segredos nem configuração no .env. */
 const NO_SECRETS = ['freetsa', 'digicert', 'icp_seal', 'webhooks'];

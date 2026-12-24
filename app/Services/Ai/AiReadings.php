@@ -105,6 +105,24 @@ class AiReadings
     }
 
     /**
+     * Entrou um documento no rascunho: Preparar pergunta se a IA pode preencher quem assina. A pergunta fica no envelope até a
+     * resposta (start ou o descarte), porque a tela não tem outro caminho para a IA: recarregar ou voltar depois não a perde.
+     * A leitura em curso e a que ainda não foi aplicada continuam: a tela pergunta depois delas. Falso: nada a perguntar.
+     */
+    public function offer(Envelope $envelope, User $user): bool
+    {
+        if (! $envelope->isDraft() || $envelope->is_template || ! $this->state($user)['available']) {
+            return false;
+        }
+        // Direto na linha: a fila pode ter gravado o resultado de uma leitura enquanto o arquivo era convertido.
+        Envelope::whereKey($envelope->getKey())
+            ->where(fn ($q) => $q->whereNull('ai_extraction')->orWhereNotIn('ai_extraction->status', ['reading', 'done']))
+            ->update(['ai_extraction' => ['status' => 'offered']]);
+
+        return true;
+    }
+
+    /**
      * Começa a leitura do envelope: confere o que for preciso, registra a leitura e a põe na fila. Na hospedagem
      * compartilhada (fila pelo cron), roda depois da resposta, no mesmo processo, para não esperar até um minuto.
      *
@@ -144,7 +162,7 @@ class AiReadings
     }
 
     /**
-     * A leitura do envelope para a tela: situação (reading, done, failed), as sugestões e os citados. A que passou do
+     * A leitura do envelope para a tela: situação (offered, reading, done, failed), as sugestões e os citados. A que passou do
      * tempo sem resposta vira falha (o worker caiu no meio, por exemplo), e a tela segue no manual.
      *
      * @return array<string, mixed>|null

@@ -56,9 +56,9 @@ const save = () => form.put(route('settings.account.update'), { preserveScroll: 
                             <UiInput id="reminders-frequency" v-model.number="form.reminders.frequency" type="number" min="1" max="60" inputmode="numeric" label="Repetir a cada (dias)" :error="form.errors['reminders.frequency']" />
                         </div>
                     </div>
-                    <!-- Preencher com IA: desligada, nenhum documento da conta vai para a IA (a opção some para todos). -->
+                    <!-- Preencher com IA: desligada, nenhum documento da conta vai para a IA (a pergunta some para todos). -->
                     <div v-if="aiAvailable" class="py-4">
-                        <UiSwitch v-model="form.ai.enabled" label="Preencher com IA" description="Mostra a opção em Preparar: a IA da Anthropic lê o documento escolhido e sugere quem assina. Desligado, nenhum documento da conta vai para a IA." />
+                        <UiSwitch v-model="form.ai.enabled" label="Preencher com IA" description="Ao adicionar um documento, o ODSign pergunta se a IA da Anthropic pode ler e preencher quem assina. Desligado, a pergunta não aparece e nenhum documento da conta vai para a IA." />
                     </div>
                     <div class="py-4">
                         <UiSwitch v-model="form.expiration.enabled" label="Prazo de validade" description="Os envelopes novos têm prazo para serem concluídos." />

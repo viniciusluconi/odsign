@@ -13,6 +13,8 @@
  */
 
 use App\Models\Account;
+use App\Models\Feature;
+use App\Models\Integration;
 use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\Setting;
@@ -86,6 +88,9 @@ switch ($argv[1] ?? '') {
             'role' => 'admin', 'status' => 'active', 'timezone' => 'America/Sao_Paulo', 'email_verified_at' => now(),
         ])->save();
         Setting::put('installed_at', now()->toIso8601String());
+        // Preencher com IA: só para quem o teste liga (`features` da pessoa); a leitura é respondida pelo próprio teste.
+        Feature::where('key', 'envelopes.ai_recipients')->update(['default_enabled' => false]);
+        Integration::create(['type' => 'anthropic', 'active' => true, 'credentials' => ['api_key' => 'chave-de-teste']]);
         break;
 
     case 'envelope':

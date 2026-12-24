@@ -130,7 +130,7 @@ no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro
 18. **Lojas:** levar ao App Store Connect e ao Play Console o que já está em `ios/metadata` e `android/metadata`: os passos da
     revisão, as declarações de dados (com o CPF ou CNPJ dos contatos) e, no iPhone, a URL de suporte, que passa da central de ajuda
     para o Fale conosco.
-19. **Falta nos apps:** o Preencher com IA. No Superadmin, a tela das credenciais do
+19. **Falta nos apps:** o Preencher com IA, com a pergunta ao adicionar um documento. No Superadmin, a tela das credenciais do
     push. Depois que as versões antigas saírem de uso, tirar `archive`/`unarchive` da API.
 
 ### Site e central de ajuda (fora deste repositório)

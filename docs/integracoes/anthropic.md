@@ -11,15 +11,17 @@ textos legais da 2.17 em diante (`docs/legal/textos-2.17.md`). A IA só aparece 
 
 ## O que a pessoa vê
 
-- **Sem janela nem botão próprio (12/12/2026):** o Enviar com IA do Início e a janela do Enviar documento (com o
-  interruptor Preencher com IA em cada cartão) saíram no mesmo dia. Os botões Enviar documento e o item Aceite via
-  WhatsApp do menu lateral abrem Preparar, e a IA fica no **Preencher com IA** de lá, nos dois modos
-  (`docs/modulos/envelopes-send.md` › Envio padrão e Aceite via WhatsApp).
-- **Botão da IA (12/12/2026):** Preencher com IA (Preparar): contornado com o contorno em degradê azul girando, as faíscas do `AiSparkIcon` (20 px, em azul e sem o fundo, pulsando)
-  no lugar da faísca e a sombra no primary com o mouse (`.ods-button--ai`); desativados, o contorno apagado e as faíscas
-  na cor do texto desativado, paradas.
-- **Preparar › Adicionar destinatários:** **Preencher com IA**, com um documento anexado (cobre todos os caminhos de
-  envio: o envelope vazio do menu lateral, Contatos, o modelo e o arquivo arrastado).
+- **A pergunta ao adicionar um documento (24/12/2026):** a janela **Preencher os destinatários com IA?** (`AiOfferDialog`)
+  aparece toda vez que um documento entra num rascunho, venha ele do Início, do Aceite via WhatsApp ou de Preparar, e diz
+  que a análise é gratuita, que a pessoa confere tudo e que a IA só lê se ela permitir. São duas respostas, **Preencher com IA** e
+  **Preencher manualmente**, e só elas fecham a janela (sem o X, o Esc nem o clique fora). É o único caminho para a IA: o
+  botão Preencher com IA da página saiu no mesmo dia, por decisão do dono.
+  - Vários arquivos escolhidos de uma vez: uma pergunta só. Documento adicionado enquanto a IA lê: a pergunta espera ela
+    terminar, e a leitura seguinte vale para todos os documentos.
+  - A pergunta sem resposta fica no envelope (`ai_extraction.status = offered`, `AiReadings::offer`): recarregar a tela ou
+    voltar ao rascunho depois não a perde. Respondida, só volta com outro documento.
+  - Não aparece: no modelo e na correção, com a IA desligada (na plataforma, para a pessoa ou na conta), sem leituras no mês (o
+    motivo fica em Adicionar destinatários) e no "acessar como". Os rascunhos da API e dos apps do celular não perguntam.
 - Enquanto a IA lê: o ícone da IA com brilho, o indicador linear contínuo, as etapas ("Abrindo o documento",
   "Entendendo o tipo de documento", "Encontrando quem assina", "Preenchendo nome, CPF e contato", "Escolhendo a forma
   de envio"; a última espera o resultado) e dois cartões esqueleto. **Preencher manualmente** cancela a espera. Com o
@@ -61,10 +63,10 @@ textos legais da 2.17 em diante (`docs/legal/textos-2.17.md`). A IA só aparece 
 | Integração | Superadmin › Integrações › Anthropic (tipo `anthropic`: chave da API cifrada e modelo; Testar consulta o modelo com a chave). Não liga sem a chave |
 | Funcionalidade | `envelopes.ai_recipients` (de base, `FeatureManager::BASE`: todos os planos), ligada no padrão global desde 11/12/2026 |
 | Desligar por conta | Configurações › Dados da empresa › Preencher com IA (`accounts.settings.ai.enabled`), só para o administrador e só com a IA disponível |
-| Limite | `App\Services\Ai\AiReadings`: 1,5 vez o limite de envelopes do mês do plano, para cima (Starter com 5: 8 leituras); sem limite de envelopes, sem limite. Falha antes de a IA ler não conta. Acabou: a opção aparece desativada com o motivo |
+| Limite | `App\Services\Ai\AiReadings`: 1,5 vez o limite de envelopes do mês do plano, para cima (Starter com 5: 8 leituras); sem limite de envelopes, sem limite. Falha antes de a IA ler não conta. Acabou: a pergunta não aparece, e Adicionar destinatários diz o motivo |
 | Leitura | `App\Services\Ai\RecipientExtractor` (pedido, esquema e conferência da resposta) e `AnthropicReader` (SDK oficial `anthropic-ai/sdk`, PDF como bloco de documento, saída estruturada em `output_config.format`) |
 | Fila | `App\Jobs\ExtractRecipients`, fila padrão, uma tentativa; na hospedagem compartilhada, depois da resposta no mesmo processo. A fila é a dos convites: a leitura inteira cabe em `ai.timeout` (60 s), com a segunda tentativa só para a falha que vem logo e com o tempo que sobrou (`AnthropicReader::withinTime`, sem as novas tentativas do SDK, que recomeçam o tempo), e o limite do job é um minuto maior. Se a fila para no meio, `failed()` registra o motivo e libera a tela (22/12/2026) |
-| Resultado | `envelopes.ai_extraction` (situação, sugestões e citados), apagado ao aplicar na tela, em Preencher manualmente, no envio e com o envelope |
+| Resultado | `envelopes.ai_extraction` (a pergunta sem resposta ou a leitura: situação, sugestões e citados), apagado ao aplicar na tela, em Preencher manualmente, no envio e com o envelope |
 | Uso e custo | `ai_readings` (modelo, páginas, tokens, custo estimado, tempo, quantos sugeridos, erro), sem nada do documento; resumo do mês em Superadmin › Integrações › Anthropic |
 | Rotas | `envelopes.store` com `ai=1`; `POST/GET/DELETE /envelopes/{envelope}/ia` (`envelopes.ai.start`, `.status`, `.discard`) |
 | Registro | `ai_requested` e `ai_suggested` no log de atividades, só com a contagem (`Envelope::activityChanges` tira `ai_extraction` do que o log guarda de cada mudança); a trilha do PDF não muda |

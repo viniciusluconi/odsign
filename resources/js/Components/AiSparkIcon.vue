@@ -4,8 +4,8 @@ import { computed } from 'vue';
 /**
  * Ícone da IA (Preencher com IA, 12/12/2026): a faísca de quatro pontas em branco num quadrado arredondado em degradê do
  * ultramar ao azul da informação, com a aurora girando atrás, o brilho passando por cima, a faísca grande pulsando e as
- * duas pequenas piscando. Só cores da paleta, em matiz azul (nunca lilás). `active` acelera tudo (hover do cartão ou
- * lendo). Com o movimento reduzido, fica parado.
+ * duas pequenas piscando. Só cores da paleta, em matiz azul (nunca lilás). `active` acelera tudo (a leitura
+ * começando). Com o movimento reduzido, fica parado.
  */
 const props = withDefaults(defineProps<{ size?: number; active?: boolean }>(), { size: 40, active: false });
 

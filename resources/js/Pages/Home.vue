@@ -55,7 +55,7 @@ const dragging = ref(false);
 const uploading = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
 /**
- * Arquivos soltos ou escolhidos: o envelope do envio padrão já nasce com eles e abre Preparar (lá fica o Preencher com IA).
+ * Arquivos soltos ou escolhidos: o envelope do envio padrão já nasce com eles e abre Preparar, que pergunta se a IA preenche.
  * Um arquivo por requisição, como em Preparar: juntos, passariam do limite do pedido (30 MB). O que não entra é avisado, e
  * os outros seguem.
  */

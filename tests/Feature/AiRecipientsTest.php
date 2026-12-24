@@ -109,6 +109,69 @@ class AiRecipientsTest extends TestCase
         $this->assertSame([], $this->calls);
     }
 
+    public function test_each_document_added_leaves_the_question_until_it_is_answered(): void
+    {
+        $this->enableAi();
+        $user = User::factory()->create();
+        $draft = fn ($response) => Envelope::findOrFail(basename(dirname(parse_url($response->headers->get('Location'), PHP_URL_PATH))));
+        $asks = fn (Envelope $env, ?string $status) => $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('ai.extraction.status', $status));
+
+        // Envelope vazio (botão Enviar documento): nada a perguntar até entrar um documento.
+        $env = $draft($this->actingAs($user)->post(route('envelopes.store')));
+        $this->assertNull($env->ai_extraction);
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk()->assertJsonPath('ask_ai', true);
+        $asks($env, 'offered');
+        $asks($env, 'offered'); // recarregar a tela não perde a pergunta
+        $this->assertSame([], $this->calls, 'nenhum documento vai para a IA sem a resposta');
+
+        // Preencher manualmente: ela só volta com outro documento.
+        $this->deleteJson(route('envelopes.ai.discard', $env))->assertOk();
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('ai.extraction', null));
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
+        $asks($env, 'offered');
+        $this->postJson(route('envelopes.ai.start', $env))->assertOk()->assertJsonPath('ai.status', 'done');
+
+        // Arquivo solto no Início: o envelope já nasce com a pergunta.
+        $asks($draft($this->post(route('envelopes.store'), ['files' => [$this->fixturePdf()]])), 'offered');
+        $id = $this->postJson(route('envelopes.store'), ['files' => [$this->fixturePdf()]])->assertCreated()->json('id');
+        $asks(Envelope::findOrFail($id), 'offered');
+    }
+
+    public function test_the_question_does_not_replace_a_reading_nor_appear_where_the_ai_cannot_read(): void
+    {
+        $user = User::factory()->create();
+        $add = fn (Envelope $env) => $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
+        // IA desligada: o envio de sempre.
+        $env = $this->draftWithDocument($user);
+        $this->assertNull($env->ai_extraction);
+
+        $this->enableAi();
+        // A IA lendo, ou com o resultado ainda fora da tela: ele continua, e a tela pergunta depois.
+        foreach (['reading', 'done'] as $status) {
+            $reading = ['status' => $status, 'reading_id' => 7, 'started_at' => now()->toIso8601String()];
+            $env->forceFill(['ai_extraction' => $reading])->save();
+            $add($env)->assertJsonPath('ask_ai', true);
+            $this->assertEquals($reading, $env->fresh()->ai_extraction);
+        }
+        $env->forceFill(['ai_extraction' => ['status' => 'failed', 'error' => 'x']])->save();
+        $add($env);
+        $this->assertSame(['status' => 'offered'], $env->fresh()->ai_extraction);
+
+        // Modelo e correção de um envelope enviado.
+        $env->forceFill(['ai_extraction' => null, 'is_template' => true])->save();
+        $add($env)->assertJsonPath('ask_ai', false);
+        $env->forceFill(['is_template' => false, 'status' => 'correct'])->save();
+        $add($env)->assertJsonPath('ask_ai', false);
+        $this->assertNull($env->fresh()->ai_extraction);
+
+        // Sem leituras no mês, e com a IA desligada pelo administrador.
+        $plan = Plan::factory()->create(['max_envelopes_month' => 0]);
+        $none = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+        $this->assertNull($this->draftWithDocument($none)->ai_extraction);
+        $user->account->forceFill(['settings' => ['ai' => ['enabled' => false]]])->save();
+        $this->assertNull($this->draftWithDocument($user->fresh())->ai_extraction);
+    }
+
     public function test_reads_the_document_and_suggests_only_who_signs(): void
     {
         $this->enableAi();

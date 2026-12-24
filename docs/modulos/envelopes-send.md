@@ -126,8 +126,9 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
 ## Preencher com IA (11/12/2026)
 
 Por escolha de quem envia, a IA da Anthropic lê o documento e preenche só quem assina (nome, e-mail, celular e papel,
-com o CPF lido no cartão), com os campos dela destacados para conferir antes de enviar: **Preencher com IA** em
-Preparar, com um documento anexado (o botão Enviar com IA do Início saiu em 12/12/2026). Só no
+com o CPF lido no cartão), com os campos dela destacados para conferir antes de enviar. Desde 24/12/2026, a cada documento
+adicionado Preparar pergunta numa janela se a IA preenche (**Preencher com IA** ou **Preencher manualmente**), e o botão da
+página saiu. Só no
 rascunho (nem no modelo nem na correção); nunca apaga nem troca quem já está na lista; a forma de envio sai das regras
 do preenchimento manual. Falhou, a tela segue como sempre. Grátis em todos os planos, com até 1,5 vez o limite de
 envelopes em leituras por mês; o administrador desliga para a conta em Configurações › Dados da empresa. Ligado em
@@ -142,7 +143,7 @@ mesmo dia, por decisão do dono). Cada modo tem a sua entrada:
 |---|---|
 | **Enviar documento** (menu lateral, Início, Envelopes, primeiros passos) e os arquivos arrastados ou escolhidos no Início | Envio padrão, pelo link pessoal: cria o envelope (com os arquivos, quando há) e abre Preparar, sem a Assinatura pelo WhatsApp. |
 | Item **Aceite via WhatsApp** do menu lateral, logo abaixo de Envelopes, com o ícone oficial do WhatsApp do tamanho e na cor dos outros itens (`.ods-nav-mark`) | Desde 12/12/2026 abre a página **Aceite via WhatsApp** (`/aceite-via-whatsapp`, `WhatsAppAcceptController`, `Pages/Envelopes/WhatsApp.vue`, `can:send`): a apresentação num cartão (texto e vantagens à esquerda, a área de envio do app à direita) e o **Como funciona** em três passos; o documento solto ou escolhido nela (um só, até 16 MB, `WhatsAppSigning::MAX_BYTES`) cria o envelope com `mode=whatsapp` e abre Preparar já nele, só com o aceite pelo WhatsApp e o documento pessoal (tudo no chat, pelo Flow; CPF obrigatório). O item fica marcado na página e enquanto Preparar estiver aberto num envelope desse modo. Pela disponibilidade (`WhatsAppSigning::availability`, `code` no prop `sendModes`): funcionalidade `whatsapp_signing` desligada ou ação não pronta, o item some; fora do plano, cadeado com o plano ("No plano X"); sem mensagens de WhatsApp no plano ou o mês esgotado, a página abre com a área de envio desativada e o aviso do motivo (Ver planos para o administrador). |
-| **Preencher com IA** | Em Preparar, nos dois modos (`docs/integracoes/anthropic.md`). |
+| **Preencher com IA** | A pergunta de Preparar ao adicionar um documento, nos dois modos (`docs/integracoes/anthropic.md`). |
 
 `EnvelopeController::store` recebe `mode` (`link` ou `whatsapp`): barra o WhatsApp indisponível e mais de um arquivo
 nele, e grava `envelopes.sign_mode = whatsapp`. `App\Services\SendModes` só diz a disponibilidade de cada modo

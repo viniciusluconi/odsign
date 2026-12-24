@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\NeedsAccount;
 use App\Models\Document;
 use App\Models\Envelope;
+use App\Services\Ai\AiReadings;
 use App\Services\AuditLogger;
 use App\Services\DraftVersion;
 use App\Services\EnvelopeService;
@@ -25,7 +26,7 @@ class DocumentController extends Controller implements HasMiddleware
 
     public function __construct(protected EnvelopeService $service) {}
 
-    public function store(Request $request, Envelope $envelope, DraftVersion $versions)
+    public function store(Request $request, Envelope $envelope, DraftVersion $versions, AiReadings $ai)
     {
         abort_unless($request->user()->isAdmin() || $envelope->sender_id === $request->user()->id, 403);
         DocumentUploads::validate($request);
@@ -40,7 +41,11 @@ class DocumentController extends Controller implements HasMiddleware
             }
         }
 
+        $ask = $ai->offer($envelope, $request->user());
+
         return $request->wantsJson() ? response()->json([
+            // Preparar pergunta se a IA pode preencher quem assina.
+            'ask_ai' => $ask,
             'documents' => $docs, 'subject' => $envelope->refresh()->subject,
             // O primeiro documento dá o assunto: a aba que tinha a versão de antes passa para a de agora.
             'versions' => [$before, $versions->of($envelope)],

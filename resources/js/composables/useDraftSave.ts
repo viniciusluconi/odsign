@@ -171,6 +171,8 @@ export function useDraftSave<F>(o: {
     );
 
     return {
+        /** A tela voltou do histórico com os dados de antes: a de agora já vem do servidor, no lugar desta. */
+        old,
         /** O texto discreto do cabeçalho. */
         label: computed(() => (state.value === 'failed' ? 'Não salvo' : state.value === 'saved' && !dirty.value ? 'Salvo' : '')),
         conflict,
