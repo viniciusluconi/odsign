@@ -2,7 +2,7 @@
 
 Decisão do dono de 24/12/2026: quem tem o celular **confirmado** entra com ele no lugar do e-mail, **sem senha**, com o código
 pelo WhatsApp (padrão) ou por SMS. Funcionalidade de base (`FeatureManager::BASE`), que nasce **desligada**. No site
-desde 24/12/2026 e nos apps a partir do iPhone 1.6.0 e do Android 1.6.0 (`app-login.md`), com as mesmas regras e os mesmos limites.
+desde 24/12/2026 e nos apps a partir do iPhone 1.7.0 e do Android 1.6.0 (`app-login.md`), com as mesmas regras e os mesmos limites.
 
 ## Tela de entrada
 

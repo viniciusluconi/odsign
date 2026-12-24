@@ -6,7 +6,7 @@
  *   php ios/scripts/asc.php check        confere a chave da API e se o app já existe no App Store Connect
  *   php ios/scripts/asc.php status       mostra as versões da App Store e os últimos builds (só leitura)
  *   php ios/scripts/asc.php prepare      cria ou atualiza a versão da loja (--version, --build e --screenshots=pasta), com os
- *                                        textos de ios/metadata e o lançamento manual, sem enviar para a revisão
+ *                                        textos de ios/metadata e o lançamento automático, sem enviar para a revisão
  *   php ios/scripts/asc.php submit       envia a versão preparada (--version e --build) para a revisão da Apple
  *   php ios/scripts/asc.php bundle       registra o Bundle ID e liga Push Notifications e Associated Domains
  *   php ios/scripts/asc.php certificate  cria a chave privada, o pedido (CSR) e o certificado Apple Distribution
@@ -264,10 +264,14 @@ function prepare(array $args, string $metadata): void
 
     $version = findVersion($args, $app, $number) ?? api($args, 'POST', '/v1/appStoreVersions', ['data' => [
         'type' => 'appStoreVersions',
-        'attributes' => ['platform' => 'IOS', 'versionString' => $number, 'releaseType' => 'MANUAL'],
+        'attributes' => ['platform' => 'IOS', 'versionString' => $number, 'releaseType' => 'AFTER_APPROVAL'],
         'relationships' => ['app' => ['data' => ['type' => 'apps', 'id' => $app]]],
     ]])['data'];
     $id = $version['id'];
+    // Sai sozinha para os clientes quando a Apple aprova (24/12/2026), também a versão que já existia como manual.
+    if (($version['attributes']['releaseType'] ?? '') !== 'AFTER_APPROVAL') {
+        api($args, 'PATCH', "/v1/appStoreVersions/{$id}", ['data' => ['type' => 'appStoreVersions', 'id' => $id, 'attributes' => ['releaseType' => 'AFTER_APPROVAL']]]);
+    }
     api($args, 'PATCH', "/v1/appStoreVersions/{$id}/relationships/build", ['data' => ['type' => 'builds', 'id' => $build['id']]]);
     out("Versão {$number} com o build {$buildNumber}.");
 
@@ -362,7 +366,7 @@ function submit(array $args): void
     $version = findVersion($args, $app, $number) ?? throw new RuntimeException("A versão {$number} não existe: rode o prepare.");
     $build = api($args, 'GET', "/v1/appStoreVersions/{$version['id']}/build")['data']['attributes']['version'] ?? '';
     $build === option($args, 'build', 'APP_BUILD') || throw new RuntimeException("A versão está com o build {$build}.");
-    $version['attributes']['releaseType'] === 'MANUAL' || throw new RuntimeException('O lançamento da versão não está manual.');
+    $version['attributes']['releaseType'] === 'AFTER_APPROVAL' || throw new RuntimeException('O lançamento da versão não está automático: rode o prepare.');
 
     $submission = api($args, 'GET', "/v1/reviewSubmissions?filter[app]={$app}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW")['data'][0] ?? api($args, 'POST', '/v1/reviewSubmissions', ['data' => [
         'type' => 'reviewSubmissions',
@@ -463,13 +467,21 @@ function profile(array $args, string $dir): void
 
 function secrets(array $args, string $dir): void
 {
+    $cer = (string) @file_get_contents("{$dir}/distribution.cer");
+    $key = (string) @file_get_contents("{$dir}/distribution-key.pem");
+    $password = bin2hex(random_bytes(24));
+    $p12 = '';
+    if ($cer !== '' && $key !== '') {
+        $pem = "-----BEGIN CERTIFICATE-----\n".chunk_split(base64_encode($cer), 64, "\n")."-----END CERTIFICATE-----\n";
+        openssl_pkcs12_export($pem, $p12, $key, $password) || throw new RuntimeException('Não foi possível montar o .p12: o certificado e a chave não combinam.');
+    }
     $values = [
-        'IOS_DIST_CERT_BASE64' => base64_encode((string) @file_get_contents("{$dir}/distribution.cer")),
-        'IOS_DIST_KEY_BASE64' => base64_encode((string) @file_get_contents("{$dir}/distribution-key.pem")),
-        'IOS_PROFILE_BASE64' => base64_encode((string) @file_get_contents("{$dir}/ODSign_App_Store.mobileprovision")),
+        'IOS_DIST_CERT_P12_BASE64' => base64_encode($p12),
+        'IOS_DIST_CERT_PASSWORD' => $password,
+        'IOS_APPSTORE_PROFILE_BASE64' => base64_encode((string) @file_get_contents("{$dir}/ODSign_App_Store.mobileprovision")),
         'ASC_KEY_ID' => (string) ($args['key-id'] ?? getenv('ASC_KEY_ID') ?: ''),
         'ASC_ISSUER_ID' => (string) ($args['issuer'] ?? getenv('ASC_ISSUER_ID') ?: ''),
-        'ASC_PRIVATE_KEY_BASE64' => base64_encode((string) @file_get_contents((string) ($args['key'] ?? getenv('ASC_KEY_PATH') ?: ''))),
+        'ASC_KEY_P8_BASE64' => base64_encode((string) @file_get_contents((string) ($args['key'] ?? getenv('ASC_KEY_PATH') ?: ''))),
     ];
     $team = is_file("{$dir}/team-id.txt") ? trim((string) file_get_contents("{$dir}/team-id.txt")) : '';
     foreach ($values as $name => $value) {
