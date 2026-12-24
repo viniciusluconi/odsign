@@ -207,6 +207,58 @@ class AppModelTest {
         assertNull("mexeu no campo, o erro some", app.auth.fieldError("email"))
     }
 
+    /** Com o telefone nas opções: o campo pede o código, sem senha; o limite aparece no campo, e as duas etapas, depois do código. */
+    @Test
+    fun phoneLoginAsksForTheCodeAndNeverForAPassword() = runTest(UnconfinedTestDispatcher()) {
+        val sent = { channel: String -> 200 to """{"phone":"+55 11 •••••-4321","channel":"$channel","channels":["whatsapp","sms"],"sms_reserve":false,"ttl":10,"resend_in":60}""" }
+        val server = AuthServer(mapOf(
+            "auth/options" to listOf(200 to """{"data":{"signup":true,"google":null,"phone":{"channels":["whatsapp","sms"]},"password_min":6}}"""),
+            "auth/phone/code" to listOf(
+                422 to """{"message":"Muitos pedidos.","errors":{"phone":["Muitos pedidos."]}}""", sent("whatsapp"), sent("sms"),
+                422 to """{"message":"Aguarde.","errors":{"phone":["Aguarde."]}}""",
+            ),
+            "auth/phone/verify" to listOf(
+                403 to """{"message":"Digite o código.","code":"two_factor","method":"totp","challenge":"x"}""", 200 to signedIn,
+            ),
+        ))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        assertTrue("sem as opções, a senha está à vista", app.auth.showsPassword)
+        app.auth.loadOptions()
+        app.auth.backToLogin()
+        assertFalse(app.auth.showsPassword)
+        app.auth.updateLogin("ana")
+        app.auth.submitLogin()
+        assertEquals("Informe um e-mail ou um número de telefone com DDD.", app.auth.fieldError("email"))
+        app.auth.updateLogin("ana@empresa.com")
+        assertTrue(app.auth.showsPassword)
+        app.auth.updateLogin("ana@empresa.")
+        assertTrue("corrigir o e-mail não esconde a senha", app.auth.showsPassword)
+        app.auth.updateLogin("(11) 98765-4321")
+        assertFalse(app.auth.showsPassword)
+        app.auth.submitLogin()
+        assertEquals("Muitos pedidos.", app.auth.fieldError("email"))
+        assertEquals(AuthStep.LOGIN, app.auth.step)
+        app.auth.submitLogin()
+        assertEquals(AuthStep.PHONE_CODE, app.auth.step)
+        assertTrue(server.body("auth/phone/code"), server.body("auth/phone/code").contains("+5511987654321"))
+        assertEquals("o outro canal está livre", 0, app.auth.phoneWait("sms"))
+        app.auth.code = "12"
+        app.auth.resendPhone("sms")
+        assertEquals("", app.auth.code)
+        assertEquals("sms", app.auth.phoneSent?.channel)
+        assertTrue("o intervalo do primeiro canal continua", app.auth.phoneWait("whatsapp") in 50..60)
+        app.auth.resendPhone("sms")
+        assertEquals("Aguarde.", app.auth.fieldError("code"))
+        app.auth.code = "123456"
+        app.auth.verifyPhone()
+        assertEquals("o app autenticador ainda é pedido", AuthStep.TWO_FACTOR, app.auth.step)
+        app.auth.back()
+        assertEquals(AuthStep.LOGIN, app.auth.step)
+        app.auth.startPasswordReset()
+        assertEquals("o número não vai para o campo do e-mail", "", app.auth.email)
+    }
+
     @Test
     fun refusedAccountShowsTheServerMessageOrTheAppText() = runTest(UnconfinedTestDispatcher()) {
         val server = AuthServer(mapOf("auth/login" to listOf(

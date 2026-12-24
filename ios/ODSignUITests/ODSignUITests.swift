@@ -307,4 +307,68 @@ final class ODSignUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         capture(app, "99-email")
     }
+
+    /// Um campo só: o e-mail abre a senha; o telefone leva ao código, sem senha.
+    func testSignInWithAPhoneNumber() {
+        let app = launch(["-ODSignWelcome"])
+        let account = app.buttons["welcome-login"]
+        XCTAssertTrue(account.waitForExistence(timeout: 15))
+        account.tap()
+        let email = app.buttons["email-button"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        sleep(1)
+        email.tap()
+        let field = app.textFields["login-email"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["google-button"].exists)
+        XCTAssertTrue(app.buttons["apple-button"].exists)
+        XCTAssertTrue(app.buttons["Continuar"].exists)
+        field.tap()
+        field.typeText("ana@empresa.com")
+        XCTAssertTrue(app.buttons["Entrar"].waitForExistence(timeout: 5))
+        capture(app, "99b-email-e-senha")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 15))
+        field.typeText("11987654321")
+        let masked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "(11) 98765-4321"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [masked], timeout: 5), .completed, "o campo mostra \(field.value ?? "")")
+        let next = app.buttons["Continuar"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        // A tecla de retorno envia: o botão pode estar atrás do teclado.
+        field.typeText("\n")
+        let code = app.textFields["phone-code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["phone-code-other"].exists)
+        capture(app, "99c-codigo-do-telefone")
+        code.typeText("123456")
+        let enter = app.buttons["phone-code-button"]
+        if !enter.isHittable { app.swipeUp() }
+        enter.tap()
+        XCTAssertTrue(app.buttons["menu-button"].waitForExistence(timeout: 10))
+    }
+
+    /// A senha que abre com o e-mail aceita o toque e a digitação. O toque é na posição dela: o isHittable do XCTest às vezes
+    /// diz que o campo recém-aberto está coberto, mesmo com ele livre na tela.
+    func testPasswordOpensWithTheEmail() {
+        let app = launch(["-ODSignWelcome"])
+        let account = app.buttons["welcome-login"]
+        XCTAssertTrue(account.waitForExistence(timeout: 15))
+        account.tap()
+        let email = app.buttons["email-button"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        sleep(1)
+        email.tap()
+        let field = app.textFields["login-email"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("ana@empresa.com")
+        XCTAssertTrue(app.buttons["Entrar"].waitForExistence(timeout: 5))
+        sleep(2)
+        let password = app.secureTextFields["login-password"]
+        password.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(2)
+        app.typeText("segredo")
+        sleep(1)
+        XCTAssertEqual((password.value as? String)?.count, 7)
+        XCTAssertEqual(field.value as? String, "ana@empresa.com")
+    }
 }

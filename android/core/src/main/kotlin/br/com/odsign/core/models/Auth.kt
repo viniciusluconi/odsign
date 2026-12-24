@@ -15,13 +15,58 @@ data class AuthOptions(
     /** Nulo quando o Continuar com o Google não está pronto. No Android, o client_id é o do cliente Web (serverClientId). */
     val google: GoogleOptions? = null,
     val apple: Boolean = false,
+    /** Entrar com o número de telefone; nulo quando nenhum canal está pronto (o campo é só do e-mail). */
+    val phone: PhoneOptions? = null,
     val termsUrl: String? = null,
     val privacyUrl: String? = null,
     val passwordMin: Int = 6,
-)
+) {
+    /** O campo aceita número de telefone: há um canal que esta versão conhece. */
+    val acceptsPhone: Boolean get() = phone?.channels.orEmpty().any { it in PhoneCodeSent.CHANNELS }
+}
 
 @Serializable
 data class GoogleOptions(val clientId: String)
+
+/** Canais prontos para o código de entrar com o telefone (`whatsapp`, `sms`), o padrão primeiro. */
+@Serializable
+data class PhoneOptions(val channels: List<String> = emptyList())
+
+/**
+ * O código para entrar com o telefone foi pedido (`POST /api/app/auth/phone/code`): a resposta é a mesma com e sem conta, então
+ * a tela nunca diz se ele saiu (docs/modulos/login-telefone.md).
+ */
+@Serializable
+data class PhoneCodeSent(
+    /** O número digitado, mascarado. */
+    val phone: String,
+    val channel: String = WHATSAPP,
+    val channels: List<String> = emptyList(),
+    /** Com o WhatsApp fora do ar, o código pedido por ele sai por SMS. */
+    val smsReserve: Boolean = false,
+    val ttl: Int = 10,
+    val resendIn: Int = 60,
+) {
+    /** O outro canal ("Receber por SMS" ou "Receber pelo WhatsApp"), quando está pronto. */
+    val other: String? get() = channels.firstOrNull { it != channel && it in CHANNELS }
+
+    /** A frase da tela do código, a mesma do site. */
+    val message: String
+        get() {
+            val by = when {
+                channel == SMS -> "por SMS"
+                smsReserve -> "pelo WhatsApp ou, se ele estiver fora do ar, por SMS"
+                else -> "pelo WhatsApp"
+            }
+            return "Se o número $phone estiver confirmado numa conta, o código chega $by em instantes e vale por $ttl minutos."
+        }
+
+    companion object {
+        const val WHATSAPP = "whatsapp"
+        const val SMS = "sms"
+        val CHANNELS = setOf(WHATSAPP, SMS)
+    }
+}
 
 /** Resposta das entradas (`status`): entrou, falta a senha para ligar o Google, ou falta criar a conta. */
 sealed class AuthResult {

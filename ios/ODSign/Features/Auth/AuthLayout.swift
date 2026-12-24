@@ -253,6 +253,7 @@ struct VerificationAlternative: Identifiable {
     let symbol: String
     let title: String
     var detail: String?
+    var enabled = true
     let action: () -> Void
 }
 
@@ -277,6 +278,7 @@ struct TryAnotherWayList: View {
                                 .font(.system(size: 20))
                                 .foregroundStyle(Theme.onSurfaceVariant)
                         }
+                        .disabled(!option.enabled)
                         RowDivider(leading: 0)
                     }
                 }

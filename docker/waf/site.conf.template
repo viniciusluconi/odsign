@@ -3,7 +3,7 @@
 map "$request_method:$uri" $login_client {
     default "";
     ~^POST:/(login(/(codigo|sms|telefone|verificacao(/whatsapp)?))?|esqueci-senha(/(whatsapp|sms|codigo))?|google/vincular/(senha|sms|codigo))/?$ $http_x_odsign_client;
-    ~^POST:/api/app/auth/(login|google|apple|password/(code|reset)|two-factor(/whatsapp)?)/?$ $http_x_odsign_client;
+    ~^POST:/api/app/auth/(login|phone/(code|verify)|google|apple|password/(code|reset)|two-factor(/whatsapp)?)/?$ $http_x_odsign_client;
 }
 limit_req_zone $login_client zone=login:1m rate=60r/m;
 map $uri $odsign_429_type {

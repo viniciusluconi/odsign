@@ -42,9 +42,6 @@ class LoginController extends Controller
     /** Sessão: o e-mail ou o celular do login por código (a tela do código não revela se ele existe). */
     public const SMS_SESSION = 'login.sms';
 
-    /** Pedidos de código para entrar por conexão (IP) e hora, existindo ou não a conta. */
-    public const SMS_PER_IP_HOUR = 10;
-
     /** Avisos que chegam pela URL (?aviso=), como o link de troca de e-mail. */
     public const NOTICES = [
         'expirou' => 'Sua tentativa de entrar expirou. Entre de novo.',
@@ -166,8 +163,7 @@ class LoginController extends Controller
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['phone' => $e->getMessage()]);
         }
-        $channels = $logins->channels();
-        $channel = in_array($data['channel'] ?? null, $channels, true) ? $data['channel'] : $channels[0];
+        $channel = $logins->channel($data['channel'] ?? null);
         $remember = $request->has('remember') ? $request->boolean('remember')
             : ($previous && ($previous['phone'] ?? null) === $phone ? (bool) ($previous['remember'] ?? true) : true);
         $request->session()->put(self::SMS_SESSION, ['phone' => $phone, 'channel' => $channel, 'remember' => $remember, 'at' => now()->getTimestamp()]);
@@ -182,11 +178,11 @@ class LoginController extends Controller
     /** Limite de pedidos de código por conexão, igual para o que existe e o que não existe. */
     protected function hitConnection(Request $request, string $field): void
     {
-        $key = 'login-sms:'.($request->ip() ?: 'sem-ip');
-        if (RateLimiter::tooManyAttempts($key, self::SMS_PER_IP_HOUR)) {
-            throw ValidationException::withMessages([$field => 'Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora ou entre com '.($field === 'phone' ? 'o e-mail e a senha.' : 'a senha.')]);
+        try {
+            app(PhoneLogin::class)->hitConnection($request->ip(), $field === 'phone' ? 'o e-mail e a senha' : 'a senha');
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages([$field => $e->getMessage()]);
         }
-        RateLimiter::hit($key, 3600);
     }
 
     /** GET /login/codigo */

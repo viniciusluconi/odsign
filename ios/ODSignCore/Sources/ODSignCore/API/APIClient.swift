@@ -60,6 +60,25 @@ public final class APIClient: Sendable {
         return try await authenticate { try await send("POST", "auth/login", json: Body(email: email, password: password, device: device)) }
     }
 
+    /// Código para entrar com o número de telefone, pelo WhatsApp (o padrão) ou por SMS. A resposta é a mesma com e sem conta.
+    public func requestPhoneCode(phone: String, channel: PhoneChannel? = nil) async throws -> PhoneCodeSent {
+        struct Body: Encodable {
+            let phone: String
+            let channel: PhoneChannel?
+        }
+        return try await send("POST", "auth/phone/code", json: Body(phone: phone, channel: channel))
+    }
+
+    /// Entra com o código recebido no telefone. Código errado ou vencido: `422` com `errors.code`.
+    public func verifyPhoneCode(phone: String, code: String, device: DeviceUpdate) async throws -> AuthResult {
+        struct Body: Encodable {
+            let phone: String
+            let code: String
+            let device: DeviceUpdate
+        }
+        return try await authenticate { try await send("POST", "auth/phone/verify", json: Body(phone: phone, code: code, device: device)) }
+    }
+
     /// id_token do Google; com `password`, confirma a ligação a uma conta que já existe.
     public func google(idToken: String, password: String? = nil, device: DeviceUpdate) async throws -> AuthResult {
         struct Body: Encodable {

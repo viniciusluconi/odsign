@@ -57,6 +57,11 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 
 ## Novidades desta versão (4.000)
 
+Versão 1.7.0 (ainda não enviada):
+
+• Entre com o número do celular confirmado na sua conta e o código pelo WhatsApp ou por SMS, sem senha
+• Melhorias e correções
+
 Versão 1.6.0 (build 206, enviada para a revisão em 24/12/2026):
 
 Visual novo, no mesmo desenho do ODSign no computador, e a IA que preenche os destinatários.

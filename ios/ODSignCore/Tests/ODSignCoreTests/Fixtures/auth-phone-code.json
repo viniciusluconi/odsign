@@ -1,0 +1,11 @@
+{
+    "phone": "+55 11 •••••-4321",
+    "channel": "whatsapp",
+    "channels": [
+        "whatsapp",
+        "sms"
+    ],
+    "sms_reserve": false,
+    "ttl": 10,
+    "resend_in": 60
+}

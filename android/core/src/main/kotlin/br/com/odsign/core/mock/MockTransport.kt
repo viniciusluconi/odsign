@@ -9,22 +9,18 @@ import br.com.odsign.core.models.AiReading
 import br.com.odsign.core.models.AppNotification
 import br.com.odsign.core.models.AuthOptions
 import br.com.odsign.core.models.CodeSent
+import br.com.odsign.core.models.Contact
 import br.com.odsign.core.models.DataEnvelope
 import br.com.odsign.core.models.DeviceState
 import br.com.odsign.core.models.DocumentInfo
 import br.com.odsign.core.models.EnvelopeDetail
 import br.com.odsign.core.models.EnvelopeRow
+import br.com.odsign.core.models.Folder
+import br.com.odsign.core.models.GoogleOptions
 import br.com.odsign.core.models.HomeData
 import br.com.odsign.core.models.JsonCoding
 import br.com.odsign.core.models.Me
-import br.com.odsign.core.models.Report
-import br.com.odsign.core.models.Contact
-import br.com.odsign.core.models.TemplateRow
-import br.com.odsign.core.models.TemplateDetail
-import br.com.odsign.core.models.Folder
 import br.com.odsign.core.models.MessageData
-import br.com.odsign.core.models.TwoFactorSetup
-import br.com.odsign.core.models.Profile
 import br.com.odsign.core.models.MessageResponse
 import br.com.odsign.core.models.NotificationFilter
 import br.com.odsign.core.models.NotificationPage
@@ -34,12 +30,18 @@ import br.com.odsign.core.models.Page
 import br.com.odsign.core.models.PageMeta
 import br.com.odsign.core.models.Permissions
 import br.com.odsign.core.models.Person
+import br.com.odsign.core.models.PhoneCodeSent
+import br.com.odsign.core.models.PhoneOptions
+import br.com.odsign.core.models.Profile
 import br.com.odsign.core.models.Proofs
 import br.com.odsign.core.models.Recipient
-import br.com.odsign.core.models.GoogleOptions
+import br.com.odsign.core.models.Report
 import br.com.odsign.core.models.SignupStarted
+import br.com.odsign.core.models.TemplateDetail
+import br.com.odsign.core.models.TemplateRow
 import br.com.odsign.core.models.TwoFactorChallenge
 import br.com.odsign.core.models.TwoFactorCodeSent
+import br.com.odsign.core.models.TwoFactorSetup
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -334,7 +336,7 @@ class MockStore(now: Instant = Instant.now()) {
                 AuthOptions.serializer(),
                 AuthOptions(
                     signup = true, passwordReset = true, google = GoogleOptions("000000000000-exemplo.apps.googleusercontent.com"),
-                    apple = query["platform"] == "ios", termsUrl = "https://odsign.com.br/termos-de-uso",
+                    apple = query["platform"] == "ios", phone = PhoneOptions(PhoneCodeSent.CHANNELS.toList()), termsUrl = "https://odsign.com.br/termos-de-uso",
                     privacyUrl = "https://odsign.com.br/privacidade", passwordMin = 6,
                 ),
             )
@@ -345,6 +347,10 @@ class MockStore(now: Instant = Instant.now()) {
                 "duas-etapas-whatsapp" -> twoFactor(TwoFactorChallenge(TWO_FACTOR, method = "whatsapp", phone = "+55 11 •••••-4321", resendIn = 60))
                 else -> signedIn()
             }
+            method == "POST" && route == "auth/phone/code" ->
+                ok(PhoneCodeSent.serializer(), PhoneCodeSent("+55 11 •••••-4321", text("channel") ?: PhoneCodeSent.WHATSAPP, PhoneCodeSent.CHANNELS.toList()))
+            method == "POST" && route == "auth/phone/verify" ->
+                if (text("code") == CODE) signedIn() else invalid(mapOf("code" to "Código incorreto ou expirado. Confira o código ou peça um novo."))
             method == "POST" && parts.take(2) == listOf("auth", "two-factor") && text("challenge") != TWO_FACTOR ->
                 fail(403, "O tempo para digitar o código acabou. Entre de novo.", "refused")
             method == "POST" && route == "auth/two-factor/whatsapp" ->

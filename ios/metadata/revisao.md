@@ -34,8 +34,8 @@ companion for the users of those business accounts (guideline 3.1.3(c)): there i
 "Criar conta" creates a free business account (e-mail confirmed by a 6-digit code, name and password)
 and the app never shows a plan, a price or a purchase, nor links to one.
 
-Sign-in: on the first screen tap "Já tenho uma conta", then "Usar e-mail e senha", type the demo
-e-mail and password above and tap "Entrar". "Continuar com a Apple" (Sign in with Apple) is offered
+Sign-in: on the first screen tap "Já tenho uma conta", then "Usar e-mail ou telefone", type the demo
+e-mail (the password field appears below it) and password above and tap "Entrar". "Continuar com a Apple" (Sign in with Apple) is offered
 next to "Continuar com o Google" (guideline 4.8).
 "Esqueci minha senha" sends a 6-digit code by e-mail to create a new password in the app.
 

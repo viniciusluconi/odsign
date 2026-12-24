@@ -12,19 +12,22 @@ import br.com.odsign.core.api.ApiError
 import br.com.odsign.core.auth.TwoFactorFlow
 import br.com.odsign.core.auth.TwoFactorMode
 import br.com.odsign.core.domain.EmailAddress
+import br.com.odsign.core.domain.LoginIdentifier
+import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.models.AuthOptions
 import br.com.odsign.core.models.AuthResult
 import br.com.odsign.core.models.CodeSent
 import br.com.odsign.core.models.DeviceUpdate
+import br.com.odsign.core.models.PhoneCodeSent
 import br.com.odsign.core.models.SessionResponse
 import br.com.odsign.core.models.SignupProgress
 import kotlinx.coroutines.CancellationException
 
 /**
- * Telas da entrada: boas-vindas, login, senha nova (e-mail e código), as três etapas do cadastro, como no site, e o
+ * Telas da entrada: boas-vindas, login, o código do telefone, senha nova (e-mail e código), as três etapas do cadastro, como no site, e o
  * código da verificação em duas etapas (depois do login, do Google ou da senha nova).
  */
-enum class AuthStep { WELCOME, LOGIN, FORGOT_EMAIL, FORGOT_RESET, SIGNUP_EMAIL, SIGNUP_DETAILS, SIGNUP_CODE, TWO_FACTOR }
+enum class AuthStep { WELCOME, LOGIN, PHONE_CODE, FORGOT_EMAIL, FORGOT_RESET, SIGNUP_EMAIL, SIGNUP_DETAILS, SIGNUP_CODE, TWO_FACTOR }
 
 /** Folha das boas-vindas: "Primeiros passos" (cadastro) ou "Já tenho uma conta" (entrar). */
 enum class AuthSheet { START, SIGN_IN }
@@ -56,6 +59,7 @@ class AuthModel(
     var options by mutableStateOf<AuthOptions?>(null)
         private set
 
+    /** O e-mail da vez; na tela de login, também o número de telefone, como está no campo. */
     var email by mutableStateOf("")
     var password by mutableStateOf("")
     var code by mutableStateOf("")
@@ -111,6 +115,22 @@ class AuthModel(
     var twoFactorMode by mutableStateOf(TwoFactorMode.AUTHENTICATOR)
         private set
 
+    /** O código para entrar com o telefone foi pedido: o que a tela dele mostra. */
+    var phoneSent by mutableStateOf<PhoneCodeSent?>(null)
+        private set
+
+    /** O número com o "+" e o código do país, e quando cada canal pode ser pedido de novo. */
+    private var phone: String? = null
+    private var phoneReady by mutableStateOf<Map<String, Long>>(emptyMap())
+    private var passwordOpen by mutableStateOf(false)
+
+    /** O campo do login aceita número de telefone (o servidor diz nas opções). */
+    val acceptsPhone: Boolean get() = options?.acceptsPhone == true
+    private val isPhone: Boolean get() = acceptsPhone && LoginIdentifier.isPhone(email)
+
+    /** A senha está à vista: abre com o e-mail reconhecido, continua enquanto ele é corrigido e fecha com um telefone. */
+    val showsPassword: Boolean get() = !acceptsPhone || (!isPhone && (passwordOpen || password.isNotEmpty() || EmailAddress.isValid(email)))
+
     val passwordMin: Int get() = options?.passwordMin ?: DEFAULT_PASSWORD_MIN
     val googleAvailable: Boolean get() = options?.google != null
     val signupAvailable: Boolean get() = options?.signup == true
@@ -153,6 +173,75 @@ class AuthModel(
     }
 
     // Login
+
+    /** O campo do login, já com a máscara do telefone. */
+    fun updateLogin(text: String) {
+        email = text
+        passwordOpen = !isPhone && (passwordOpen || EmailAddress.isValid(text))
+        edited("email")
+    }
+
+    /** Continuar ou Entrar: com o telefone, pede o código; com o e-mail, entra com a senha. */
+    suspend fun submitLogin() {
+        if (acceptsPhone) {
+            LoginIdentifier.problem(email, phones = true)?.let {
+                fieldErrors = mapOf("email" to it)
+                return
+            }
+        }
+        if (!isPhone) return signIn()
+        val number = PhoneNumber.sendable(email) ?: return
+        perform(AuthBusy.SUBMIT) {
+            phoneCall("email") {
+                val sent = api.phoneCode(number)
+                phone = number
+                phoneReady = emptyMap()
+                go(AuthStep.PHONE_CODE)
+                phoneCodeSent(sent)
+            }
+        }
+    }
+
+    /** Outro código, pelo mesmo canal ou pelo outro (só o último vale). */
+    suspend fun resendPhone(channel: String) {
+        val number = phone ?: return
+        perform(AuthBusy.RESEND) {
+            phoneCall("code") {
+                phoneCodeSent(api.phoneCode(number, channel))
+                fieldErrors = emptyMap()
+            }
+        }
+    }
+
+    suspend fun verifyPhone() {
+        val number = phone ?: return
+        codeProblem()?.let {
+            fieldErrors = mapOf("code" to it)
+            return
+        }
+        perform(AuthBusy.SUBMIT) { phoneCall("code") { handle(api.phoneVerify(number, code, device())) } }
+    }
+
+    /** Segundos até o canal poder ser pedido: o intervalo é de cada um e continua contando ao trocar. */
+    fun phoneWait(channel: String, now: Long = System.currentTimeMillis()): Int =
+        (((phoneReady[channel] ?: 0L) - now + 999) / 1000).coerceAtLeast(0).toInt()
+
+    private fun phoneCodeSent(sent: PhoneCodeSent) {
+        phoneSent = sent
+        phoneReady = phoneReady + (sent.channel to System.currentTimeMillis() + sent.resendIn * 1000L)
+        resendIn = sent.resendIn
+        codeRound += 1
+        code = ""
+    }
+
+    /** O erro do número (limite de pedidos, por exemplo) aparece no [field] que a tela tem. */
+    private suspend fun phoneCall(field: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (error: ApiError.Validation) {
+            fieldErrors = mapOf(field to (error.errors["phone"]?.firstOrNull() ?: throw error))
+        }
+    }
 
     suspend fun signIn() {
         val address = email.trim()
@@ -214,6 +303,7 @@ class AuthModel(
     // Senha nova
 
     fun startPasswordReset() {
+        forgetPhone()
         password = ""
         code = ""
         go(AuthStep.FORGOT_EMAIL)
@@ -248,6 +338,7 @@ class AuthModel(
     // Cadastro
 
     fun startSignup() {
+        forgetPhone()
         identity = null
         withoutPassword = false
         signup = null
@@ -402,7 +493,7 @@ class AuthModel(
         when (step) {
             AuthStep.WELCOME -> return false
             AuthStep.LOGIN, AuthStep.SIGNUP_EMAIL -> backToWelcome()
-            AuthStep.FORGOT_EMAIL -> backToLogin()
+            AuthStep.PHONE_CODE, AuthStep.FORGOT_EMAIL -> backToLogin()
             AuthStep.FORGOT_RESET -> go(AuthStep.FORGOT_EMAIL)
             AuthStep.SIGNUP_DETAILS -> go(AuthStep.SIGNUP_EMAIL)
             AuthStep.SIGNUP_CODE -> go(AuthStep.SIGNUP_DETAILS)
@@ -436,7 +527,14 @@ class AuthModel(
 
     // Interno
 
+    /** As telas só de e-mail abrem em branco, e não com o número que estava no campo do login. */
+    private fun forgetPhone() {
+        if (LoginIdentifier.isPhone(email)) email = ""
+    }
+
     private fun clearFlow() {
+        phone = null
+        phoneSent = null
         identity = null
         withoutPassword = false
         signup = null

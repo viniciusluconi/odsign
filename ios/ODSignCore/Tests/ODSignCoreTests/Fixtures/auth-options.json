@@ -4,6 +4,7 @@
         "password_reset": true,
         "google": null,
         "apple": false,
+        "phone": null,
         "terms_url": "https://odsign.com.br/termos-de-uso",
         "privacy_url": "https://odsign.com.br/privacidade",
         "password_min": 6

@@ -47,10 +47,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
@@ -74,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import br.com.odsign.app.design.Icon
 import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.app.ui.theme.tabular
+import br.com.odsign.core.domain.LoginIdentifier
 import br.com.odsign.core.domain.OneTimeCode
 import br.com.odsign.core.domain.PhoneNumber
 import kotlinx.coroutines.delay
@@ -196,6 +199,45 @@ fun PhoneField(
         textStyle = MaterialTheme.typography.bodyLarge,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = imeAction),
+        shape = MaterialTheme.shapes.extraSmall,
+        colors = fieldColors(),
+    )
+}
+
+/**
+ * O campo único da entrada: e-mail ou número de telefone, que ganha a máscara enquanto só há números (LoginIdentifier). Sem
+ * [phones], é o campo do e-mail. Avançar vai para a senha, quando ela está à vista, ou envia.
+ */
+@Composable
+fun LoginField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    phones: Boolean,
+    error: String?,
+    onNext: (() -> Unit)?,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val shown = if (field.text == value) field else TextFieldValue(value, TextRange(value.length))
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        value = shown,
+        onValueChange = { typed ->
+            val next = if (phones) LoginIdentifier.typing(typed.text, typed.selection.end, shown.text) else PhoneNumber.Typed(typed.text, typed.selection.end)
+            field = if (next.text == typed.text) typed else TextFieldValue(next.text, TextRange(next.cursor))
+            if (next.text != value) onValueChange(next.text)
+        },
+        modifier = modifier.fillMaxWidth().tagged(testTag).semantics { contentType = ContentType.Username + ContentType.EmailAddress },
+        label = { Text(if (phones) "E-mail ou número de telefone" else "E-mail") },
+        supportingText = error?.let { { Text(it) } },
+        isError = error != null,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Next,
+        ),
+        keyboardActions = KeyboardActions(onNext = { if (onNext != null) onNext() else focus.moveFocus(FocusDirection.Down) }),
         shape = MaterialTheme.shapes.extraSmall,
         colors = fieldColors(),
     )
@@ -498,7 +540,7 @@ fun ResendCodeButton(seconds: Int, round: Any, busy: Boolean, onResend: () -> Un
 }
 
 /** Uma alternativa da verificação (app autenticador, WhatsApp, código de recuperação, outro e-mail). */
-data class OtherWay(val icon: String, val title: String, val supporting: String? = null, val tag: String? = null, val onClick: () -> Unit)
+data class OtherWay(val icon: String, val title: String, val supporting: String? = null, val tag: String? = null, val enabled: Boolean = true, val onClick: () -> Unit)
 
 /** "Tentar de outra forma" (.ods-auth-options): ícone, título, detalhe e o chevron. */
 @Composable
@@ -510,7 +552,8 @@ fun OtherWays(ways: List<OtherWay>, modifier: Modifier = Modifier, title: String
         ways.forEachIndexed { index, way ->
             if (index > 0) ListDivider(inset = 56.dp)
             ListRow(
-                way.title, supporting = way.supporting, icon = way.icon, onClick = way.onClick, testTag = way.tag,
+                way.title, supporting = way.supporting, icon = way.icon, onClick = way.onClick.takeIf { way.enabled }, testTag = way.tag,
+                titleColor = if (way.enabled) c.onSurface else c.onSurfaceVariant,
                 trailing = { Icon("ChevronRight", size = 20.dp, tint = c.onSurfaceVariant) },
             )
         }

@@ -27,6 +27,8 @@ enum AuthOptionsMode: String, Identifiable {
 /// Telas que abrem por cima das de e-mail.
 enum AuthRoute: Hashable {
     case forgot(email: String)
+    /// O código para entrar com o número de telefone (o número com o "+" e o código do país).
+    case phoneCode(phone: String, sent: PhoneCodeSent)
     case twoFactor(TwoFactorChallenge)
 }
 
@@ -41,12 +43,8 @@ struct WelcomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var mode: AuthOptionsMode?
     @State private var entry: AuthEntry?
-    @State private var confirm: LinkConfirmation?
     @State private var page: WebPage?
-    @State private var busy: String?
-    @State private var optionsError: String?
-    @State private var afterSheet: (() -> Void)?
-    @State private var apple = AppleAuthorization()
+    @State private var external = ExternalSignIn()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -67,14 +65,7 @@ struct WelcomeView: View {
             }
             .environment(app)
         }
-        .sheet(item: $confirm, onDismiss: runAfterSheet) { pending in
-            LinkPasswordView(confirmation: pending) { result in
-                // O cadastro ou o código da verificação em duas etapas abrem depois de a janela da senha fechar.
-                afterSheet = { Task { await handle(result) } }
-                confirm = nil
-            }
-            .presentationCornerRadius(Theme.Radius.xl)
-        }
+        .linkPassword(external, app: app, route: route)
         .sheet(item: $page) { page in
             SafariView(url: page.url).ignoresSafeArea()
         }
@@ -109,7 +100,7 @@ struct WelcomeView: View {
     private var panel: some View {
         ZStack(alignment: .top) {
             if let mode {
-                AuthOptionsPanel(mode: mode, busy: busy, error: optionsError, open: { page = WebPage(url: $0) }) { choice in
+                AuthOptionsPanel(mode: mode, busy: external.busy, error: external.error, open: { page = WebPage(url: $0) }) { choice in
                     choose(choice, from: mode)
                 }
                 .transition(panelTransition(forward: true))
@@ -160,17 +151,10 @@ struct WelcomeView: View {
     }
 
     private func open(_ next: AuthOptionsMode?) {
-        optionsError = nil
+        external.error = nil
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.9)) {
             mode = next
         }
-    }
-
-    private func runAfterSheet() {
-        let next = afterSheet
-        afterSheet = nil
-        busy = nil
-        next?()
     }
 
     private func choose(_ choice: AuthOptionsPanel.Choice, from mode: AuthOptionsMode) {
@@ -180,73 +164,21 @@ struct WelcomeView: View {
         case .email:
             entry = mode == .start ? .signup(email: "", identity: nil) : .login(email: "")
         case .google(let clientId):
-            Task { await google(clientId: clientId) }
+            Task { await external.google(clientId: clientId, app: app, session: webAuthenticationSession, route: route) }
         case .apple:
-            Task { await appleSignIn() }
+            Task { await external.apple(app: app, route: route) }
         }
     }
 
-    private func google(clientId: String) async {
-        optionsError = nil
-        busy = "google"
-        defer { busy = nil }
-        do {
-            guard let token = try await app.googleIdToken(clientId: clientId, session: webAuthenticationSession) else { return }
-            let device = AppConfig.deviceUpdate
-            let api = app.api
-            await handle(try await api.google(idToken: token, device: device), retry: { password in
-                try await api.google(idToken: token, password: password, device: device)
-            })
-        } catch {
-            optionsError = FieldErrors(error).general ?? "Não foi possível entrar com o Google. Tente de novo."
-        }
-    }
-
-    private func appleSignIn() async {
-        optionsError = nil
-        let authorization: ASAuthorization
-        do {
-            authorization = try await apple.request()
-        } catch {
-            if (error as? ASAuthorizationError)?.code != .canceled {
-                optionsError = "A Apple não confirmou a entrada. Tente de novo."
-            }
-            return
-        }
-        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-              let tokenData = credential.identityToken, let token = String(data: tokenData, encoding: .utf8) else {
-            optionsError = "A Apple não confirmou a entrada. Tente de novo."
-            return
-        }
-        let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
-        let first = credential.fullName?.givenName
-        let last = credential.fullName?.familyName
-        let device = AppConfig.deviceUpdate
-        let api = app.api
-        busy = "apple"
-        defer { busy = nil }
-        do {
-            await handle(try await api.apple(identityToken: token, authorizationCode: code, firstName: first, lastName: last, device: device), retry: { password in
-                try await api.apple(identityToken: token, authorizationCode: code, firstName: first, lastName: last, password: password, device: device)
-            })
-        } catch {
-            optionsError = FieldErrors(error).general ?? "Não foi possível entrar com a Apple. Tente de novo."
-        }
-    }
-
-    /// O que o servidor respondeu ao Google ou à Apple: entra, pede a senha da conta para ligar, leva ao cadastro ou pede o
-    /// código da verificação em duas etapas.
-    private func handle(_ result: AuthResult, retry: (@Sendable (String) async throws -> AuthResult)? = nil) async {
+    /// Sem conta com o e-mail, o cadastro; com as duas etapas, o código.
+    private func route(_ result: AuthResult) {
         switch result {
-        case .signedIn(let session):
-            await app.finishSignIn(session)
-        case .confirm(let email, let message):
-            guard let retry else { return }
-            confirm = LinkConfirmation(email: email, message: message, retry: retry)
         case .signup(let identity):
             entry = .signup(email: identity.email, identity: identity)
         case .twoFactor(let challenge):
             entry = .twoFactor(challenge)
+        case .signedIn, .confirm:
+            break
         }
     }
 }
@@ -295,26 +227,8 @@ struct AuthOptionsPanel: View {
             }
             VStack(spacing: 0) {
                 RowDivider(leading: 0)
-                if let google = options.google {
-                    AuthOptionRow(title: "Continuar com o Google", loading: busy == "google", identifier: "google-button") {
-                        choose(.google(clientId: google.clientId))
-                    } mark: {
-                        Image("GoogleLogo").resizable().scaledToFit()
-                    }
-                    RowDivider(leading: 0)
-                }
-                if options.apple {
-                    AuthOptionRow(title: "Continuar com a Apple", loading: busy == "apple", identifier: "apple-button") {
-                        choose(.apple)
-                    } mark: {
-                        Image(systemName: "apple.logo")
-                            .resizable()
-                            .scaledToFit()
-                            .foregroundStyle(Theme.onSurface)
-                    }
-                    RowDivider(leading: 0)
-                }
-                AuthOptionRow(title: mode == .start ? "Continuar com um e-mail" : "Usar e-mail e senha", identifier: "email-button") {
+                ExternalOptionRows(options: options, busy: busy, google: { choose(.google(clientId: $0)) }, apple: { choose(.apple) })
+                AuthOptionRow(title: mode == .start ? "Continuar com um e-mail" : options.acceptsPhone ? "Usar e-mail ou telefone" : "Usar e-mail e senha", identifier: "email-button") {
                     choose(.email)
                 } mark: {
                     Image(systemName: mode == .start ? "envelope" : "person.crop.circle")
@@ -361,8 +275,10 @@ struct AuthFlowView: View {
                 case .login(let email):
                     LoginView(initialEmail: email, close: close, forgot: { email in
                         path.append(.forgot(email: email))
-                    }, signup: { email in
-                        current = .signup(email: email, identity: nil)
+                    }, signup: { email, identity in
+                        current = .signup(email: email, identity: identity)
+                    }, phoneCode: { phone, sent in
+                        path.append(.phoneCode(phone: phone, sent: sent))
                     }, twoFactor: { challenge in
                         path.append(.twoFactor(challenge))
                     })
@@ -382,8 +298,12 @@ struct AuthFlowView: View {
                     ForgotPasswordView(initialEmail: email) { challenge in
                         path.append(.twoFactor(challenge))
                     }
+                case .phoneCode(let phone, let sent):
+                    PhoneCodeView(phone: phone, sent: sent, back: { path = [] }) { challenge in
+                        path.append(.twoFactor(challenge))
+                    }
                 case .twoFactor(let challenge):
-                    // Depois da senha ou da nova senha: a seta (ou o desafio vencido) volta ao login, com o aviso.
+                    // Depois da senha, do código do telefone ou da nova senha: a seta (ou o desafio vencido) volta ao login, com o aviso.
                     TwoFactorView(challenge: challenge, leading: .back) { message in
                         app.loginError = message
                         path = []
@@ -401,6 +321,18 @@ struct LinkConfirmation: Identifiable {
     let email: String
     let message: String
     let retry: @Sendable (String) async throws -> AuthResult
+}
+
+extension View {
+    /// A janela da senha que liga o Google ou a Apple a uma conta que já existe.
+    func linkPassword(_ external: ExternalSignIn, app: AppModel, route: @escaping ExternalSignIn.Route) -> some View {
+        sheet(item: Binding(get: { external.confirm }, set: { external.confirm = $0 }), onDismiss: { external.sheetClosed() }) { pending in
+            LinkPasswordView(confirmation: pending) { result in
+                external.confirmed(result, app: app, route: route)
+            }
+            .presentationCornerRadius(Theme.Radius.xl)
+        }
+    }
 }
 
 struct LinkPasswordView: View {
