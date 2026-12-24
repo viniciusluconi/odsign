@@ -220,7 +220,8 @@ class ApiClient(
         ).data
     }
 
-    suspend fun aiReading(id: Int): AiReading = send("GET", "ai-readings/$id", serializer = dataOf(AiReading.serializer())).data
+    suspend fun aiReading(id: Int, timeoutMillis: Int = 30_000): AiReading =
+        send("GET", "ai-readings/$id", timeoutMillis = timeoutMillis, serializer = dataOf(AiReading.serializer())).data
 
     /** As sugestões já estão na tela, ou a pessoa preferiu preencher: nada da leitura fica no servidor. */
     suspend fun deleteAiReading(id: Int) {

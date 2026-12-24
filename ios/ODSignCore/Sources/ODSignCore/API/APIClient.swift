@@ -254,8 +254,8 @@ public final class APIClient: Sendable {
         return try await send("POST", "ai-readings", body: form.finished(), contentType: form.contentType, timeout: Self.sendingTimeout, as: DataEnvelope<AiReading>.self).data
     }
 
-    public func aiReading(id: Int) async throws -> AiReading {
-        try await send("GET", "ai-readings/\(id)", as: DataEnvelope<AiReading>.self).data
+    public func aiReading(id: Int, timeout: TimeInterval = 30) async throws -> AiReading {
+        try await send("GET", "ai-readings/\(id)", timeout: timeout, as: DataEnvelope<AiReading>.self).data
     }
 
     /// As sugestões já estão na tela, ou a pessoa preferiu preencher: nada da leitura fica no servidor.

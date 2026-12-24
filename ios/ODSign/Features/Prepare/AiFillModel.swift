@@ -23,6 +23,8 @@ final class AiFillModel {
     /// As pessoas estão entrando na lista, uma a uma: Enviar espera a última.
     private(set) var applying = false
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// O relógio da espera, em segundos (os testes o adiantam).
+    @ObservationIgnored var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     /// O envelope em montagem, que é o dono deste modelo.
     @ObservationIgnored weak var prepare: NewEnvelopeModel?
 
@@ -108,27 +110,29 @@ final class AiFillModel {
         }
     }
 
-    /// Consulta até a resposta; nil quando o envelope saiu da tela.
+    /// Consulta até a resposta; nil quando o envelope saiu da tela. O tempo máximo conta também o das consultas, que na rede ruim demoram.
     private func wait(for started: AiReading, _ app: AppModel) async throws -> AiReading? {
         var reading = started
-        var elapsed = 0.0
+        let start = now()
         while reading.isReading {
             try await Task.sleep(nanoseconds: UInt64(AiFill.pollSeconds * 1_000_000_000))
-            elapsed += AiFill.pollSeconds
             guard app.newEnvelope?.model === prepare else {
                 status = .idle
                 return nil
             }
-            if elapsed > AiFill.timeoutSeconds {
+            let elapsed = now() - start
+            if elapsed >= AiFill.timeoutSeconds {
                 return AiReading(id: started.id, status: "failed")
             }
             step = AiFill.step(after: elapsed)
             do {
-                reading = try await app.api.aiReading(id: started.id)
+                reading = try await app.api.aiReading(id: started.id, timeout: min(30, max(1, AiFill.timeoutSeconds - elapsed)))
             } catch APIError.offline, APIError.noAnswer {
                 // Falha de rede passageira: tenta de novo na próxima vez (o tempo máximo ainda vale).
             }
         }
+        // O pedido que já saiu vai até o fim, mesmo com a leitura cancelada: a resposta dele não vale mais.
+        try Task.checkCancellation()
         return reading
     }
 

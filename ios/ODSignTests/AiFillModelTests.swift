@@ -82,6 +82,36 @@ final class AiFillModelTests: XCTestCase {
         XCTAssertTrue(model.draft.recipients.isEmpty)
     }
 
+    /// A consulta que já tinha saído volta com as pessoas depois de Preencher manualmente: elas não entram.
+    func testTheAnswerThatArrivesAfterCancellingIsDiscarded() async throws {
+        let server = TestServer(ai: true)
+        server.finishesCancelled = true
+        server.answer("GET ai-readings/1", 200, #"{"data":{"id":1,"status":"done","recipients":[{"name":"Ana","email":"a@x.test","roles":[],"reason":"Parte","check":[]}],"omitted":0,"mentioned":[]}}"#)
+        server.close("GET ai-readings/1")
+        let (app, model) = try await preparing(server, "Contrato.pdf")
+        model.ai.accept(app)
+        await wait("a consulta") { server.calls.contains("GET ai-readings/1") }
+        model.ai.cancel()
+        server.open("GET ai-readings/1")
+        await wait("a leitura apagada") { server.calls.contains("DELETE ai-readings/1") }
+        XCTAssertEqual(model.ai.status, .idle)
+        XCTAssertTrue(model.draft.recipients.isEmpty)
+        XCTAssertNil(app.toast)
+    }
+
+    /// Cada consulta sem resposta gasta 30 s: a espera acaba aos 75 s, e não depois de 50 consultas.
+    func testTheWaitCountsTheTimeOfTheRequests() async throws {
+        let server = TestServer(ai: true)
+        (1...50).forEach { server.fail("GET ai-readings/1#\($0)", .timedOut) }
+        let (app, model) = try await preparing(server, "Contrato.pdf")
+        let asked = { server.calls.filter { $0 == "GET ai-readings/1" }.count }
+        model.ai.now = { 30 * Double(asked()) }
+        model.ai.accept(app)
+        await wait("o preenchimento manual") { model.ai.status == .failed }
+        XCTAssertEqual(asked(), 3)
+        XCTAssertEqual(model.ai.error, AiFill.failed)
+    }
+
     func testARefusedFileSaysWhyAndALostConnectionAsksAgain() async throws {
         let server = TestServer(ai: true)
         let (app, model) = try await preparing(server, "Contrato.pdf")

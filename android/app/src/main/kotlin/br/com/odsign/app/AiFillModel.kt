@@ -1,5 +1,6 @@
 package br.com.odsign.app
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,9 @@ class AiFillModel(private val prepare: PrepareModel) {
     var applying by mutableStateOf(false)
         private set
     private var job: Job? = null
+
+    /** O relógio da espera (os testes o adiantam). */
+    internal var now: () -> Long = SystemClock::uptimeMillis
 
     fun documentAdded() {
         asking = true
@@ -108,21 +112,21 @@ class AiFillModel(private val prepare: PrepareModel) {
         }
     }
 
-    /** Consulta até a resposta; nula quando o envelope saiu da tela. */
+    /** Consulta até a resposta; nula quando o envelope saiu da tela. O tempo máximo conta também o das consultas, que na rede ruim demoram. */
     private suspend fun wait(started: AiReading, app: AppModel): AiReading? {
         var reading = started
-        var elapsed = 0L
+        val start = now()
         while (reading.isReading) {
             delay(AiFill.POLL_MILLIS)
-            elapsed += AiFill.POLL_MILLIS
             if (app.newEnvelope?.model !== prepare) {
                 status = Status.IDLE
                 return null
             }
-            if (elapsed > AiFill.TIMEOUT_MILLIS) return started.copy(status = "failed")
+            val elapsed = now() - start
+            if (elapsed >= AiFill.TIMEOUT_MILLIS) return started.copy(status = "failed")
             step = AiFill.step(elapsed)
             try {
-                reading = app.api.aiReading(started.id)
+                reading = app.api.aiReading(started.id, (AiFill.TIMEOUT_MILLIS - elapsed).coerceIn(1_000, 30_000).toInt())
             } catch (_: ApiError.Offline) {
                 // Falha de rede passageira: tenta de novo na próxima vez (o tempo máximo ainda vale).
             } catch (_: ApiError.NoAnswer) {

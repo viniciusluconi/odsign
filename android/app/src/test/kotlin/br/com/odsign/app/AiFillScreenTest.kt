@@ -152,6 +152,25 @@ class AiFillScreenTest : ScreenTest() {
         waitFor("Envelope enviado")
     }
 
+    /** Cada consulta sem resposta gasta 30 s: a espera acaba aos 75 s, e não depois de 50 consultas. */
+    @Test
+    fun theWaitCountsTheTimeOfTheRequests() {
+        val ai = AiServer()
+        val sample = ai.server.answer
+        ai.server.answer = { request, route ->
+            if (request.method == "GET" && route == "ai-readings/1") throw NetworkException("sem resposta", offline = false, sent = true)
+            sample(request, route)
+        }
+        val app = ai.open("Contrato.pdf")
+        val asked = { ai.server.calls("GET ai-readings/1").size }
+        val model = app.newEnvelope!!.model
+        model.ai.now = { 30_000L * asked() }
+        tap("ai-accept")
+        reads { model.ai.status == Status.FAILED }
+        assertEquals(3, asked())
+        assertTrue(hasTag("add-recipient"))
+    }
+
     @Test
     fun aRefusedFileSaysWhyAndALostConnectionAsksAgain() {
         val ai = AiServer().apply { lost = true }
