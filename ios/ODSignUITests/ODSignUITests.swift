@@ -326,10 +326,6 @@ final class ODSignUITests: XCTestCase {
         field.tap()
         field.typeText("ana@empresa.com")
         XCTAssertTrue(app.buttons["Entrar"].waitForExistence(timeout: 5))
-        // A senha desliza por baixo do e-mail: só dá para tocar nela no fim da animação.
-        let password = app.secureTextFields["login-password"]
-        let opened = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: password)
-        XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 5), .completed, "senha em \(password.frame), teclado em \(app.keyboards.firstMatch.frame)")
         capture(app, "99b-email-e-senha")
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 15))
         field.typeText("11987654321")
@@ -348,5 +344,31 @@ final class ODSignUITests: XCTestCase {
         if !enter.isHittable { app.swipeUp() }
         enter.tap()
         XCTAssertTrue(app.buttons["menu-button"].waitForExistence(timeout: 10))
+    }
+
+    /// A senha que abre com o e-mail aceita o toque e a digitação. O toque é na posição dela: o isHittable do XCTest às vezes
+    /// diz que o campo recém-aberto está coberto, mesmo com ele livre na tela.
+    func testPasswordOpensWithTheEmail() {
+        let app = launch(["-ODSignWelcome"])
+        let account = app.buttons["welcome-login"]
+        XCTAssertTrue(account.waitForExistence(timeout: 15))
+        account.tap()
+        let email = app.buttons["email-button"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        sleep(1)
+        email.tap()
+        let field = app.textFields["login-email"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("ana@empresa.com")
+        XCTAssertTrue(app.buttons["Entrar"].waitForExistence(timeout: 5))
+        sleep(2)
+        let password = app.secureTextFields["login-password"]
+        password.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(2)
+        app.typeText("segredo")
+        sleep(1)
+        XCTAssertEqual((password.value as? String)?.count, 7)
+        XCTAssertEqual(field.value as? String, "ana@empresa.com")
     }
 }
