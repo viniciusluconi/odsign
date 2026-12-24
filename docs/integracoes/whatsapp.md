@@ -242,7 +242,7 @@ administra o portfólio, volta, escolhe o número e clica em **Conectar este nú
 5. Em **Análise do app › Permissões e recursos**, peça o **acesso avançado** a `public_profile`: a Meta o exige para usar este login
    (o requisito é a verificação da empresa). As outras permissões ficam no acesso padrão, que vale para quem tem função no app.
 
-Os passos 1 a 3 foram feitos em 24/12/2026 (configuração **WhatsApp do ODSign**); faltam o 4 e o 5.
+Os cinco passos foram feitos em 24/12/2026 (configuração **WhatsApp do ODSign**). Falta a primeira conexão de verdade.
 
 Quem entra precisa ter função no aplicativo e controle total do portfólio. **Ainda não conferido com a Meta de verdade** (os
 testes usam respostas simuladas): o limite de usuários do sistema do portfólio e a atribuição da conta a eles. Se a Meta recusar

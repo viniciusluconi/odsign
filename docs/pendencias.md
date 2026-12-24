@@ -116,8 +116,9 @@ no site, nas lojas e nos textos legais: o roteiro do servidor (fora do repositó
 12. **WhatsApp:** rever os modelos recusados pela Meta e apagar o `confirmacao_cadastro`, sem uso desde 07/12/2026. Na mesma
     revisão, que pede nova aprovação: `odsign_convite` e `odsign_lembrete` com um texto que sirva a quem não assina; e criar e, depois
     de aprovados, escolher em Mensagens o `odsign_concluido_v2` e o `odsign_assinar_v3` (passo a passo em
-    `integracoes/whatsapp.md`, Modelo de cada ação). Para conectar pela tela da Meta: pedir o acesso avançado a
-    `public_profile`, salvar o ID da configuração na aba Conexão e fazer a primeira conexão de verdade (mesmo documento, Conectar pela tela da Meta).
+    `integracoes/whatsapp.md`, Modelo de cada ação). Conexão pela tela da Meta:
+    no ar e com o aplicativo preparado desde 24/12/2026; falta a primeira conexão de verdade (mesmo documento, Conectar pela
+    tela da Meta).
 13. **IA:** rodar `php artisan ai:test-recipients` com documentos reais, se ainda não foi feito (`integracoes/anthropic.md`).
 14. **Integração sem código:** apagar a linha `codex_personal_10`, sobra das Revisões de IA encerradas em 01/12/2026.
 15. **Servidor de aplicação:** plano para o PHP-FPM no lugar do servidor embutido (`instalacao.md`), sempre sem o JIT.
