@@ -187,16 +187,7 @@ struct PrepareView: View {
         .background(Theme.canvas.ignoresSafeArea())
         // Com outra tela por cima ou uma confirmação aberta, a pergunta espera.
         .accessibilityHidden(isAskingAi)
-        .overlay {
-            if isAskingAi {
-                AiOfferDialog(documents: model.draft.files.count) {
-                    model.ai.accept(app)
-                    aiAccepted += 1
-                } decline: {
-                    model.ai.decline()
-                }
-            }
-        }
+        .overlay { aiOffer }
         .animation(.easeOut(duration: 0.2), value: isAskingAi)
         .interactiveDismissDisabled(model.isDirty && model.created == nil)
         .sensoryFeedback(.success, trigger: model.created?.id)
@@ -248,6 +239,18 @@ struct PrepareView: View {
             await model.loadRecent(app)
         }
         .toast(Binding(get: { app.toast }, set: { app.toast = $0 }))
+    }
+
+    @ViewBuilder
+    private var aiOffer: some View {
+        if isAskingAi {
+            AiOfferDialog(documents: model.draft.files.count) {
+                model.ai.accept(app)
+                aiAccepted += 1
+            } decline: {
+                model.ai.decline()
+            }
+        }
     }
 
     /// Outra tela por cima de Preparar: a pergunta do link espera ela fechar (no destinatário, aparece sobre ele).

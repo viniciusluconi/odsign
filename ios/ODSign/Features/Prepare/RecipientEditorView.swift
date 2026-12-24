@@ -99,12 +99,7 @@ struct RecipientEditorView: View {
                         }
                     }
                     if whatsappOnly {
-                        OutlinedField("Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0, previous: recipient.phone) }), supporting: check("phone") ?? "O documento chega no WhatsApp deste número.", keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
-                        if !roles.isEmpty {
-                            section("Assina como") {
-                                SignRolesField(recipient: $recipient, roles: roles, attempted: attempted)
-                            }
-                        }
+                        whatsappFields
                     } else {
                         standardFields
                     }
@@ -217,6 +212,17 @@ struct RecipientEditorView: View {
             RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
                 .strokeBorder(Theme.outlineVariant, lineWidth: 1)
         )
+    }
+
+    /// No Aceite via WhatsApp: o celular e o papel.
+    @ViewBuilder
+    private var whatsappFields: some View {
+        OutlinedField("Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0, previous: recipient.phone) }), supporting: check("phone") ?? "O documento chega no WhatsApp deste número.", keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
+        if !roles.isEmpty {
+            section("Assina como") {
+                SignRolesField(recipient: $recipient, roles: roles, attempted: attempted)
+            }
+        }
     }
 
     /// O envio padrão: a forma de envio, o e-mail e o celular, o papel, a forma de autenticação e o CPF.

@@ -125,8 +125,11 @@ no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro
 
 ### Apps do celular
 
-17. **iPhone:** a 1.5.0 espera o certificado de assinatura novo nos secrets do GitHub para ir ao TestFlight. **Android:**
-    conferir a aprovação da 1.4.0, enviada em 17/12/2026 (`modulos/app-ios.md`, `modulos/app-android.md`).
+17. **Publicar os apps com o Preencher com IA** (24/12/2026). Antes, o servidor: sem as rotas `/api/app/ai-readings`, a pergunta não
+    aparece. **iPhone 1.6.0:** `ios-testes` e `ios-app-store` no Codemagic, que em 24/12/2026 recusou o build (402: sem minutos grátis e
+    sem forma de pagamento); no GitHub, o certificado dos secrets segue revogado. O app ainda não foi compilado num Mac com estas
+    mudanças. **Android 1.5.0 (versão 8):** `interno` e, depois, `promover` no `android.yml`, que gasta minutos do GitHub Actions
+    (`modulos/app-ios.md`, `modulos/app-android.md`).
 18. **Lojas:** levar ao App Store Connect e ao Play Console o que já está em `ios/metadata` e `android/metadata`: os passos da
     revisão, as declarações de dados (com o CPF ou CNPJ dos contatos) e, no iPhone, a URL de suporte, que passa da central de ajuda
     para o Fale conosco.
