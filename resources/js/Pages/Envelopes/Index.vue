@@ -161,11 +161,18 @@ function clearFilters() {
     draft.value = { q: '', status: [], category: '', sender: '', period: { date: '', from: '', to: '' } };
     apply({ lote: null }, draft.value);
 }
+/**
+ * Filtro escolhido pela pessoa: o remetente e o "qualquer data" dos números do Início só repetem a situação, e a lista vazia
+ * por eles diz o que a situação é, em vez de pedir outro termo (24/12/2026).
+ */
+const narrowed = computed(() => !!(props.filters.status.length || props.filters.q || props.filters.category || props.filters.lote || (query.value.has('date') && props.filters.date !== 'all') || (query.value.has('sender') && props.filters.sender !== 'me')));
 /** Lista vazia: com filtros, o caminho é limpá-los; sem filtros, o texto e o botão de cada aba. */
 const empty = computed(() => {
-    if (clearable.value) return { title: 'Nenhum resultado', description: 'Tente outro termo ou limpe os filtros.', send: false };
+    if (narrowed.value) return { title: 'Nenhum resultado', description: 'Tente outro termo ou limpe os filtros.', send: false };
     if (props.filters.folder === 'action') return { title: 'Nada para você assinar', description: 'Quando alguém enviar um documento para você, ele aparece aqui.', send: false };
     if (props.filters.folder === 'drafts') return { title: 'Nenhum rascunho', description: 'Os envelopes que você começa a preparar e ainda não enviou ficam aqui.', send: canSend.value };
+    if (props.filters.folder === 'inprogress') return { title: 'Nenhum envelope em curso', description: 'Os envelopes que ainda esperam a assinatura de alguém ficam aqui.', send: canSend.value };
+    if (props.filters.folder === 'expiring') return { title: 'Nenhum prazo perto do fim', description: 'Os envelopes que expiram nos próximos 7 dias ficam aqui.', send: false };
     return { title: 'Nenhum envelope aqui', description: 'Envie um documento para assinatura para começar.', send: canSend.value };
 });
 const selectedText = computed(() => (selected.value.length === 1 ? '1 envelope selecionado' : `${selected.value.length} envelopes selecionados`));
@@ -263,7 +270,7 @@ const showSender = computed(() => user.value.role !== 'sender');
                         </tbody>
                     </table>
                     <UiEmptyState v-else :title="empty.title" :description="empty.description">
-                        <UiButton v-if="clearable" variant="secondary" @click="clearFilters">Limpar filtros</UiButton>
+                        <UiButton v-if="narrowed" variant="secondary" @click="clearFilters">Limpar filtros</UiButton>
                         <UiButton v-else-if="empty.send" variant="primary" @click="start"><SendFilled :size="18" aria-hidden="true" />Enviar documento</UiButton>
                     </UiEmptyState>
                 </UiDataTable>

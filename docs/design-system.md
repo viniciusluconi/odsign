@@ -168,7 +168,7 @@ etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 | `UiCheckbox`, `UiRadio`, `UiSwitch` | caixa 18 px raio 2 com borda de 2 px em on-surface-variant, marcada no primary; opção 20 px; interruptor do M3 52 × 32 com a bolinha de 16 (24 ligada, com o `check`); camada de estado de 40 px redonda |
 | `.ods-choice-card` | cartão de escolha do Firebase (raio 8, `16px 20px`, com ícone e descrição desde 09/12/2026; escolhido no primary com o fundo a 8%; indisponível esmaecido): categoria, forma de pagamento, imagem ou desenho. Em grade, `.ods-choice-grid` |
 | `.ods-metric-panel` | cartão de métricas do Firebase: cabeçalho com a legenda, os números do período e o gráfico com eixo e datas (Relatórios › Utilização) |
-| `.ods-feature-card` | cartão de destaque (seção Cartão de destaque, no fim): o Como funciona do Aceite via WhatsApp (`.ods-howto`), os números de Relatórios, a Visão geral e o Acesso rápido do Início e o Incluído em todos os planos |
+| `.ods-feature-card` | cartão de destaque (seção Cartão de destaque, no fim): o Como funciona do Aceite via WhatsApp (`.ods-howto`), os números de Relatórios e o Incluído em todos os planos |
 | `UiCard`, `.ods-panel` | cartão contornado do Firebase (12, contorno de 1 px, sem sombra), respiro de 24 (16 no celular); cabeçalho com título 16/24 500, a descrição e as ações (`.ods-card-actions`, botões de 36, sem aumentar a altura do cabeçalho); rodapé com as ações à direita. Botão de texto na ponta: o texto, e não a área dele, alinha com a borda do conteúdo. Frase no lugar da lista: `.ods-card-note` |
 | `.ods-section-title` | título de seção dentro de cartão, janela ou painel (16/24 500), a seção separada por uma divisória com 24 px |
 | `.ods-list-item` | linha de lista do M3 nas medidas do Firebase: 56 px, ícone de 20 ou avatar, texto 14/20 (`.ods-list-text`), detalhe 12/16 (`.ods-list-detail`) e o valor à direita (`.ods-list-value`); `--actions` com botões, que no celular descem para baixo do texto; `--top` com três linhas ou mais. Divisórias até a borda: `UiCard :padded="false"` ou, com respiro, `.ods-list--bleed` (também em tabelas) |
@@ -269,7 +269,7 @@ desce uma linha (`isTight`: menos de 400 dp ou letra acima do normal); as inicia
 (`inFixedShape`). De 400 dp para cima, com a letra no tamanho normal, o desenho é o de sempre.
 
 **Páginas.**
-- **Início** (como o `Home.vue`): "Boas-vindas, Nome"; para o administrador com limite, o uso do mês no callout do
+- **Início** (o do site de 16/12/2026, sem a ordem nova de 24/12/2026): "Boas-vindas, Nome"; para o administrador com limite, o uso do mês no callout do
   `.ods-plan-banner` sem botão (contêiner do primary, raio 12, o ícone num círculo cheio, "**3** de 5 envelopes usados
   neste mês" e o indicador; âmbar a partir de 80% e vermelho no limite); a **área de envio** (`.ods-dropzone`: tracejada em
   outline-control, raio 16, o ícone de envio preenchido num círculo do primary-container, **Enviar documentos** 22/28 e
@@ -432,6 +432,8 @@ Abaixo de 1024 px o menu abre como gaveta modal do M3, com o fundo escurecido. A
 
 Nenhuma página rola de lado de 320 px em diante, em nenhum tamanho de texto do app (23/12/2026). Link, e-mail ou nome sem espaço quebra na linha (`overflow-wrap` no `body`), e os números de Relatórios (`.ods-feature-numbers`) ocupam menos colunas quando o nome não cabe.
 
+**Início do site** (24/12/2026, `Home.vue`, `HomeEnvelope.vue`, `HomeController`), na ordem do trabalho: a área de envio numa faixa de 96 px na largura toda, com **Usar um modelo** embaixo (os 3 mais usados com documento); **Precisa de você (N)**, com o que falta a pessoa assinar (**Assinar**) e, do que ela enviou, o convite que não chegou (**Resolver**, que abre o envelope) e o prazo que acaba em 7 dias (**Lembrar**); **Em andamento**, com os perto do prazo primeiro; **Últimos envelopes**, sem os rascunhos; e uma linha com os números (Em andamento, Rascunhos, Concluídos em 6 meses, o zero em on-surface-variant) e Verificar autenticidade. Até 5 linhas por lista, nenhum envelope em duas, e o cartão vazio não aparece. Lembrar só aparece com uma pessoa na vez. Primeiros passos fica à direita a partir de 1200 px. As listas são da conta toda para quem a vê em Envelopes (`Envelope::visibleFor`).
+
 Em 390 px as colunas do início se empilham. Abas rolam dentro da própria faixa, com a aba ativa à vista. Tabelas ocultam as colunas secundárias e repetem as informações essenciais sob o nome. A rolagem de tabelas largas fica no contêiner. O rodapé de `UiModal`, `UiDrawer` e `UiCard` empilha os botões no celular, com a ação principal acima de Cancelar. A página de detalhe do envelope mantém as ações de envio e assinatura junto do documento. Em Preparar (`FocusLayout`), abaixo de 640 px, as ações do fluxo (Descartar e **Enviar para assinatura**, **Enviar correções** ou **Salvar modelo**) saem do cabeçalho para uma barra fixa compacta embaixo, na zona do polegar, com a principal por último e na largura que sobra (desde 20/11/2026, revisão "App dos clientes").
 
 Interruptores de preferência (Medição de anúncios, Notificações) salvam a cada mudança, uma gravação por vez (o toast igual substitui o anterior), sem botão Salvar. A margem lateral é a mesma na página, nos cartões e nos painéis (16 px). Datas dentro de frases com `formatDateTime` ("em 11/11/2026 às 10:17"); a barra " | " só em tabela. Páginas de detalhe do Superadmin usam `SuperadminLayout` com `back` (link de voltar no lugar do título da seção); lista → detalhe na mesma página com `useTabUrl(..., { push: true })`, para o Voltar do navegador voltar à lista.
@@ -439,7 +441,7 @@ Interruptores de preferência (Medição de anúncios, Notificações) salvam a 
 ## Cartão de destaque (12/12/2026)
 
 `.ods-feature-card` (components.css), o desenho de **Incluído em todos os planos**, vale para todo cartão de destaque do app:
-o **Como funciona** do Aceite via WhatsApp, os números de Relatórios, a Visão geral e o Acesso rápido do Início, os cartões
+o **Como funciona** do Aceite via WhatsApp, os números de Relatórios, os cartões
 de escolha (`.ods-choice-card`) e os incluídos do plano. Fundo no contêiner do primary, sem contorno nem sombra, raio 12,
 12 px de respiro, o ícone de 20 num círculo de 40 na superfície (na tinta do contêiner) a 12 px do texto, o título 14/20
 600 (`.ods-feature-card-title`; nos números, `.ods-feature-card-value` 24/32) e o texto 12/16 em on-surface-variant; o que

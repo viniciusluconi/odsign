@@ -62,12 +62,9 @@ test('nome comprido e o maior texto: tudo cabe na largura, com espaço para a bu
             await expect(page.getByRole('heading', { name: 'Relatórios' })).toBeVisible();
             expect(await sideways(page), `Relatórios em ${size}`).toBeLessThanOrEqual(0);
             await page.goto('/');
-            await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
+            await expect(page.getByRole('navigation', { name: 'Resumo dos envelopes' })).toBeVisible();
             expect(await sideways(page), `Início em ${size}`).toBeLessThanOrEqual(0);
             if (device === DESKTOP) expect((await page.locator('#busca-workspace input').boundingBox())!.width, `busca em ${size}`).toBeGreaterThanOrEqual(216);
-            // Os números da Visão geral ficam dentro do bloco.
-            const outside = await page.locator('.ods-home-link-value').evaluateAll((all) => all.filter((el) => el.getBoundingClientRect().right > el.closest('.ods-home-links')!.getBoundingClientRect().right).length);
-            expect(outside, `Visão geral em ${size}`).toBe(0);
         }
     }
 });
@@ -142,7 +139,7 @@ test('Superadmin sem conta: o menu e o Início só mostram o que abre, e a faixa
     await enter(page, await newOwner({ account: null }));
     await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link')).toHaveText(['Início']);
     await expect(page.getByRole('button', { name: /Envelopes|Enviar documento/ })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Visão geral' })).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Resumo dos envelopes' }).getByRole('link')).toHaveText(['Verificar autenticidade']);
     await page.getByRole('button', { name: 'Configurações', exact: true }).press('ArrowRight');
     await expect(page.getByRole('group', { name: 'Configurações' }).getByRole('link')).toHaveText(['Meu perfil', 'Assinatura', 'Segurança', 'Notificações']);
 

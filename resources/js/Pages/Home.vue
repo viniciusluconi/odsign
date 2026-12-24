@@ -1,29 +1,36 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { BarChart3, Bell, LayoutGrid, ShieldCheck, CircleCheck, Clock, FilePen, FileCheck, UploadFilled, PenLine, Rocket, SendFilled, Sparkles, TriangleAlert } from '@/icons';
+import { ShieldCheck, CircleCheck, Clock, UploadFilled, Rocket, SendFilled, Sparkles, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import HomeEnvelope, { type HomeRow } from '@/Components/HomeEnvelope.vue';
 import UsageBanner from '@/Components/Plans/UsageBanner.vue';
 import type { UsageBanner as UsageNotice } from '@/Components/Plans/usage';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
-import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
-import { formatDate, relativeTime } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 import { http } from '@/lib/http';
 import { toast } from '@/lib/toast';
 import { envelopeFileAccept } from '@/lib/envelopeFiles';
 import { useFeature } from '@/composables/useFeature';
 import { useBusyAction } from '@/composables/useBusyAction';
-import type { EnvelopeRow } from '@/types';
 
 const props = defineProps<{
-    tasks: EnvelopeRow[];
-    overview: { waiting: number; expiring: number; drafts: number; completed: number };
+    /** Precisa de você: o que falta a pessoa assinar e, dos que ela enviou, o convite que não chegou ou o prazo no fim. */
+    tasks: HomeRow[];
+    attention: HomeRow[];
+    pending: { tasks: number; attention: number };
+    /** Da conta toda, para quem a vê em Envelopes; quem só envia recebe os que enviou ou recebeu. */
+    progress: HomeRow[];
+    recent: HomeRow[];
+    overview: { waiting: number; drafts: number; completed: number };
+    /** Os modelos mais usados da conta (vazio sem modelos, sem a funcionalidade ou para quem não envia). */
+    templates: { id: string; name: string }[];
     /** Primeiros passos (some ao concluir tudo ou ao dispensar). */
     onboarding?: { steps: { key: 'send' | 'signature' | 'team' | 'company' | 'about'; done: boolean }[]; dismissible: boolean } | null;
     /** Linha do plano para o administrador, só quando importa (dias grátis, teste, cancelado, atraso ou 80% usado). */
@@ -42,12 +49,17 @@ const hasAccount = computed(() => !!page.props.auth.user?.account);
 const canSend = computed(() => hasAccount.value && has('envelopes.send') && page.props.auth.user?.role !== 'viewer');
 // Saudação curta com o primeiro nome (o nome inteiro quebrava em duas linhas no celular).
 const firstName = computed(() => (page.props.auth.user?.name ?? '').trim().split(/\s+/)[0] ?? '');
-// Os números abrem a lista com o mesmo filtro: o que você enviou ou recebeu (sender=me).
-const overviewRows = computed(() => [
-    { label: 'Aguardando outras pessoas', value: props.overview.waiting, icon: Clock, href: route('envelopes.index', { folder: 'inprogress', sender: 'me' }) },
-    { label: 'Rascunhos', value: props.overview.drafts, icon: FilePen, href: route('envelopes.index', { folder: 'drafts' }) },
-    { label: 'Concluídos (6\u00a0meses)', value: props.overview.completed, icon: FileCheck, href: route('envelopes.index', { folder: 'completed', sender: 'me' }) },
+// Os números abrem a lista com o mesmo filtro, em qualquer data (a lista sozinha mostra os últimos 6 meses).
+const numbers = computed(() => [
+    { label: 'Em andamento', value: props.overview.waiting, href: route('envelopes.index', { folder: 'inprogress', date: 'all' }) },
+    { label: 'Rascunhos', value: props.overview.drafts, href: route('envelopes.index', { folder: 'drafts', date: 'all' }) },
+    { label: 'Concluídos (6\u00a0meses)', value: props.overview.completed, href: route('envelopes.index', { folder: 'completed' }) },
 ]);
+const pendingCount = computed(() => props.pending.tasks + props.pending.attention);
+const hasLists = computed(() => !!(props.tasks.length || props.attention.length || props.progress.length || props.recent.length));
+const sign = (e: HomeRow) => run(e.id, route('envelopes.sign-now', e.id));
+const remind = (e: HomeRow) => run(e.id, route('envelopes.recipients.remind', [e.id, e.remind!]), {}, { preserveScroll: true });
+const useTemplate = (id: string) => run(id, route('templates.use', id));
 
 // ---------------------------------------------------------------- soltar o arquivo no Início já começa o envio
 const ACCEPT = computed(() => envelopeFileAccept(has('docx_conversion')));
@@ -212,12 +224,8 @@ const planBanner = computed(() => {
             </section>
             <!-- Saudação; desde 01/12/2026 sem o "Enviar documento" ao lado (ele fica no topo do menu lateral e na faixa). -->
             <UiPageHeader :title="firstName ? `Boas-vindas, ${firstName}` : 'Boas-vindas'" />
-            <!-- Área de envio, Visão geral e Acesso rápido na mesma linha, em 3 colunas (12/12/2026; 2 colunas no tablet, com a área
-                 de envio na linha toda, e uma no celular). -->
-            <div class="ods-home-top">
-                <!-- Área de envio (04/12/2026, no lugar dos atalhos): arrastar os documentos até ela já começa o envelope com eles.
-                     Desde 12/12/2026 o bloco inteiro é o botão que abre a escolha dos arquivos, sem o Enviar documento dentro (ele
-                     fica no menu lateral); o ícone cresce, com um halo, ao passar o mouse, no foco e ao arrastar. -->
+            <!-- Uma faixa baixa na largura toda (24/12/2026): o envio, os modelos mais usados e, logo abaixo, o que precisa da pessoa. -->
+            <div v-if="canSend" class="ods-home-top">
                 <button
                     v-if="canSend"
                     type="button"
@@ -241,44 +249,48 @@ const planBanner = computed(() => {
                     </span>
                 </button>
                 <input v-if="canSend" ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
-                <!-- Visão geral e Acesso rápido (12/12/2026): o título com o ícone fora de cartão e cada item num bloco claro do
-                     primary, com o ícone e o nome no primary (e o número à direita, na Visão geral). -->
-                <section v-if="hasAccount" class="ods-home-links" aria-labelledby="visao-geral">
-                    <h2 id="visao-geral" class="ods-home-links-title"><BarChart3 :size="24" aria-hidden="true" />Visão geral</h2>
-                    <ul class="ods-home-links-list">
-                        <li v-for="o in overviewRows" :key="o.label">
-                            <Link :href="o.href" class="ods-feature-card ods-home-link"
-                                ><span class="ods-feature-card-icon" aria-hidden="true"><component :is="o.icon" :size="20" /></span><span class="ods-home-link-text">{{ o.label }}</span
-                                ><strong class="ods-home-link-value">{{ o.value }}</strong></Link
-                            >
-                        </li>
-                    </ul>
-                </section>
-                <section class="ods-home-links" aria-labelledby="acesso-rapido">
-                    <h2 id="acesso-rapido" class="ods-home-links-title"><LayoutGrid :size="24" aria-hidden="true" />Acesso rápido</h2>
-                    <ul class="ods-home-links-list">
-                        <li><Link :href="route('settings.signature')" class="ods-feature-card ods-home-link"><span class="ods-feature-card-icon" aria-hidden="true"><PenLine :size="20" /></span><span class="ods-home-link-text">Minha assinatura</span></Link></li>
-                        <li><Link :href="route('notifications.index')" class="ods-feature-card ods-home-link"><span class="ods-feature-card-icon" aria-hidden="true"><Bell :size="20" /></span><span class="ods-home-link-text">Notificações</span></Link></li>
-                        <li><a :href="route('verify.show')" class="ods-feature-card ods-home-link"><span class="ods-feature-card-icon" aria-hidden="true"><ShieldCheck :size="20" /></span><span class="ods-home-link-text">Verificar autenticidade</span></a></li>
-                    </ul>
-                </section>
+                <div v-if="templates.length" class="ods-home-templates" role="group" aria-labelledby="usar-modelo">
+                    <span id="usar-modelo">Usar um modelo:</span>
+                    <UiButton v-for="t in templates" :key="t.id" size="sm" variant="secondary" :loading="busy === t.id" @click="useTemplate(t.id)"><span v-tooltip.truncated="t.name" class="max-w-56 truncate">{{ t.name }}</span></UiButton>
+                </div>
             </div>
-            <!-- Aguardando você e Primeiros passos (Últimos envelopes saiu do Início em 12/12/2026); um só ocupa a largura toda. -->
+            <!-- A ordem é a do trabalho (24/12/2026): o que precisa da pessoa, o que está com os outros e o que mudou por último. -->
             <div class="ods-home-grid">
-                <div v-if="tasks.length" class="ods-home-column">
-                    <UiCard v-if="tasks.length" title="Aguardando você" :padded="false" class="min-w-0">
-                        <template v-if="tasks.length >= 5" #actions>
-                            <UiButton variant="ghost" :href="route('envelopes.index', { folder: 'action' })">Ver todos</UiButton>
+                <div v-if="hasLists" class="ods-home-column">
+                    <UiCard v-if="pendingCount" :title="`Precisa de você (${pendingCount})`" :padded="false">
+                        <template v-if="pending.tasks > tasks.length" #actions>
+                            <UiButton variant="ghost" :href="route('envelopes.index', { folder: 'action', date: 'all' })">Ver todos</UiButton>
                         </template>
                         <ul class="divide-y divide-outline-variant">
-                            <li v-for="t in tasks" :key="t.id" class="ods-list-item">
-                                <UiAvatar :name="t.sender" :src="t.sender_avatar_url" :color-index="t.sender_id" size="md" />
-                                <div class="ods-list-text">
-                                    <p class="line-clamp-2 font-medium">{{ t.subject }}</p>
-                                    <p class="ods-list-detail truncate">De {{ t.sender }} · {{ relativeTime(t.updated_at) }}</p>
-                                </div>
-                                <UiButton variant="primary" class="shrink-0" :loading="busy === t.id" @click="run(t.id, route('envelopes.sign-now', t.id))">Assinar<span class="sr-only"> {{ t.subject }}</span></UiButton>
-                            </li>
+                            <HomeEnvelope v-for="e in tasks" :key="e.id" :envelope="e" kind="task">
+                                <UiButton variant="primary" :loading="busy === e.id" @click="sign(e)">Assinar<span class="sr-only"> {{ e.subject }}</span></UiButton>
+                            </HomeEnvelope>
+                            <HomeEnvelope v-for="e in attention" :key="e.id" :envelope="e" kind="attention">
+                                <!-- O convite que não chegou se resolve na página do envelope: lá estão o motivo e Corrigir. -->
+                                <UiButton v-if="e.undelivered || !e.remind" :href="route('envelopes.show', e.id)">{{ e.undelivered ? 'Resolver' : 'Abrir' }}<span class="sr-only"> {{ e.subject }}</span></UiButton>
+                                <UiButton v-else :loading="busy === e.id" @click="remind(e)">Lembrar<span class="sr-only"> {{ e.waiting_names?.[0] }} de {{ e.subject }}</span></UiButton>
+                            </HomeEnvelope>
+                        </ul>
+                    </UiCard>
+                    <UiCard v-if="progress.length" title="Em andamento" :padded="false">
+                        <template #actions>
+                            <UiButton variant="ghost" :href="numbers[0].href">Ver todos<span class="sr-only"> em andamento</span></UiButton>
+                        </template>
+                        <ul class="divide-y divide-outline-variant">
+                            <HomeEnvelope v-for="e in progress" :key="e.id" :envelope="e" kind="progress">
+                                <UiButton v-if="e.waiting_for === 'me' && e.status !== 'correct'" variant="primary" :loading="busy === e.id" @click="sign(e)">Assinar<span class="sr-only"> {{ e.subject }}</span></UiButton>
+                                <UiButton v-else-if="e.remind" :loading="busy === e.id" @click="remind(e)">Lembrar<span class="sr-only"> {{ e.waiting_names?.[0] }} de {{ e.subject }}</span></UiButton>
+                                <UiButton v-else-if="e.status === 'correct' && e.can_manage" :href="route('envelopes.prepare', e.id)">Continuar correção<span class="sr-only"> de {{ e.subject }}</span></UiButton>
+                                <UiButton v-else :href="route('envelopes.show', e.id)">Abrir<span class="sr-only"> {{ e.subject }}</span></UiButton>
+                            </HomeEnvelope>
+                        </ul>
+                    </UiCard>
+                    <UiCard v-if="recent.length" title="Últimos envelopes" :padded="false">
+                        <template #actions>
+                            <UiButton variant="ghost" :href="route('envelopes.index')">Ver todos<span class="sr-only"> os envelopes</span></UiButton>
+                        </template>
+                        <ul class="divide-y divide-outline-variant">
+                            <HomeEnvelope v-for="e in recent" :key="e.id" :envelope="e" kind="recent" />
                         </ul>
                     </UiCard>
                 </div>
@@ -309,6 +321,13 @@ const planBanner = computed(() => {
                     </ul>
                 </UiCard>
             </div>
+            <!-- Os números numa linha discreta, com os zeros apagados, no lugar da Visão geral e do Acesso rápido. -->
+            <nav class="ods-home-numbers" aria-label="Resumo dos envelopes">
+                <template v-if="hasAccount">
+                    <Link v-for="n in numbers" :key="n.label" :href="n.href" class="ods-home-number" :data-empty="!n.value || undefined">{{ n.label }} <strong>{{ n.value.toLocaleString('pt-BR') }}</strong></Link>
+                </template>
+                <a :href="route('verify.show')" class="ods-home-number"><ShieldCheck :size="20" aria-hidden="true" />Verificar autenticidade</a>
+            </nav>
         </div>
         <UiModal v-model:open="aboutOpen" title="Conte sobre você">
             <form id="about-form" class="space-y-6" @submit.prevent="saveAbout">

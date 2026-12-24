@@ -3,48 +3,146 @@
 namespace App\Http\Controllers;
 
 use App\Models\Envelope;
+use App\Models\Recipient;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\Billing\AccountUsage;
 use App\Services\Billing\UsageBilling;
 use App\Services\Billing\UsageScreens;
+use App\Services\Notifications\QueuedNotices;
 use App\Support\AccountProfile;
+use App\Support\Dates;
 use App\Support\Presenter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class HomeController extends Controller
 {
+    /** Linhas de cada lista do Início; o resto fica em Ver todos. */
+    protected const ROWS = 5;
+
+    /** Prazo perto do fim, como a pasta "Expiram em breve". */
+    protected const EXPIRING_DAYS = 7;
+
     public function __invoke(Request $request): Response
     {
         $u = $request->user();
         // Só os da conta da pessoa: sem conta (ex.: Superadmin da plataforma), o Início abre vazio.
         $envelopes = Envelope::envelopes()->where('account_id', $u->account_id);
-        $mine = (clone $envelopes)->where(fn ($w) => $w->where('sender_id', $u->id)
-            ->orWhereHas('recipients', fn ($r) => $r->where('email', $u->email)->where('status', '!=', 'created')));
+        // As listas mostram a conta toda para quem a vê em Envelopes (administrador e Visualizador); quem só envia, o que
+        // enviou ou recebeu: a mesma regra da lista, porque o envelope de um colega nem abriria para ele (24/12/2026).
+        $visible = Envelope::envelopes()->visibleFor($u);
 
         // A vez da pessoa na própria consulta (como a pasta "Aguardando você" e o contador do menu): filtrada depois do
         // limite, uma assinatura pendente sumia do Início atrás de 5 envelopes mais novos em que ela ainda não tinha a vez.
-        $tasks = (clone $envelopes)->whereIn('status', ['sent', 'delivered'])->with(['recipients', 'sender'])
+        $mine = (clone $envelopes)->whereIn('status', Envelope::SIGNABLE)
             ->whereHas('recipients', fn ($r) => $r->where('email', $u->email)->whereIn('status', ['sent', 'delivered'])
-                ->whereColumn('recipients.routing_order', 'envelopes.current_routing_order'))
-            ->latest('updated_at')->limit(5)->get();
+                ->whereColumn('recipients.routing_order', 'envelopes.current_routing_order'));
+        $tasks = (clone $mine)->with(['recipients', 'sender'])->latest('updated_at')->orderByDesc('id')->limit(self::ROWS)->get();
+
+        // O que a pessoa enviou e pede uma ação dela: o convite que não chegou e o prazo que acaba em 7 dias.
+        $undelivered = $this->undelivered($u, (clone $envelopes)->whereNotIn('id', (clone $mine)->select('id')));
+        $expiring = (clone $envelopes)->where('sender_id', $u->id)->whereNotIn('id', (clone $mine)->select('id'))->whereKeyNot(array_keys($undelivered['who']))
+            ->whereIn('status', Envelope::SIGNABLE)->whereNotNull('expires_at')->where('expires_at', '<=', now()->addDays(self::EXPIRING_DAYS));
+        $attention = $undelivered['envelopes']->concat((clone $expiring)->with(['recipients', 'sender'])->orderBy('expires_at')->orderBy('id')->limit(self::ROWS)->get())->take(self::ROWS);
+
+        // Em andamento: os que estão perto do prazo primeiro. Nenhum envelope aparece duas vezes na página.
+        $shown = [...$tasks->modelKeys(), ...$attention->pluck('id')->all()];
+        $progress = (clone $visible)->whereIn('status', Envelope::IN_PROGRESS)->whereKeyNot($shown)->with(['recipients', 'sender'])
+            ->orderByRaw('case when expires_at <= ? then 0 else 1 end', [now()->addDays(self::EXPIRING_DAYS)])
+            ->latest('updated_at')->orderByDesc('id')->limit(self::ROWS)->get();
+        // Últimos envelopes: os alterados por último entre os demais, sem os rascunhos, que são de cada um.
+        $recent = (clone $visible)->where('status', '!=', 'created')->whereKeyNot([...$shown, ...$progress->modelKeys()])->with(['recipients', 'sender'])
+            ->latest('updated_at')->orderByDesc('id')->limit(self::ROWS)->get();
+        $rows = fn ($list) => $list->map(fn (Envelope $e) => $this->row($e, $u) + ['undelivered' => $undelivered['who'][$e->id] ?? null])->values();
 
         return Inertia::render('Home', [
-            'tasks' => $tasks->map(fn ($e) => Presenter::envelopeRow($e) + Presenter::waiting($e))->values(),
-            // Os números da Visão geral abrem a lista com o mesmo filtro (enviados por você; concluídos dos últimos 6 meses).
+            'tasks' => $rows($tasks),
+            'attention' => $rows($attention),
+            // Quantos pedem algo da pessoa, também além das linhas mostradas.
+            'pending' => ['tasks' => (clone $mine)->count(), 'attention' => count($undelivered['who']) + $expiring->count()],
+            'progress' => $rows($progress),
+            'recent' => $rows($recent),
+            // Os números abrem a lista com o mesmo filtro. Os rascunhos são os da pessoa, como no contador do menu.
             'overview' => [
-                'waiting' => (clone $mine)->where('sender_id', $u->id)->whereIn('status', ['sent', 'delivered'])->count(),
-                'expiring' => (clone $mine)->where('sender_id', $u->id)->whereIn('status', ['sent', 'delivered'])->whereNotNull('expires_at')->where('expires_at', '<=', now()->addDays(7))->count(),
+                'waiting' => (clone $visible)->whereIn('status', Envelope::IN_PROGRESS)->count(),
                 'drafts' => (clone $envelopes)->where('sender_id', $u->id)->where('status', 'created')->count(),
-                'completed' => (clone $mine)->where('status', 'completed')->where('completed_at', '>=', now()->subMonths(6))->count(),
+                'completed' => (clone $visible)->where('status', 'completed')->where('completed_at', '>=', now()->subMonths(6))->count(),
             ],
+            'templates' => $this->templates($u),
             'onboarding' => $this->onboarding($u),
             'plan' => $this->plan($u),
             // Fatura do uso perto de fechar, pronta ou recusada (administrador): vem no lugar da faixa do plano.
             'usageBanner' => $u->role === 'admin' && UsageBilling::involved($u->account) ? app(UsageScreens::class)->banner($u->account) : null,
         ]);
+    }
+
+    /**
+     * Linha das listas do Início: a da lista de envelopes, com o prazo e quem dá para lembrar daqui.
+     *
+     * @return array<string, mixed>
+     */
+    protected function row(Envelope $e, User $u): array
+    {
+        $manage = $u->isAdmin() || $e->sender_id === $u->id;
+        $signable = in_array($e->status, Envelope::SIGNABLE, true);
+        $current = $signable ? $e->recipients->filter(fn (Recipient $r) => $r->needsAction() && ! $r->isDone() && $r->routing_order === $e->current_routing_order)->values() : collect();
+        $days = $signable && $e->expires_at ? (int) Dates::local(now())->startOfDay()->diffInDays(Dates::local($e->expires_at)->startOfDay()) : null;
+
+        return Presenter::envelopeRow($e) + Presenter::waiting($e) + [
+            'can_manage' => $manage,
+            'sent_at' => Presenter::date($e->sent_at),
+            'expires_in' => $days !== null && $days <= self::EXPIRING_DAYS ? max(0, $days) : null,
+            // Lembrar: só com uma pessoa na vez, porque com mais o botão não diria quem recebe. No "acessar como", só consulta.
+            'remind' => $manage && $current->count() === 1 && in_array($current[0]->status, ['sent', 'delivered'], true) && ! session()->has('impersonator_id') ? $current[0]->id : null,
+        ];
+    }
+
+    /**
+     * Convites que não chegaram, pelos avisos não lidos do sino (EnvelopeAlerts). Saem daqui quando o envelope é corrigido ou
+     * quando a pessoa abre o documento por outro caminho.
+     *
+     * @param  Builder<Envelope>  $envelopes
+     * @return array{envelopes: Collection<int, Envelope>, who: array<string, string>}
+     */
+    protected function undelivered(User $u, Builder $envelopes): array
+    {
+        $notices = UserNotification::where('user_id', $u->id)->unread()->where('type', 'envelope.delivery_failed')->where('subject_type', 'envelope')
+            ->latest('id')->limit(50)->get()->filter(fn (UserNotification $n) => in_array($n->data['action'] ?? null, QueuedNotices::ASKS, true) && filled($n->data['actor'] ?? null));
+        if ($notices->isEmpty()) {
+            return ['envelopes' => collect(), 'who' => []];
+        }
+        $found = $envelopes->where('sender_id', $u->id)->whereIn('status', Envelope::SIGNABLE)->whereKey($notices->pluck('subject_id')->unique()->values()->all())->with(['recipients', 'sender'])->get()->keyBy('id');
+        $who = [];
+        foreach ($notices as $n) {
+            $e = $found->get($n->subject_id);
+            $corrected = $e?->status_changed_at && $n->created_at->lt($e->status_changed_at);
+            if ($e && ! $corrected && $e->recipients->contains(fn (Recipient $r) => $r->name === $n->data['actor'] && $r->status === 'sent')) {
+                $who[$e->id] ??= $n->data['actor'];
+            }
+        }
+
+        return ['envelopes' => collect(array_keys($who))->map(fn ($id) => $found[$id])->values(), 'who' => $who];
+    }
+
+    /**
+     * Os modelos mais usados da conta, para começar por um deles sem sair do Início (só quem envia).
+     *
+     * @return list<array{id: string, name: string}>
+     */
+    protected function templates(User $u): array
+    {
+        if (! $u->account_id || $u->role === 'viewer' || ! feature('templates', $u) || ! feature('envelopes.send', $u)) {
+            return [];
+        }
+
+        return Envelope::templates()->where('account_id', $u->account_id)->whereHas('documents')
+            ->orderByDesc('template_use_count')->latest('updated_at')->orderByDesc('id')->limit(3)->get(['id', 'template_name'])
+            ->map(fn (Envelope $t) => ['id' => $t->id, 'name' => $t->template_name ?: 'Modelo sem título'])->all();
     }
 
     /**

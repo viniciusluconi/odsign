@@ -1406,7 +1406,7 @@
 
     /* ---------------------------------------------------------------- Cartão de destaque (.ods-feature-card) */
     /* O desenho de "Incluído em todos os planos" (12/12/2026), comum a todos os cartões de destaque do app (Como funciona,
-       números de Relatórios, Visão geral e Acesso rápido do Início, cartões de escolha e os incluídos do plano): fundo no
+       números de Relatórios, cartões de escolha e os incluídos do plano): fundo no
        contêiner do primary, sem contorno nem sombra, raio 12, 12 px de respiro, o ícone de 20 num círculo de 40 na superfície
        (na tinta do contêiner) a 12 px do texto, o título 14/20 600 e o texto 12/16 em on-surface-variant. O que é link escurece
        um pouco com o mouse. */
