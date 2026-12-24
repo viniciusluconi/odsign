@@ -50,7 +50,7 @@ class Integration extends Model
     }
 
     /** Ajustes que o teste da conexão não usa: trocá-los não muda o resultado dele. */
-    protected const UNTESTED = ['overdue_days', 'webhook_token', 'webhook_secret', 'webhook_url', 'verify_token', 'long_sms', 'from_name', 'hourly_limit', 'daily_limit', 'min_interval', 'icp_brand', 'feed_password'];
+    protected const UNTESTED = ['overdue_days', 'webhook_token', 'webhook_secret', 'webhook_url', 'verify_token', 'long_sms', 'from_name', 'hourly_limit', 'daily_limit', 'min_interval', 'icp_brand', 'feed_password', 'login_config_id', 'connected_via'];
 
     /** Como um segredo guardado aparece nas telas: os 4 finais, e só quando ele tem mais de 8 caracteres. */
     public static function mask(?string $secret): ?string

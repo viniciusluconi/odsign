@@ -58,7 +58,8 @@ class IntegrationController extends Controller
         'webhooks' => ['timeout'],
         'github' => ['token'],
         // WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin; contas e usuários não conectam o próprio.
-        'whatsapp' => ['app_id', 'app_secret', 'waba_id', 'phone_number_id', 'token', 'verify_token', 'api_version'],
+        // login_config_id: a configuração do Login do Facebook para Empresas, da conexão pela tela da Meta (MetaLogin).
+        'whatsapp' => ['app_id', 'app_secret', 'waba_id', 'phone_number_id', 'token', 'verify_token', 'api_version', 'login_config_id'],
         // WhatsApp por QR Code (15/12/2026): o WAHA com um número comum, no lugar da Cloud API quando ligado (um método por
         // vez). Configuração, conectar e desconectar em Superadmin › WhatsApp › Conexão (WhatsAppQrController).
         'whatsapp_qr' => ['api_url', 'api_key', 'session', 'webhook_url', 'webhook_secret', 'hourly_limit', 'daily_limit', 'min_interval'],
@@ -92,7 +93,7 @@ class IntegrationController extends Controller
      * Chaves e tokens nunca têm espaços: ao colar um token que quebrou de linha no terminal, os espaços e
      * quebras no meio são removidos (senão a credencial é recusada como inválida). Senhas ficam como vieram.
      */
-    public const COMPACT = ['api_key', 'api_token', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token', 'client_id', 'client_secret', 'ios_client_id', 'team_id', 'key_id'];
+    public const COMPACT = ['api_key', 'api_token', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token', 'login_config_id', 'client_id', 'client_secret', 'ios_client_id', 'team_id', 'key_id'];
 
     /**
      * Integração como vai para as telas: credenciais com os segredos mascarados (•••• + 4 finais) e o último teste.
@@ -245,6 +246,7 @@ class IntegrationController extends Controller
                 'credentials.waba_id' => ['nullable', 'string', 'max:40', 'regex:/^\d*$/'],
                 'credentials.phone_number_id' => ['nullable', 'string', 'max:40', 'regex:/^\d*$/'],
                 'credentials.verify_token' => ['nullable', 'string', 'max:100'],
+                'credentials.login_config_id' => ['nullable', 'string', 'max:40', 'regex:/^\d*$/'],
                 'credentials.api_version' => ['nullable', 'regex:/^v\d{2,3}\.0$/'],
             ],
             'whatsapp_qr' => [
@@ -286,7 +288,7 @@ class IntegrationController extends Controller
                 }
             }], 'credentials.icp_brand' => ['nullable', 'boolean']],
             default => [],
-        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.app_id.regex' => $type === 'firebase_sms' ? 'Cole o ID do app Web como o Firebase mostra (1:...:web:...).' : 'Use só os números do ID.', 'credentials.api_key.regex' => $type === 'anthropic' ? 'Cole a chave da API como o Console da Anthropic mostra (começa com sk-ant-).' : 'Cole a chave da API Web como o Firebase mostra (começa com AIza).', 'credentials.model.regex' => 'Use o ID do modelo como a Anthropic publica (ex.: claude-haiku-5-5).', 'credentials.project_id.regex' => 'Use o ID do projeto como o Firebase mostra (letras minúsculas, números e hífens).', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8', 'credentials.model' => 'modelo']);
+        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.app_id.regex' => $type === 'firebase_sms' ? 'Cole o ID do app Web como o Firebase mostra (1:...:web:...).' : 'Use só os números do ID.', 'credentials.api_key.regex' => $type === 'anthropic' ? 'Cole a chave da API como o Console da Anthropic mostra (começa com sk-ant-).' : 'Cole a chave da API Web como o Firebase mostra (começa com AIza).', 'credentials.model.regex' => 'Use o ID do modelo como a Anthropic publica (ex.: claude-haiku-5-5).', 'credentials.project_id.regex' => 'Use o ID do projeto como o Firebase mostra (letras minúsculas, números e hífens).', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.login_config_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.login_config_id' => 'ID da configuração do login', 'credentials.api_version' => 'versão da Graph API', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8', 'credentials.model' => 'modelo']);
         $i = Integration::firstOrNew(['type' => $type]);
         $current = $i->credentials ?? [];
         foreach (self::FIELDS[$type] as $f) {
@@ -319,6 +321,10 @@ class IntegrationController extends Controller
             // Token de verificação do webhook gerado aqui (a Meta pede o mesmo valor na configuração do webhook).
             $current['verify_token'] = ($current['verify_token'] ?? null) ?: Str::random(40);
             $current['api_version'] = ($current['api_version'] ?? null) ?: MetaClient::DEFAULT_VERSION;
+            // Token colado à mão no lugar do gerado pela tela da Meta: a conexão passa a ser a manual.
+            if (($current['token'] ?? null) !== ($i->credentials['token'] ?? null)) {
+                unset($current['connected_via']);
+            }
         }
         if ($type === 'whatsapp_qr') {
             $current['webhook_secret'] = ($current['webhook_secret'] ?? null) ?: Str::random(48);

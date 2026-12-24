@@ -838,6 +838,30 @@ class WhatsAppService
     }
 
     /**
+     * Webhook da conta em uso: endereço e eventos no app (com o ID e o segredo dele), inscrição do app na conta e fim do
+     * desvio no número.
+     *
+     * @return list<string> o que foi feito, para a tela
+     */
+    public function connectWebhook(): array
+    {
+        $secrets = $this->webhookSecrets();
+        $client = $this->client();
+        $done = [];
+        if (! empty($this->credentials()['app_id']) && $secrets['app_secret'] && $secrets['verify_token']) {
+            $client->subscribeAppWebhook(route('webhooks.whatsapp'), $secrets['verify_token']);
+            $done[] = 'endereço e eventos configurados no app';
+        }
+        $client->subscribeApp();
+        $done[] = 'app inscrito na conta WhatsApp Business';
+        if ($client->phoneNumberId() && ($other = $client->clearNumberOverride(route('webhooks.whatsapp')))) {
+            $done[] = 'número de volta ao ODSign (os eventos iam para '.(parse_url($other, PHP_URL_HOST) ?: 'outro endereço').')';
+        }
+
+        return $done;
+    }
+
+    /**
      * Queda da classificação de qualidade de um número (alta → média ou baixa, média → baixa): avisa a equipe com o módulo
      * Integrações (platform.whatsapp_quality). O webhook phone_number_quality_update da Meta não traz a classificação (só
      * a mudança de capacidade de envio), então a comparação é feita a cada leitura dos números (Sincronizar, Testar
