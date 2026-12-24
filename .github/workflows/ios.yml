@@ -9,9 +9,10 @@
 # - App Store, no Linux e só no disparo manual: "situacao" (só leitura), "preparar" (versão, textos, capturas e build,
 #   sem enviar) e "revisao" (envia a versão preparada para a Apple; aprovada, ela sai sozinha).
 #
-# Secrets (criados por ios/scripts/asc.php): IOS_DIST_CERT_P12_BASE64, IOS_DIST_CERT_PASSWORD,
-# IOS_APPSTORE_PROFILE_BASE64, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64 (os mesmos nomes do Orvya). Variáveis: IOS_TEAM_ID e, opcional, IOS_MACOS_RUNNER (a imagem do
-# macOS, padrão macos-26; outra com o Xcode 26, como macos-15, quando falta máquina macos-26 no GitHub).
+# Secrets, com os mesmos nomes do Orvya (criados por ios/scripts/asc.php): IOS_DIST_CERT_P12_BASE64,
+# IOS_DIST_CERT_PASSWORD, IOS_APPSTORE_PROFILE_BASE64, ASC_KEY_ID, ASC_ISSUER_ID e ASC_KEY_P8_BASE64. Variáveis:
+# IOS_TEAM_ID e, opcional, IOS_MACOS_RUNNER (a imagem do macOS, padrão macos-26; outra com o Xcode 26, como macos-15,
+# quando falta máquina macos-26 no GitHub).
 name: iOS
 
 on:

@@ -238,7 +238,7 @@ Tentar de novo, sem o Sair: a sessão continua guardada. Vale também antes de e
    Aplicativo da Web que já está na integração.
 
 Situação (30/11/2026): os três passos estão feitos. `APPLE_ID_AUTH` foi ligado no `br.com.odsign.app`, o perfil
-"ODSign App Store" foi gerado de novo (válido até 27/11/2027) e está no secret `IOS_PROFILE_BASE64`. A chave do Sign in
+"ODSign App Store" foi gerado de novo (o atual está no secret `IOS_APPSTORE_PROFILE_BASE64`). A chave do Sign in
 with Apple está na integração Apple, aceita pela Apple e **ligada** desde 30/11/2026, a pedido do dono (só as versões
 com as telas novas, 1.1.0 em diante, mostram o botão). No Google Cloud (projeto do cliente Web), foram criados os clientes "ODSign iOS" (Client
 ID na integração Google), "ODSign Android (Play)" (SHA-1 da assinatura de apps da Play) e "ODSign Android (upload)"
