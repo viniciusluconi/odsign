@@ -2,8 +2,6 @@
 
 namespace App\Services\WhatsApp;
 
-use App\Services\CompletionService;
-
 /**
  * Ações da plataforma que podem enviar WhatsApp, as variáveis que cada uma oferece aos modelos e os modelos
  * recomendados (criados com um clique em Superadmin › WhatsApp › Modelos).
@@ -128,7 +126,7 @@ final class WhatsAppActions
             'category' => 'UTILITY',
             'variables' => self::RECIPIENT_VARS,
             'quota' => true,
-            'recommended' => 'odsign_convite',
+            'recommended' => 'odsign_convite_v2',
             'keywords' => ['convite', 'invite'],
         ],
         'signing_reminder' => [
@@ -138,7 +136,7 @@ final class WhatsAppActions
             'category' => 'UTILITY',
             'variables' => self::RECIPIENT_VARS,
             'quota' => true,
-            'recommended' => 'odsign_lembrete',
+            'recommended' => 'odsign_lembrete_v2',
             'keywords' => ['lembrete', 'reminder'],
         ],
         'envelope_completed' => [
@@ -148,7 +146,7 @@ final class WhatsAppActions
             'category' => 'UTILITY',
             'variables' => ['nome', 'remetente', 'empresa', 'documento', 'link'],
             'quota' => true,
-            'recommended' => 'odsign_concluido_v2',
+            'recommended' => 'odsign_concluido_v3',
             'keywords' => ['concluido', 'completed'],
             'avoid' => ['sender', 'remetente'],
         ],
@@ -240,24 +238,24 @@ final class WhatsAppActions
                 'code_expiration_minutes' => WhatsAppCodes::TTL_MINUTES,
                 'button_text' => 'Copiar código',
             ],
-            'odsign_convite' => [
+            'odsign_convite_v2' => [
                 'label' => 'Convite para assinar',
                 'category' => 'UTILITY',
-                'body' => "Olá, {{nome}}. Você recebeu o documento *{{documento}}*, enviado por {{remetente}}, para assinatura eletrônica no *{$app}*. Toque no botão abaixo para revisar e assinar.",
+                'body' => "Olá, {{nome}}. Você recebeu o documento *{{documento}}*, enviado por {{remetente}}, para assinar digitalmente.\n\nPara assinar, toque no botão abaixo.",
                 'footer' => $footer,
                 'button_text' => 'Revisar e assinar',
             ],
-            'odsign_lembrete' => [
+            'odsign_lembrete_v2' => [
                 'label' => 'Lembrete de assinatura',
                 'category' => 'UTILITY',
-                'body' => "Olá, {{nome}}. Lembrete: o documento *{{documento}}*, enviado por {{remetente}}, ainda aguarda a sua assinatura no *{$app}*. Toque no botão abaixo para revisar e assinar.",
+                'body' => "*Lembrete:* o documento *{{documento}}*, enviado por {{remetente}}, ainda aguarda a sua assinatura.\n\nPara assinar, toque no botão abaixo.",
                 'footer' => $footer,
                 'button_text' => 'Revisar e assinar',
             ],
-            'odsign_concluido_v2' => [
+            'odsign_concluido_v3' => [
                 'label' => 'Documento concluído',
                 'category' => 'UTILITY',
-                'body' => "Olá, {{nome}}. O documento *{{documento}}* foi assinado por todos os participantes no *{$app}*. Toque no botão abaixo para baixar, em até ".CompletionService::LINK_DAYS.' dias, a via assinada e o comprovante.',
+                'body' => "O documento *{{documento}}*, enviado por {{remetente}}, foi finalizado.\n\nPara baixar a via assinada, toque no botão abaixo.",
                 'footer' => $footer,
                 'button_text' => 'Baixar documento',
             ],

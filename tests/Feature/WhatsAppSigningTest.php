@@ -67,7 +67,7 @@ class WhatsAppSigningTest extends TestCase
         ]]);
         app(IntegrationConfigurator::class)->apply();
         $recommended = WhatsAppActions::recommended();
-        foreach (['signing_invite' => 'odsign_convite', 'signing_reminder' => 'odsign_lembrete', 'envelope_completed' => 'odsign_concluido_v2', 'signing_whatsapp' => 'odsign_assinar_v3', 'signing_whatsapp_signed' => 'odsign_assinado'] as $action => $name) {
+        foreach (['signing_invite' => 'odsign_convite_v2', 'signing_reminder' => 'odsign_lembrete_v2', 'envelope_completed' => 'odsign_concluido_v3', 'signing_whatsapp' => 'odsign_assinar_v3', 'signing_whatsapp_signed' => 'odsign_assinado'] as $action => $name) {
             $built = TemplateBuilder::build(['name' => $name, 'language' => 'pt_BR'] + $recommended[$name], '4::exemplo');
             $t = WhatsappTemplate::create(['meta_id' => (string) crc32($name), 'name' => $name, 'language' => 'pt_BR', 'category' => 'UTILITY', 'status' => 'APPROVED', 'components' => $built['payload']['components'], 'variables' => $built['variables']]);
             $def = WhatsAppActions::get($action);
@@ -194,7 +194,7 @@ class WhatsAppSigningTest extends TestCase
         $mapping = TemplateSchema::autoMapping($t, $def['variables']);
         $this->assertSame([], TemplateSchema::issues($t, 'UTILITY', $def['variables'], $mapping, $def));
         // Um modelo de convite (texto e link) não serve para a assinatura pelo WhatsApp, e o contrário também não.
-        $invite = new WhatsappTemplate(['category' => 'UTILITY', 'components' => TemplateBuilder::build(['name' => 'c', 'language' => 'pt_BR'] + WhatsAppActions::recommended()['odsign_convite'])['payload']['components']]);
+        $invite = new WhatsappTemplate(['category' => 'UTILITY', 'components' => TemplateBuilder::build(['name' => 'c', 'language' => 'pt_BR'] + WhatsAppActions::recommended()['odsign_convite_v2'])['payload']['components']]);
         $this->assertContains('O modelo precisa ter o documento (PDF) no cabeçalho.', TemplateSchema::issues($invite, 'UTILITY', $def['variables'], [], $def));
         $this->assertContains('O cabeçalho do modelo precisa ser de texto.', TemplateSchema::issues($t, 'UTILITY', WhatsAppActions::get('signing_invite')['variables'], $mapping, WhatsAppActions::get('signing_invite')));
 
@@ -915,7 +915,7 @@ class WhatsAppSigningTest extends TestCase
 
         $this->assertSame('sent', $env->fresh()->status);
         $invite = $this->lastSent();
-        $this->assertSame('odsign_convite', $invite['template']['name']);
+        $this->assertSame('odsign_convite_v2', $invite['template']['name']);
         $this->assertSame(Recipient::TOKEN_LENGTH, strlen($invite['template']['components'][1]['parameters'][0]['text']));
         $this->assertFalse(WhatsappMessage::where('action', 'signing_whatsapp')->exists());
     }
@@ -974,7 +974,7 @@ class WhatsAppSigningTest extends TestCase
             $this->work();
             $this->travel(11)->minutes();
         }
-        $this->assertSame(['odsign_convite'], array_map(fn ($m) => $m['template']['name'], $this->sent));
+        $this->assertSame(['odsign_convite_v2'], array_map(fn ($m) => $m['template']['name'], $this->sent));
         $this->artisan('notifications:sweep')->run();
         $this->assertSame(0, UserNotification::where('user_id', $env->sender_id)->where('type', 'envelope.delivery_failed')->count());
     }
@@ -1007,7 +1007,7 @@ class WhatsAppSigningTest extends TestCase
             $refuse = $case;
             $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $token, '529.982.247-25', true, "wamid.{$case}2");
             $this->assertSame('completed', $env->fresh()->status);
-            $this->assertSame(['odsign_assinar_v3', 'odsign_concluido_v2'], collect($this->sent)->pluck('template.name')->filter()->values()->all(), $case);
+            $this->assertSame(['odsign_assinar_v3', 'odsign_concluido_v3'], collect($this->sent)->pluck('template.name')->filter()->values()->all(), $case);
             $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'copy_sent')->exists());
         }
     }
@@ -1067,7 +1067,7 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame('odsign_assinar_v3', $this->lastSent()['template']['name']);
         WhatsappTemplate::where('name', 'odsign_assinar_v3')->update(['status' => 'PAUSED']);
         $remind()->assertSessionHas('success', 'Lembrete enviado a Maria Teste.');
-        $this->assertSame('odsign_lembrete', $this->lastSent()['template']['name']);
+        $this->assertSame('odsign_lembrete_v2', $this->lastSent()['template']['name']);
 
         WhatsappTemplate::query()->update(['status' => 'PAUSED']);
         $remind()->assertSessionHas('error', 'O lembrete não saiu para Maria Teste. Por WhatsApp: não conseguimos enviar agora. Reenvie mais tarde, corrija a forma de envio ou copie o link de assinatura no envelope.');
@@ -1107,7 +1107,7 @@ class WhatsAppSigningTest extends TestCase
     public function test_the_new_texts_go_to_review_without_stopping_the_approved_ones(): void
     {
         $this->ready();
-        foreach (['odsign_assinar_v3' => 'odsign_assinar', 'odsign_concluido_v2' => 'odsign_concluido'] as $new => $old) {
+        foreach (['odsign_assinar_v3' => 'odsign_assinar', 'odsign_concluido_v3' => 'odsign_concluido'] as $new => $old) {
             WhatsappTemplate::where('name', $new)->update(['name' => $old, 'meta_id' => (string) crc32($old)]);
         }
         Http::fake(['graph.facebook.com/v27.0/111/message_templates*' => fn ($r) => Http::response(['id' => (string) crc32($r['name']), 'status' => 'PENDING', 'category' => $r['category']]),
@@ -1117,7 +1117,7 @@ class WhatsAppSigningTest extends TestCase
             'graph.facebook.com/*' => Http::response(['error' => ['message' => 'indisponível', 'code' => 1]], 500)]);
         $this->actingAs(User::factory()->superadmin()->create())->post(route('superadmin.whatsapp.templates.recommended'));
 
-        $this->assertSame(['odsign_assinar_v3', 'odsign_concluido_v2'], WhatsappTemplate::where('status', 'PENDING')->where('name', '!=', 'odsign_codigo')->orderBy('name')->pluck('name')->all());
+        $this->assertSame(['odsign_assinar_v3', 'odsign_concluido_v3'], WhatsappTemplate::where('status', 'PENDING')->where('name', '!=', 'odsign_codigo')->orderBy('name')->pluck('name')->all());
         $wa = app(WhatsAppService::class);
         $used = fn (string $action) => WhatsappAction::with('template')->find($action)->template->name;
         $this->assertSame([true, true, 'odsign_assinar', 'odsign_concluido'], [$wa->ready('signing_whatsapp'), $wa->ready('envelope_completed'), $used('signing_whatsapp'), $used('envelope_completed')]);

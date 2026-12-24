@@ -62,7 +62,7 @@ class WhatsAppIntegrationTest extends TestCase
             ['type' => 'FOOTER', 'text' => 'Este código expira em 10 minutos.'],
             ['type' => 'BUTTONS', 'buttons' => [['type' => 'URL', 'text' => 'Copiar código', 'url' => 'https://www.whatsapp.com/otp/code/?otp_type=COPY_CODE&code=otp{{1}}']]],
         ]]);
-        $built = TemplateBuilder::build(['name' => 'odsign_convite', 'language' => 'pt_BR'] + WhatsAppActions::recommended()['odsign_convite']);
+        $built = TemplateBuilder::build(['name' => 'odsign_convite', 'language' => 'pt_BR'] + WhatsAppActions::recommended()['odsign_convite_v2']);
         $invite = WhatsappTemplate::create(['meta_id' => '9002', 'name' => 'odsign_convite', 'language' => 'pt_BR', 'category' => 'UTILITY', 'status' => 'APPROVED', 'components' => $built['payload']['components'], 'variables' => $built['variables']]);
         foreach (WhatsAppActions::ACTIONS as $key => $def) {
             $t = $def['category'] === 'AUTHENTICATION' ? $code : $invite;
@@ -197,7 +197,7 @@ class WhatsAppIntegrationTest extends TestCase
         $this->assertArrayHasKey('body', TemplateBuilder::problems(['category' => 'UTILITY', 'body' => '{{nome}}, seu documento chegou.']));
         $this->assertArrayHasKey('body', TemplateBuilder::problems(['category' => 'UTILITY', 'body' => 'Olá {{nome}}{{documento}} para assinar hoje.']));
         $this->assertArrayHasKey('body', TemplateBuilder::problems(['category' => 'UTILITY', 'body' => 'Olá {{cpf}}, documento pronto para assinar.']));
-        $this->assertSame([], TemplateBuilder::problems(['category' => 'UTILITY', 'body' => WhatsAppActions::recommended()['odsign_lembrete']['body']]));
+        $this->assertSame([], TemplateBuilder::problems(['category' => 'UTILITY', 'body' => WhatsAppActions::recommended()['odsign_lembrete_v2']['body']]));
     }
 
     /** "Código" num aviso é lido pela Meta como código de acesso, da categoria Autenticação: o editor avisa antes do envio. */
@@ -248,7 +248,7 @@ class WhatsAppIntegrationTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_contains($r->url(), '/111/flows') && $r['name'] === 'odsign_confirmar' && $r['publish'] === true
             && json_decode($r['flow_json'], true)['screens'][0]['id'] === 'CONFIRMAR');
         $this->assertSame('777000111222', WhatsappAction::find('signing_whatsapp')->option('flow_id'));
-        $this->assertSame(['body.1' => 'nome', 'body.2' => 'documento', 'body.3' => 'remetente', 'button.0' => 'link'], WhatsappTemplate::where('name', 'odsign_convite')->first()->variables);
+        $this->assertSame(['body.1' => 'nome', 'body.2' => 'documento', 'body.3' => 'remetente', 'button.0' => 'link'], WhatsappTemplate::where('name', 'odsign_convite_v2')->first()->variables);
         $invite = WhatsappAction::find('signing_invite');
         $this->assertTrue($invite->active);
         $this->assertSame(['body.1' => 'nome', 'body.2' => 'documento', 'body.3' => 'remetente', 'button.0' => 'link'], $invite->mapping);

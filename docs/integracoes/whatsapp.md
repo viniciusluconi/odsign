@@ -66,6 +66,10 @@ A câmera do WhatsApp não tem a moldura da página: a foto vem inteira, e vale 
 | Assinatura pelo WhatsApp | `odsign_assinar` (o novo é o `odsign_assinar_v3`, abaixo; PDF no cabeçalho, Assinar e Recusar) | nome, quem enviou, documento, código de verificação do documento, prazo; Flow `odsign_confirmar` publicado |
 | Documento assinado pelo WhatsApp | `odsign_assinado` (PDF no cabeçalho) | nome, documento, quem enviou (sem "código" no texto: a Meta recusou como Utilidade, `INCORRECT_CATEGORY`) |
 
+**Textos do QR Code nos recomendados (24/12/2026, pedido do dono)**: `odsign_convite_v2`, `odsign_lembrete_v2` e
+`odsign_concluido_v3` usam o texto das mensagens do QR Code, com o botão ("Revisar e assinar" ou "Baixar documento")
+no lugar do link por extenso. O `odsign_concluido_v3` substitui o `odsign_concluido_v2`, abaixo, na lista de recomendados.
+
 **Textos novos de 23/12/2026** (decisão do dono): o aviso de documento concluído fala em **comprovante**, e não em certificado, e diz
 que o link vale 30 dias; o pedido de assinatura perde o "Código de verificação" de 12 letras, que a Meta lia como código de acesso
 e que não se confere em lugar nenhum (também sai da mensagem que abre a confirmação). Cada texto é um modelo novo, `odsign_concluido_v2`
