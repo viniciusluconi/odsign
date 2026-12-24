@@ -35,6 +35,8 @@ async function typed(page: Page) {
 
 for (const [screen, name] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as const)
     test(`${name}: voltar, recarregar e fechar a aba no meio de uma palavra`, async ({ visit }) => {
+        // São seis páginas abertas, e é o primeiro teste a rodar, com o servidor ainda frio.
+        test.slow();
         const page = await visit(screen);
         const { url } = await open(page);
         await type(page);
@@ -57,12 +59,15 @@ for (const [screen, name] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as co
         await names(page).nth(1).press('End');
         await page.keyboard.type('o');
         const another = await page.context().newPage();
+        // Com pedidos interceptados (support.ts), cada um espera o Playwright, e o da saída morre com a aba; sem isso, ele sempre
+        // chega, como no navegador da pessoa.
+        await page.context().unrouteAll();
         await page.close({ runBeforeUnload: true });
         await expect(async () => {
             await another.goto(url);
             await expect(names(another).nth(1)).toHaveValue('Beto Pelo', { timeout: 1500 });
+            await expect(another.getByRole('textbox', { name: 'Mensagem' })).toHaveValue('Fechei sem querer', { timeout: 1500 });
         }).toPass();
-        await expect(another.getByRole('textbox', { name: 'Mensagem' })).toHaveValue('Fechei sem querer');
     });
 
 test.describe('sem internet e com a sessão vencida', () => {
