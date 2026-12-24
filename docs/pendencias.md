@@ -87,7 +87,7 @@ decidiu em 23/12/2026.
 
 O dono aprovou todas em 23/12/2026, com a sugestão de cada uma (`docs/decisoes.md`). O que cabia no código já está feito. Dos documentos
 concluídos antes das correções, nenhum é refeito: quem foi afetado recebe a oferta de um novo envio. O que falta é no servidor, no Superadmin,
-no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro.md` (servidor, passo a passo) e `docs/relatorios/2026-12-revisao-site.md` (site e artigos da central).
+no site, nas lojas e nos textos legais: o roteiro do servidor (fora do repositório desde 24/12/2026, porque ele voltou a ser público) e `docs/relatorios/2026-12-revisao-site.md` (site e artigos da central).
 
 ### Aprovado, para depois desta publicação
 
