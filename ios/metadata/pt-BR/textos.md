@@ -57,7 +57,7 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 
 ## Novidades desta versão (4.000)
 
-Versão 1.7.0 (ainda não enviada):
+Versão 1.7.0 (build 236, enviada ao TestFlight em 24/12/2026):
 
 • Entre com o número do celular confirmado na sua conta e o código pelo WhatsApp ou por SMS, sem senha
 • Melhorias e correções
