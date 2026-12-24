@@ -10,7 +10,7 @@ Documentação da Meta conferida em 10/11/2026 (árvore nova `developers.faceboo
 |---|---|
 | Conexão | Superadmin › WhatsApp › **Conexão** (`?tab=conexao`; até 17/11/2026 em Integrações › WhatsApp, cujo link antigo leva para cá): token permanente de usuário do sistema, ID da WABA, ID do número, ID e segredo do app, token de verificação do webhook (gerado), versão da Graph API, o teste e o webhook (URL, token de verificação e configuração automática). Salvar e testar usam as rotas de Integrações (`superadmin.integrations.update`/`test`, mesma validação). Teste lê conta, números, token (`debug_token`), inscrição do app e traz os modelos. Cifrado no banco, mascarado na tela, `.env` como alternativa (`WHATSAPP_*`). Desligar no painel pede confirmação com o que deixa de sair. A lista de Integrações só mostra a situação (teste, liga/desliga e revisão) e leva para cá. |
 | Painel | Superadmin › WhatsApp (aberto por Integrações › WhatsApp › Configurar, módulo `superadmin.integrations`), com as mesmas abas do SMS: Visão geral (primeiros passos, números conectados com "Usar este", que pede confirmação com o que muda, e a conta), **Mensagens** (`?tab=actions`, antes "Ações": modelo de cada ação, parâmetros, ligar, teste, associação automática), Modelos (criar, ver, editar, duplicar, excluir, sincronizar, recomendados), **Envios com falha** (`?tab=falhas`) e Conexão. |
-| Ações | Conta: confirmação do celular, recuperação de senha, verificação em duas etapas (11/12/2026). Destinatários: código do signatário (o da assinatura e, em envelopes antigos, o de abrir), convite, lembrete, concluído. (Até 11/11/2026 havia também reenvio, expira em breve, cópia, recusado, anulado, expirado e 4 avisos ao remetente: veja "Mensagens enviadas".) |
+| Ações | Conta: confirmação do celular, recuperação de senha, verificação em duas etapas (11/12/2026), código para entrar (24/12/2026). Destinatários: código do signatário (o da assinatura e, em envelopes antigos, o de abrir), convite, lembrete, concluído. (Até 11/11/2026 havia também reenvio, expira em breve, cópia, recusado, anulado, expirado e 4 avisos ao remetente: veja "Mensagens enviadas".) |
 | Cadastro | Celular (WhatsApp) nos formulários de usuário (obrigatório quando a confirmação é exigida); confirmação por código no primeiro acesso, antes de liberar o app (middleware `phone.verified`). |
 | Cota | `plans.max_whatsapp_month` (0 = não incluído, vazio = ilimitado) e limite personalizado por conta; consumo na Visão 360° da conta e na tela Preparar. |
 
@@ -22,6 +22,7 @@ Cada mensagem de utilidade é cobrada pela Meta e enche o celular da pessoa. Com
 |---|---|---|
 | Confirmação do celular, Recuperação de senha | a pedido do usuário | não contam na cota |
 | Verificação em duas etapas (`two_factor_code`, 11/12/2026) | no login de quem escolheu o WhatsApp no lugar do app autenticador (e ao ativar, trocar a forma, desativar ou gerar códigos de recuperação) | modelo de autenticação (`odsign_codigo`); não conta na cota; só com a funcionalidade `two_factor.whatsapp` ligada (ligada na produção desde 12/12/2026); `docs/estrategia-login.md`, seção 11 |
+| Código para entrar (`login_code`, 24/12/2026) | ao entrar com o celular confirmado | modelo de autenticação (`odsign_codigo`); não conta na cota; só com a funcionalidade `login.phone` ligada; `docs/modulos/login-telefone.md` |
 | Código do signatário | ao clicar em **Assinar**, com a forma de autenticação "Código pelo WhatsApp" (em envelopes antigos com "Exigir código pelo WhatsApp", ao abrir o documento) | conta na cota, sai mesmo com ela esgotada, até 3 por pessoa no mês (`CODES_OVER_QUOTA`, 23/12/2026) |
 | Convite com link pessoal | vez do destinatário, **reenvio** e **correção** | o reenvio usa o mesmo modelo (o link do convite anterior continua valendo) |
 | Lembrete de assinatura | lembretes automáticos (até 3 por vez na ordem, `reminder_max`; recomeça na vez seguinte e nas correções enviadas, `docs/modulos/reminders.md`) e o aviso "expira em breve" | o aviso de expiração sai como lembrete para quem não tem e-mail; nenhum dos dois troca o link do convite (22/12/2026) |
@@ -155,9 +156,9 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
 - **Reserva dos códigos:** o código que não sai pelo número (sessão fora, freio, limite ou erro) vai pela Cloud API, se
   a ação estiver pronta lá; sem ela, ou se a Meta também recusar (token vencido, pagamento, limite; 22/12/2026),
   `QrUnavailable`, e `WhatsAppCodes` manda **o mesmo código** por SMS (`SmsService::sendNow`) nas finalidades com SMS
-  (celular, senha e signatário). O registro guarda por onde o código saiu (`whatsapp_codes.via`, `sentVia`), e a tela, a
+  (celular, senha, signatário e entrar). O registro guarda por onde o código saiu (`whatsapp_codes.via`, `sentVia`), e a tela, a
   trilha (`sms_code_sent`, `signature_token_verified`), o comprovante e a verificação dizem esse canal
-  (`recipients.code_via`, 22/12/2026). Na recuperação de senha, a tela cita as duas possibilidades para qualquer e-mail: o
+  (`recipients.code_via`, 22/12/2026). Na recuperação de senha e ao entrar com o celular, a tela cita as duas possibilidades para qualquer pedido: o
   canal de verdade diria se a conta existe. Na verificação em duas etapas, sem SMS,
   a pessoa tenta de novo ou usa um código de recuperação. Os avisos não têm reserva: esperam na fila
   (`SendWhatsAppQrMessage`, até 24 h), também com o número desconectado (22/12/2026), e depois ficam em Envios com falha. Se o
@@ -209,7 +210,48 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
 - **Pendente:** a Política de privacidade ainda não cita o registro do número (em hash) e da hora da última mensagem
   recebida, por 24 h; foi ligado antes da revisão (`docs/pendencias.md`).
 
+## Conectar pela tela da Meta (24/12/2026)
+
+Na aba Conexão, a Cloud API se conecta de duas formas, que gravam as mesmas credenciais: **Manual** (colar o token e os IDs,
+como sempre) e **Pela tela da Meta**. Na segunda, a pessoa clica em **Continuar na Meta**, entra com o Facebook de quem
+administra o portfólio, volta, escolhe o número e clica em **Conectar este número**. O token permanente é gerado no servidor.
+
+- **O aplicativo:** o **ODSign**, do portfólio **Orvya Digital**, o mesmo das credenciais. É o Login do Facebook para Empresas,
+  por redirecionamento, sem o SDK da Meta na página.
+- **Por que não o Cadastro incorporado (Embedded Signup):** ele conecta contas de clientes, e a Meta recusa a conta que está no
+  portfólio dono do aplicativo (erro 3441128). A conta WhatsApp Business do ODSign está nesse portfólio.
+- **O que acontece no servidor** (`MetaLogin`, `MetaLoginClient`, `WhatsAppMetaController`): confere o `state` da sessão (15 min,
+  uma vez); troca o código pelo token da pessoa; confere no `debug_token` o aplicativo, o tipo e as permissões; lê portfólios,
+  contas, números e usuários do sistema. Ao concluir, usa o usuário do sistema escolhido (ou o **ODSign**, criado como
+  funcionário se não existir), dá a ele o controle da conta (`assigned_users`, `MANAGE`), gera o token sem validade
+  (`access_tokens`), confere que ele lê o número, salva, liga a integração, configura o webhook e testa.
+- **O que está em uso só muda no fim:** recusa da Meta em qualquer passo anterior deixa as credenciais como estavam. Falha só no
+  webhook ou no teste não desfaz a conexão: a tela diz o que faltou, e os botões da aba repetem.
+- **O token da pessoa** fica cifrado no cache por até 15 min, nunca vai à tela, ao log nem às credenciais, e sai ao concluir ou
+  cancelar. O token anterior do ODSign continua valendo na Meta até ser revogado lá.
+
+**Preparar o aplicativo, uma vez só**, em developers.facebook.com › Meus aplicativos › ODSign:
+
+1. Adicione o produto **Login do Facebook para Empresas**.
+2. Em **Configurações** do login, ligue o login do OAuth do cliente e da Web e cole em **URIs de redirecionamento do OAuth
+   válidos** o endereço que a aba Conexão mostra (`APP_URL/superadmin/whatsapp/meta/retorno`).
+3. Em **Configurações** (Configurations), crie uma do tipo **geral**, com o **Token de acesso do usuário** e as permissões
+   `business_management`, `whatsapp_business_management` e `whatsapp_business_messaging`. O token de usuário do sistema não serve
+   aqui: a Meta só o entrega a portfólios de clientes.
+4. Copie o **ID da configuração** para a aba Conexão › Pela tela da Meta e salve.
+5. Em **Análise do app › Permissões e recursos**, peça o **acesso avançado** a `public_profile`: a Meta o exige para usar este login
+   (o requisito é a verificação da empresa). As outras permissões ficam no acesso padrão, que vale para quem tem função no app.
+
+Os cinco passos foram feitos em 24/12/2026 (configuração **WhatsApp do ODSign**). Falta a primeira conexão de verdade.
+
+Quem entra precisa ter função no aplicativo e controle total do portfólio. **Ainda não conferido com a Meta de verdade** (os
+testes usam respostas simuladas): o limite de usuários do sistema do portfólio e a atribuição da conta a eles. Se a Meta recusar
+criar o ODSign, escolha um usuário do sistema que já existe.
+
 ## Configuração na Meta (passo a passo)
+
+Para o método Manual. Pela tela da Meta, os passos 2 a 5 são feitos pelo ODSign (seção acima).
+
 
 1. **Meta for Developers**: crie um app do tipo Empresa e adicione o produto WhatsApp. Anote o **ID do app** e o **segredo do app** (Configurações › Básico).
 2. **Gerenciador de Negócios › Usuários do sistema**: crie um usuário (Admin), atribua o app e a conta WhatsApp Business (acesso total) e gere um token **sem expiração** com `business_management`, `whatsapp_business_management` e `whatsapp_business_messaging`.
@@ -226,7 +268,7 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
 | `App\Services\WhatsApp\MetaApiException` | erros da Meta traduzidos (190, 200, 131026, 131047, 131056, 132000/132001/132012/132018, 133010, 135000, 368…), sem o token; `publicMessage()` para usuários/signatários; `transient()` decide retentativa da fila. `unconfirmed` (22/12/2026, também na `WahaException`): a Meta ou o WAHA recebeu o pedido e não respondeu, ou respondeu sem o ID da mensagem (200 vazio ou a página de um intermediário, 23/12/2026); a mensagem fica "Sem confirmação", conta na cota e não é repetida, e o remetente é avisado (na Cloud API, a situação do webhook a encontra por `odsign:{id}`). |
 | `App\Services\WhatsApp\WhatsAppService` | `status/ready/resolve` (ação pronta ou a reserva), `phoneVerificationRequired`, `quota/hasQuota/senderOptions`, `sendNow` (códigos, síncrono), `queue` (avisos, job `SendWhatsAppMessage` com 3 tentativas; ação que deixou de estar pronta fica registrada como "Falhou"), `notifyRecipient` (só forma de envio WhatsApp; a trilha registra o envio no aceite, `QueuedNotices`), `deliver`, `suggest/autoLink` (associação automática), `refreshSnapshot`, `syncTemplates`, `create/edit/deleteTemplate`, `handleWebhook` (situação das enviadas e eventos de modelos, número e conta), `webhookSecrets`. |
 | `TemplateBuilder` / `TemplateSchema` / `WhatsAppActions` | formulário → corpo da Meta (variáveis nomeadas no editor viram `{{1}}…`, com a correspondência guardada em `whatsapp_templates.variables`); parâmetros, palpite pelo texto, associação, avisos e `components` do envio; catálogo de ações e modelos recomendados. |
-| `WhatsAppCodes` | códigos de 6 dígitos (finalidades `phone`, `password`, `signing` e `two_factor`; `sendFirst` envia sem o intervalo de reenvio quando não há código valendo, só no passo do login das duas etapas): HMAC (nunca em texto), 10 min, 5 tentativas, reenvio a cada 60 s, até 5 por hora por pessoa e finalidade. Um novo código só invalida os anteriores depois que a Meta aceita o envio (falha no reenvio mantém o código já recebido). Cada tentativa é reservada no banco antes da conferência (`attempts < 5`, atômico) e o código é consumido uma vez só, mesmo com pedidos simultâneos. |
+| `WhatsAppCodes` | códigos de 6 dígitos (finalidades `phone`, `password`, `signing`, `two_factor` e `login`; `sendFirst` envia sem o intervalo de reenvio quando não há código valendo, só no passo do login das duas etapas): HMAC (nunca em texto), 10 min, 5 tentativas, reenvio a cada 60 s, até 5 por hora por pessoa e finalidade. Um novo código só invalida os anteriores depois que a Meta aceita o envio (falha no reenvio mantém o código já recebido). Cada tentativa é reservada no banco antes da conferência (`attempts < 5`, atômico) e o código é consumido uma vez só, mesmo com pedidos simultâneos. |
 | Controllers | `Superadmin\WhatsAppController`, `WhatsAppWebhookController` (`GET/POST /webhooks/whatsapp`), `Auth\PhoneVerificationController` (`/confirmar-celular`), `Auth\PasswordController` (`/esqueci-senha/whatsapp`, `/esqueci-senha/codigo`), `SigningController` (`/assinar/{token}/token/enviar` do código da assinatura e `/assinar/{token}/whatsapp[/enviar]` do código para abrir dos envelopes antigos), rota curta `/s/{token}` → `/assinar/{token}`. |
 | Agendador | `whatsapp:sync` de hora em hora (modelos, números e situação da conta, também sem webhook). |
 | Tabelas | `whatsapp_templates`, `whatsapp_actions`, `whatsapp_messages` (histórico e cota, sem o texto da mensagem; `wa_id` com o que a Meta devolve no envio), `whatsapp_codes`; `users.phone/phone_verified_at`, `recipients.phone/auth_method/whatsapp_auth`, `plans.max_whatsapp_month`. |

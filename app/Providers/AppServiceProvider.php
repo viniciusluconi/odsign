@@ -20,6 +20,7 @@ use App\Services\IntegrationConfigurator;
 use App\Services\Mail\HostingerMailClient;
 use App\Services\Mail\HostingerTransport;
 use App\Services\Sms\SmsCodes;
+use App\Support\Phone;
 use Illuminate\Auth\Access\Response as Access;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -79,7 +80,7 @@ class AppServiceProvider extends ServiceProvider
         // Pedidos seguidos da mesma pessoa; as senhas erradas têm também um teto por rede e um por conta (LoginAttempts). No passo que
         // não leva o e-mail (a senha que liga o Google), a pessoa é a sessão. Lido como texto (`strict`): com uma lista no lugar dele,
         // a recusa é a do formulário.
-        RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(($r->string('email', '', true)->lower()->value() ?: ($r->hasSession() ? $r->session()->getId() : '')).'|'.$r->ip()));
+        RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(($r->string('email', '', true)->lower()->value() ?: Phone::normalize($r->string('phone', '', true)->value()) ?: ($r->hasSession() ? $r->session()->getId() : '')).'|'.$r->ip()));
         // Foto do documento, CPF e documentos pedidos na assinatura: conferir custa mais que abrir a página, então o limite é
         // menor, mas de cada link e de cada coisa. Quem assina ao lado pela mesma internet não conta para ele, e o teto por
         // rede protege o servidor.

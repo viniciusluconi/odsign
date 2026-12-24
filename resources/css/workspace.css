@@ -424,6 +424,9 @@
         background: var(--canvas);
         color: var(--on-surface);
     }
+    /* Cartão que cresce com a página aberta (a senha do login): preso pelo alto, o que já está na tela não sai do lugar. */
+    .ods-auth--still { justify-content: flex-start; padding-top: clamp(1.5rem, 6dvh, 4rem); }
+    @media (min-width: 64rem) { .ods-auth--still { padding-top: clamp(1.5rem, 18dvh, 12rem); } }
     .ods-auth-card {
         display: grid;
         width: 100%;

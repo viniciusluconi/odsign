@@ -365,13 +365,15 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    script (o `.p12` do Codemagic em `ios/signing/codemagic` é o mesmo certificado revogado).
 
    Na opção `testflight`, o simulador roda só os testes de unidade; os de interface e as capturas ficam na `testes` e nas
-   tags. A máquina do macOS vem da variável `IOS_MACOS_RUNNER` (hoje `macos-15-intel`, por falta de máquinas arm64).
+   tags. A máquina do macOS vem da variável `IOS_MACOS_RUNNER` (hoje `macos-15-intel`, por falta de máquinas arm64); o campo
+   `maquina` troca só naquele disparo. A opção `capturas` refaz só as da loja, nos dois tamanhos: usar `macos-26`, porque
+   o iPhone 17 Pro Max trava no Intel (24/12/2026). Sem máquina livre, o GitHub cancela em 15 min: é só repetir.
    **Codemagic** (alternativa ao `testflight`, desde 30/11/2026, na conta pessoal do Codemagic, ao lado do app do
    Orvya, da mesma empresa): app `odsign` ligado ao repositório, workflow `ios-app-store` do `codemagic.yaml`
    (XcodeGen, perfil "ODSign App Store", número do build acima do último do App Store Connect e envio sem mandar
    para a revisão). O workflow `ios-testes` (07/12/2026) roda os testes no simulador e guarda as capturas da loja em
    `capturas-app-store.zip`; o `ios-preparar` cria a versão do `project.yml` na App Store com o último build, os textos e
-   capturas novas, sem enviar, e o `ios-revisao` envia essa versão à Apple (lançamento manual). Os dois param no primeiro erro; se a Apple falhar no meio das capturas, é só rodar o `ios-preparar` de novo (08/12/2026). Credenciais só no Codemagic: integração Developer Portal "ODSign App Store Connect" (chave da
+   capturas novas, sem enviar, e o `ios-revisao` envia essa versão à Apple (aprovada, sai sozinha). Os dois param no primeiro erro; se a Apple falhar no meio das capturas, é só rodar o `ios-preparar` de novo (08/12/2026). Credenciais só no Codemagic: integração Developer Portal "ODSign App Store Connect" (chave da
    API) e, em Code signing identities, o certificado Apple Distribution `odsign_distribution_cm` (gerado pelo
    Codemagic, que guarda a chave) e o perfil `odsign_app_store` (buscado da Apple). O perfil "ODSign App Store" leva
    os dois certificados, o do GitHub Actions e o do Codemagic (`asc.php profile --extra-certificates=6D95LLJ3D9`);
@@ -384,7 +386,7 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    **Atualizações pelo GitHub Actions** (07/12/2026, iOS › Run workflow, no Linux): `situacao` mostra versões, builds e
    envios (só leitura); `preparar` (versão, build e o id da execução com as capturas) cria a versão com a descrição, as
    novidades "Versão X.Y.Z" de `textos.md`, as notas de `revisao.md` e as capturas, sem enviar; `revisao` (versão e
-   build) envia para a Apple. O lançamento é sempre manual. Renovando só a conta (sem `--senha`), não grave a saída por
+   build) envia para a Apple. Aprovada, a versão sai sozinha para os clientes (lançamento automático, 24/12/2026). Renovando só a conta (sem `--senha`), não grave a saída por
    cima do `revisao-apple.txt`, que guarda a senha.
 8. Depois de publicado: `IOS_APP_STORE_ID` no `.env` (link "Baixar o app") e a página da central de ajuda.
 

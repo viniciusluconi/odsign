@@ -6,7 +6,7 @@
  *   php ios/scripts/asc.php check        confere a chave da API e se o app já existe no App Store Connect
  *   php ios/scripts/asc.php status       mostra as versões da App Store e os últimos builds (só leitura)
  *   php ios/scripts/asc.php prepare      cria ou atualiza a versão da loja (--version, --build e --screenshots=pasta), com os
- *                                        textos de ios/metadata e o lançamento manual, sem enviar para a revisão
+ *                                        textos de ios/metadata e o lançamento automático, sem enviar para a revisão
  *   php ios/scripts/asc.php submit       envia a versão preparada (--version e --build) para a revisão da Apple
  *   php ios/scripts/asc.php bundle       registra o Bundle ID e liga Push Notifications e Associated Domains
  *   php ios/scripts/asc.php certificate  cria a chave privada, o pedido (CSR) e o certificado Apple Distribution
@@ -264,10 +264,14 @@ function prepare(array $args, string $metadata): void
 
     $version = findVersion($args, $app, $number) ?? api($args, 'POST', '/v1/appStoreVersions', ['data' => [
         'type' => 'appStoreVersions',
-        'attributes' => ['platform' => 'IOS', 'versionString' => $number, 'releaseType' => 'MANUAL'],
+        'attributes' => ['platform' => 'IOS', 'versionString' => $number, 'releaseType' => 'AFTER_APPROVAL'],
         'relationships' => ['app' => ['data' => ['type' => 'apps', 'id' => $app]]],
     ]])['data'];
     $id = $version['id'];
+    // Sai sozinha para os clientes quando a Apple aprova (24/12/2026), também a versão que já existia como manual.
+    if (($version['attributes']['releaseType'] ?? '') !== 'AFTER_APPROVAL') {
+        api($args, 'PATCH', "/v1/appStoreVersions/{$id}", ['data' => ['type' => 'appStoreVersions', 'id' => $id, 'attributes' => ['releaseType' => 'AFTER_APPROVAL']]]);
+    }
     api($args, 'PATCH', "/v1/appStoreVersions/{$id}/relationships/build", ['data' => ['type' => 'builds', 'id' => $build['id']]]);
     out("Versão {$number} com o build {$buildNumber}.");
 
@@ -362,7 +366,7 @@ function submit(array $args): void
     $version = findVersion($args, $app, $number) ?? throw new RuntimeException("A versão {$number} não existe: rode o prepare.");
     $build = api($args, 'GET', "/v1/appStoreVersions/{$version['id']}/build")['data']['attributes']['version'] ?? '';
     $build === option($args, 'build', 'APP_BUILD') || throw new RuntimeException("A versão está com o build {$build}.");
-    $version['attributes']['releaseType'] === 'MANUAL' || throw new RuntimeException('O lançamento da versão não está manual.');
+    $version['attributes']['releaseType'] === 'AFTER_APPROVAL' || throw new RuntimeException('O lançamento da versão não está automático: rode o prepare.');
 
     $submission = api($args, 'GET', "/v1/reviewSubmissions?filter[app]={$app}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW")['data'][0] ?? api($args, 'POST', '/v1/reviewSubmissions', ['data' => [
         'type' => 'reviewSubmissions',

@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Envelope;
 use App\Models\User;
+use App\Services\DraftVersion;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
@@ -67,6 +70,27 @@ class PrepareDraftTest extends TestCase
     // ---------------------------------------------------------------- guardar sozinho (23/12/2026)
 
     private int $seq = 0;
+
+    /** Outra aba guarda enquanto esta tela é montada: os dados velhos nunca saem com a versão nova, que os deixaria gravar por cima. */
+    public function test_a_screen_built_during_another_save_never_holds_old_data_with_the_new_version(): void
+    {
+        $env = $this->draft(User::factory()->create());
+        $this->close($env, [$this->person('Beto Pel', 'beto@teste.test')]);
+        foreach (range(1, 6) as $read) {
+            $env->recipients()->update(['name' => 'Beto Pel']);
+            $seen = 0;
+            DB::listen(function (QueryExecuted $q) use (&$seen, $read, $env) {
+                if (str_starts_with($q->sql, 'select') && str_contains($q->sql, 'from "recipients"') && ++$seen === $read) {
+                    $env->recipients()->update(['name' => 'Beto Pelo']);
+                }
+            });
+            $page = $this->get(route('envelopes.prepare', $env))->viewData('page')['props'];
+            $seen = 99;
+            if ($page['envelope']['recipients'][0]['name'] !== $env->recipients()->sole()->name) {
+                $this->assertNotSame(app(DraftVersion::class)->of($env->fresh()), $page['draft']['version'], "Leitura {$read}");
+            }
+        }
+    }
 
     /** A versão que a tela aberta agora tem. */
     private function version(Envelope $env): string

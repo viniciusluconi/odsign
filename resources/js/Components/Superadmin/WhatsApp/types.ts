@@ -134,8 +134,16 @@ export interface WaSnapshot {
     waba: Record<string, any> | null;
     numbers: WaNumber[];
     subscribed: boolean | null;
-    token: { valid: boolean; expires_at?: number | null; type?: string | null; scopes?: string[]; error?: string } | null;
+    token: { valid: boolean; expires_at?: number | null; type?: string | null; scopes?: string[]; app_name?: string | null; error?: string } | null;
     events?: Record<string, { at: string; value: Record<string, any> }>;
+}
+
+/** Portfólio autorizado na tela da Meta, com os números e os usuários do sistema dele. */
+export interface WaMetaBusiness {
+    id: string;
+    name: string;
+    numbers: { id: string; number: string; name: string; status: string; account_id: string; account: string }[];
+    system_users: { id: string; name: string }[];
 }
 
 export interface WaConnection {
@@ -152,6 +160,8 @@ export interface WaConnection {
     waba_id: string | null;
     phone_number_id: string | null;
     app_ready: boolean;
+    /** Conexão pela tela da Meta: aplicativo pronto, se foi por ela a conexão em uso e, na volta, os números a escolher. */
+    meta: { ready: boolean; in_use: boolean; redirect_uri: string; choices: WaMetaBusiness[] | null };
     api_version: string;
     snapshot: WaSnapshot;
     templates_synced_at: string | null;

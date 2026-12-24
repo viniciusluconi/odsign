@@ -1,5 +1,8 @@
 # Entrar com código por SMS — `login.sms`
 
+> Este é o código pedido com o **e-mail**. Entrar com o **celular** no lugar do e-mail é outra funcionalidade:
+> [`login-telefone.md`](login-telefone.md).
+
 > **Desligada na produção em 22/12/2026** (padrão global em Superadmin › Planos › Funcionalidades). O código continua no app e
 > este documento vale para quando ela for ligada.
 
