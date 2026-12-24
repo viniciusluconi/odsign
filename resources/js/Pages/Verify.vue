@@ -199,9 +199,9 @@ const sealChecks = computed(() =>
         <section :aria-labelledby="r ? 'verify-again' : undefined">
             <h2 v-if="r" id="verify-again" class="ods-section-title mb-4 border-t border-outline-variant pt-6">Verificar outro documento</h2>
             <label for="verify-file" class="ods-dropzone ods-dropzone--center relative">
-                <UiSpinner v-if="busyFile" size="md" label="Calculando" />
+                <UiSpinner v-if="busyFile" size="md" label="Verificando documento" />
                 <span v-else class="ods-dropzone-icon"><UploadFilled :size="24" aria-hidden="true" /></span>
-                <span class="ods-dropzone-title">{{ busyFile ? 'Calculando…' : 'Enviar o PDF assinado ou o comprovante' }}</span>
+                <span class="ods-dropzone-title">{{ busyFile ? 'Verificando documento…' : 'Enviar o PDF assinado ou o comprovante' }}</span>
                 <input id="verify-file" type="file" accept="application/pdf" class="sr-only" :disabled="busyFile || checkingHash" @change="upload" />
             </label>
             <p v-if="form.errors.file" class="ods-error" role="alert">{{ form.errors.file }}</p>
