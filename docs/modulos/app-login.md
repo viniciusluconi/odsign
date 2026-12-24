@@ -24,7 +24,7 @@ num painel embutido no pé das boas-vindas, sem folha; a lista abaixo é a de 30
    **Primeiros passos** (branco; no iPhone, o vidro branco) e **Já tenho uma conta** (contorno; no iPhone, o vidro).
    No iPhone, a tela fica sempre no escuro e o que abre por cima dela segue a aparência do iPhone.
 2. **Painel de baixo**: "Primeiros passos" ou "Entrar", com Continuar com Google, Continuar com a Apple (só no
-   iPhone), Continuar com um e-mail (ou "Usar e-mail e senha" no Entrar), os Termos de uso e a Política de privacidade e Cancelar (no iPhone,
+   iPhone), Continuar com um e-mail (no Entrar, "Usar e-mail ou telefone"; sem o telefone nas opções, "Usar e-mail e senha"), os Termos de uso e a Política de privacidade e Cancelar (no iPhone,
    o X no canto do painel).
 3. **Telas de e-mail** em tela cheia, com o botão no canto (X fecha, a seta volta), o símbolo, o título, os campos e o
    botão principal apagado até dar para seguir (no Android, brancas, com o título centrado e os campos em pílula cinza;
@@ -33,7 +33,19 @@ num painel embutido no pé das boas-vindas, sem folha; a lista abaixo é a de 30
    (cadastro, com "Entrar em uma conta existente" no pé), "Entre na sua conta do ODSign" (login, com "Esqueceu a
    senha?" e "Crie uma conta nova"), as etapas 2 e 3 do cadastro e a nova senha.
 
-Sem "Continuar com número de telefone" nem "link de acesso por e-mail": o servidor não tem essas entradas.
+Sem "link de acesso por e-mail": o servidor não tem essa entrada.
+
+**Entrar com o número de telefone** (24/12/2026; iPhone 1.6.0 e Android 1.6.0; regras em [`login-telefone.md`](login-telefone.md)),
+na tela "Entre na sua conta do ODSign", como no site:
+
+- O Google (e a Apple, no iPhone) fica acima do campo, à vista desde a abertura, e não muda de lugar.
+- Um campo só, "E-mail ou número de telefone" (`LoginIdentifier` nos dois núcleos, com as regras de `resources/js/lib/loginId.ts`).
+  Com o e-mail reconhecido, a senha desliza por baixo e o botão passa de Continuar a Entrar; com o telefone, ele ganha a máscara e
+  Continuar leva ao código, sem senha.
+- "Digite o código" (`PhoneCodeView` no iPhone, `PhoneCodePage` no Android): a frase com o número mascarado, as seis caixas,
+  Reenviar código com a contagem, o outro canal (com a contagem própria) e **Entrar com o e-mail**. A tela é a mesma com e sem conta.
+- Sem `phone` nas opções, o campo é só do e-mail e a senha já aparece, como antes.
+- No iPhone, a senha fechada continua na tela, sem altura, para o preenchimento automático pôr o e-mail e a senha de uma vez.
 
 ## Contrato (`/api/app/auth/*` e `/api/app/signup*`, sem token)
 
@@ -60,6 +72,7 @@ O que a tela de login mostra:
   "password_reset": true,
   "google": {"client_id": "000-abc.apps.googleusercontent.com"},
   "apple": true,
+  "phone": {"channels": ["whatsapp", "sms"]},
   "terms_url": "https://odsign.com.br/termos-de-uso",
   "privacy_url": "https://odsign.com.br/privacidade",
   "password_min": 6
@@ -71,10 +84,20 @@ O que a tela de login mostra:
   iOS (o app faz o OAuth com PKCE no `ASWebAuthenticationSession` e troca o código pelo `id_token` direto no Google). No
   Android, é o do cliente do tipo Aplicativo da Web, usado como `serverClientId` no Credential Manager.
 - `apple`: só no iPhone e só com a integração Apple ligada no Superadmin.
+- `phone`: os canais prontos para o código de entrar com o telefone, o padrão primeiro; `null` quando não há (o campo é só do
+  e-mail). O app ignora um canal que não conhece, e as versões antigas ignoram o campo.
 
 ### `POST /api/app/auth/login`
 
 `{email, password, device}` → `signed_in`. Senha errada: `422` com `errors.email = ["E-mail ou senha incorretos."]`.
+
+### `POST /api/app/auth/phone/code` e `POST /api/app/auth/phone/verify` (24/12/2026)
+
+- `code`: `{phone, channel?}` (`whatsapp` ou `sms`; sem ele, o padrão) → `200` com `{phone, channel, channels, sms_reserve, ttl,
+  resend_in}` (`phone` mascarado; fixture `auth-phone-code.json`), **igual com e sem conta**: o envio sai depois da resposta. Número
+  inválido ou limite: `422` com `errors.phone`. Entrada pelo celular desligada: `403` com `code: refused`.
+- `verify`: `{phone, code, device}` → `signed_in`. Código errado, vencido ou de um número sem conta: `422` com `errors.code`, a mesma
+  frase. Com o app autenticador, o Superadmin recebe o desafio das duas etapas; quem usa o WhatsApp nelas entra direto.
 
 ### Verificação em duas etapas (03/12/2026; app autenticador desde 07/12/2026; também pelo WhatsApp desde 11/12/2026)
 
@@ -222,7 +245,7 @@ Tentar de novo, sem o Sair: a sessão continua guardada. Vale também antes de e
   rede e por conta, os mesmos do site (`LoginAttempts`, `docs/estrategia-login.md`). Por rede e por rota, 60 por minuto no
   Google, na Apple, no código das duas etapas e na nova senha, e 10 em cada etapa do cadastro: a rede pode ser a de um
   escritório inteiro, e cada código tem o próprio limite por pessoa. Senha errada ao ligar o Google ou a Apple: 5
-  tentativas em 10 minutos por usuário.
+  tentativas em 10 minutos por usuário. No telefone, os limites do site, somados (`PhoneLogin`).
 - Testes: `tests/Feature/MobileAppNativeAuthTest.php` e as respostas em `MobileAppFixturesTest::test_auth_shapes_for_the_apps`.
 
 ## Configuração (uma vez)

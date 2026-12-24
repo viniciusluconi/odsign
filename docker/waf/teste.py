@@ -238,6 +238,8 @@ def pedidos():
     for n in ['(11) 98765-4321', '+55 11 98765-4321', '5511987654321', '11 98765 4321']:
         yield 'entrar com o celular', n, js('POST', '/login/telefone', {'phone': n, 'remember': True, 'channel': 'whatsapp'})
         yield 'entrar com o celular', f'{n}, por SMS', js('POST', '/login/telefone', {'phone': n, 'channel': 'sms', 'recaptcha': '03AFcWeA' + 'Zx9_-k' * 300})
+        yield 'entrar com o celular pelo app', n, js('POST', '/api/app/auth/phone/code', {'phone': n, 'channel': 'whatsapp'}, **app)
+        yield 'entrar com o celular pelo app', f'{n}, o código', js('POST', '/api/app/auth/phone/verify', {'phone': n, 'code': '123456', 'device': {'platform': 'ios', 'name': 'iPhone de Ana'}}, **app)
     # Senhas: a que o gerenciador inventa tem de tudo, e a pessoa não tem como saber qual sinal foi barrado.
     for i in range(60):
         s = senha(i)

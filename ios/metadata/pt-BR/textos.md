@@ -61,6 +61,7 @@ Versão 1.6.0 (ainda não enviada):
 
 Visual novo, no mesmo desenho do ODSign no computador, e a IA que preenche os destinatários.
 • Preencher com IA: ao adicionar um documento, o app pergunta se a IA pode ler e preencher quem assina; você confere tudo antes de enviar
+• Entre com o número do celular confirmado na sua conta e o código pelo WhatsApp ou por SMS, sem senha
 • Papel de quem assina: contratante, fiador, testemunha e outros, que aparecem na trilha
 • Menu lateral com os itens do site: Enviar documento, Início, Envelopes por situação e pastas, Modelos, Contatos e Relatórios
 • Busca, notificações e perfil sempre à mão, no topo de todas as telas

@@ -66,6 +66,8 @@ Route::prefix('app')->name('mobile.')->middleware(EnsureAppVersion::class)->grou
     Route::post('/sessions', [Mobile\SessionController::class, 'store'])->middleware('throttle:60,1')->name('sessions.store');
     Route::get('/auth/options', [Mobile\AuthController::class, 'options'])->middleware('throttle:300,1')->name('auth.options');
     Route::post('/auth/login', [Mobile\AuthController::class, 'login'])->middleware('throttle:login')->name('auth.login');
+    Route::post('/auth/phone/code', [Mobile\AuthController::class, 'phoneCode'])->middleware('throttle:60,1')->name('auth.phone.code');
+    Route::post('/auth/phone/verify', [Mobile\AuthController::class, 'phoneVerify'])->middleware('throttle:60,1')->name('auth.phone.verify');
     Route::post('/auth/google', [Mobile\AuthController::class, 'google'])->middleware('throttle:60,1')->name('auth.google');
     Route::post('/auth/apple', [Mobile\AuthController::class, 'apple'])->middleware('throttle:60,1')->name('auth.apple');
     Route::post('/auth/password/code', [Mobile\AuthController::class, 'passwordCode'])->middleware('throttle:login')->name('auth.password.code');

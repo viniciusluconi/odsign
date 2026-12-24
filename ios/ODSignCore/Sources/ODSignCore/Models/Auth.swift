@@ -10,26 +10,101 @@ public struct AuthOptions: Codable, Hashable, Sendable {
         }
     }
 
+    /// Entrar com o número de telefone: os canais do código, o padrão primeiro.
+    public struct Phone: Codable, Hashable, Sendable {
+        public let channels: [PhoneChannel]
+
+        public init(channels: [PhoneChannel]) {
+            self.channels = channels
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            channels = try c.decode([String].self, forKey: .channels).compactMap(PhoneChannel.init(rawValue:))
+        }
+    }
+
     public let signup: Bool
     public let passwordReset: Bool
     public let google: Google?
     public let apple: Bool
+    /// Nulo quando a entrada não aceita o telefone (ou num servidor que ainda não o conhece).
+    public let phone: Phone?
     public let termsUrl: String?
     public let privacyUrl: String?
     public let passwordMin: Int
 
-    public init(signup: Bool, passwordReset: Bool = true, google: Google? = nil, apple: Bool = false, termsUrl: String? = nil, privacyUrl: String? = nil, passwordMin: Int = 6) {
+    public init(signup: Bool, passwordReset: Bool = true, google: Google? = nil, apple: Bool = false, phone: Phone? = nil, termsUrl: String? = nil, privacyUrl: String? = nil, passwordMin: Int = 6) {
         self.signup = signup
         self.passwordReset = passwordReset
         self.google = google
         self.apple = apple
+        self.phone = phone
         self.termsUrl = termsUrl
         self.privacyUrl = privacyUrl
         self.passwordMin = passwordMin
     }
 
+    /// O campo da entrada aceita o número de telefone.
+    public var acceptsPhone: Bool { !(phone?.channels.isEmpty ?? true) }
+
     /// Sem resposta do servidor: só e-mail e senha.
     public static let fallback = AuthOptions(signup: false)
+}
+
+/// Por onde vai o código para entrar com o número de telefone.
+public enum PhoneChannel: String, Codable, Hashable, Sendable {
+    case whatsapp, sms
+}
+
+/// Código pedido para entrar com o número de telefone (`POST /api/app/auth/phone/code`). A resposta é a mesma com e sem
+/// conta: a tela nunca diz se o código saiu.
+public struct PhoneCodeSent: Codable, Hashable, Sendable {
+    /// O número digitado, mascarado.
+    public let phone: String
+    public let channel: PhoneChannel
+    /// Canais prontos para o código, o padrão primeiro.
+    public let channels: [PhoneChannel]
+    /// Com o WhatsApp fora do ar, o código pedido por ele sai por SMS.
+    public let smsReserve: Bool
+    public let ttl: Int
+    public let resendIn: Int
+
+    public init(phone: String, channel: PhoneChannel, channels: [PhoneChannel] = [.whatsapp, .sms], smsReserve: Bool = false, ttl: Int = 10, resendIn: Int = 60) {
+        self.phone = phone
+        self.channel = channel
+        self.channels = channels
+        self.smsReserve = smsReserve
+        self.ttl = ttl
+        self.resendIn = resendIn
+    }
+
+    private enum Keys: String, CodingKey {
+        case phone, channel, channels, smsReserve, ttl, resendIn
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        phone = try c.decode(String.self, forKey: .phone)
+        channel = try c.decode(PhoneChannel.self, forKey: .channel)
+        channels = (try c.decodeIfPresent([String].self, forKey: .channels) ?? []).compactMap(PhoneChannel.init(rawValue:))
+        smsReserve = try c.decodeIfPresent(Bool.self, forKey: .smsReserve) ?? false
+        ttl = try c.decodeIfPresent(Int.self, forKey: .ttl) ?? 10
+        resendIn = try c.decodeIfPresent(Int.self, forKey: .resendIn) ?? 60
+    }
+
+    /// O outro canal ("Receber por SMS" ou "Receber pelo WhatsApp"), quando está pronto.
+    public var other: PhoneChannel? { channels.first { $0 != channel } }
+
+    /// A frase da tela do código, a mesma do site.
+    public var message: String {
+        let by: String
+        switch channel {
+        case .sms: by = "por SMS"
+        case .whatsapp: by = smsReserve ? "pelo WhatsApp ou, se ele estiver fora do ar, por SMS" : "pelo WhatsApp"
+        }
+        return "Se o número \(phone) estiver confirmado numa conta, o código chega \(by) em instantes e vale por \(ttl) minutos."
+    }
 }
 
 /// Resposta das formas de entrar: entrou, pede a senha da conta para ligar o Google ou a Apple, leva ao cadastro ou

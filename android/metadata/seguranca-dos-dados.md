@@ -11,14 +11,14 @@ dados como operador do cliente; prestadores que processam em nome do ODSign não
 Sim: Configurações › Excluir minha conta no app e pela web (link da página de exclusão: `https://odsign.com.br/privacidade`,
 decisão do dono em 30/11/2026; a política precisa explicar o pedido de exclusão também para o Android e pela web).
 **Criação de contas:** o app permite criar conta (desde o login nativo de 30/11/2026: e-mail confirmado por
-código, nome, sobrenome, empresa opcional e senha, ou a conta Google; sem celular desde 07/12/2026) e entrar com e-mail e senha ou com o Google. Revisar
+código, nome, sobrenome, empresa opcional e senha, ou a conta Google; sem celular desde 07/12/2026) e entrar com e-mail e senha, com o Google ou com o celular confirmado e um código (1.6.0). Revisar
 estas respostas e a Política de privacidade com o dono antes do próximo envio.
 
 | Tipo de dado (categoria do Google) | Coletado | Compartilhado | Opcional | Finalidade |
 |---|---|---|---|---|
 | Informações pessoais › Nome | Sim | Não | Não (é a conta) | Funcionalidade do app, gerenciamento da conta |
 | Informações pessoais › Endereço de e-mail | Sim | Não | Não | Funcionalidade do app, gerenciamento da conta |
-| Informações pessoais › Número de telefone (celular de Meu perfil; destinatários com WhatsApp ou SMS; fora do cadastro desde 07/12/2026, a partir da próxima versão do app) | Sim | Não | Sim | Funcionalidade do app, gerenciamento da conta |
+| Informações pessoais › Número de telefone (celular de Meu perfil, também para entrar; destinatários com WhatsApp ou SMS; fora do cadastro desde 07/12/2026, a partir da próxima versão do app) | Sim | Não | Sim | Funcionalidade do app, gerenciamento da conta |
 | Informações pessoais › Outras informações (CPF ou CNPJ dos contatos da conta, na tela Contatos, desde a 1.4.0) | Sim | Não | Sim | Funcionalidade do app |
 | Fotos e vídeos › Fotos (fotos e digitalizações escolhidas viram o documento enviado) | Sim | Não | Sim | Funcionalidade do app |
 | Arquivos e documentos (documentos enviados para assinatura) | Sim | Não | Não | Funcionalidade do app |

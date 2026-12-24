@@ -134,7 +134,7 @@ documento que chegarem ao app seguem para o navegador, dito por nome no pedido (
   sem sessão é a de boas-vindas, com o fundo do topo do site (nanquim com os brilhos de ultramar e luz), o logotipo
   negativo (`brand_logo_negativo`), "Do combinado / ao assinado.", a arte `welcome_art` e os botões **Primeiros passos**
   (preenchido em branco) e **Já tenho uma conta** (contornado). Cada um abre as opções num painel embutido no pé da tela, sem folha desde 16/12/2026 (Continuar com
-  Google; Continuar com um e-mail ou Usar e-mail e senha; os Termos
+  Google; Continuar com um e-mail ou Usar e-mail ou telefone (24/12/2026, `app-login.md`); os Termos
   de uso e a Política de privacidade; Cancelar). As telas de entrada (e-mail do cadastro, Entrar, etapas 2 e 3 e senha
   nova) seguem a entrada das contas do Google: botão de ícone no alto (X volta às boas-vindas, a seta à etapa
   anterior), o símbolo, o título 24/32 centrado, campos contornados do M3 e o botão preenchido, desligado até os campos
@@ -232,7 +232,8 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
   análise do Google, sem publicação gerenciada (sai sozinha quando aprovada). A versão 6 (1.4.0, layout do app web,
   menu do site e Configurações editáveis) seguiu o mesmo caminho em 17/12/2026: `interno` e, depois, `promover`.
   A versão 7 (1.4.1, correções da revisão de 23/12/2026) não foi enviada: as correções dela vão na versão 8 (1.5.0, com o Preencher com IA e
-  o papel de quem assina), enviada aos testes internos em 24/12/2026; a Produção segue na 6. Rode `interno` antes de `promover`, que leva a mais nova dos testes internos.
+  o papel de quem assina), enviada aos testes internos em 24/12/2026; a Produção segue na 6. A versão 9 (1.6.0)
+  soma a entrada pelo celular e ainda não foi enviada. Rode `interno` antes de `promover`, que leva a mais nova dos testes internos.
 
 ## Resumo das regras
 

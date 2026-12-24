@@ -26,6 +26,8 @@ final class NativeAuthTests: XCTestCase {
         XCTAssertTrue(options.signup)
         XCTAssertTrue(options.passwordReset)
         XCTAssertEqual(options.passwordMin, 6)
+        XCTAssertNil(options.phone)
+        XCTAssertFalse(options.acceptsPhone)
         XCTAssertEqual(transport.requests.first?.url?.absoluteString, "https://app.odsign.com.br/api/app/auth/options?platform=ios")
     }
 
@@ -39,6 +41,76 @@ final class NativeAuthTests: XCTestCase {
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(json["email"] as? String, "carla@empresa.test")
         XCTAssertEqual((json["device"] as? [String: Any])?["name"] as? String, "iPhone")
+    }
+
+    // MARK: - Número de telefone
+
+    func testOptionsSayWhenTheFieldTakesAPhone() async throws {
+        let (api, _) = try client(fixture: "auth-options-phone")
+        let options = try await api.authOptions()
+        XCTAssertEqual(options.phone?.channels, [.whatsapp, .sms])
+        XCTAssertTrue(options.acceptsPhone)
+        // Um canal que esta versão não conhece fica de fora.
+        let other = RecordingTransport(body: #"{"data": {"signup": false, "password_reset": true, "apple": false, "password_min": 6, "phone": {"channels": ["telegrama"]}}}"#)
+        let unknown = try await APIClient(baseURL: base, transport: other, token: { nil }).authOptions()
+        XCTAssertFalse(unknown.acceptsPhone)
+    }
+
+    func testPhoneCodeIsAskedByWhatsAppOrSms() async throws {
+        let (api, transport) = try client(fixture: "auth-phone-code")
+        let sent = try await api.requestPhoneCode(phone: "+5511987654321", channel: .sms)
+        XCTAssertEqual(sent.phone, "+55 11 •••••-4321")
+        XCTAssertEqual(sent.channel, .whatsapp)
+        XCTAssertEqual(sent.other, .sms)
+        XCTAssertEqual(sent.resendIn, 60)
+        XCTAssertEqual(sent.message, "Se o número +55 11 •••••-4321 estiver confirmado numa conta, o código chega pelo WhatsApp em instantes e vale por 10 minutos.")
+        XCTAssertEqual(PhoneCodeSent(phone: "x", channel: .sms, channels: [.sms]).other, nil)
+        XCTAssertTrue(PhoneCodeSent(phone: "x", channel: .whatsapp, smsReserve: true).message.contains("pelo WhatsApp ou, se ele estiver fora do ar, por SMS"))
+        XCTAssertEqual(transport.requests.first?.url?.absoluteString, "https://app.odsign.com.br/api/app/auth/phone/code")
+        let body = try XCTUnwrap(transport.requests.first?.httpBody)
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: body) as? [String: String], ["phone": "+5511987654321", "channel": "sms"])
+    }
+
+    func testPhoneCodeSignsInOrAsksForTheSecondStep() async throws {
+        let device = DeviceUpdate(name: "iPhone")
+        let (api, transport) = try client(fixture: "auth-signed-in")
+        let result = try await api.verifyPhoneCode(phone: "+5511987654321", code: "123456", device: device)
+        XCTAssertNotNil(result.session)
+        XCTAssertEqual(transport.requests.first?.url?.absoluteString, "https://app.odsign.com.br/api/app/auth/phone/verify")
+        let (second, _) = try client(status: 403, fixture: "auth-two-factor")
+        if case .twoFactor = try await second.verifyPhoneCode(phone: "+5511987654321", code: "123456", device: device) {} else { XCTFail("duas etapas") }
+        let (wrong, _) = try client(status: 422, fixture: "auth-phone-invalid")
+        do {
+            _ = try await wrong.verifyPhoneCode(phone: "+5511987654321", code: "000000", device: device)
+            XCTFail("deveria falhar")
+        } catch let error as APIError {
+            XCTAssertEqual(error.errors(for: "code"), ["Código incorreto ou expirado. Confira o código ou peça um novo."])
+        }
+    }
+
+    func testTheFieldTellsAPhoneFromAnEmail() {
+        for phone in ["11", "(11) 98765-4321", "+351 912 345 678", "11.98765-4321"] { XCTAssertTrue(LoginIdentifier.isPhone(phone), phone) }
+        for email in ["", "a", "11a", "2024@empresa.com", "11_", "+", "()"] { XCTAssertFalse(LoginIdentifier.isPhone(email), email) }
+        XCTAssertNil(LoginIdentifier.problem("(11) 98765-4321", phones: true))
+        XCTAssertNil(LoginIdentifier.problem(" ana@empresa.com ", phones: true))
+        XCTAssertEqual(LoginIdentifier.problem("(11) 9876", phones: true), "Informe um número de telefone válido, com DDD.")
+        XCTAssertEqual(LoginIdentifier.problem("ana", phones: true), "Informe um e-mail ou um número de telefone com DDD.")
+        XCTAssertEqual(LoginIdentifier.problem("(11) 98765-4321", phones: false), "Informe um e-mail válido.")
+    }
+
+    /// Tecla a tecla, a máscara entra no telefone e sai do e-mail que começa com números.
+    func testTheMaskNeverChangesAnEmail() {
+        func type(_ text: String) -> String { text.reduce("") { LoginIdentifier.typing($0 + String($1), previous: $0) } }
+        XCTAssertEqual(type("11987654321"), "(11) 98765-4321")
+        XCTAssertEqual(type("1133334444"), "(11) 3333-4444")
+        XCTAssertEqual(type("+5511987654321"), "+5511987654321")
+        XCTAssertEqual(type("5511987654321"), "5511987654321")
+        for email in ["ana@empresa.com", "2024ana@empresa.com", "11987654321@empresa.com", "2024-ana@empresa.com", "20.24@empresa.com", "5511987654321@empresa.com", "123456789012@empresa.com", "11987654-x@empresa.com"] {
+            XCTAssertEqual(type(email), email)
+        }
+        XCTAssertEqual(LoginIdentifier.typing("+55 11 98765-4321", previous: ""), "+5511987654321", "colou")
+        XCTAssertEqual(LoginIdentifier.typing("ana@empresa.com", previous: "(11) 98765-4321"), "ana@empresa.com", "trocou")
+        XCTAssertEqual(LoginIdentifier.typing("(11) 9865-4321", previous: "(11) 98765-4321"), "(11) 9865-4321", "apagou no meio")
     }
 
     func testWrongPasswordIsAFieldError() async throws {

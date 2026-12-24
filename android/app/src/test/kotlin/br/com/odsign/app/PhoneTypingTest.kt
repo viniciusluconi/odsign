@@ -156,6 +156,36 @@ class PhoneTypingTest : ScreenTest() {
         assertTrue(server.body("POST templates/m1/use").contains("+5511987954321"))
     }
 
+    /** O campo único da entrada: a máscara entra no telefone e sai do e-mail que começa com números, com o cursor no lugar. */
+    @Test
+    fun theLoginFieldTakesBoth() {
+        tokens.delete()
+        val app = launch(TestServer().apply {
+            answer = { _, route -> if (route == "auth/options") TestServer.json("""{"data":{"signup":true,"phone":{"channels":["whatsapp","sms"]}}}""") else null }
+        })
+        waitUntil { app.state == SessionState.SignedOut && app.auth.acceptsPhone }
+        compose.runOnIdle { app.auth.backToLogin() }
+        waitForTag("login-email")
+        compose.onNodeWithTag("login-email").performClick()
+        for ((keys, expected) in listOf(
+            "11987654321" to "(11) 98765-4321", "+351912345678" to "+351912345678", "5511987654321" to "5511987654321",
+            "2024ana@empresa.com" to "2024ana@empresa.com", "2024-ana@empresa.com" to "2024-ana@empresa.com", "11987654321@empresa.com" to "11987654321@empresa.com",
+        )) {
+            type("login-email", keys)
+            assertEquals(expected, shown("login-email"))
+            keyboard("login-email") { it.setSelection(0, shown("login-email").length); it.commitText("", 1) }
+            assertEquals("", shown("login-email"))
+        }
+        type("login-email", "11987654321")
+        cursor("login-email", "(11) 987")
+        type("login-email", "<")
+        assertEquals("(11) 9865-4321", shown("login-email"))
+        type("login-email", "x")
+        assertEquals("1198x654321", shown("login-email"))
+        type("login-email", "y")
+        assertEquals("1198xy654321", shown("login-email"))
+    }
+
     /** Nas caixas do código o cursor não aparece: depois de um toque no meio, a tecla seguinte ainda entra no fim. */
     @Test
     fun theCodeKeepsItsOrder() {

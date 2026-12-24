@@ -17,6 +17,8 @@ use RuntimeException;
  * senha, com o código pelo WhatsApp ou por SMS (ação login_code dos dois canais). Funcionalidade `login.phone`, que nasce
  * desligada.
  *
+ * Vale no site (LoginController) e nas telas dos apps (Mobile\AuthController).
+ *
  * Quem pede vê sempre a mesma resposta: número sem conta, não confirmado, confirmado em mais de uma conta ou de quem não
  * pode entrar assim não recebe nada, e a tela não diz.
  *
@@ -35,6 +37,9 @@ class PhoneLogin
 
     /** Códigos para o mesmo número por hora, somando os canais, exista ou não a conta. */
     public const PER_PHONE_HOUR = 8;
+
+    /** Pedidos de código para entrar por conexão (IP) e hora, no site e nos apps, existindo ou não a conta. */
+    public const PER_CONNECTION_HOUR = 10;
 
     /** Tempo mínimo de um código recusado: a conferência no Firebase, só feita quando há conta, não aparece na espera. */
     protected const REFUSAL_MICROSECONDS = 700_000;
@@ -95,6 +100,28 @@ class PhoneLogin
             throw new RuntimeException('Muitos códigos pedidos para este número. Tente de novo em uma hora ou entre com o e-mail.');
         }
         RateLimiter::hit($key, 3600);
+    }
+
+    /**
+     * Conta o pedido no limite da conexão, igual para o que existe e o que não existe.
+     *
+     * @param  string  $instead  a outra forma de entrar que a mensagem oferece
+     *
+     * @throws RuntimeException mensagem para a pessoa
+     */
+    public function hitConnection(?string $ip, string $instead = 'o e-mail e a senha'): void
+    {
+        $key = 'login-sms:'.($ip ?: 'sem-ip');
+        if (RateLimiter::tooManyAttempts($key, self::PER_CONNECTION_HOUR)) {
+            throw new RuntimeException("Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora ou entre com {$instead}.");
+        }
+        RateLimiter::hit($key, 3600);
+    }
+
+    /** O canal pedido, se estiver pronto; senão, o padrão. */
+    public function channel(?string $wanted): string
+    {
+        return (string) $this->verification->pick($wanted, self::ACTION);
     }
 
     /** Envia o código a quem pode entrar com o número. Nada diz se saiu: a falha fica no histórico do Superadmin. */

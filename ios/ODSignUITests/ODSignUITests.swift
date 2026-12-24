@@ -307,4 +307,39 @@ final class ODSignUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         capture(app, "99-email")
     }
+
+    /// Um campo só: o e-mail abre a senha; o telefone leva ao código, sem senha.
+    func testSignInWithAPhoneNumber() {
+        let app = launch(["-ODSignWelcome"])
+        let account = app.buttons["welcome-login"]
+        XCTAssertTrue(account.waitForExistence(timeout: 15))
+        account.tap()
+        let email = app.buttons["email-button"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        sleep(1)
+        email.tap()
+        let field = app.textFields["login-email"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["google-button"].exists)
+        XCTAssertTrue(app.buttons["apple-button"].exists)
+        XCTAssertTrue(app.buttons["Continuar"].exists)
+        field.tap()
+        field.typeText("ana@empresa.com")
+        XCTAssertTrue(app.buttons["Entrar"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.secureTextFields["login-password"].isHittable)
+        capture(app, "99b-email-e-senha")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 15))
+        field.typeText("11987654321")
+        XCTAssertEqual(field.value as? String, "(11) 98765-4321")
+        let next = app.buttons["Continuar"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        next.tap()
+        let code = app.textFields["phone-code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["phone-code-other"].exists)
+        capture(app, "99c-codigo-do-telefone")
+        code.typeText("123456")
+        app.buttons["phone-code-button"].tap()
+        XCTAssertTrue(app.buttons["menu-button"].waitForExistence(timeout: 10))
+    }
 }
