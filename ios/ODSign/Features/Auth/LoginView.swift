@@ -11,6 +11,8 @@ struct LoginView: View {
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var login: String
+    /// O texto do campo já com a máscara, para reconhecer o que a pessoa digitou depois dele.
+    @State private var shown: String
     @State private var password = ""
     @State private var passwordOpen: Bool
     @State private var errors = FieldErrors()
@@ -26,6 +28,7 @@ struct LoginView: View {
 
     init(initialEmail: String, close: @escaping () -> Void, forgot: @escaping (String) -> Void, signup: @escaping (String, SignupIdentity?) -> Void, phoneCode: @escaping (String, PhoneCodeSent) -> Void, twoFactor: @escaping (TwoFactorChallenge) -> Void) {
         _login = State(initialValue: initialEmail)
+        _shown = State(initialValue: initialEmail)
         _passwordOpen = State(initialValue: EmailAddress.isValid(initialEmail))
         self.close = close
         self.forgot = forgot
@@ -44,13 +47,13 @@ struct LoginView: View {
         !login.trimmingCharacters(in: .whitespaces).isEmpty && (!showsPassword || !password.isEmpty) && external.busy == nil
     }
 
-    private var field: Binding<String> {
-        Binding(get: { login }, set: { value in
-            guard value != login else { return }
-            login = phones ? LoginIdentifier.typing(value, previous: login) : value
-            errors.values["email"] = nil
-            settle()
-        })
+    /// A máscara entra depois da tecla: o campo do SwiftUI não mostra o texto trocado enquanto ele o entrega.
+    private func typed(_ value: String) {
+        guard value != shown else { return }
+        shown = phones ? LoginIdentifier.typing(value, previous: shown) : value
+        if shown != value { login = shown }
+        errors.values["email"] = nil
+        settle()
     }
 
     var body: some View {
@@ -73,7 +76,7 @@ struct LoginView: View {
                 .disabled(loading || external.busy != nil)
             }
             VStack(spacing: 0) {
-                OutlinedField(phones ? "E-mail ou número de telefone" : "E-mail", text: field, error: errors["email"], keyboard: .emailAddress, content: .username, capitalization: .never, identifier: "login-email")
+                OutlinedField(phones ? "E-mail ou número de telefone" : "E-mail", text: $login, error: errors["email"], keyboard: .emailAddress, content: .username, capitalization: .never, identifier: "login-email")
                 // Fechada, a senha continua na tela, sem altura: o iPhone preenche o e-mail e a senha salvos de uma vez.
                 OutlinedField("Senha", text: $password, error: errors["password"], secure: true, content: .password, identifier: "login-password")
                     .padding(.top, 16)
@@ -82,6 +85,10 @@ struct LoginView: View {
                     .opacity(showsPassword ? 1 : 0.02)
                     .allowsHitTesting(showsPassword)
                     .accessibilityHidden(!showsPassword)
+            }
+            .submitLabel(.go)
+            .onSubmit {
+                if ready { Task { await submit() } }
             }
             AuthTextLink(title: "Esqueceu a senha?", identifier: "forgot-password") {
                 forgot(email)
@@ -97,6 +104,7 @@ struct LoginView: View {
                 }
             }
         }
+        .onChange(of: login) { _, value in typed(value) }
         .onChange(of: password) { _, value in
             errors.values["password"] = nil
             if !value.isEmpty { settle() }

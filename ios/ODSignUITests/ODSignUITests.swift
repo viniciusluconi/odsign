@@ -330,16 +330,20 @@ final class ODSignUITests: XCTestCase {
         capture(app, "99b-email-e-senha")
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 15))
         field.typeText("11987654321")
-        XCTAssertEqual(field.value as? String, "(11) 98765-4321")
+        let masked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "(11) 98765-4321"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [masked], timeout: 5), .completed, "o campo mostra \(field.value ?? "")")
         let next = app.buttons["Continuar"]
         XCTAssertTrue(next.waitForExistence(timeout: 5))
-        next.tap()
+        // A tecla de retorno envia: o botão pode estar atrás do teclado.
+        field.typeText("\n")
         let code = app.textFields["phone-code"]
         XCTAssertTrue(code.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["phone-code-other"].exists)
         capture(app, "99c-codigo-do-telefone")
         code.typeText("123456")
-        app.buttons["phone-code-button"].tap()
+        let enter = app.buttons["phone-code-button"]
+        if !enter.isHittable { app.swipeUp() }
+        enter.tap()
         XCTAssertTrue(app.buttons["menu-button"].waitForExistence(timeout: 10))
     }
 }
