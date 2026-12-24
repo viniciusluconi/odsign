@@ -35,16 +35,17 @@ class AgentTest(unittest.TestCase):
     def test_a_login_shell_opens_in_the_root_folder(self):
         self.peer.open()
         self.peer.type(1, 'pwd; shopt login_shell; echo "termo=$TERM lang=$LANG lc=${LC_ALL-nada} marca=${ODSIGN_CLI_MARK-nada}"; tty; ps -o tpgid=,pgid=,sid= -p $$\n')
-        self.assertTrue(self.peer.shows(1, rb'/dev/pts/\d+\r\n.*133;D;0'))
+        # No Ubuntu 26.04, o tty escreve sem a quebra de linha.
+        self.assertTrue(self.peer.shows(1, rb'/dev/pts/\d+\s.*133;D;0'))
         text = clean(self.peer.output[1])
         self.assertRegex(text, r'[\r\n]/\r')
         self.assertRegex(text, r'login_shell\s+on')
         self.assertIn('termo=xterm-256color lang=C.UTF-8 lc=nada marca=nada', text)
 
     def test_the_signals_of_the_agent_do_not_reach_the_shell(self):
-        # O Python ignora o SIGPIPE: herdado, `yes | head` não terminaria sem erro.
+        # O Python ignora o SIGPIPE: herdado, `yes | head` não terminaria sem erro. Lido com o grep: o gawk ignora o SIGPIPE nele mesmo.
         self.peer.open()
-        self.peer.type(1, "yes | head -1; echo ${PIPESTATUS[0]}; trap; awk '/Sig(Ign|Blk)/' /proc/self/status\n")
+        self.peer.type(1, "yes | head -1; echo ${PIPESTATUS[0]}; trap; command grep -E 'Sig(Ign|Blk)' /proc/self/status\n")
         self.assertTrue(self.peer.shows(1, rb'\n141\r'), self.peer.output[1])
         self.assertTrue(self.peer.shows(1, rb'SigBlk:\s+0+\r'), self.peer.output[1])
         # Fora os dois internos da libc (32 e 33), que ela mesma põe no posix_spawn.
