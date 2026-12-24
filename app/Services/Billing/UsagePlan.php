@@ -9,6 +9,7 @@ use App\Models\SavedCard;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Notifications\AccountAlerts;
+use App\Services\WebhookDispatcher;
 use App\Support\Dates;
 use App\Support\EnvelopeQuota;
 use App\Support\TaxId;
@@ -204,6 +205,8 @@ class UsagePlan
             throw new RuntimeException('Cadastre um cartão de crédito para ligar o excedente.');
         }
         self::settings($account, fn (array $s) => [UsageBilling::OVERAGE_MARK => ['on' => $on, 'by' => $by->id, 'at' => now()->toIso8601String()]] + $s);
+        // O limite do mês passa a valer de outro jeito, e nenhuma coluna que o Account acompanha mudou.
+        app(WebhookDispatcher::class)->accountChanged($account);
         ActivityLog::record($on ? 'overage_on' : 'overage_off', $account, [], 'Excedente por envelope '.($on ? 'ligado' : 'desligado').' por '.$by->name);
     }
 

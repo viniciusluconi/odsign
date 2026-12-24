@@ -132,7 +132,8 @@ eventos e um segredo próprios (`oauth_clients.events_url` e `events_secret`, ci
 - **Quem recebe:** cada conexão ativa da conta do envelope, de aplicativo ativo com URL de eventos, **em qualquer
   plano** (D3). Os webhooks da conta continuam exigindo a funcionalidade `webhooks`.
 - **Disparo:** `WebhookDispatcher::envelope` (os mesmos pontos de sempre), `accountChanged` (`account.plan_changed`,
-  pelo `updated` do `Account` quando mudam `plan_id`, `status` ou `custom_limits`) e `connectionRevoked`.
+  pelo `updated` do `Account` quando mudam `plan_id`, `status` ou `custom_limits`, e por `UsagePlan::overage`, ao ligar ou
+  desligar o excedente) e `connectionRevoked`.
 - **Entrega:** a mesma `webhook_deliveries` (com `oauth_connection_id` no lugar de `webhook_id`) e o mesmo
   `DeliverWebhook`: tentativas por 6 horas, com intervalos crescentes, a mesma pausa do servidor que não responde
   (`webhooks.md`), `OutboundUrl::check` a cada entrega, sem seguir redirecionamento, só 2xx conta. Aplicativo desativado ou conexão desfeita não recebem mais nada, menos o próprio `connection.revoked`.

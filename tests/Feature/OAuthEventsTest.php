@@ -11,6 +11,7 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Models\Webhook;
 use App\Models\WebhookDelivery;
+use App\Services\Billing\UsagePlan;
 use App\Services\FeatureManager;
 use App\Services\WebhookDispatcher;
 use App\Support\OutboundUrl;
@@ -138,6 +139,9 @@ class OAuthEventsTest extends TestCase
         $user->account->update(['name' => 'Outro nome']);
         $user->account->update(['custom_limits' => ['max_envelopes_month' => 10]]);
         $this->assertSame(2, WebhookDelivery::where('event', 'account.plan_changed')->count());
+        // O excedente fica nas configurações da conta, e o limite do mês muda com ele.
+        app(UsagePlan::class)->overage($user->account->fresh(), false, $user);
+        $this->assertSame(3, WebhookDelivery::where('event', 'account.plan_changed')->count());
         $user->account->update(['status' => 'suspended']);
         $this->assertSame('suspended', WebhookDelivery::where('event', 'account.plan_changed')->latest('id')->first()->payload['account']['status']);
     }
