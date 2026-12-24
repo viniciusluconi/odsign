@@ -108,6 +108,17 @@ final class WhatsAppActions
             'recommended' => 'odsign_codigo',
             'keywords' => ['codigo', 'code', 'otp', 'verifica'],
         ],
+        // Entrar com o celular (24/12/2026, App\Services\Auth\PhoneLogin): só é oferecida com a funcionalidade login.phone.
+        'login_code' => [
+            'group' => 'account',
+            'label' => 'Código para entrar',
+            'description' => 'Código para entrar com o celular confirmado, sem a senha.',
+            'category' => 'AUTHENTICATION',
+            'variables' => ['codigo', 'nome'],
+            'quota' => false,
+            'recommended' => 'odsign_codigo',
+            'keywords' => ['codigo', 'code', 'otp', 'verifica'],
+        ],
         'signing_code' => [
             'group' => 'signing',
             'label' => 'Código do signatário',

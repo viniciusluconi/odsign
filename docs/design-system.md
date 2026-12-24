@@ -148,7 +148,8 @@ barra de ações embaixo.
 Páginas públicas (`AuthLayout`, `.ods-auth`): a entrada das contas do Google. Cartão de raio 28 na superfície, sobre o
 canvas; no computador, duas colunas (à esquerda o logotipo, o ícone num círculo primary-container, o título 32/40 400,
 o subtítulo 16/24 e o chip da conta com o e-mail; à direita o formulário), no celular uma coluna; `wide` para uma coluna
-larga (Verificar documento, Instalação). Ações no pé do formulário (`.ods-auth-actions`): a secundária de texto à
+larga (Verificar documento, Instalação) e `still` preso pelo alto, para o cartão que cresce com a página aberta (Entrar, em que a
+senha desliza por baixo do e-mail). Ações no pé do formulário (`.ods-auth-actions`): a secundária de texto à
 esquerda e a principal preenchida à direita ("Esqueci minha senha" e **Entrar**; **Tentar de outra forma** e **Próxima**).
 Verificação em duas etapas, código por SMS, confirmação do celular e cadastro: ícone da forma (`shield_lock`, WhatsApp, `sms`,
 `phone_iphone`, `password`), a frase com o número mascarado (no cadastro, o e-mail; nas duas etapas, o app autenticador ou o

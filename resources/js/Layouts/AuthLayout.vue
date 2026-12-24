@@ -10,14 +10,15 @@ import UiToaster from '@/Components/ui/UiToaster.vue';
  * de 28 px no canvas; no computador, o logotipo, o ícone (slot `icon`, opcional), o título, o subtítulo e o chip da
  * conta (`account`, o e-mail em que se está entrando) na coluna da esquerda e o formulário na da direita; no celular,
  * tudo numa coluna. Abaixo do cartão, os links de navegação (slot `below`); no topo da página, o slot `top` (a faixa da pré-visualização do cadastro). `wide`: uma coluna só, mais larga, para
- * resultados e formulários grandes (Verificar documento, Instalação).
+ * resultados e formulários grandes (Verificar documento, Instalação). `still`: preso pelo alto, e não no meio, para o cartão
+ * que cresce com a página aberta (entrar).
  */
-defineProps<{ title: string; subtitle?: string; account?: string | null; wide?: boolean }>();
+defineProps<{ title: string; subtitle?: string; account?: string | null; wide?: boolean; still?: boolean }>();
 const page = usePage();
 </script>
 
 <template>
-    <div class="ods-auth">
+    <div class="ods-auth" :class="{ 'ods-auth--still': still }">
         <slot name="top" />
         <main class="ods-auth-card" :class="{ 'ods-auth-card--wide': wide }">
             <div class="ods-auth-head">

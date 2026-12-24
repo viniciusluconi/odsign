@@ -25,12 +25,12 @@ class LegalNotify extends Command
     protected $description = 'Avisa os administradores da versão nova da Política de privacidade e do Acordo de tratamento de dados';
 
     /** Texto da versão atual (LegalInfo::VERSION). */
-    public const SUMMARY = 'Entrada na conta conferida pelo Firebase Authentication, do Google.';
+    public const SUMMARY = 'O código para entrar com o celular confirmado também pode ir pelo WhatsApp.';
 
     public const LINES = [
-        'Publicamos a versão 2.18 da Política de privacidade do ODSign, em vigor desde 16/12/2026. O Acordo de tratamento de dados e os Termos de uso não mudaram.',
-        'A entrada no site e nos apps do ODSign passa a ser conferida pelo Firebase Authentication, do Google. Para isso, o Google guarda de cada usuário o e-mail, o nome, o hash da senha (nunca a senha em si) e o vínculo com o Google ou a Apple, quando usado, e recebe o endereço IP e os dados do navegador ou do aparelho a cada entrada.',
-        'Nada muda no jeito de entrar: a senha de cada pessoa continua a mesma. O celular, a empresa, o CPF ou CNPJ e os dados dos envelopes não vão ao Google por essa entrada.',
+        'Publicamos a versão 2.18.1 da Política de privacidade do ODSign, em vigor desde 24/12/2026. O Acordo de tratamento de dados e os Termos de uso não mudaram.',
+        'Quem tem o celular confirmado agora pode entrar com o número dele e um código, que vai pelo WhatsApp ou por SMS. A Política passou a citar o WhatsApp, além do SMS, nesse código. Guardamos o código só como hash.',
+        'As outras formas de entrar continuam as mesmas.',
         'Se tiver dúvidas, fale conosco pelo canal de privacidade indicado na Política.',
     ];
 

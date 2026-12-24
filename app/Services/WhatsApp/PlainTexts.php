@@ -23,7 +23,7 @@ use App\Services\Verification\VerificationCodes;
 final class PlainTexts
 {
     /** Ações com texto comum. A assinatura pelo WhatsApp (botões e o Flow do CPF) só existe como modelo da Cloud API. */
-    public const SUPPORTED = ['phone_verification', 'password_reset', 'two_factor_code', 'signing_code', 'signing_invite', 'signing_reminder', 'envelope_completed'];
+    public const SUPPORTED = ['phone_verification', 'password_reset', 'two_factor_code', 'login_code', 'signing_code', 'signing_invite', 'signing_reminder', 'envelope_completed'];
 
     public const MAX_LENGTH = 1024;
 
@@ -50,6 +50,7 @@ final class PlainTexts
         'phone_verification' => ['variables' => ['app', 'codigo', 'minutos', 'nome'], 'required' => ['codigo'], 'default' => self::CODE],
         'password_reset' => ['variables' => ['app', 'codigo', 'minutos', 'nome'], 'required' => ['codigo'], 'default' => self::CODE],
         'two_factor_code' => ['variables' => ['app', 'codigo', 'minutos', 'nome'], 'required' => ['codigo'], 'default' => self::CODE],
+        'login_code' => ['variables' => ['app', 'codigo', 'minutos', 'nome'], 'required' => ['codigo'], 'default' => self::CODE],
         'signing_code' => [
             'variables' => ['app', 'codigo', 'minutos', 'nome', 'remetente', 'empresa', 'documento'],
             'required' => ['codigo'],

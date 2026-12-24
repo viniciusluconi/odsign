@@ -4,11 +4,12 @@ import { onBeforeUnmount, ref, watch } from 'vue';
 /**
  * Expansão padrão (a mesma dos grupos do menu lateral): altura animada em 200ms via grid-template-rows.
  * O conteúdo só é montado na primeira abertura e fica `inert` quando fechado. Aberto e parado, o overflow
- * fica visível para não cortar menus suspensos e o halo de foco.
+ * fica visível para não cortar menus suspensos e o halo de foco. `eager`: montado desde o início, ainda fechado (a senha do
+ * login, para o gerenciador de senhas achar o campo).
  */
-const props = defineProps<{ open: boolean; id?: string }>();
+const props = defineProps<{ open: boolean; id?: string; eager?: boolean }>();
 const DURATION = 200;
-const mounted = ref(props.open);
+const mounted = ref(props.open || props.eager);
 const settled = ref(props.open);
 let timer: ReturnType<typeof setTimeout> | undefined;
 watch(
