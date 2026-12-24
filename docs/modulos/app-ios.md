@@ -355,29 +355,28 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    ambiente; assim ela não envia para outros apps da equipe); o teste de Superadmin › Integrações usa produção.
 6. **GitHub Actions** › iOS › Run workflow › `testes`: confere a compilação, os testes e baixa as capturas (artefato
    `capturas-app-store`). Depois `testflight`: o build aparece no TestFlight em 5–30 min; instalar no iPhone e testar.
-   **Assinatura (16/12/2026):** o certificado Apple Distribution do ODSign (`9G5U6KCZ24`) foi revogado, provavelmente por
-   outro CI da equipe Orvya Digital, que está no limite de 3 certificados. Por decisão do dono, o ODSign reusa o
-   certificado do CI do Orvya, que vale para a equipe inteira:
-   - o perfil "ODSign App Store" foi gerado com os três certificados ativos (`asc.php profile --extra-certificates`,
-     válido até 09/12/2027);
-   - o dono grava os secrets com `ios/scripts/ci/secrets-from-p12.sh`, que recebe o `.p12` e o perfil.
-   Em 17/12/2026 (1.5.0) e em 24/12/2026 (1.6.0), o `testflight` falhou com o certificado revogado nos secrets: falta o dono rodar esse
-   script (o `.p12` do Codemagic em `ios/signing/codemagic` é o mesmo certificado revogado).
+   **Assinatura (24/12/2026):** uma chave da API (`github-actions-orvya-odsign`) e um certificado Apple Distribution para
+   os apps do Orvya e do ODSign, válido até 24/12/2027 (a equipe tem poucas vagas de certificado). Os perfis "ODSign App
+   Store" e "Orvya iOS App Store" levam só ele, e os secrets têm os mesmos nomes nos dois repositórios:
+   `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8_BASE64`, `IOS_DIST_CERT_P12_BASE64`, `IOS_DIST_CERT_PASSWORD` e
+   `IOS_APPSTORE_PROFILE_BASE64`. As chaves e os certificados anteriores foram revogados no mesmo dia. Ao trocar o
+   certificado: gerar os dois perfis de novo e gravar os secrets nos dois repositórios
+   (`ios/scripts/ci/secrets-from-p12.sh`, rodado pelo dono, recebe o `.p12` e o perfil).
 
    Na opção `testflight`, o simulador roda só os testes de unidade; os de interface e as capturas ficam na `testes` e nas
    tags. A máquina do macOS vem da variável `IOS_MACOS_RUNNER` (hoje `macos-15-intel`, por falta de máquinas arm64); o campo
    `maquina` troca só naquele disparo. A opção `capturas` refaz só as da loja, nos dois tamanhos: usar `macos-26`, porque
    o iPhone 17 Pro Max trava no Intel (24/12/2026). Sem máquina livre, o GitHub cancela em 15 min: é só repetir.
-   **Codemagic** (alternativa ao `testflight`, desde 30/11/2026, na conta pessoal do Codemagic, ao lado do app do
+   **Codemagic** (parado desde 24/12/2026: a chave da API e o certificado dele foram revogados; para voltar, precisa da
+   chave e do certificado novos. Era a alternativa ao `testflight`, desde 30/11/2026, na conta pessoal do Codemagic, ao lado do app do
    Orvya, da mesma empresa): app `odsign` ligado ao repositório, workflow `ios-app-store` do `codemagic.yaml`
    (XcodeGen, perfil "ODSign App Store", número do build acima do último do App Store Connect e envio sem mandar
    para a revisão). O workflow `ios-testes` (07/12/2026) roda os testes no simulador e guarda as capturas da loja em
    `capturas-app-store.zip`; o `ios-preparar` cria a versão do `project.yml` na App Store com o último build, os textos e
    capturas novas, sem enviar, e o `ios-revisao` envia essa versão à Apple (aprovada, sai sozinha). Os dois param no primeiro erro; se a Apple falhar no meio das capturas, é só rodar o `ios-preparar` de novo (08/12/2026). Credenciais só no Codemagic: integração Developer Portal "ODSign App Store Connect" (chave da
    API) e, em Code signing identities, o certificado Apple Distribution `odsign_distribution_cm` (gerado pelo
-   Codemagic, que guarda a chave) e o perfil `odsign_app_store` (buscado da Apple). O perfil "ODSign App Store" leva
-   os dois certificados, o do GitHub Actions e o do Codemagic (`asc.php profile --extra-certificates=6D95LLJ3D9`);
-   ao gerar de novo, atualizar o secret `IOS_PROFILE_BASE64` e buscar o perfil de novo no Codemagic.
+   Codemagic, que guarda a chave) e o perfil `odsign_app_store` (buscado da Apple). Ao gerar o perfil
+   de novo, atualizar o secret `IOS_APPSTORE_PROFILE_BASE64`.
 7. **Página do app** com os textos de `ios/metadata/pt-BR`, as capturas, as respostas de privacidade
    (`ios/metadata/privacidade.md`), a classificação etária, a conta de demonstração e as notas de
    `ios/metadata/revisao.md`; **Enviar para revisão**. A conta de demonstração sai de

@@ -127,11 +127,10 @@ no site, nas lojas e nos textos legais: o roteiro do servidor (fora do repositó
 
 ### Apps do celular
 
-17. **Publicar os apps com o Preencher com IA** (24/12/2026). Antes, o servidor: sem as rotas `/api/app/ai-readings`, a pergunta não
-    aparece. **Android 1.5.0 (versão 8):** está nos testes internos do Google Play desde 24/12/2026; falta o `promover` do `android.yml`,
-    que a leva à Produção. **iPhone 1.6.0:** os testes passaram num Mac (GitHub Actions, 24/12/2026), e o `testflight` parou no
-    certificado dos secrets, que não vale mais: o dono grava um válido com `ios/scripts/ci/secrets-from-p12.sh`, e o envio é repetido. O
-    Codemagic segue sem minutos (`modulos/app-ios.md`, `modulos/app-android.md`).
+17. **Publicar os apps com o Preencher com IA** (24/12/2026). O servidor já tem as rotas `/api/app/ai-readings`; falta testar a leitura
+    com um documento real em produção. **Android 1.5.0 (versão 8):** enviada à Produção do Google Play, em análise. **iPhone 1.6.0
+    (build 206):** enviada à revisão da Apple; aprovada, sai sozinha para os clientes. O Codemagic está parado, com a chave e o
+    certificado revogados (`modulos/app-ios.md`, `modulos/app-android.md`).
 18. **Lojas:** levar ao App Store Connect e ao Play Console o que já está em `ios/metadata` e `android/metadata`: os passos da
     revisão, as declarações de dados (com o CPF ou CNPJ dos contatos) e, no iPhone, a URL de suporte, que passa da central de ajuda
     para o Fale conosco.

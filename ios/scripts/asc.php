@@ -467,13 +467,21 @@ function profile(array $args, string $dir): void
 
 function secrets(array $args, string $dir): void
 {
+    $cer = (string) @file_get_contents("{$dir}/distribution.cer");
+    $key = (string) @file_get_contents("{$dir}/distribution-key.pem");
+    $password = bin2hex(random_bytes(24));
+    $p12 = '';
+    if ($cer !== '' && $key !== '') {
+        $pem = "-----BEGIN CERTIFICATE-----\n".chunk_split(base64_encode($cer), 64, "\n")."-----END CERTIFICATE-----\n";
+        openssl_pkcs12_export($pem, $p12, $key, $password) || throw new RuntimeException('Não foi possível montar o .p12: o certificado e a chave não combinam.');
+    }
     $values = [
-        'IOS_DIST_CERT_BASE64' => base64_encode((string) @file_get_contents("{$dir}/distribution.cer")),
-        'IOS_DIST_KEY_BASE64' => base64_encode((string) @file_get_contents("{$dir}/distribution-key.pem")),
-        'IOS_PROFILE_BASE64' => base64_encode((string) @file_get_contents("{$dir}/ODSign_App_Store.mobileprovision")),
+        'IOS_DIST_CERT_P12_BASE64' => base64_encode($p12),
+        'IOS_DIST_CERT_PASSWORD' => $password,
+        'IOS_APPSTORE_PROFILE_BASE64' => base64_encode((string) @file_get_contents("{$dir}/ODSign_App_Store.mobileprovision")),
         'ASC_KEY_ID' => (string) ($args['key-id'] ?? getenv('ASC_KEY_ID') ?: ''),
         'ASC_ISSUER_ID' => (string) ($args['issuer'] ?? getenv('ASC_ISSUER_ID') ?: ''),
-        'ASC_PRIVATE_KEY_BASE64' => base64_encode((string) @file_get_contents((string) ($args['key'] ?? getenv('ASC_KEY_PATH') ?: ''))),
+        'ASC_KEY_P8_BASE64' => base64_encode((string) @file_get_contents((string) ($args['key'] ?? getenv('ASC_KEY_PATH') ?: ''))),
     ];
     $team = is_file("{$dir}/team-id.txt") ? trim((string) file_get_contents("{$dir}/team-id.txt")) : '';
     foreach ($values as $name => $value) {
