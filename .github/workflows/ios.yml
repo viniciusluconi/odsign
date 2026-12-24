@@ -37,6 +37,9 @@ on:
       capturas:
         description: Id da execução com as capturas (preparar)
         type: string
+      maquina:
+        description: Imagem do macOS só nesta execução (vazio usa a IOS_MACOS_RUNNER)
+        type: string
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -66,8 +69,7 @@ jobs:
     name: App no simulador
     needs: core
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/ios-v')
-    # As capturas da loja vão sempre na Apple Silicon: no macos-15-intel o iPhone 17 Pro Max trava.
-    runs-on: ${{ inputs.lane == 'capturas' && 'macos-26' || vars.IOS_MACOS_RUNNER || 'macos-26' }}
+    runs-on: ${{ inputs.maquina || vars.IOS_MACOS_RUNNER || 'macos-26' }}
     # O macos-15-intel leva mais de uma hora com as duas etapas (testes e capturas).
     timeout-minutes: 120
     steps:
