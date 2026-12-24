@@ -237,7 +237,7 @@ class MetaClient
     /**
      * Situação do token (validade, expiração e permissões) pelo debug_token com o token do app.
      *
-     * @return array{valid: bool, expires_at: int|null, type: string|null, scopes: list<string>, app_id: string|null}|null null sem ID/segredo do app
+     * @return array{valid: bool, expires_at: int|null, type: string|null, scopes: list<string>, app_id: string|null, app_name: string|null}|null null sem ID/segredo do app
      */
     public function debugToken(): ?array
     {
@@ -261,6 +261,7 @@ class MetaClient
             'type' => isset($d['type']) ? (string) $d['type'] : null,
             'scopes' => array_values(array_map('strval', (array) ($d['scopes'] ?? []))),
             'app_id' => isset($d['app_id']) ? (string) $d['app_id'] : null,
+            'app_name' => isset($d['application']) ? (string) $d['application'] : null,
         ];
     }
 

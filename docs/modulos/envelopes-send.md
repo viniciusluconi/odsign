@@ -168,6 +168,10 @@ O Início, Envelopes e Contatos seguem com os botões de sempre.
   para o rascunho: na correção de um envelope enviado e no modelo, nada é gravado sem a pessoa mandar.
   - Duas abas: cada uma manda a versão do rascunho que tem (`DraftVersion`), e a que ficou para trás não grava, avisa e oferece
     **Recarregar**. A mesma aba continua mesmo que a resposta anterior não tenha chegado.
+    `prepare` calcula a versão **antes** de ler os dados: a tela montada no meio de outro salvamento é recusada ao gravar, em vez
+    de apagar o que a outra guardou.
+  - O pedido de quem fecha a aba (`keepalive`) sempre chega no navegador da pessoa. Num teste do Playwright com `route`, ele
+    se perde com a aba: `unrouteAll` antes de fechar (`tests/Browser/rascunho.spec.ts`).
   - O que faltava guardar ao sair fica na própria aba (`sessionStorage`), até o servidor confirmar; quem volta pelo histórico do
     navegador recebe a tela de novo do servidor, e não a de antes.
   - Enviar, Guardar e fechar e Descartar esperam o pedido a caminho. Com o nome sendo digitado, espera a pessoa sair do campo.

@@ -326,7 +326,10 @@ final class ODSignUITests: XCTestCase {
         field.tap()
         field.typeText("ana@empresa.com")
         XCTAssertTrue(app.buttons["Entrar"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.secureTextFields["login-password"].isHittable)
+        // A senha desliza por baixo do e-mail: só dá para tocar nela no fim da animação.
+        let password = app.secureTextFields["login-password"]
+        let opened = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: password)
+        XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 5), .completed, "senha em \(password.frame), teclado em \(app.keyboards.firstMatch.frame)")
         capture(app, "99b-email-e-senha")
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 15))
         field.typeText("11987654321")

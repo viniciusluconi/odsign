@@ -422,6 +422,11 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/whatsapp', [Superadmin\WhatsAppController::class, 'index'])->name('whatsapp.index');
             Route::post('/whatsapp/sincronizar', [Superadmin\WhatsAppController::class, 'sync'])->middleware('throttle:20,1')->name('whatsapp.sync');
             Route::post('/whatsapp/webhook', [Superadmin\WhatsAppController::class, 'subscribe'])->middleware('throttle:10,1')->name('whatsapp.subscribe');
+            // Conexão pela tela da Meta (Login do Facebook para Empresas): ida, volta, escolha do número e desistência.
+            Route::post('/whatsapp/meta/conectar', [Superadmin\WhatsAppMetaController::class, 'start'])->middleware('throttle:10,1')->name('whatsapp.meta.start');
+            Route::get('/whatsapp/meta/retorno', [Superadmin\WhatsAppMetaController::class, 'callback'])->middleware('throttle:20,1')->name('whatsapp.meta.callback');
+            Route::post('/whatsapp/meta/concluir', [Superadmin\WhatsAppMetaController::class, 'finish'])->middleware('throttle:10,1')->name('whatsapp.meta.finish');
+            Route::delete('/whatsapp/meta', [Superadmin\WhatsAppMetaController::class, 'cancel'])->name('whatsapp.meta.cancel');
             Route::post('/whatsapp/numeros/{id}/usar', [Superadmin\WhatsAppController::class, 'useNumber'])->name('whatsapp.numbers.use');
             Route::post('/whatsapp/numeros/{id}/registrar', [Superadmin\WhatsAppController::class, 'register'])->middleware('throttle:5,1')->name('whatsapp.numbers.register');
             Route::post('/whatsapp/modelos', [Superadmin\WhatsAppController::class, 'storeTemplate'])->middleware('throttle:30,1')->name('whatsapp.templates.store');

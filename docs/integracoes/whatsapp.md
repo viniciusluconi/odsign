@@ -210,7 +210,48 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
 - **Pendente:** a Política de privacidade ainda não cita o registro do número (em hash) e da hora da última mensagem
   recebida, por 24 h; foi ligado antes da revisão (`docs/pendencias.md`).
 
+## Conectar pela tela da Meta (24/12/2026)
+
+Na aba Conexão, a Cloud API se conecta de duas formas, que gravam as mesmas credenciais: **Manual** (colar o token e os IDs,
+como sempre) e **Pela tela da Meta**. Na segunda, a pessoa clica em **Continuar na Meta**, entra com o Facebook de quem
+administra o portfólio, volta, escolhe o número e clica em **Conectar este número**. O token permanente é gerado no servidor.
+
+- **O aplicativo:** o **ODSign**, do portfólio **Orvya Digital**, o mesmo das credenciais. É o Login do Facebook para Empresas,
+  por redirecionamento, sem o SDK da Meta na página.
+- **Por que não o Cadastro incorporado (Embedded Signup):** ele conecta contas de clientes, e a Meta recusa a conta que está no
+  portfólio dono do aplicativo (erro 3441128). A conta WhatsApp Business do ODSign está nesse portfólio.
+- **O que acontece no servidor** (`MetaLogin`, `MetaLoginClient`, `WhatsAppMetaController`): confere o `state` da sessão (15 min,
+  uma vez); troca o código pelo token da pessoa; confere no `debug_token` o aplicativo, o tipo e as permissões; lê portfólios,
+  contas, números e usuários do sistema. Ao concluir, usa o usuário do sistema escolhido (ou o **ODSign**, criado como
+  funcionário se não existir), dá a ele o controle da conta (`assigned_users`, `MANAGE`), gera o token sem validade
+  (`access_tokens`), confere que ele lê o número, salva, liga a integração, configura o webhook e testa.
+- **O que está em uso só muda no fim:** recusa da Meta em qualquer passo anterior deixa as credenciais como estavam. Falha só no
+  webhook ou no teste não desfaz a conexão: a tela diz o que faltou, e os botões da aba repetem.
+- **O token da pessoa** fica cifrado no cache por até 15 min, nunca vai à tela, ao log nem às credenciais, e sai ao concluir ou
+  cancelar. O token anterior do ODSign continua valendo na Meta até ser revogado lá.
+
+**Preparar o aplicativo, uma vez só**, em developers.facebook.com › Meus aplicativos › ODSign:
+
+1. Adicione o produto **Login do Facebook para Empresas**.
+2. Em **Configurações** do login, ligue o login do OAuth do cliente e da Web e cole em **URIs de redirecionamento do OAuth
+   válidos** o endereço que a aba Conexão mostra (`APP_URL/superadmin/whatsapp/meta/retorno`).
+3. Em **Configurações** (Configurations), crie uma do tipo **geral**, com o **Token de acesso do usuário** e as permissões
+   `business_management`, `whatsapp_business_management` e `whatsapp_business_messaging`. O token de usuário do sistema não serve
+   aqui: a Meta só o entrega a portfólios de clientes.
+4. Copie o **ID da configuração** para a aba Conexão › Pela tela da Meta e salve.
+5. Em **Análise do app › Permissões e recursos**, peça o **acesso avançado** a `public_profile`: a Meta o exige para usar este login
+   (o requisito é a verificação da empresa). As outras permissões ficam no acesso padrão, que vale para quem tem função no app.
+
+Os cinco passos foram feitos em 24/12/2026 (configuração **WhatsApp do ODSign**). Falta a primeira conexão de verdade.
+
+Quem entra precisa ter função no aplicativo e controle total do portfólio. **Ainda não conferido com a Meta de verdade** (os
+testes usam respostas simuladas): o limite de usuários do sistema do portfólio e a atribuição da conta a eles. Se a Meta recusar
+criar o ODSign, escolha um usuário do sistema que já existe.
+
 ## Configuração na Meta (passo a passo)
+
+Para o método Manual. Pela tela da Meta, os passos 2 a 5 são feitos pelo ODSign (seção acima).
+
 
 1. **Meta for Developers**: crie um app do tipo Empresa e adicione o produto WhatsApp. Anote o **ID do app** e o **segredo do app** (Configurações › Básico).
 2. **Gerenciador de Negócios › Usuários do sistema**: crie um usuário (Admin), atribua o app e a conta WhatsApp Business (acesso total) e gere um token **sem expiração** com `business_management`, `whatsapp_business_management` e `whatsapp_business_messaging`.

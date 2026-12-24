@@ -150,6 +150,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 24/12/2026 | Entrar com o celular confirmado, num campo só com o e-mail, sem senha e com o código pelo WhatsApp (padrão) ou por SMS; também para o Superadmin, com as duas etapas depois do código. O Google fica acima do campo, à vista desde a abertura. No site primeiro; os apps vêm na entrega seguinte. Ligada para todos no mesmo dia, com a Política de privacidade 2.18.1 | `docs/modulos/login-telefone.md` |
 | 24/12/2026 | Entrar com o celular dispensa as duas etapas de quem as usa pelo WhatsApp, o Superadmin inclusive: seriam dois códigos no mesmo celular. Essas pessoas, que antes não entravam pelo celular, passam a entrar. Com o app autenticador, nada muda | `docs/modulos/login-telefone.md` |
 | 24/12/2026 | Entrar com o celular confirmado também nos apps (iPhone 1.6.0 e Android 1.6.0), com o mesmo campo único, o Google e a Apple acima dele e os mesmos limites do site. O código por SMS nos apps sai pela SMS Mais | `docs/modulos/app-login.md`, `docs/modulos/login-telefone.md` |
+| 24/12/2026 | A Cloud API do WhatsApp se conecta pelo método Manual, que continua, ou pela tela da Meta, com o aplicativo ODSign do portfólio Orvya Digital: a pessoa entra no Facebook, escolhe o número e o token permanente é gerado no servidor. Pelo Login do Facebook para Empresas, porque o Cadastro incorporado não aceita a conta do portfólio dono do aplicativo | `docs/integracoes/whatsapp.md` |
 
 ## Decisões substituídas
 

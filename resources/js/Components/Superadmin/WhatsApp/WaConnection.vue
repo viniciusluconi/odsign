@@ -5,6 +5,7 @@ import { ChevronDown, CircleAlert, CircleCheck, MessageCircle, QrCode, Webhook }
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDateTime, relativeTime } from '@/lib/format';
@@ -12,6 +13,7 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import IntegrationHealth from '../IntegrationHealth.vue';
+import WaMetaConnection from './WaMetaConnection.vue';
 import WaQrConnection from './WaQrConnection.vue';
 import type { WaConnection, WaMethod, WaQrConnection as WaQr } from './types';
 
@@ -22,6 +24,9 @@ import type { WaConnection, WaMethod, WaQrConnection as WaQr } from './types';
  *
  * Método de conexão (15/12/2026), um por vez: a Cloud API da Meta ou um número comum conectado por QR Code (WAHA). Os
  * cartões escolhem o que ver; trocar o método em uso pede confirmação.
+ *
+ * A Cloud API se conecta de duas formas (24/12/2026): Manual, com as credenciais coladas aqui, ou Pela tela da Meta
+ * (WaMetaConnection). As duas gravam as mesmas credenciais; a escolha só muda o que a aba mostra.
  */
 const props = defineProps<{ connection: WaConnection; qr: WaQr; method: WaMethod }>();
 
@@ -33,6 +38,11 @@ watch(
 const METHODS: { value: WaMethod; label: string; detail: string; icon: typeof QrCode }[] = [
     { value: 'cloud', label: 'Cloud API da Meta', detail: 'Oficial, com os modelos aprovados pela Meta, botões e a assinatura pelo WhatsApp.', icon: MessageCircle },
     { value: 'qr', label: 'QR Code (número comum)', detail: 'As mesmas mensagens como mensagens comuns, por um número conectado pelo QR Code. Sem a assinatura pelo WhatsApp.', icon: QrCode },
+];
+const how = ref(props.connection.meta.in_use || props.connection.meta.choices ? 'meta' : 'manual');
+const HOW = [
+    { value: 'manual', label: 'Manual' },
+    { value: 'meta', label: 'Pela tela da Meta' },
 ];
 function useMethod(m: WaMethod) {
     ask({
@@ -123,7 +133,10 @@ const showFields = ref(false);
     <WaQrConnection v-if="view === 'qr'" :qr="qr" />
     <!-- Duas colunas só do xl: no lg, com o menu lateral aberto, o formulário ficaria espremido. -->
     <div v-else class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
-        <UiCard title="Credenciais" description="Um único WhatsApp da plataforma, usado por todas as contas: ninguém conecta o próprio." class="xl:col-span-2">
+        <div class="space-y-6 xl:col-span-2">
+        <UiSegmented v-model="how" :options="HOW" label="Como conectar a Cloud API" />
+        <WaMetaConnection v-if="how === 'meta'" :connection="connection" />
+        <UiCard v-else title="Credenciais" description="Um único WhatsApp da plataforma, usado por todas as contas: ninguém conecta o próprio.">
             <form id="wa-connection-form" class="space-y-6" @submit.prevent="submit">
                 <UiSwitch v-model="form.active" label="Ativa no painel" :description="activeHelp" />
                 <UiInput
@@ -163,6 +176,7 @@ const showFields = ref(false);
                 <UiButton variant="primary" type="submit" form="wa-connection-form" :loading="form.processing">Salvar</UiButton>
             </template>
         </UiCard>
+        </div>
 
         <div class="space-y-6">
             <UiCard title="Saúde da conexão">
