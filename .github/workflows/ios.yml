@@ -8,8 +8,8 @@
 # - App Store, no Linux e só no disparo manual: "situacao" (só leitura), "preparar" (versão, textos, capturas e build,
 #   sem enviar) e "revisao" (envia a versão preparada para a Apple; o lançamento segue manual).
 #
-# Secrets (criados por ios/scripts/asc.php): IOS_DIST_CERT_BASE64, IOS_DIST_KEY_BASE64, IOS_PROFILE_BASE64,
-# ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY_BASE64. Variáveis: IOS_TEAM_ID e, opcional, IOS_MACOS_RUNNER (a imagem do
+# Secrets (criados por ios/scripts/asc.php): IOS_DIST_CERT_P12_BASE64, IOS_DIST_CERT_PASSWORD,
+# IOS_APPSTORE_PROFILE_BASE64, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64 (os mesmos nomes do Orvya). Variáveis: IOS_TEAM_ID e, opcional, IOS_MACOS_RUNNER (a imagem do
 # macOS, padrão macos-26; outra com o Xcode 26, como macos-15, quando falta máquina macos-26 no GitHub).
 name: iOS
 
@@ -141,9 +141,9 @@ jobs:
       - name: Certificado e perfil
         env:
           IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
-          IOS_DIST_CERT_BASE64: ${{ secrets.IOS_DIST_CERT_BASE64 }}
-          IOS_DIST_KEY_BASE64: ${{ secrets.IOS_DIST_KEY_BASE64 }}
-          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          IOS_DIST_CERT_P12_BASE64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+          IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          IOS_APPSTORE_PROFILE_BASE64: ${{ secrets.IOS_APPSTORE_PROFILE_BASE64 }}
         run: ios/scripts/ci/install-signing.sh
       - name: XcodeGen (assinatura manual do Release)
         run: |
@@ -165,10 +165,10 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
         run: |
           KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
-          echo "$ASC_PRIVATE_KEY_BASE64" | base64 --decode > "$KEY"
+          echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$KEY"
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -228,11 +228,11 @@ jobs:
           APP_BUILD: ${{ inputs.build }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
         run: |
           export ASC_KEY_PATH="$RUNNER_TEMP/asc.p8"
           trap 'rm -f "$ASC_KEY_PATH"' EXIT
-          (umask 077; echo "$ASC_PRIVATE_KEY_BASE64" | base64 --decode > "$ASC_KEY_PATH")
+          (umask 077; echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$ASC_KEY_PATH")
           export APP_SCREENSHOTS="$RUNNER_TEMP/capturas"
           case "$LANE" in
             preparar) php ios/scripts/asc.php prepare ;;
