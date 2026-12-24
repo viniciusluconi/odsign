@@ -1,5 +1,22 @@
 # Histórico de versões
 
+## [2.0.1] — 24/12/2026
+
+### Notas da revisão
+
+Ao adicionar um documento, a IA pode preencher quem vai assinar. A verificação pública e o WhatsApp foram melhorados, e envelopes assinados pelo WhatsApp voltam a poder ser excluídos.
+
+### Alterações realizadas
+
+- Pague pelo uso, sem mensalidade, e opção de enviar além do limite nos planos mensais
+- IA pode preencher os destinatários a cada documento adicionado, no site e nos apps
+- Entrada sem senha pelo celular, via WhatsApp ou SMS, sem repetir o código nas duas etapas
+- Exclusão de conta e de envelope assinado pelo WhatsApp corrigida
+- Corrigidos a perda de dados ao preparar em duas abas e o login de e-mails numéricos com 55
+- Verificação pública reconhece o SHA-256 impresso na trilha, do documento original
+- Assistente do atendimento age na conta e pede confirmação em ações sensíveis
+- WhatsApp: conexão pela tela da Meta e novos modelos de mensagem com botão para o link
+
 ## [2.0.0] — 23/12/2026
 
 ### Notas da revisão
