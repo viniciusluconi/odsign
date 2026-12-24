@@ -8,6 +8,8 @@
  *   php ios/scripts/asc.php prepare      cria ou atualiza a versão da loja (--version, --build e --screenshots=pasta), com os
  *                                        textos de ios/metadata e o lançamento automático, sem enviar para a revisão
  *   php ios/scripts/asc.php submit       envia a versão preparada (--version e --build) para a revisão da Apple
+ *   php ios/scripts/asc.php withdraw     tira da fila da Apple a versão (--version) que ainda espera a revisão, para outra ir no
+ *                                        lugar dela; a que já está em revisão não sai por aqui
  *   php ios/scripts/asc.php bundle       registra o Bundle ID e liga Push Notifications e Associated Domains
  *   php ios/scripts/asc.php certificate  cria a chave privada, o pedido (CSR) e o certificado Apple Distribution
  *   php ios/scripts/asc.php profile      cria o perfil App Store do app com esse certificado (e outros, com
@@ -36,6 +38,7 @@ try {
         'status' => status($args),
         'prepare' => prepare($args, "{$root}/ios/metadata"),
         'submit' => submit($args),
+        'withdraw' => withdraw($args),
         'bundle' => bundle($args),
         'certificate' => certificate($args, $dir),
         'profile' => profile($args, $dir),
@@ -262,7 +265,7 @@ function prepare(array $args, string $metadata): void
     $build = api($args, 'GET', "/v1/builds?filter[app]={$app}&filter[version]=".rawurlencode($buildNumber).'&filter[preReleaseVersion.version]='.rawurlencode($number))['data'][0] ?? throw new RuntimeException('Build não encontrado nesta versão.');
     $build['attributes']['processingState'] === 'VALID' || throw new RuntimeException('O build ainda não foi processado.');
 
-    $version = findVersion($args, $app, $number) ?? api($args, 'POST', '/v1/appStoreVersions', ['data' => [
+    $version = findVersion($args, $app, $number) ?? reuseOpenVersion($args, $app, $number) ?? api($args, 'POST', '/v1/appStoreVersions', ['data' => [
         'type' => 'appStoreVersions',
         'attributes' => ['platform' => 'IOS', 'versionString' => $number, 'releaseType' => 'AFTER_APPROVAL'],
         'relationships' => ['app' => ['data' => ['type' => 'apps', 'id' => $app]]],
@@ -304,6 +307,29 @@ function prepare(array $args, string $metadata): void
         out("Capturas {$type}: ".count($files).' novas no lugar das antigas.');
     }
     out('Outros tamanhos de captura na versão: '.(implode(', ', array_diff(array_keys($existing), array_keys($sets))) ?: 'nenhum').'.');
+}
+
+/**
+ * A Apple só deixa uma versão aberta por vez: a que saiu da fila (withdraw) ou foi recusada recebe o número novo, com os
+ * textos e a conta de demonstração que já tinha. Sem versão aberta, nulo: o prepare cria outra.
+ *
+ * @return array<string, mixed>|null
+ */
+function reuseOpenVersion(array $args, string $app, string $number): ?array
+{
+    foreach (api($args, 'GET', "/v1/apps/{$app}/appStoreVersions?filter[platform]=IOS&limit=10")['data'] ?? [] as $version) {
+        $state = $version['attributes']['appVersionState'] ?? '';
+        if (! in_array($state, ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'], true)) {
+            continue;
+        }
+        // O build da versão antiga sai antes: ele é de outro número.
+        api($args, 'PATCH', "/v1/appStoreVersions/{$version['id']}/relationships/build", ['data' => null]);
+        out("A versão {$version['attributes']['versionString']} ({$state}) passa a ser a {$number}.");
+
+        return api($args, 'PATCH', "/v1/appStoreVersions/{$version['id']}", ['data' => ['type' => 'appStoreVersions', 'id' => $version['id'], 'attributes' => ['versionString' => $number]]])['data'];
+    }
+
+    return null;
 }
 
 /**
@@ -357,6 +383,29 @@ function replaceScreenshots(array $args, string $set, array $files): void
     }
     $left = array_column(api($args, 'GET', "/v1/appScreenshotSets/{$set}/appScreenshots?limit=50")['data'] ?? [], 'id');
     $left === $new || throw new RuntimeException('As capturas na Apple não são só as novas, na ordem: confira no App Store Connect.');
+}
+
+function withdraw(array $args): void
+{
+    $number = option($args, 'version', 'APP_VERSION');
+    $app = appId($args);
+    $version = findVersion($args, $app, $number) ?? throw new RuntimeException("A versão {$number} não existe.");
+    $state = $version['attributes']['appVersionState'] ?? '?';
+    $state === 'WAITING_FOR_REVIEW' || throw new RuntimeException("A versão {$number} não está na fila ({$state}): nada foi retirado.");
+    $found = null;
+    foreach (api($args, 'GET', "/v1/reviewSubmissions?filter[app]={$app}&filter[platform]=IOS&filter[state]=WAITING_FOR_REVIEW")['data'] ?? [] as $submission) {
+        foreach (api($args, 'GET', "/v1/reviewSubmissions/{$submission['id']}/items?include=appStoreVersion")['data'] ?? [] as $item) {
+            $found = ($item['relationships']['appStoreVersion']['data']['id'] ?? null) === $version['id'] ? $submission['id'] : $found;
+        }
+    }
+    $found ?? throw new RuntimeException("Não achei o envio da versão {$number}: nada foi retirado.");
+    api($args, 'PATCH', "/v1/reviewSubmissions/{$found}", ['data' => ['type' => 'reviewSubmissions', 'id' => $found, 'attributes' => ['canceled' => true]]]);
+    for ($try = 0; $state === 'WAITING_FOR_REVIEW'; $try++) {
+        $try < 36 || throw new RuntimeException("A Apple ainda não tirou a versão {$number} da fila: confira com o status.");
+        sleep((int) (getenv('ASC_RETRY_SECONDS') ?: 5));
+        $state = findVersion($args, $app, $number)['attributes']['appVersionState'] ?? '?';
+    }
+    out("Versão {$number} fora da fila da Apple: {$state}.");
 }
 
 function submit(array $args): void

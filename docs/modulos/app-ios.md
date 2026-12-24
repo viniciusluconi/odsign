@@ -385,7 +385,8 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    **Atualizações pelo GitHub Actions** (07/12/2026, iOS › Run workflow, no Linux): `situacao` mostra versões, builds e
    envios (só leitura); `preparar` (versão, build e o id da execução com as capturas) cria a versão com a descrição, as
    novidades "Versão X.Y.Z" de `textos.md`, as notas de `revisao.md` e as capturas, sem enviar; `revisao` (versão e
-   build) envia para a Apple. Aprovada, a versão sai sozinha para os clientes (lançamento automático, 24/12/2026). Renovando só a conta (sem `--senha`), não grave a saída por
+   build) envia para a Apple; `retirar` (versão) tira da fila a que ainda espera a revisão, e o `preparar` seguinte dá a
+   ficha dela à versão nova, porque a Apple só deixa uma aberta por vez. Aprovada, a versão sai sozinha para os clientes (lançamento automático, 24/12/2026). Renovando só a conta (sem `--senha`), não grave a saída por
    cima do `revisao-apple.txt`, que guarda a senha.
 8. Depois de publicado: `IOS_APP_STORE_ID` no `.env` (link "Baixar o app") e a página da central de ajuda.
 

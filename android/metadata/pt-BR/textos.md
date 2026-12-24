@@ -49,9 +49,11 @@ Já usa o ODSign? Entre com a sua conta. Se ainda não usa, crie a sua conta no 
 
 ## Notas da versão (500)
 
-Versão 1.6.0 (versão 9, nos testes internos desde 24/12/2026):
+Versão 1.6.0 (versão 10):
 
 • Entre com o número do celular confirmado na sua conta e o código pelo WhatsApp ou por SMS, sem senha
+• Preencher com IA: ao adicionar um documento, o app pergunta se a IA pode ler e preencher quem assina; você confere tudo antes de enviar
+• Papel de quem assina: contratante, fiador, testemunha e outros, que aparecem na trilha
 • Melhorias e correções
 
 Versão 1.5.0 (versão 8, enviada à Produção em 24/12/2026):

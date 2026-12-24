@@ -59,10 +59,16 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 
 Versão 1.7.0 (build 236, enviada ao TestFlight em 24/12/2026):
 
+Visual novo, no mesmo desenho do ODSign no computador, e a IA que preenche os destinatários.
 • Entre com o número do celular confirmado na sua conta e o código pelo WhatsApp ou por SMS, sem senha
+• Preencher com IA: ao adicionar um documento, o app pergunta se a IA pode ler e preencher quem assina; você confere tudo antes de enviar
+• Papel de quem assina: contratante, fiador, testemunha e outros, que aparecem na trilha
+• Menu lateral com os itens do site: Enviar documento, Início, Envelopes por situação e pastas, Modelos, Contatos e Relatórios
+• Busca, notificações e perfil sempre à mão, no topo de todas as telas
+• Meu perfil, senha e verificação em duas etapas direto no app
 • Melhorias e correções
 
-Versão 1.6.0 (build 206, enviada para a revisão em 24/12/2026):
+Versão 1.6.0 (build 206, na fila da Apple em 24/12/2026 e retirada no mesmo dia; entrou na 1.7.0):
 
 Visual novo, no mesmo desenho do ODSign no computador, e a IA que preenche os destinatários.
 • Preencher com IA: ao adicionar um documento, o app pergunta se a IA pode ler e preencher quem assina; você confere tudo antes de enviar
