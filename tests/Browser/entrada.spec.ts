@@ -58,17 +58,18 @@ test('telefone: a máscara, o código pelo WhatsApp e a troca para SMS, sem senh
 test('o campo não atrapalha o e-mail que começa com números nem aceita o que não é nenhum dos dois', async ({ visit }) => {
     const page = await visit(DESKTOP);
     await page.goto('/login');
-    for (const email of ['2024loja@example.com', '45991234567@example.com', '11-22@example.com', '2024.loja@example.com', '1a@example.com']) {
+    for (const email of ['2024loja@example.com', '45991234567@example.com', '5511987654321@example.com', '55991234567890@example.com', '11-22@example.com', '2024.loja@example.com', '1a@example.com']) {
         await field(page).fill('');
         await field(page).pressSequentially(email);
         await expect(field(page)).toHaveValue(email);
         await expect(page.locator('[inert]')).toHaveCount(0);
     }
-    // O telefone fecha a senha; colado com o 55, aparece no formato nacional.
+    // O telefone fecha a senha; com o 55 na frente, fica como foi digitado (pode ser o começo de um e-mail) e vale como telefone.
     await field(page).fill('+55 11 98765-4321');
     await closed(page);
     await field(page).fill('5511987654321');
-    await expect(field(page)).toHaveValue('(11) 98765-4321');
+    await expect(field(page)).toHaveValue('5511987654321');
+    await closed(page);
     for (const [typed, message] of [['ana', 'Informe um e-mail ou um número de telefone com DDD.'], ['(11) 9876', 'Informe um número de telefone válido, com DDD.']]) {
         await field(page).fill(typed);
         await submit(page, 'Continuar').click();

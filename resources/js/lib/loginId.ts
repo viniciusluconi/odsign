@@ -31,7 +31,8 @@ export function maskLoginId(next: string, previous: string): string {
     if (next.trim().startsWith('+')) return maskPhoneInput(next);
     if (next.length > previous.length && /[.-]$/.test(next)) return (masked(previous) ? digits(next) : next.slice(0, -1)) + next.slice(-1);
     if (/[.-]/.test(previous) && !masked(previous)) return next;
-    // Número comprido demais fica como está, para a pessoa ver o que sobrou (com o 55 na frente, a máscara o tira).
+    // Mais de 11 números ficam como foram digitados, também com o 55 na frente (que vale como telefone): ainda pode ser o começo
+    // de um e-mail, e a máscara tiraria o 55 dele.
     const d = digits(next);
-    return d.length > 11 && !d.startsWith('55') ? d : maskPhoneInput(next);
+    return d.length > 11 ? d : maskPhoneInput(next);
 }
