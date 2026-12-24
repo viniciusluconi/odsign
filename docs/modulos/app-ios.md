@@ -234,7 +234,7 @@ versão 1.5.0 ir para a App Store, pela regra 3.1.3).
   capturas), em `Theme.swift` com `UIColor { traits in … }`: primary `#2f4be3` (no escuro só como fundo), o
   contêiner do primary, o `--accent-600` para texto e ícones no primary (o azul claro no escuro), canvas (fundo das
   telas e do cabeçalho), card (cartões, gaveta, folhas), as superfícies, on-surface e on-surface-variant, outline
-  (campos), outline-control (botão contornado, chips, área de envio), outline-variant (linhas e cartões) e as
+  (campos), outline-control (botão contornado, chips, área de envio), outline-variant (linhas; os cartões não têm borda) e as
   situações (cor, contêiner e tinta). Nada de hex fora do `Theme.swift` e do catálogo; o tint do app é o
   `Theme.accent`.
 - **Fonte**: SF Pro com Dynamic Type nos estilos do iOS (título da página no `.title2`, texto 14/20 no `.subheadline`,

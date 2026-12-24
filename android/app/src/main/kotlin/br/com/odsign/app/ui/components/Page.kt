@@ -135,6 +135,7 @@ fun FeatureCard(
 /**
  * Área de envio (.ods-dropzone--button): tracejada em outline-control, raio 16, o ícone de envio preenchido num
  * círculo do primary-container, o título e a frase; o bloco inteiro é o botão. [compact] é a faixa "Adicionar mais".
+ * Direto na página (Início e Aceite via WhatsApp), sem [outlined]: os blocos brancos não têm borda.
  */
 @Composable
 fun Dropzone(
@@ -144,6 +145,7 @@ fun Dropzone(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     busy: Boolean = false,
+    outlined: Boolean = true,
     testTag: String? = null,
 ) {
     val c = Ods.colors
@@ -157,6 +159,7 @@ fun Dropzone(
         .clip(shape)
         .background(c.card)
         .drawBehind {
+            if (!outlined) return@drawBehind
             val width = 1.5.dp.toPx()
             drawRoundRect(
                 color = stroke,

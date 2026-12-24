@@ -78,7 +78,7 @@ struct SectionTitle: View {
 
 // MARK: - Cartões
 
-/// Cartão de conteúdo (`UiCard`): o card com contorno de 1 em outline-variant e raio 12, sem sombra; o título 16/24 500 e
+/// Cartão de conteúdo (`UiCard`): o card sem borda, como na tela de entrada, com raio 12 e sem sombra; o título 16/24 500 e
 /// a ação à direita dele. Sem `padded`, o conteúdo vai até as bordas (listas com as linhas do cartão).
 struct ContentCard<Content: View, Trailing: View>: View {
     var title: String?
@@ -118,7 +118,6 @@ struct ContentCard<Content: View, Trailing: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(shape.fill(Theme.card))
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.outlineVariant, lineWidth: 1))
     }
 }
 

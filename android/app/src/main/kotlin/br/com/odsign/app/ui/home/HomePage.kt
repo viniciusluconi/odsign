@@ -157,7 +157,7 @@ fun HomePage(app: AppModel, model: HomeModel) {
                     item {
                         Dropzone(
                             "Enviar documentos", "Toque para escolher os documentos", { app.startNewEnvelope(pick = true) },
-                            testTag = "home-send",
+                            outlined = false, testTag = "home-send",
                         )
                     }
                 }

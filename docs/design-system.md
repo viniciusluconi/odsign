@@ -232,7 +232,7 @@ primary pelo `--accent-600` (`#2f4be3`/`#a1c9fd`), canvas `#f7f9fd`/`#101416` (f
 `#ffffff`/`#181c1f` (cartões, gaveta, folhas e janelas), surface-container-low/sem sufixo/high/highest
 (`#f1f4f7` `#eceef1` `#e6e8ec` `#e0e3e6` / `#1c2023` `#272a2d` `#323538` `#363a3c`), on-surface `#181c1f`/`#e0e3e6`,
 on-surface-variant `#41484d`/`#c0c7cd`, outline `#71787e`/`#8b9297` (campos), outline-control `#c0c7cd`/`#41484d` (botão
-contornado, chip, área de envio), outline-variant `#e6e8ec`/`#41484d` (linhas e contorno dos cartões) e as situações
+contornado, chip, área de envio), outline-variant `#e6e8ec`/`#41484d` (linhas) e as situações
 (cor, contêiner e tinta: danger `#ba1a1a` `#ffdad6` `#93000a`, success `#236a4c` `#aaf2cb` `#005236`, warning `#825500`
 `#ffddb2` `#624000`, info `#0b61a4` `#d2e4ff` `#00497f`; no escuro, os da seção Cores). Nada fora deles (o selo da marca
 `#098356` só no logotipo). Tipografia: Google Sans Flex no Android (a TTF oficial, em sp), SF Pro com Dynamic Type no
@@ -315,7 +315,9 @@ desce uma linha (`isTight`: menos de 400 dp ou letra acima do normal); as inicia
   ações no pé), com as telas de código no desenho das contas do Google (caixas do código, **Reenviar código** com a
   contagem e **Tentar de outra forma**). Acesso suspenso e o bloqueio pela biometria no mesmo desenho.
 
-Componentes: cartões de conteúdo no card com contorno de 1 em outline-variant e raio 12, sem sombra; botões em pílula de
+Componentes: cartões de conteúdo no card, **sem borda** (24/12/2026: todo bloco branco direto na página, como o da tela de
+entrada, a área de envio do Início inclusive), com raio 12 e sem sombra; o contorno fica só dentro de um bloco branco (a
+área de envio tracejada de Preparar, as sugestões de contatos); botões em pílula de
 40 (preenchido no primary, tonal no primary-container, contornado em outline-control, de texto); campos contornados de 56
 com raio 4 e o foco de 2 no primary; chips da situação em pílula de 24 com o contêiner e a tinta da situação; callouts de
 raio 8 (contêiner e tinta); folhas e janelas de raio 28 no card; avatares nas quatro cores do web (contêiner do primary,

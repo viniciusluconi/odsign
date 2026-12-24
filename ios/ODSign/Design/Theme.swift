@@ -34,7 +34,7 @@ enum Theme {
     static let outline = color(0x71787E, 0x8B9297)
     /// Contorno do botão contornado, do chip e da área de envio.
     static let outlineControl = color(0xC0C7CD, 0x41484D)
-    /// Linhas e contorno dos cartões.
+    /// Linhas e listas dentro de um bloco branco. Os cartões não têm borda.
     static let outlineVariant = color(0xE6E8EC, 0x41484D)
     static let inverseSurface = color(0x2D3134, 0xE0E3E6)
     static let inverseOnSurface = color(0xEFF1F4, 0x2D3134)

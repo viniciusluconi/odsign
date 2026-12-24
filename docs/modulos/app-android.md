@@ -51,7 +51,7 @@ mesmo `AppModel`, o mesmo núcleo e a mesma sessão do Firebase:
   de Configurações, excluir a conta), que o voltar do Android desfaz uma a uma. Preparar, o destinatário, anular e a
   prévia do PDF abrem por cima de tudo com a barra de foco de 64 (`FocusBar`).
 - **Componentes** (`ui/components`): `OdsButton` (preenchido no ultramar, tonal, contornado em outline-control e de
-  texto; pílula de 40), `OdsIconButton`, `ContentCard` (o `UiCard`: card, contorno de 1 em outline-variant, raio 12, título
+  texto; pílula de 40), `OdsIconButton`, `ContentCard` (o `UiCard`: card sem borda, raio 12, título
   e ações), `cardSegment` (o cartão contínuo das listas preguiçosas), `ListRow`, `Chip`/`StatusChip`, `Callout` e
   `ProblemList` (o `UiAlert`), `Avatar` nas quatro cores do web, `IconCircle`, `PageHeader` (título 24/32, descrição e
   ações), `SectionHeading`, `FeatureCard` (o `.ods-feature-card`), `Dropzone` (a área de envio tracejada), `PageTabs` (as

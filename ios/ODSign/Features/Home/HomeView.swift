@@ -23,7 +23,7 @@ struct HomeView: View {
                     UsageBanner(usage: usage)
                 }
                 if app.me?.user.canSend ?? false {
-                    DropZone(subtitle: "Toque para escolher os documentos", identifier: "home-send") {
+                    DropZone(subtitle: "Toque para escolher os documentos", identifier: "home-send", outlined: false) {
                         showImporter = true
                     }
                 }
@@ -196,11 +196,13 @@ struct UsageBanner: View {
 }
 
 /// A área de envio (`.ods-dropzone`): tracejada em outline-control, raio 16, o ícone de envio num círculo do contêiner
-/// do primary, **Enviar documentos** e a frase de apoio; a área inteira é o botão.
+/// do primary, **Enviar documentos** e a frase de apoio; a área inteira é o botão. Direto na página (Início), sem
+/// `outlined`: os blocos brancos não têm borda.
 struct DropZone: View {
     var title = "Enviar documentos"
     let subtitle: String
     var identifier: String
+    var outlined = true
     let action: () -> Void
 
     var body: some View {
@@ -226,10 +228,12 @@ struct DropZone: View {
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous).fill(Theme.card))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
-                    .strokeBorder(Theme.outlineControl, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-            )
+            .overlay {
+                if outlined {
+                    RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+                        .strokeBorder(Theme.outlineControl, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
         }
         .buttonStyle(PressableStyle())
