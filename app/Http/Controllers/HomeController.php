@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Envelope;
 use App\Models\Recipient;
+use App\Models\UsageRecord;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\Ai\AiReadings;
 use App\Services\Billing\AccountUsage;
 use App\Services\Billing\UsageBilling;
 use App\Services\Billing\UsageScreens;
+use App\Services\Help\HelpCenter;
 use App\Services\Notifications\QueuedNotices;
 use App\Support\AccountProfile;
 use App\Support\Dates;
@@ -27,6 +30,13 @@ class HomeController extends Controller
 
     /** Prazo perto do fim, como a pasta "Expiram em breve". */
     protected const EXPIRING_DAYS = 7;
+
+    /** Precisa de ajuda?: os artigos da central mostrados no Início (slug => título e resumo, como estão nela). */
+    protected const ARTICLES = [
+        'primeiro-envelope' => ['Seu primeiro envelope em 5 minutos', 'Do envio do documento ao PDF assinado, passo a passo.'],
+        'nao-recebi-o-convite' => ['O destinatário não recebeu o convite', 'O que conferir e como reenviar ou corrigir o contato.'],
+        'reenviar-corrigir-anular' => ['Reenviar, corrigir ou anular', 'Como ajustar ou cancelar um envelope já enviado.'],
+    ];
 
     public function __invoke(Request $request): Response
     {
@@ -67,6 +77,7 @@ class HomeController extends Controller
             'pending' => ['tasks' => (clone $mine)->count(), 'attention' => count($undelivered['who']) + $expiring->count()],
             'progress' => $rows($progress),
             'recent' => $rows($recent),
+            // TODO(24/12/2026): `overview`, `templates` e `onboarding` (com as rotas dele) saem depois de publicado o build sem eles; as telas antigas ainda os usam.
             // Os números abrem a lista com o mesmo filtro. Os rascunhos são os da pessoa, como no contador do menu.
             'overview' => [
                 'waiting' => (clone $visible)->whereIn('status', Envelope::IN_PROGRESS)->count(),
@@ -76,6 +87,10 @@ class HomeController extends Controller
             'templates' => $this->templates($u),
             'onboarding' => $this->onboarding($u),
             'plan' => $this->plan($u),
+            'usage' => $this->usage($u),
+            'articles' => $this->articles(),
+            // As faíscas da área de envio só aparecem onde Preparar vai mesmo oferecer a IA.
+            'ai' => app(AiReadings::class)->state($u)['available'],
             // Fatura do uso perto de fechar, pronta ou recusada (administrador): vem no lugar da faixa do plano.
             'usageBanner' => $u->role === 'admin' && UsageBilling::involved($u->account) ? app(UsageScreens::class)->banner($u->account) : null,
         ]);
@@ -198,7 +213,56 @@ class HomeController extends Controller
         return ['name' => $summary['name'], 'status' => $summary['status'], 'until' => $summary['until'], 'used' => $env['used'], 'limit' => $env['limit']];
     }
 
-    /** Dispensar o cartão Primeiros passos (fica dispensado para sempre). */
+    /**
+     * Precisa de ajuda?: os artigos com o endereço na central; vazio com os links dela desligados (HelpCenter).
+     *
+     * @return list<array{title: string, text: string, url: string}>
+     */
+    protected function articles(): array
+    {
+        return HelpCenter::url() === null ? [] : collect(self::ARTICLES)
+            ->map(fn (array $a, string $slug) => ['title' => $a[0], 'text' => $a[1], 'url' => (string) HelpCenter::article($slug)])->values()->all();
+    }
+
+    /**
+     * Uso e consumo do plano, ao lado do envio (administrador): os envelopes do mês, com os mesmos números de Plano e cobrança, e,
+     * para quem paga por envelope, quanto o mês custa até agora.
+     *
+     * Os demais veem o bloco com o cadeado, e os números nem saem do servidor.
+     *
+     * @return array{locked: true}|array{sent: int, overage: int, limit: int|null, amount: float|null, free: int}|null
+     */
+    protected function usage(User $u): ?array
+    {
+        $account = $u->account;
+        if (! $account?->plan) {
+            return null;
+        }
+        if ($u->role !== 'admin') {
+            return ['locked' => true];
+        }
+        if (! UsageBilling::involved($account)) {
+            $envelopes = AccountUsage::envelopes($account);
+
+            return ['sent' => $envelopes['used'], 'overage' => 0, 'limit' => $envelopes['limit'], 'amount' => null, 'free' => 0];
+        }
+        $billing = app(UsageBilling::class);
+        $standing = $billing->standing($account);
+        $usage = $billing->estimate($account);
+        $onUsage = UsageBilling::onUsage($account);
+        $amount = round($usage['amount'] + $billing->estimate($account, UsageRecord::OVERAGE)['amount'], 2);
+
+        return [
+            'sent' => $standing['sent'],
+            'overage' => $standing['overage'],
+            // No Pague pelo uso o teto da conta nova não é um limite do plano; o 0 dos envios parados segue.
+            'limit' => $onUsage && $standing['limit'] !== 0 ? null : $standing['limit'],
+            // Quem saiu do Pague pelo uso no meio do mês ainda deve o que enviou nele.
+            'amount' => $onUsage || $amount > 0 ? $amount : null,
+            'free' => $onUsage ? $usage['free'] : 0,
+        ];
+    }
+
     /** "Conte sobre você": o ramo e como conheceu o ODSign (opcional; o administrador responde uma vez e pode mudar). */
     public function about(Request $request)
     {
@@ -221,6 +285,7 @@ class HomeController extends Controller
         return back()->with('success', 'Obrigado! Isso nos ajuda a mostrar o que mais serve para o seu ramo.');
     }
 
+    /** Dispensar o cartão Primeiros passos (fica dispensado para sempre). */
     public function dismissOnboarding(Request $request)
     {
         abort_if($request->session()->has('impersonator_id'), 403, 'O acesso como cliente é só para consulta.');

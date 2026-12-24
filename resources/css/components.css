@@ -1615,9 +1615,10 @@
         color: var(--on-surface-variant);
         font: var(--type-body-medium);
     }
-    /* A área de envio inteira como botão (Início e Preparar, 12/12/2026; em Preparar, o rótulo do campo de arquivo): o clique em qualquer ponto abre a escolha dos arquivos. Com o
-       mouse, no foco do teclado e ao arrastar, o traço vai ao primary (o fundo segue branco com o mouse) e o ícone cresce,
-       passa ao primary preenchido, ganha um halo e um anel que se expande e some, e pulsa. Movimento reduzido: o app.css zera as animações. */
+    /* A área de envio inteira como botão (Início, Preparar e Aceite via WhatsApp; em Preparar, o rótulo do campo de arquivo): o
+       clique em qualquer ponto abre a escolha dos arquivos. Com o mouse e no foco do teclado, o traço vai ao primary, o círculo
+       ganha um tom e a seta sobe 3 px e para; com o arquivo por cima, ela flutua devagar até soltar (24/12/2026, no lugar do halo
+       e do pulso em repetição). Movimento reduzido: o app.css zera as animações. */
     .ods-dropzone--button {
         width: 100%;
     }
@@ -1649,33 +1650,26 @@
     .ods-dropzone--compact .ods-dropzone-detail {
         margin-top: 0;
     }
-    .ods-dropzone--button .ods-dropzone-icon {
-        position: relative;
-        transition: transform var(--motion-emphasized), background-color var(--motion-standard), color var(--motion-standard), box-shadow var(--motion-emphasized);
+    .ods-dropzone--button {
+        transition: border-color var(--motion-emphasized), background-color var(--motion-emphasized);
     }
-    .ods-dropzone--button .ods-dropzone-icon::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        border: 2px solid var(--primary);
-        border-radius: inherit;
-        opacity: 0;
-        pointer-events: none;
+    .ods-dropzone--button .ods-dropzone-icon {
+        transition: background-color var(--motion-emphasized);
+    }
+    .ods-dropzone--button .ods-dropzone-icon > svg {
+        transition: transform var(--motion-emphasized);
     }
     .ods-dropzone--button:is(:focus-visible, :has(:focus-visible), [data-dragging='true']) {
         border-color: var(--accent-600);
     }
     .ods-dropzone--button:is(:focus-visible, :has(:focus-visible), [data-dragging='true']) .ods-dropzone-icon {
-        transform: scale(1.18);
-        background: var(--primary);
-        color: var(--primary-foreground);
-        box-shadow: 0 0 0 .5rem color-mix(in oklab, var(--primary) 12%, transparent);
+        background: var(--icon-active, color-mix(in oklab, var(--primary) 14%, var(--primary-container)));
     }
-    .ods-dropzone--button:is(:focus-visible, :has(:focus-visible), [data-dragging='true']) .ods-dropzone-icon::after {
-        animation: ods-upload-halo 1.6s cubic-bezier(.2, 0, 0, 1) .2s infinite;
+    .ods-dropzone--button:is(:focus-visible, :has(:focus-visible)) .ods-dropzone-icon > svg {
+        transform: translateY(var(--icon-lift, -3px));
     }
-    .ods-dropzone--button:is(:focus-visible, :has(:focus-visible), [data-dragging='true']) .ods-dropzone-icon > svg {
-        animation: ods-upload-pulse 1.6s cubic-bezier(.45, 0, .55, 1) .2s infinite;
+    .ods-dropzone--button[data-dragging='true'] .ods-dropzone-icon > svg {
+        animation: ods-upload-float 2.4s ease-in-out infinite;
     }
     @media (hover: hover) {
         .ods-dropzone--button:hover:not(:disabled, [aria-busy='true']) {
@@ -1683,25 +1677,52 @@
             background: var(--surface);
         }
         .ods-dropzone--button:hover:not(:disabled, [aria-busy='true']) .ods-dropzone-icon {
-            transform: scale(1.18);
-            background: var(--primary);
-            color: var(--primary-foreground);
-            box-shadow: 0 0 0 .5rem color-mix(in oklab, var(--primary) 12%, transparent);
-        }
-        .ods-dropzone--button:hover:not(:disabled, [aria-busy='true']) .ods-dropzone-icon::after {
-            animation: ods-upload-halo 1.6s cubic-bezier(.2, 0, 0, 1) .2s infinite;
+            background: var(--icon-active, color-mix(in oklab, var(--primary) 14%, var(--primary-container)));
         }
         .ods-dropzone--button:hover:not(:disabled, [aria-busy='true']) .ods-dropzone-icon > svg {
-            animation: ods-upload-pulse 1.6s cubic-bezier(.45, 0, .55, 1) .2s infinite;
+            transform: translateY(var(--icon-lift, -3px));
         }
     }
-    @keyframes ods-upload-halo {
-        0% { opacity: .55; transform: scale(1); }
-        100% { opacity: 0; transform: scale(1.9); }
+    /* Leque do Início (24/12/2026): três cartões empilhados, o do envio na frente, no primary, e atrás dele o da IA e o do
+       WhatsApp, inclinados e só com a ponta à mostra. Aberta, a pilha vira um leque: os de trás deslizam para os
+       lados e o da frente cresce no próprio centro, sem balanço. `--fan` (0 ou 1) abre. */
+    .ods-dropzone--button { --fan: 0; }
+    .ods-dropzone--button:is(:focus-visible, [data-dragging='true']):not([aria-busy='true']) { --fan: 1; }
+    @media (hover: hover) {
+        .ods-dropzone--button:hover:not(:disabled, [aria-busy='true']) { --fan: 1; }
     }
-    @keyframes ods-upload-pulse {
-        0%, 100% { transform: scale(1); }
-        50% { transform: scale(1.18); }
+    .ods-dropzone-fan { --icon-active: var(--primary); --icon-lift: 0px; display: grid; place-items: center; isolation: isolate; }
+    .ods-dropzone-fan > * { grid-area: 1 / 1; transition: transform 450ms cubic-bezier(.2, 0, 0, 1), box-shadow 450ms cubic-bezier(.2, 0, 0, 1); }
+    .ods-dropzone--button .ods-dropzone-fan > .ods-dropzone-icon {
+        width: 3.5rem;
+        height: 3.5rem;
+        border-radius: var(--shape-lg);
+        background: var(--primary);
+        color: var(--primary-foreground);
+        box-shadow: 0 0 0 .1875rem var(--drop-surface, var(--surface));
+        transform: scale(calc(1 + var(--fan) * .08));
+        transition: transform 450ms cubic-bezier(.2, 0, 0, 1);
+    }
+    /* O principal só cresce no próprio centro: a seta não sobe nem flutua. */
+    .ods-dropzone--button .ods-dropzone-fan > .ods-dropzone-icon > svg { animation: none; }
+    .ods-dropzone-fan-item {
+        display: inline-flex;
+        width: 3rem;
+        height: 3rem;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--outline-control);
+        border-radius: var(--shape-md);
+        background: var(--surface);
+        color: var(--accent-600);
+        transform: translate(calc(var(--side) * (1.125rem + var(--fan) * 2.125rem)), calc(var(--fan) * .25rem)) rotate(calc(var(--side) * (8deg + var(--fan) * 4deg))) scale(calc(.9 + var(--fan) * .1));
+    }
+    .ods-dropzone--button:is(:hover, :focus-visible, [data-dragging='true']) .ods-dropzone-fan-item { box-shadow: 0 1px 2px 0 color-mix(in oklab, var(--shadow-ambient) 50%, transparent); }
+    .ods-dropzone-fan-item[data-side='left'] { --side: -1; }
+    .ods-dropzone-fan-item[data-side='right'] { --side: 1; }
+    @keyframes ods-upload-float {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-4px); }
     }
 
     /* ---------------------------------------------------------------- Abas (UiPageTabs e UiTabs, o desenho do Firebase) */

@@ -44,6 +44,7 @@ import UiInfoTip from '@/Components/ui/UiInfoTip.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiCount from '@/Components/ui/UiCount.vue';
 import UiProgress from '@/Components/ui/UiProgress.vue';
+import HomeIllustration from '@/Components/HomeIllustration.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiPagination from '@/Components/ui/UiPagination.vue';
 import UiStepper from '@/Components/ui/UiStepper.vue';
@@ -327,6 +328,8 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <UiEmptyState title="Nenhum contato ainda" description="Nada por aqui ainda."><UiButton variant="primary">Adicionar</UiButton></UiEmptyState>
                     <UiEmptyState compact title="Vazio no painel" description="A variação compacta, para o sino e as gavetas." />
+                    <UiEmptyState compact class="ods-home-empty" title="Nada em andamento" description="Os envelopes enviados ficam aqui até todos assinarem."><template #icon><HomeIllustration name="progress" /></template></UiEmptyState>
+                    <UiEmptyState compact class="ods-home-empty" title="Nenhum envelope por aqui ainda" description="Os envelopes concluídos aparecem aqui."><template #icon><HomeIllustration name="recent" /></template></UiEmptyState>
                 </div>
             </UiCard>
         </div>

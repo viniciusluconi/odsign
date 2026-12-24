@@ -7,7 +7,7 @@ import UiProgress from '@/Components/ui/UiProgress.vue';
  * Situação do envelope (lista de envelopes, Início e busca), no selo do Material 3. Em curso, com o progresso: o
  * indicador linear de 4 px no primary com "1 de 3" ao lado e, embaixo, o selo no contêiner do primary com quem falta
  * ("Falta Ana e mais 1" ou "Aguardando você"), até 224 px: o nome comprido termina em "…", com a dica, e não espreme a coluna
- * ao lado. Concluído no verde do selo, Rascunho e Anulado no neutro; recusa e expiração nas cores de feedback. Só o texto, sem
+ * ao lado. Concluído no verde do selo, Rascunho no neutro; Recusado e Anulado no vermelho e Expirado no âmbar. Só o texto, sem
  * ícone.
  */
 type Tone = 'neutral' | 'success' | 'danger' | 'warning' | 'info' | 'accent' | 'selo' | 'rascunho';
@@ -23,7 +23,7 @@ const props = defineProps<{
 }>();
 // Em correção ninguém assina: a pílula "A corrigir" no lugar da barra com quem falta.
 const inProgress = computed(() => ['sent', 'delivered'].includes(props.status));
-const TONES: Record<string, Tone> = { completed: 'selo', declined: 'danger', expired: 'warning', voided: 'rascunho', created: 'rascunho', correct: 'accent' };
+const TONES: Record<string, Tone> = { completed: 'selo', declined: 'danger', expired: 'warning', voided: 'danger', created: 'rascunho', correct: 'accent' };
 const tone = computed<Tone>(() => TONES[props.status] ?? 'accent');
 const waitingText = computed(() => {
     if (props.waitingFor === 'me') return 'Aguardando você';

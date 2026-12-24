@@ -356,7 +356,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     <UiButton variant="secondary" @click="showPlans">{{ paidNow ? 'Mudar de plano' : 'Ver planos' }}</UiButton>
                 </template>
                 <div class="flex flex-wrap items-center gap-x-10 gap-y-4">
-                    <!-- O plano em destaque (12/12/2026): um bloco no primary, com o ícone, o nome grande e o preço ou os dias grátis. -->
+                    <!-- O plano atual: um bloco branco, com o ícone e os textos em cinza e o nome grande no primary (24/12/2026). -->
                     <div class="ods-plan-tile">
                         <span class="ods-plan-tile-icon" aria-hidden="true"><Package :size="24" /></span>
                         <div class="min-w-0">

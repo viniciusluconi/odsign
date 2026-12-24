@@ -74,6 +74,9 @@ dispensa fica em Atividades (`usage_forgiven`).
   cobrança e o preço que a pessoa viu: se mudou, nada é ativado. O CPF ou CNPJ que falta na conta vem do titular do cartão.
 - **Fatura recusada:** Pix, nova tentativa ou outro cartão, na mesma janela. Antes das 9h do dia 1º, ela ainda não pode ser paga.
 - **Menu:** quantos envelopes já estão na fatura do mês, só para quem usa.
+- **Início, ao lado do envio:** os envelopes do mês e quanto custam até agora, já sem os grátis; nos planos com limite, "1 de 20 neste mês"
+  e, à parte, os excedentes com o valor (`HomeController::usage`). Quem não é
+  administrador vê o bloco com um cadeado, sem os números.
 - **Início:** uma faixa por vez, nesta ordem: cartão recusado; fatura pronta (até 3 dias depois de fechar); 3, 2 e 1 dias antes de fechar;
   plano mensal mais barato, que nunca é o da própria conta.
 - **Avisos do limite:** no 4º envelope do Starter, quem foi liberado lê também sobre o Pague pelo uso. O plano mais barato aparece só nas

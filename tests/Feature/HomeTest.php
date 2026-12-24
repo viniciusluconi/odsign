@@ -50,13 +50,10 @@ class HomeTest extends TestCase
             $home = $this->home($u);
             $this->assertEqualsCanonicalizing([$running->id, $own->id], $this->ids($home['progress']));
             $this->assertSame([$done->id], $this->ids($home['recent']), 'o rascunho do colega não entra');
-            $this->assertSame(['waiting' => 2, 'drafts' => 0, 'completed' => 1], $home['overview']);
         }
         $home = $this->home($sender);
         $this->assertSame([$own->id], $this->ids($home['progress']));
         $this->assertSame([], $this->ids($home['recent']));
-        $this->assertSame(['waiting' => 1, 'drafts' => 0, 'completed' => 0], $home['overview']);
-        $this->assertSame(1, $this->home($colleague)['overview']['drafts']);
         $this->assertNotNull($draft);
     }
 
@@ -111,20 +108,5 @@ class HomeTest extends TestCase
         $e->recipients()->update(['status' => 'sent']);
         $e->update(['status_changed_at' => now()->addMinute()]);
         $this->assertNull($this->home($user)['attention'][0]['undelivered'], 'o envelope foi corrigido depois do aviso');
-    }
-
-    public function test_the_most_used_templates_start_from_home_only_for_who_sends(): void
-    {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $viewer = User::factory()->create(['role' => 'viewer', 'account_id' => $admin->account_id]);
-        foreach ([['Aluguel', 1, true], ['Procuração', 9, true], ['Sem documento', 99, false]] as [$name, $uses, $document]) {
-            $t = $this->envelope($admin, ['is_template' => true, 'status' => 'created', 'template_name' => $name, 'template_use_count' => $uses, 'sent_at' => null], []);
-            if ($document) {
-                $t->documents()->forceCreate(['name' => 'a.pdf', 'original_path' => 'a.pdf', 'pdf_path' => 'a.pdf']);
-            }
-        }
-
-        $this->assertSame(['Procuração', 'Aluguel'], array_column($this->home($admin)['templates'], 'name'));
-        $this->assertSame([], $this->home($viewer)['templates']);
     }
 }

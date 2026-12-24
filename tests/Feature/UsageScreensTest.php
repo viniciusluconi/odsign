@@ -208,6 +208,32 @@ class UsageScreensTest extends TestCase
         $this->assertFalse($this->get(route('settings.plan'))->inertiaProps('plan.free'));
     }
 
+    public function test_home_shows_the_envelopes_of_the_month_and_what_they_cost_so_far(): void
+    {
+        $home = fn (User $u) => $this->actingAs($u->fresh())->get(route('home'))->inertiaProps('usage');
+        $user = $this->onUsage();
+        $this->sends($user, 2);
+        $this->assertEquals(['sent' => 2, 'overage' => 0, 'limit' => null, 'amount' => 0, 'free' => 2], $home($user));
+        $this->sends($user, 12);
+        $this->assertEquals(['sent' => 14, 'overage' => 0, 'limit' => null, 'amount' => 17.91, 'free' => 5], $home($user));
+        foreach (['sender', 'viewer'] as $role) {
+            $this->assertSame(['locked' => true], $home(User::factory()->create(['account_id' => $user->account_id, 'role' => $role])), 'os números nem saem do servidor');
+        }
+
+        $fixed = $this->customer();
+        $this->contract($fixed, 'Team');
+        $this->envelopes($fixed, 1);
+        $limit = $fixed->account->fresh()->limit('max_envelopes_month');
+        $this->assertGreaterThan(0, $limit);
+        $this->assertEquals(['sent' => 1, 'overage' => 0, 'limit' => $limit, 'amount' => null, 'free' => 0], $home($fixed));
+        $this->offer($fixed, UsageBilling::OVERAGE);
+        $this->saveCard($fixed);
+        $this->post(route('settings.plan.overage'), ['on' => true, 'price_id' => UsagePrice::sole()->id])->assertSessionHas('success');
+        $this->envelopes($fixed, 2);
+        $this->sends($fixed, 2, UsageRecord::OVERAGE);
+        $this->assertEquals(['sent' => 1, 'overage' => 2, 'limit' => $limit, 'amount' => 3.98, 'free' => 0], $home($fixed));
+    }
+
     public function test_the_banner_shows_up_3_2_and_1_days_before_the_closing(): void
     {
         $user = $this->onUsage();

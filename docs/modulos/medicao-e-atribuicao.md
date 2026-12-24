@@ -69,7 +69,8 @@ do sino (`platform.signup`) e no detalhe da conta.
 
 ## "Conte sobre você" e divulgação a quem assina
 
-O Início tem, no Primeiros passos do administrador, o passo opcional "Conte sobre você" (`HomeController::about`): o
+O Início tinha, no Primeiros passos do administrador (que saiu em 24/12/2026, e com ele a pergunta), o passo opcional
+"Conte sobre você" (`HomeController::about`): o
 ramo (contabilidade, advocacia, imobiliária ou corretagem, RH ou outro) e como conheceu (Google, Instagram, indicação de
 colega, contador ou parceiro, evento ou outro), em `accounts.settings.about` (`App\Support\AccountProfile`). O relatório
 Origem agrupa por eles.
