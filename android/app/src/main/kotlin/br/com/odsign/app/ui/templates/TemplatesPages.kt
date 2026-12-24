@@ -119,7 +119,7 @@ fun TemplatesPage(app: AppModel, model: TemplateListModel) {
                     }
                     else -> itemsIndexed(list, key = { _, row -> row.id }) { index, row ->
                         val c = Ods.colors
-                        Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == list.lastIndex, c.card, c.outlineVariant)) {
+                        Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == list.lastIndex, c.card)) {
                             ListRow(
                                 row.name,
                                 supporting = listOfNotNull(

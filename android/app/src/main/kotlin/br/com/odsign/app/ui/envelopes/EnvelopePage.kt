@@ -548,5 +548,5 @@ fun AuditPage(app: AppModel, id: String) {
 @Composable
 private fun Modifier.cardSegmentFor(index: Int, count: Int): Modifier {
     val c = Ods.colors
-    return cardSegment(index == 0, index == count - 1, c.card, c.outlineVariant)
+    return cardSegment(index == 0, index == count - 1, c.card)
 }

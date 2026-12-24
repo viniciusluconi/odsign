@@ -234,7 +234,7 @@ versão 1.5.0 ir para a App Store, pela regra 3.1.3).
   capturas), em `Theme.swift` com `UIColor { traits in … }`: primary `#2f4be3` (no escuro só como fundo), o
   contêiner do primary, o `--accent-600` para texto e ícones no primary (o azul claro no escuro), canvas (fundo das
   telas e do cabeçalho), card (cartões, gaveta, folhas), as superfícies, on-surface e on-surface-variant, outline
-  (campos), outline-control (botão contornado, chips, área de envio), outline-variant (linhas e cartões) e as
+  (campos), outline-control (botão contornado, chips, área de envio), outline-variant (linhas; os cartões não têm borda) e as
   situações (cor, contêiner e tinta). Nada de hex fora do `Theme.swift` e do catálogo; o tint do app é o
   `Theme.accent`.
 - **Fonte**: SF Pro com Dynamic Type nos estilos do iOS (título da página no `.title2`, texto 14/20 no `.subheadline`,
@@ -385,7 +385,8 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    **Atualizações pelo GitHub Actions** (07/12/2026, iOS › Run workflow, no Linux): `situacao` mostra versões, builds e
    envios (só leitura); `preparar` (versão, build e o id da execução com as capturas) cria a versão com a descrição, as
    novidades "Versão X.Y.Z" de `textos.md`, as notas de `revisao.md` e as capturas, sem enviar; `revisao` (versão e
-   build) envia para a Apple. Aprovada, a versão sai sozinha para os clientes (lançamento automático, 24/12/2026). Renovando só a conta (sem `--senha`), não grave a saída por
+   build) envia para a Apple; `retirar` (versão) tira da fila a que ainda espera a revisão, e o `preparar` seguinte dá a
+   ficha dela à versão nova, porque a Apple só deixa uma aberta por vez. Aprovada, a versão sai sozinha para os clientes (lançamento automático, 24/12/2026). Renovando só a conta (sem `--senha`), não grave a saída por
    cima do `revisao-apple.txt`, que guarda a senha.
 8. Depois de publicado: `IOS_APP_STORE_ID` no `.env` (link "Baixar o app") e a página da central de ajuda.
 

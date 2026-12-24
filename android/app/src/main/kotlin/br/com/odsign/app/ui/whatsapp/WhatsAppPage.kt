@@ -54,7 +54,7 @@ fun WhatsAppPage(app: AppModel) {
             }
             Dropzone(
                 "Enviar documento", if (ready) "Toque para escolher o documento (um por envio)" else null,
-                { if (ready) app.startNewEnvelope(pick = true, whatsapp = true) }, testTag = "whatsapp-send",
+                { if (ready) app.startNewEnvelope(pick = true, whatsapp = true) }, outlined = false, testTag = "whatsapp-send",
             )
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionHeading("Como funciona", "Info")

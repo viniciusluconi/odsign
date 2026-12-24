@@ -164,7 +164,7 @@ fun NotificationsPage(app: AppModel, model: NotificationsModel) {
                         }
                         else -> itemsIndexed(model.items, key = { _, item -> item.id }) { index, item ->
                             val c = Ods.colors
-                            Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == model.items.lastIndex, c.card, c.outlineVariant)) {
+                            Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == model.items.lastIndex, c.card)) {
                                 SwipeRow(
                                     start = SwipeAction(if (item.read) "Não lida" else "Lida", "MailCheck", c.primary, c.onPrimary) {
                                         scope.launch { model.apply(if (item.read) NotificationAction.UNREAD else NotificationAction.READ, listOf(item.id), app) }

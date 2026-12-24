@@ -7,7 +7,8 @@
 # - TestFlight: build Release assinado e enviado ao App Store Connect, com "testflight" no disparo manual (antes, só os
 #   testes de unidade no simulador) ou na tag (com os de interface e as capturas).
 # - App Store, no Linux e só no disparo manual: "situacao" (só leitura), "preparar" (versão, textos, capturas e build,
-#   sem enviar) e "revisao" (envia a versão preparada para a Apple; aprovada, ela sai sozinha).
+#   sem enviar), "revisao" (envia a versão preparada para a Apple; aprovada, ela sai sozinha) e "retirar" (tira da fila
+#   a versão que ainda espera a revisão, para outra ir no lugar).
 #
 # Secrets, com os mesmos nomes do Orvya (criados por ios/scripts/asc.php): IOS_DIST_CERT_P12_BASE64,
 # IOS_DIST_CERT_PASSWORD, IOS_APPSTORE_PROFILE_BASE64, ASC_KEY_ID, ASC_ISSUER_ID e ASC_KEY_P8_BASE64. Variáveis:
@@ -27,10 +28,10 @@ on:
       lane:
         description: O que rodar
         type: choice
-        options: [testes, capturas, testflight, situacao, preparar, revisao]
+        options: [testes, capturas, testflight, situacao, preparar, revisao, retirar]
         default: testes
       version:
-        description: Versão da loja (preparar e revisao)
+        description: Versão da loja (preparar, revisao e retirar)
         type: string
       build:
         description: Número do build (preparar e revisao)
@@ -216,7 +217,7 @@ jobs:
 
   loja:
     name: App Store
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["situacao", "preparar", "revisao"]'), inputs.lane)
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["situacao", "preparar", "revisao", "retirar"]'), inputs.lane)
     permissions:
       contents: read
       actions: read
@@ -247,5 +248,6 @@ jobs:
           case "$LANE" in
             preparar) php ios/scripts/asc.php prepare ;;
             revisao) php ios/scripts/asc.php submit ;;
+            retirar) php ios/scripts/asc.php withdraw ;;
           esac
           php ios/scripts/asc.php status

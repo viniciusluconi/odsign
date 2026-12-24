@@ -107,7 +107,7 @@ fun ContactsPage(app: AppModel) {
                         }
                     }
                     else -> itemsIndexed(list, key = { _, contact -> contact.id }) { index, contact ->
-                        Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == list.lastIndex, c.card, c.outlineVariant)) {
+                        Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == list.lastIndex, c.card)) {
                             ListRow(
                                 contact.name,
                                 supporting = listOfNotNull(contact.email, contact.phone?.let { PhoneNumber.format(it) }, contact.company).joinToString("\n").ifEmpty { null },

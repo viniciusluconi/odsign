@@ -148,7 +148,7 @@ fun EnvelopesPage(app: AppModel, model: EnvelopeListModel) {
 @Composable
 fun EnvelopeListCell(row: EnvelopeRow, first: Boolean, last: Boolean, onClick: () -> Unit) {
     val c = Ods.colors
-    Column(Modifier.fillMaxWidth().cardSegment(first, last, c.card, c.outlineVariant)) {
+    Column(Modifier.fillMaxWidth().cardSegment(first, last, c.card)) {
         Box(Modifier.fillMaxWidth().clickable(onClick = onClick).testTagged("row-${row.id}")) { EnvelopeRowView(row) }
         if (!last) ListDivider()
     }

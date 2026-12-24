@@ -2,7 +2,6 @@ package br.com.odsign.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +40,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.Layout
@@ -221,7 +219,7 @@ fun OdsIconButton(
     }
 }
 
-// Cartões (UiCard: card, contorno de 1 em outline-variant, raio 12, sem sombra).
+// Cartões (UiCard): o card sem borda, como na tela de entrada, com raio 12 e sem sombra.
 
 @Composable
 fun ContentCard(
@@ -238,7 +236,6 @@ fun ContentCard(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .background(c.card)
-            .border(1.dp, c.outlineVariant, MaterialTheme.shapes.medium)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         if (title != null) {
@@ -258,29 +255,16 @@ fun ContentCard(
 }
 
 /**
- * Um pedaço de cartão contínuo numa lista preguiçosa: o primeiro arredonda em cima, o último embaixo, e o contorno de 1
- * em outline-variant fica só nas bordas de fora (as linhas entre os itens são as divisórias).
+ * Um pedaço de cartão contínuo numa lista preguiçosa: o primeiro arredonda em cima e o último embaixo,
+ * sem borda (as linhas entre os itens são as divisórias).
  */
-fun Modifier.cardSegment(first: Boolean, last: Boolean, fill: Color, stroke: Color): Modifier {
+fun Modifier.cardSegment(first: Boolean, last: Boolean, fill: Color): Modifier {
     val radius = 12.dp
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(
         topStart = if (first) radius else 0.dp, topEnd = if (first) radius else 0.dp,
         bottomStart = if (last) radius else 0.dp, bottomEnd = if (last) radius else 0.dp,
     )
-    return this.clip(shape).background(fill).drawWithContent {
-        drawContent()
-        val width = 1.dp.toPx()
-        val extra = radius.toPx() * 2
-        val top = if (first) width / 2 else -extra
-        val bottom = if (last) size.height - width / 2 else size.height + extra
-        drawRoundRect(
-            color = stroke,
-            topLeft = androidx.compose.ui.geometry.Offset(width / 2, top),
-            size = androidx.compose.ui.geometry.Size(size.width - width, bottom - top),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.toPx()),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width),
-        )
-    }
+    return this.clip(shape).background(fill)
 }
 
 /** Divisória das linhas dentro do cartão (outline-variant). */
