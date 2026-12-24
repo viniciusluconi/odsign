@@ -119,7 +119,7 @@ a área fica em volta do texto, sem mudar o desenho, e as linhas ficam a 24 px u
 Como o console do Firebase: menu lateral fixo à esquerda (`--surface`, sem borda, `.ods-nav`), conteúdo no `--canvas`,
 barra superior de 54 px no conteúdo (`.ods-topbar`: o nome da empresa ou "Superadmin" à esquerda com o menu da conta, como
 o seletor do projeto, a busca em pílula e, à direita, as ferramentas: no computador, Atividades no Superadmin,
-**Indique e ganhe** no app (botão tonal, só para o administrador da conta e com a funcionalidade ligada; no celular, no menu do perfil; 12/12/2026), Configurações, notificações e, no fim, o avatar com o
+**Indique e ganhe** no app (botão tonal, só para o administrador da conta e com a funcionalidade ligada; no celular, no menu do perfil; 12/12/2026), Configurações, **Verificar autenticidade** no app (só o ícone, em outra aba; no celular, no menu do perfil; 24/12/2026), notificações e, no fim, o avatar com o
 menu do perfil, só com os itens, sem nome nem e-mail no topo (08/12/2026); a Central de ajuda e o Falar com o atendimento ficam
 no menu do perfil, no computador e no celular (sem o botão Ajuda na barra superior desde 12/12/2026); botões de ícone de
 40 com as dicas abaixo; sem a coluna da direita desde 04/12/2026). Sem espaço para tudo (23/12/2026), o nome da empresa encolhe

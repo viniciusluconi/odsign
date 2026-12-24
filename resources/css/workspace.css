@@ -181,7 +181,8 @@
     .ods-context-trigger > svg { flex: none; }
     .ods-context-trigger:is(:hover, [aria-expanded='true']) { color: var(--on-surface-variant); }
     /* Busca do topo: a pílula de 40 px em surface-container-high. Numa janela estreita, o nome da conta encolhe antes dela. */
-    .ods-topbar-search { flex: 1 1 13.5rem; min-width: 13.5rem; max-width: 45rem; }
+    /* O mínimo em px (24/12/2026): em rem, ele crescia com o maior texto, e a barra passava da tela em 1024 px. */
+    .ods-topbar-search { flex: 1 1 13.5rem; min-width: 216px; max-width: 45rem; }
     .ods-topbar-search .ods-search-icon { right: 1rem; }
     .ods-topbar-search .ods-search-input { min-height: 2.5rem; padding: 0 3rem 0 1.25rem; border-radius: var(--shape-full); background: var(--surface-container-high); }
     .ods-topbar-search .ods-search-input:focus { background: var(--surface); }
@@ -194,7 +195,7 @@
     .ods-topbar-actions { display: flex; flex: none; align-items: center; gap: .25rem; margin-left: auto; }
     /* Indique e ganhe (tonal, 12/12/2026) com 8 px a mais antes dos botões de ícone; sem espaço na barra, só o ícone. */
     .ods-topbar-actions > .ods-button { margin-right: .5rem; }
-    @container topo (max-width: 44rem) {
+    @container topo (max-width: 47rem) {
         .ods-topbar-actions > .ods-button { justify-content: flex-start; width: var(--icon-button); padding-inline: calc((var(--icon-button) - 18px) / 2); gap: 1rem; overflow: hidden; }
     }
 

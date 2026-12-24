@@ -165,3 +165,23 @@ test('tema e texto mudados neste navegador: no computador, o menu do perfil volt
     await page.getByRole('menuitem', { name: 'Voltar à aparência padrão' }).click();
     expect(await page.evaluate(() => ({ ...document.documentElement.dataset }))).toMatchObject({ odsWorkspace: 'light', odsScale: '0' });
 });
+
+test('Verificar autenticidade: ícone entre Configurações e o sino e, no celular, no menu do perfil', async ({ visit }) => {
+    const owner = await newOwner();
+    const desk = await visit({ viewport: { width: 1024, height: 700 } });
+    await enter(desk, owner);
+    const tools = desk.getByRole('group', { name: 'Ferramentas' });
+    const names = await tools.locator('a, button').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? el.textContent?.trim() ?? ''));
+    const at = names.indexOf('Configurações');
+    expect(names[at + 1]).toBe('Verificar autenticidade (abre em outra aba)');
+    expect(names[at + 2]).toMatch(/^Notificações/);
+    const [verifier] = await Promise.all([desk.waitForEvent('popup'), tools.getByRole('link', { name: /^Verificar autenticidade/ }).click()]);
+    await expect(verifier).toHaveURL(/\/verificar$/);
+    expect(await sideways(desk)).toBeLessThanOrEqual(0);
+
+    const phone = await visit(PHONE);
+    await enter(phone, owner);
+    await expect(phone.getByRole('link', { name: /^Verificar autenticidade/ })).toHaveCount(0);
+    await phone.getByRole('group', { name: 'Ferramentas' }).getByRole('button').last().tap();
+    await expect(phone.getByRole('menuitem', { name: 'Verificar autenticidade' })).toBeVisible();
+});
