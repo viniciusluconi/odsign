@@ -881,7 +881,8 @@ class WhatsAppService
     /** Traz os modelos da Meta (cria, atualiza e marca como excluídos os que sumiram). Devolve quantos vieram. */
     public function syncTemplates(?MetaClient $client = null): int
     {
-        $remote = ($client ?? $this->client())->templates();
+        $client ??= $this->client();
+        $remote = $client->templates();
         $seen = [];
         foreach ($remote as $t) {
             $row = $this->upsertTemplate($t);
@@ -889,8 +890,35 @@ class WhatsAppService
         }
         WhatsappTemplate::whereNotIn('id', $seen ?: [0])->where('status', '!=', 'DELETED')->update(['status' => 'DELETED', 'synced_at' => now()]);
         Setting::put('whatsapp.templates_synced_at', now()->toIso8601String());
+        $this->dropForeignFlows($client);
 
         return count($remote);
+    }
+
+    /**
+     * Flows da assinatura que não estão na conta (a conta da Meta mudou ou o Flow foi excluído): o ID sai da ação,
+     * que deixa de estar pronta, e "Criar recomendados" volta a criá-los. Sem a lista da Meta, os IDs ficam.
+     */
+    protected function dropForeignFlows(MetaClient $client): void
+    {
+        $action = WhatsappAction::find('signing_whatsapp');
+        $saved = array_filter(array_intersect_key($action?->options ?? [], self::SIGNING_FLOWS));
+        if (! $saved) {
+            return;
+        }
+        try {
+            $remote = array_map(fn ($f) => (string) ($f['id'] ?? ''), $client->flows());
+        } catch (MetaApiException $e) {
+            Log::warning('Falha ao conferir os Flows do WhatsApp', ['error' => $e->getMessage()]);
+
+            return;
+        }
+        // A Meta devolve até 100: com a lista cheia, a ausência não prova nada.
+        $foreign = count($remote) < 100 ? array_diff($saved, $remote) : [];
+        if ($foreign) {
+            $action->update(['options' => array_diff_key($action->options, $foreign)]);
+            $this->forget();
+        }
     }
 
     /** @param  array<string, mixed>  $t  modelo como a Graph API devolve */

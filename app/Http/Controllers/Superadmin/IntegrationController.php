@@ -9,7 +9,6 @@ use App\Models\AiReading;
 use App\Models\Integration;
 use App\Models\SealCertificate;
 use App\Models\Setting;
-use App\Models\WhatsappTemplate;
 use App\Services\Ai\AiReadings;
 use App\Services\Ai\AnthropicReader;
 use App\Services\Auth\AppleSignIn;
@@ -393,12 +392,10 @@ class IntegrationController extends Controller
         if (($snapshot['token']['valid'] ?? true) === false && empty($snapshot['token']['error'])) {
             throw new \RuntimeException('Token inválido ou revogado (debug_token). Gere um novo token do usuário do sistema.');
         }
-        if (! WhatsappTemplate::exists()) {
-            try {
-                $whatsapp->syncTemplates($client);
-            } catch (\Throwable) {
-                // Sem permissão de leitura dos modelos: o teste da conexão continua válido.
-            }
+        try {
+            $whatsapp->syncTemplates($client);
+        } catch (\Throwable) {
+            // Sem permissão de leitura dos modelos: o teste da conexão continua válido.
         }
         $status = (string) ($number['status'] ?? '');
 

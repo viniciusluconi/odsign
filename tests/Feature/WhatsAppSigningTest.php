@@ -312,6 +312,40 @@ class WhatsAppSigningTest extends TestCase
         Http::assertSentCount(3);
     }
 
+    /** A conta da Meta mudou: os Flows guardados são de outra conta, saem da ação e os recomendados voltam a criá-los. */
+    public function test_sync_drops_the_flows_that_are_not_in_the_account(): void
+    {
+        $this->ready();
+        $action = WhatsappAction::find('signing_whatsapp');
+        $action->update(['options' => ['flow_id' => self::FLOW_ID, 'flow_document_id' => '777000']]);
+        $templates = WhatsappTemplate::all()->map(fn ($t) => ['id' => $t->meta_id, 'name' => $t->name, 'language' => 'pt_BR', 'category' => 'UTILITY', 'status' => 'APPROVED', 'components' => $t->components])->all();
+        $flows = fn ($r) => Http::response(['error' => ['message' => 'indisponível', 'code' => 1]], 500);
+        Http::fake([
+            'graph.facebook.com/v27.0/111/message_templates*' => Http::response(['data' => $templates]),
+            'graph.facebook.com/v27.0/111/flows*' => function ($r) use (&$flows) {
+                return $flows($r);
+            },
+        ]);
+        $wa = app(WhatsAppService::class);
+
+        // Sem a lista da Meta, os IDs ficam.
+        $wa->syncTemplates();
+        $this->assertSame([self::FLOW_ID, '777000'], [$action->fresh()->option('flow_id'), $action->fresh()->option('flow_document_id')]);
+
+        // Só sai o que não está na conta.
+        $flows = fn ($r) => Http::response(['data' => [['id' => self::FLOW_ID, 'name' => 'odsign_confirmar', 'status' => 'PUBLISHED']]]);
+        $wa->syncTemplates();
+        $this->assertSame(['flow_id' => self::FLOW_ID], $action->fresh()->options);
+        $this->assertTrue($wa->ready('signing_whatsapp'));
+
+        // Conta nova, sem Flows: a ação deixa de estar pronta até criá-los de novo.
+        $flows = fn ($r) => Http::response($r->method() === 'GET' ? ['data' => []] : ['id' => '999000', 'success' => true, 'validation_errors' => []]);
+        $wa->syncTemplates();
+        $this->assertFalse($wa->ready('signing_whatsapp'));
+        $this->assertSame('999000', $wa->ensureSigningFlow());
+        $this->assertTrue($wa->ready('signing_whatsapp'));
+    }
+
     public function test_flow_with_validation_errors_is_reported_and_not_saved(): void
     {
         $this->ready(flow: false);
