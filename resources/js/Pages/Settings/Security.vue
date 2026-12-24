@@ -9,7 +9,7 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiRadio from '@/Components/ui/UiRadio.vue';
 import UiResendButton from '@/Components/ui/UiResendButton.vue';
-import { Copy, KeyRound, MessageSquareText, ShieldCheck } from '@/icons';
+import { Copy, KeyRound, MessageSquareText, ShieldCheck, Smartphone } from '@/icons';
 import { useCountdown } from '@/composables/useCountdown';
 import { toast } from '@/lib/toast';
 import GoogleIcon from '@/Components/icons/GoogleIcon.vue';
@@ -25,8 +25,8 @@ type Method = 'totp' | 'whatsapp';
 const props = defineProps<{
     email: string;
     impersonating: boolean;
-    /** Formas de entrar: Google (null sem a integração e sem vínculo) e código por SMS (celular mascarado, quando vale). */
-    logins: { google: { email: string | null; linked_at: string | null } | null; sms: string | null };
+    /** Formas de entrar: Google (null sem a integração e sem vínculo) e celular e código por SMS (celular mascarado, quando valem). */
+    logins: { google: { email: string | null; linked_at: string | null } | null; phone: string | null; sms: string | null };
     twoFactor: {
         enabled: boolean;
         /** Forma em uso: app autenticador ou código pelo WhatsApp (null: desativada). */
@@ -228,6 +228,13 @@ function sendPasswordLink() {
                     </div>
                     <UiButton v-if="logins.google.email && !impersonating" size="sm" @click="unlinkOpen = true">Desvincular</UiButton>
                 </li>
+                <li v-if="logins.phone" class="ods-list-item ods-list-item--actions">
+                    <Smartphone :size="20" />
+                    <div class="ods-list-text">
+                        <p class="font-medium">Celular</p>
+                        <p class="ods-list-detail">No login, digite o número confirmado {{ logins.phone }} e entre com o código, sem a senha.</p>
+                    </div>
+                </li>
                 <li v-if="logins.sms" class="ods-list-item ods-list-item--actions">
                     <MessageSquareText :size="20" />
                     <div class="ods-list-text">
@@ -372,7 +379,7 @@ function sendPasswordLink() {
         </UiModal>
         <UiModal v-model:open="unlinkOpen" title="Desvincular o Google" size="sm">
             <p class="text-sm">
-                A conta Google <b>{{ logins.google?.email }}</b> deixa de entrar no {{ appName }} na hora. Para entrar, use o e-mail e a senha{{ logins.sms ? ', o código por SMS' : '' }} ou vincule de novo com Continuar com o
+                A conta Google <b>{{ logins.google?.email }}</b> deixa de entrar no {{ appName }} na hora. Para entrar, use o e-mail e a senha{{ logins.phone ? ', o celular' : '' }}{{ logins.sms ? ', o código por SMS' : '' }} ou vincule de novo com Continuar com o
                 Google. Se você nunca criou uma senha, crie uma antes: em Alterar senha, peça o link por e-mail.
             </p>
             <template #footer>

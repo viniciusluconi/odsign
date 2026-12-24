@@ -15,7 +15,7 @@ Aqui só as regras em vigor. O detalhe está no documento citado em cada uma, e 
 
 ### Contas, planos e dados
 - Multi-tenant: `BelongsToAccount` + `App\Support\Tenant`; `SetTenant` antes do route model binding; as rotas públicas de assinatura limpam o tenant em `SigningService::resolve()`. Quem não tem conta não tem tenant: tela com dados de conta recusa com `Concerns\NeedsAccount` (`TenantIsolationTest`).
-- Funcionalidade por `feature('chave')`/`useFeature()` (usuário > conta > plano > global). Fora do plano: cadeado com o plano mais barato que tem, nunca escondida. As de base (`FeatureManager::BASE`) valem em todo plano. Situação de cada uma na produção: `docs/pendencias.md` (em 22/12/2026, só `login.sms` e `auth.firebase.mfa` desligadas).
+- Funcionalidade por `feature('chave')`/`useFeature()` (usuário > conta > plano > global). Fora do plano: cadeado com o plano mais barato que tem, nunca escondida. As de base (`FeatureManager::BASE`) valem em todo plano. Situação de cada uma na produção: `docs/pendencias.md` (em 24/12/2026, só `login.sms` e `auth.firebase.mfa` desligadas).
 - Recurso ou integração externa nova nasce desligada. Credencial lida na hora das integrações do Superadmin, nunca no código nem em log; chamada externa em serviço próprio e na fila; falha dela nunca interrompe cadastro, envio, assinatura ou pagamento.
 - Planos, preços e limites só pelo Superadmin › Planos; o plano Interno nunca muda; testes de plano usam `Tests\Concerns\TestPlans`. O gratuito (Starter) vale 365 dias por conta, com 5 envelopes por mês; WhatsApp e SMS sem limite em todos, o gratuito inclusive (23/12/2026; `docs/estrategia-comercial.md`). O limite posto num plano ou numa conta vale também nos códigos.
 - Pague pelo uso e excedente (ligados para todos em 23/12/2026; `docs/modulos/pague-pelo-uso.md`): liberação só por `UsageBilling::offered`; um registro por envelope, para sempre; fatura fechada nunca muda; preço novo só num dia 1º, e aumento com 30 dias de aviso.
@@ -53,7 +53,8 @@ Aqui só as regras em vigor. O detalhe está no documento citado em cada uma, e 
 - O que a pessoa responde não é lido nem guardado, com duas exceções estreitas: o clique e o Flow das nossas mensagens de assinatura, casados pelo `context.id` (ID, hora, número, nome do perfil, botão e CPF com o aceite); e, para o texto comum, o número em hash e a hora, por 24 h (`ConversationWindows`). No QR, só a situação da sessão e das enviadas. O webhook da Meta fica no ODSign e nada é repassado a outro sistema. Sem atendimento pelo WhatsApp.
 
 ### Login e conta
-- Login só no app: toda entrada por `LoginHandoffs::complete`, que abre também o cookie de sessão do Firebase (nunca `Auth::login`, fora o "acessar como"); nos apps, nas telas deles, por `DeviceSessions::open` e `X-Firebase-Token` (`FirebaseDeviceSessions`). O Superadmin também entra com o Google e a Apple. Versão mínima dos apps por `EnsureAppVersion` (`docs/estrategia-login.md`, `docs/integracoes/firebase-auth.md`).
+- Login só no app: toda entrada por `LoginHandoffs::complete`, que abre também o cookie de sessão do Firebase (nunca `Auth::login`, fora o "acessar como"); nos apps, nas telas deles, por `DeviceSessions::open` e `X-Firebase-Token` (`FirebaseDeviceSessions`). O Superadmin também entra com o Google, a Apple e o celular. Versão mínima dos apps por `EnsureAppVersion` (`docs/estrategia-login.md`, `docs/integracoes/firebase-auth.md`).
+- Entrar com o celular confirmado (`login.phone`, `PhoneLogin`): só com o código, pelo WhatsApp ou por SMS, nunca com senha; a tela, o erro e a espera são iguais com e sem conta, e o número confirmado em mais de uma conta não entra. O Superadmin passa pelas duas etapas depois do código; as demais pessoas com duas etapas não entram assim (`docs/modulos/login-telefone.md`).
 - Duas etapas pelo app autenticador (`Totp`) **ou** pelo código no WhatsApp do celular confirmado (`WhatsAppCodes`, fora da cota), uma forma por vez, trocada com o código atual e com os mesmos códigos de recuperação. Opcional para todos e obrigatória para o Superadmin.
 - Cadastro sem celular: e-mail, dados e o código de 6 dígitos só por e-mail (`EmailCodes`); pelo Google ou pela Apple, sem senha e sem código (`docs/modulos/cadastro-publico.md`).
 - **Acessar como** é só consulta (`ReadOnlyImpersonation`): nenhum pedido que grava passa, nem a página de assinatura abre; rota nova que muda algo já nasce recusada nele.
@@ -90,7 +91,7 @@ Nomes sem pasta ficam em `docs/modulos/`.
 | Autenticação e pedidos a quem assina | `auth-document.md`, `auth-selfie.md`, `access-code.md`, `signer-attachments.md` |
 | Trilha, downloads, carimbo do tempo e selo | `provas-do-envelope.md`, `docs/integracoes/freetsa.md`, `selo-icp-brasil.md`, `s3.md` |
 | Planos, contratação e cobrança | `contratacao-online.md`, `pague-pelo-uso.md`, `docs/estrategia-comercial.md`, `docs/integracoes/asaas.md` |
-| Login, cadastro, senha e duas etapas | `docs/estrategia-login.md`, `cadastro-publico.md`, `login-google.md`, `login-sms.md`, `docs/integracoes/firebase-auth.md` |
+| Login, cadastro, senha e duas etapas | `docs/estrategia-login.md`, `cadastro-publico.md`, `login-google.md`, `login-telefone.md`, `login-sms.md`, `docs/integracoes/firebase-auth.md` |
 | Contatos e notificações | `contacts.md`, `central-de-notificacoes.md` |
 | WhatsApp, SMS e e-mail | `docs/integracoes/whatsapp.md`, `sms.md`, `mail.md` |
 | IA e atendimento | `docs/integracoes/anthropic.md`, `atendimento.md` |

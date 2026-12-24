@@ -235,6 +235,9 @@ def pedidos():
         meta = {'source': 'camera', 'auto': False, 'camera': camera, 'facing': 'environment', 'video': [1920, 1080], 'crop': [1200, 760], 'metrics': {'brightness': 131, 'glare': 0.01, 'edges': {'top': True}}, 'attempt': 1, 'device': 'mobile'}
         for lado in ('front', 'back', 'selfie'):
             yield 'foto do documento e selfie', f'{lado}, {camera}', multi(f'{a}/documento-pessoal', [('side', lado), ('document_type', 'rg'), ('meta', json.dumps(meta, ensure_ascii=False))], [('image', f'{lado}.jpg', 'image/jpeg', JPG)])
+    for n in ['(11) 98765-4321', '+55 11 98765-4321', '5511987654321', '11 98765 4321']:
+        yield 'entrar com o celular', n, js('POST', '/login/telefone', {'phone': n, 'remember': True, 'channel': 'whatsapp'})
+        yield 'entrar com o celular', f'{n}, por SMS', js('POST', '/login/telefone', {'phone': n, 'channel': 'sms', 'recaptcha': '03AFcWeA' + 'Zx9_-k' * 300})
     # Senhas: a que o gerenciador inventa tem de tudo, e a pessoa não tem como saber qual sinal foi barrado.
     for i in range(60):
         s = senha(i)
@@ -323,6 +326,7 @@ def ataques():
     yield 'tipo da assinatura', js('POST', f'{a}/assinatura', {'type': q, 'full_name': 'Ana', 'initials': 'A', 'signature': imagem(1)})
     yield 'imagem fora das rotas de assinatura', js('POST', '/contatos', {'name': x, 'signature': x})
     yield 'e-mail na entrada', js('POST', '/login', {'email': q, 'password': 'senha123'})
+    yield 'celular na entrada', js('POST', '/login/telefone', {'phone': q})
     yield 'busca', get('/envelopes', busca=q)
     yield 'arquivo do servidor na URL', get('/marca/logo', arquivo='../../../../etc/passwd')
     yield 'script na URL', get('/envelopes', situacao=x)

@@ -39,8 +39,8 @@ decidiu em 23/12/2026.
 
 - **Funcionalidades:** todas ligadas, inclusive Indique e ganhe (`referral`), duas etapas pelo WhatsApp
   (`two_factor.whatsapp`), Assinatura pelo WhatsApp (`whatsapp_signing`), Preencher com IA (`envelopes.ai_recipients`) e a
-  sessão pelo Firebase no site e nos apps (`auth.firebase.web`, `auth.firebase.apps`). Desligadas: `login.sms` e
-  `auth.firebase.mfa`.
+  sessão pelo Firebase no site e nos apps (`auth.firebase.web`, `auth.firebase.apps`). Entrar com o celular
+  (`login.phone`, `docs/modulos/login-telefone.md`) ligada em 24/12/2026. Desligadas: `login.sms` e `auth.firebase.mfa`.
 - **Integrações:** todas ligadas (e-mail, WhatsApp, WhatsApp por QR Code, SMS Mais, Firebase, Asaas, S3, Google, Apple,
   FreeTSA, DigiCert, selo ICP-Brasil, Anthropic, Google Ads, GitHub e webhooks). A linha `codex_personal_10` está desligada e
   não tem código nenhum (item 14).
