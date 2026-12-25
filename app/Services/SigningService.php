@@ -448,19 +448,21 @@ class SigningService
             if ($current = Recipient::find($r->id)) {
                 $this->assertShown($current, $seen);
             }
+            // Uma leitura só do relógio: se o segundo virasse entre a rubrica e a assinatura, a trilha daria à rubrica uma hora à parte.
+            $now = now();
             if ($rubricate) {
-                $r->update(['initialed_at' => now()]);
+                $r->update(['initialed_at' => $now]);
             }
             foreach ($r->fields()->whereIn('type', Field::AUTO)->get() as $f) {
                 $f->update(['value' => match ($f->type) {
-                    'date_signed' => now()->timezone($tz)->format('d/m/Y'),
+                    'date_signed' => $now->copy()->timezone($tz)->format('d/m/Y'),
                     'name' => $r->name,
                     'email' => $r->email,
-                }, 'filled_at' => now()]);
+                }, 'filled_at' => $now]);
             }
             $r->update([
                 'status' => 'signed',
-                'signed_at' => now(),
+                'signed_at' => $now,
                 // Pelo WhatsApp, a requisição é o webhook da Meta: nada de IP ou navegador dela como se fossem da pessoa.
                 'signed_ip' => $origin ? null : request()->ip(),
                 'signed_user_agent' => substr((string) ($origin ? ($origin['user_agent'] ?? 'WhatsApp') : request()->userAgent()), 0, 1000),
