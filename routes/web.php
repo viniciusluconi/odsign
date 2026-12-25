@@ -124,6 +124,7 @@ Route::get('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'f
 Route::post('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'apply'])->where('type', 'envelope\\.[a-z_]+')->middleware('throttle:30,1')->name('email.unsubscribe.apply');
 // SMS: situação de entrega; o token secreto da URL substitui a assinatura que o provedor não tem.
 Route::post('/webhooks/smsmais/{token}', [SmsWebhookController::class, 'smsMais'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.smsmais');
+Route::post('/webhooks/comtele/{token}', [SmsWebhookController::class, 'comtele'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.comtele');
 // Código por SMS pelo Firebase que o navegador não conseguiu pedir: sai pela SMS Mais (celular e signatário).
 Route::post('/codigo/sms/reserva', SmsFallbackController::class)->middleware('throttle:10,1')->name('sms.firebase.fallback');
 
@@ -448,7 +449,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/sms', [Superadmin\SmsController::class, 'index'])->name('sms.index');
             Route::post('/sms/atualizar', [Superadmin\SmsController::class, 'refresh'])->middleware('throttle:20,1')->name('sms.refresh');
             Route::put('/sms/provedores', [Superadmin\SmsController::class, 'providers'])->name('sms.providers.update');
-            Route::post('/sms/provedores/{provider}/retomar', [Superadmin\SmsController::class, 'resume'])->whereIn('provider', ['smsmais'])->name('sms.providers.resume');
+            Route::post('/sms/provedores/{provider}/retomar', [Superadmin\SmsController::class, 'resume'])->whereIn('provider', ['smsmais', 'comtele'])->name('sms.providers.resume');
             Route::post('/sms/mensagens/{smsMessage}/consultar', [Superadmin\SmsController::class, 'check'])->middleware('throttle:30,1')->name('sms.messages.check');
             Route::put('/sms/configuracoes', [Superadmin\SmsController::class, 'settings'])->name('sms.settings');
             Route::post('/sms/acoes/ligar', [Superadmin\SmsController::class, 'enableAll'])->name('sms.actions.enable');

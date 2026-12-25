@@ -27,8 +27,11 @@ class SendSmsMessage implements ShouldBeEncrypted, ShouldQueue
 
     public array $backoff = [30, 120, 600];
 
-    /** @param  string|null  $notice  o que o aviso é, para a trilha (QueuedNotices) */
-    public function __construct(public int $messageId, public string $text, public ?string $notice = null) {}
+    /**
+     * @param  string|null  $notice  o que o aviso é, para a trilha (QueuedNotices)
+     * @param  int|null  $minutes  quanto vale o código (cada canal tem o seu prazo), para não sair de novo depois de vencido
+     */
+    public function __construct(public int $messageId, public string $text, public ?string $notice = null, public ?int $minutes = null) {}
 
     public function handle(SmsService $sms): void
     {
@@ -40,7 +43,7 @@ class SendSmsMessage implements ShouldBeEncrypted, ShouldQueue
         if (! in_array($message?->status, ['queued', 'uncertain'], true) || ($message->status === 'queued' && $notices->drops($message, $notice))) {
             return;
         }
-        $message->status === 'queued' ? $sms->deliver($message, $this->text, retry: $retry) : $sms->reconcile($message, $this->text, retry: $retry);
+        $message->status === 'queued' ? $sms->deliver($message, $this->text, retry: $retry) : $sms->reconcile($message, $this->text, retry: $retry, minutes: $this->minutes ?? null);
         $notices->left($message, $notice);
     }
 

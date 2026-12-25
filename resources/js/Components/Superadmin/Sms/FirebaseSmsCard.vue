@@ -18,7 +18,8 @@ import type { FirebaseSms } from './types';
  * pública do app Web do Firebase, o liga/desliga e o teste. Salvar e testar usam as rotas de Integrações (integração
  * `firebase_sms`). Desligado, os códigos saem pela SMS Mais.
  */
-const props = defineProps<{ firebase: FirebaseSms }>();
+/** `replaced`: os códigos da conta saem pela Comtele, e aqui fica só o de quem assina. */
+const props = defineProps<{ firebase: FirebaseSms; replaced: boolean }>();
 
 type Credentials = { api_key: string | null; project_id: string | null; app_id: string | null };
 const form = useForm<{ active: boolean; credentials: Credentials }>({ active: false, credentials: { api_key: null, project_id: null, app_id: null } });
@@ -48,7 +49,7 @@ function submit() {
     if (!props.firebase.active || form.active) return save();
     ask({
         title: 'Desligar o Firebase nos códigos por SMS?',
-        body: ['Os códigos da confirmação do celular e do signatário passam a sair pela SMS Mais.', 'A configuração continua salva; para voltar, ligue de novo e salve.'],
+        body: [`${props.replaced ? 'O código do signatário passa' : 'Os códigos da conta e do signatário passam'} a sair pela SMS Mais.`, 'A configuração continua salva; para voltar, ligue de novo e salve.'],
         confirm: 'Desligar',
         danger: true,
         run: (done) => save(done),
@@ -64,7 +65,7 @@ function test() {
 </script>
 
 <template>
-    <UiCard title="Firebase" description="Método principal dos códigos digitados no site (confirmação do celular e código do signatário). Se o Firebase não enviar, o código sai pela SMS Mais na hora.">
+    <UiCard title="Firebase" :description="`${replaced ? 'Código do signatário; os da conta saem pela Comtele' : 'Método principal dos códigos digitados no site (os da conta e o do signatário)'}. Se o Firebase não enviar, o código sai pela SMS Mais na hora.`">
         <div class="space-y-6">
             <div class="flex items-start gap-3">
                 <component :is="state.tone === 'success' ? CircleCheck : state.tone === 'neutral' ? CircleMinus : CircleAlert" :size="20" class="shrink-0" :class="TONE_TEXT[state.tone]" />

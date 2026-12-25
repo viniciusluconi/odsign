@@ -27,6 +27,8 @@ use Throwable;
  *   (sendCode) e confere o código (checkCode) é o servidor. O celular da conta nunca vai ao navegador.
  * - Token do signatário (Dado do Cliente) só a partir de LegalInfo::GOOGLE_SMS_SUBPROCESSOR_FROM, o aviso de 30 dias do
  *   Acordo de tratamento de dados; antes disso, só pela SMS Mais.
+ * - Com PHONE_OTP_PROVIDER=comtele, os códigos da conta não passam por aqui (PhoneOtpService): sem reCAPTCHA nem conexão com
+ *   o Google nas telas deles. O código do signatário não muda.
  * - Só quando o navegador avisa que sabe usar o Firebase (cabeçalho HEADER, posto pelo app web): os apps do celular e
  *   telas antigas em cache seguem pela SMS Mais.
  * - Configuração pública do app Web do Firebase na integração `firebase_sms` (Superadmin › SMS › Conexão), lida na hora.
@@ -108,7 +110,7 @@ class FirebasePhoneAuth
     /** O Firebase está pronto e pode ser usado nesta finalidade (a do signatário espera o aviso de 30 dias do Acordo). */
     public function available(string $purpose): bool
     {
-        return in_array($purpose, self::PURPOSES, true)
+        return in_array($purpose, self::PURPOSES, true) && ! PhoneOtpService::handles($purpose)
             && ($purpose !== 'signing' || LegalInfo::googleSmsSubprocessor())
             && $this->ready();
     }
@@ -119,12 +121,18 @@ class FirebasePhoneAuth
         return request()->header(self::HEADER) === '1' && $this->available($purpose);
     }
 
+    /** Configuração do reCAPTCHA para a tela que pede um código destes; null: o código não sai pelo Firebase. @return array<string, string>|null */
+    public function captchaConfig(string $purpose): ?array
+    {
+        return in_array($purpose, self::SERVER_PURPOSES, true) && ! PhoneOtpService::handles($purpose) ? $this->config() : null;
+    }
+
     /** Resultado do reCAPTCHA desta requisição, quando o código desta finalidade pode sair pelo servidor (senão, null). */
     public function captcha(string $purpose): ?string
     {
         $token = request()->input(self::CAPTCHA_FIELD);
 
-        return in_array($purpose, self::SERVER_PURPOSES, true) && is_string($token)
+        return in_array($purpose, self::SERVER_PURPOSES, true) && ! PhoneOtpService::handles($purpose) && is_string($token)
             && preg_match('/^[A-Za-z0-9_\-.]{20,8192}$/', $token) && $this->ready() ? $token : null;
     }
 

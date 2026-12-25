@@ -8,9 +8,12 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * Callback da SMS Mais, com um token secreto gerado ao salvar a integração na URL (comparado em tempo constante;
- * sem token configurado, tudo é recusado): lista com a situação de entrega de cada SMS. Quando o Superadmin
- * cadastra um token no painel da SMS Mais, ela o manda em "Authorization: Bearer"; ele precisa ser o mesmo da URL.
+ * Callbacks dos provedores de SMS com a situação de entrega, com um token secreto gerado ao salvar a integração na URL
+ * (comparado em tempo constante; sem token configurado, tudo é recusado):
+ *
+ * - SMS Mais: lista com a situação de cada SMS. Quando o Superadmin cadastra um token no painel dela, ela o manda em
+ *   "Authorization: Bearer"; ele precisa ser o mesmo da URL.
+ * - Comtele: a situação de um SMS por aviso. Ela não assina o que manda: o token da URL é a autenticação.
  */
 class SmsWebhookController extends Controller
 {
@@ -23,6 +26,16 @@ class SmsWebhookController extends Controller
         $events = $this->events($request);
         if ($events) {
             $sms->handleSmsMaisWebhook($events);
+        }
+
+        return response()->noContent();
+    }
+
+    public function comtele(Request $request, string $token, SmsService $sms): Response
+    {
+        $this->authorizeToken($sms->webhookToken('comtele'), $token);
+        if ($events = $this->events($request)) {
+            $sms->handleComteleWebhook($events);
         }
 
         return response()->noContent();

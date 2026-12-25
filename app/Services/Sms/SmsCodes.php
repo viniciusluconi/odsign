@@ -29,6 +29,9 @@ use RuntimeException;
  * Código para entrar e recuperação de senha (23/12/2026): o navegador manda só o reCAPTCHA, e o pedido ao Firebase e a
  * conferência dos 6 dígitos são feitos daqui (sendFromServer, verifyOnServer), sem o celular da conta no navegador. Se o
  * Firebase recusar, o código sai pela SMS Mais no mesmo pedido.
+ *
+ * Com PHONE_OTP_PROVIDER=comtele (25/12/2026), os códigos da conta saem do PhoneOtpService, sem o Firebase; os que o Firebase
+ * já tinha mandado seguem conferidos nele. O código de quem assina (`signing`) não muda.
  */
 class SmsCodes extends VerificationCodes
 {
@@ -47,7 +50,7 @@ class SmsCodes extends VerificationCodes
     /** Último desafio do Firebase desta requisição (para as respostas JSON). @var array<string, mixed>|null */
     protected ?array $challenge = null;
 
-    public function __construct(protected SmsService $sms, protected FirebasePhoneAuth $firebase) {}
+    public function __construct(protected SmsService $sms, protected FirebasePhoneAuth $firebase, protected PhoneOtpService $otp) {}
 
     protected function purposes(): array
     {
@@ -76,8 +79,16 @@ class SmsCodes extends VerificationCodes
         $this->sms->sendNow($action, $phone, $values + ['minutos' => (string) self::TTL_MINUTES], $context);
     }
 
+    public function ttl(string $purpose): int
+    {
+        return PhoneOtpService::handles($purpose) ? $this->otp->ttl($purpose) : parent::ttl($purpose);
+    }
+
     public function send(string $purpose, Model $subject, string $phone, array $context = [], array $values = []): Model
     {
+        if (PhoneOtpService::handles($purpose)) {
+            return $this->otp->send($purpose, $subject, $phone, $context, $values);
+        }
         if ($this->firebase->wanted($purpose) && ! $this->pendingFirebase($purpose, $subject)) {
             return $this->sendViaFirebase($purpose, $subject, $phone, $context, $values);
         }

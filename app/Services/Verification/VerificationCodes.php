@@ -11,8 +11,9 @@ use RuntimeException;
 
 /**
  * Códigos de 6 dígitos enviados ao celular (WhatsApp ou SMS) ou ao e-mail: confirmação do celular, cadastro público,
- * recuperação de senha e autenticação do signatário (token de assinatura). O código só fica guardado como HMAC, vale 10 minutos,
- * aceita 5 tentativas e pode ser reenviado a cada 60 s (no máximo 5 por hora para a mesma pessoa e finalidade).
+ * recuperação de senha e autenticação do signatário (token de assinatura). O código só fica guardado como HMAC, vale 10
+ * minutos (5 nos códigos da conta do PhoneOtpService), aceita 5 tentativas e pode ser reenviado a cada 60 s (no máximo 5
+ * por hora para a mesma pessoa e finalidade).
  *
  * Cada canal define a tabela (modelo), as ações de envio por finalidade e como entregar a mensagem.
  */
@@ -59,6 +60,12 @@ abstract class VerificationCodes
         }
 
         return max(0, static::RESEND_SECONDS - (int) $last->created_at->diffInSeconds(now()));
+    }
+
+    /** Minutos que um código desta finalidade vale (a tela diz). */
+    public function ttl(string $purpose): int
+    {
+        return static::TTL_MINUTES;
     }
 
     /** Canal por onde o último código saiu de verdade: o próprio ou, no WhatsApp, a reserva por SMS (WhatsAppCodes). */

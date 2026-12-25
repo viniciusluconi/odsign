@@ -156,6 +156,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 24/12/2026 | Plano e cobrança: o bloco do plano atual passa do primary ao branco, com a linha e o nome do plano no primary e o ícone e os demais textos em cinza | `workspace.css` (`.ods-plan-tile`) |
 | 24/12/2026 | Verificar autenticidade, que saiu do Início, vira um botão só com o ícone na barra superior do app, entre Configurações e o sino, e abre em outra aba; no celular, fica no menu do perfil | `docs/design-system.md` |
 | 24/12/2026 | Nos apps do iPhone e do Android, os blocos brancos das páginas ficam sem a borda externa, como o da tela de entrada: cartões, listas e a área de envio do Início. O site segue com o contorno do Firebase | `docs/design-system.md` |
+| 25/12/2026 | Códigos da conta por SMS (entrar, confirmar o celular e nova senha, no site e nos apps) gerados e conferidos pelo ODSign e enviados pela Comtele na Rota Premium, no lugar do Firebase, cujo SMS levava cerca de 30 s: valem 5 minutos, um a cada 60 s e 5 por hora por número, 20 por hora por conexão, com a SMS Mais de reserva. Texto curto com a última linha `@odsign.com.br #código`, que tinha saído em 08/12/2026. Pelo `PHONE_OTP_PROVIDER` do `.env`, que nasce em `firebase`, a contingência. O código de quem assina não muda | `docs/integracoes/sms.md` |
 
 ## Decisões substituídas
 
@@ -169,7 +170,7 @@ Para não seguir uma linha antiga por engano. Na dúvida, vale a decisão mais n
 | Design system | 26/11 (volta ao desenho anterior), 01/12 (preset shadcn-vue) | 04/12 e 08/12: Material 3 do console do Firebase, com componentes próprios |
 | Apps do celular | 30/11 e 04/12 (telas próprias, Material 3), 05/12 (Liquid Glass no iPhone), 02/12 (Superadmin no iPhone, fora desde 07/12), "nenhum plano no app" (30/11) | 16/12: layout do app web nos dois, com Plano e cobrança pela página do site |
 | Verificação em duas etapas | 04/12 (por SMS) e 07/12 (só o app autenticador) | 11/12: app autenticador (03/12 e 07/12) ou código pelo WhatsApp, uma forma por vez |
-| Códigos por SMS | 04/12 (Firebase em todos; Comtele), 04/12 (senha e entrada só pela SMS Mais) | 04/12, 07/12 e 23/12: Firebase na confirmação do celular, na recuperação de senha, no código para entrar e, a partir de 07/01/2027, no código do signatário; SMS Mais no resto e de reserva |
+| Códigos por SMS | 04/12 (Firebase em todos; Comtele), 04/12 (senha e entrada só pela SMS Mais) | 04/12, 07/12 e 23/12: Firebase na confirmação do celular, na recuperação de senha, no código para entrar e, a partir de 07/01/2027, no código do signatário; SMS Mais no resto e de reserva. 25/12: a Comtele de volta, só nos códigos da conta e quando ligada no `.env` |
 | Cadastro | Celular e confirmação pelo WhatsApp ou por SMS (antes de 07/12) | 07/12: só o e-mail e o código enviado a ele |
 | Plano gratuito | 30/11 (10 envelopes; WhatsApp 0), 02/12 (30 mensagens de WhatsApp), 23/12 (teto de 30 WhatsApp e 30 SMS por mês) | 11/12: 5 envelopes por mês; 23/12 (última do dia): WhatsApp e SMS sem limite |
 | Volume do Enterprise | 23/11 (1.000 envelopes) | O cadastrado em Superadmin › Planos |

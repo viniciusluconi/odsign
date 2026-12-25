@@ -125,7 +125,7 @@ class AuthController extends Controller
             'channels' => $logins->channels(),
             // O canal de verdade diria se a conta existe: o texto do app cita a reserva sempre que ela pode entrar.
             'sms_reserve' => $channel === 'whatsapp' && $verification->smsReserve(PhoneLogin::ACTION),
-            'ttl' => VerificationCodes::TTL_MINUTES,
+            'ttl' => $verification->codes($channel)->ttl(PhoneLogin::PURPOSE),
             'resend_in' => VerificationCodes::RESEND_SECONDS,
         ]);
         // Com o tamanho dito, o app não espera o fim do processo: o envio, só feito quando há conta, não aparece.

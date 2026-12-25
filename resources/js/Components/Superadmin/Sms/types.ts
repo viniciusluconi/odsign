@@ -5,15 +5,19 @@ export interface SmsSnapshot {
     fetched_at: string | null;
     error: string | null;
     balance: number | null;
-    /** SMS Mais: preço do SMS em R$, SMS que o saldo cobre e token de homologação */
+    /** Preço do SMS em R$ e SMS que o saldo cobre; na SMS Mais, token de homologação */
     price?: number | null;
     sms?: number | null;
     sandbox?: boolean;
+    /** Comtele: o painel da conta, a rota em uso e as da conta (só no Painel Novo) */
+    api?: 'v4' | 'v2';
+    route?: number | null;
+    routes?: { id: number; name: string; product: string; price: number | null; premium: boolean }[];
 }
 
-/** Provedor de SMS da plataforma (SMS Mais), na ordem de envio. */
+/** Provedor de SMS da plataforma: a SMS Mais, na ordem de envio, ou a Comtele, só dos códigos da conta. */
 export interface SmsProvider {
-    key: 'smsmais';
+    key: 'smsmais' | 'comtele';
     label: string;
     position: number;
     /** Tipo da integração (rotas de Integrações). */
@@ -56,6 +60,8 @@ export interface SmsAction {
     body: string | null;
     default: string;
     text: string;
+    /** Código da conta pela Comtele: sai com um texto só dele (a prévia), e o da ação espera a volta ao Firebase. */
+    fixed: boolean;
     preview: string;
     measure: SmsMeasure;
     /** Texto maior que o limite do primeiro provedor (SMS Mais sem SMS longo: 160). */
@@ -146,18 +152,21 @@ export const ATTEMPT_LABELS: Record<string, string> = {
 
 /** Situação resumida de um provedor (badge e detalhe). */
 export function providerState(p: SmsProvider): { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral'; detail: string } {
+    const otp = p.key === 'comtele';
     if (!p.has_key) return { label: 'Não conectado', tone: 'neutral', detail: 'Informe as credenciais para usar.' };
+    if (!p.enabled && otp) return { label: 'Fora de uso', tone: 'neutral', detail: 'Os códigos da conta saem pelo Firebase. Para usar a Comtele, PHONE_OTP_PROVIDER=comtele no .env deste servidor.' };
     if (!p.enabled) return { label: 'Desligado', tone: 'neutral', detail: 'Fora da ordem de envio.' };
     if (!p.configured) return { label: 'Incompleto', tone: 'warning', detail: 'Complete a configuração na aba Conexão.' };
     if (p.paused) return { label: 'Em pausa', tone: 'warning', detail: p.paused.reason };
     if (p.last_test_ok === false || p.snapshot.error) return { label: 'Com erro', tone: 'danger', detail: p.snapshot.error || p.last_error || 'Falha no último teste.' };
-    return { label: 'Pronto', tone: 'success', detail: p.position === 1 ? 'Principal' : 'Reserva' };
+    return { label: otp ? 'Em uso' : 'Pronto', tone: 'success', detail: otp ? 'Códigos da conta' : p.position === 1 ? 'Principal' : 'Reserva' };
 }
 
-/** Saldo como o provedor informa (R$ na SMS Mais). */
+/** Saldo como o provedor informa: em R$ ou, no Painel Antigo da Comtele, em créditos. */
 export function providerBalance(p: SmsProvider): string {
     const b = p.snapshot.balance;
     if (b === null || b === undefined) return '—';
+    if (p.snapshot.api === 'v2') return `${b.toLocaleString('pt-BR')} créditos`;
     return b.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 

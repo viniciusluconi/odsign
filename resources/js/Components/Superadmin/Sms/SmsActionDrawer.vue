@@ -41,6 +41,7 @@ watch(
 const issues = computed(() => (props.action?.issues ?? []).filter((i) => i !== 'Ação desligada.'));
 const offered = computed(() => props.variables.filter((v) => props.action?.variables.includes(v.key)));
 const preview = computed(() => {
+    if (props.action?.fixed) return props.action.preview;
     const text = renderSms(form.body || props.action?.default || '', props.examples);
     return props.stripAccents ? asciiSms(text) : text;
 });
@@ -93,7 +94,8 @@ function sendTest() {
             <UiSwitch v-model="form.active" label="Ação ligada" :description="action.fallback ? `Desligada, usa o texto de &quot;${action.fallback}&quot;.` : 'Desligada, nada é enviado por SMS nesta ação.'" />
             <UiSwitch v-if="action.key === 'phone_verification'" v-model="form.required" label="Exigir antes de liberar o app" description="Usuários sem celular confirmado passam pela confirmação (WhatsApp ou SMS) no próximo acesso. Superadmins e o acessar como não são bloqueados." />
 
-            <div>
+            <UiAlert v-if="action.fixed">Este código sai pela Comtele com um texto só dele, o da prévia. O texto desta ação volta a valer se os códigos voltarem ao Firebase.</UiAlert>
+            <div v-else>
                 <UiTextarea id="sms-body" v-model="form.body" label="Texto" :rows="5" :counter="640" :error="form.errors.body" />
                 <!-- As variáveis em chips: o clique põe no texto, e as que já estão nele ficam no contêiner do primary. -->
                 <div class="mt-2 flex flex-wrap gap-2">

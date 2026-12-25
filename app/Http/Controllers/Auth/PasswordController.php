@@ -28,8 +28,8 @@ class PasswordController extends Controller
 
         return Inertia::render('Auth/ForgotPassword', [
             'status' => session('status'), 'whatsapp' => in_array('whatsapp', $channels, true), 'sms' => $sms,
-            // reCAPTCHA do código por SMS pelo Firebase (FirebasePhoneAuth::SERVER_PURPOSES); null: sai pela SMS Mais.
-            'captcha' => $sms ? app(FirebasePhoneAuth::class)->config() : null,
+            // reCAPTCHA do código por SMS pelo Firebase (FirebasePhoneAuth::SERVER_PURPOSES); null: sai do servidor.
+            'captcha' => $sms ? app(FirebasePhoneAuth::class)->captchaConfig('password') : null,
         ]);
     }
 
@@ -76,10 +76,10 @@ class PasswordController extends Controller
         $channel = $request->session()->get('password.channel', 'whatsapp');
 
         return Inertia::render('Auth/PasswordCode', [
-            'email' => $email, 'channel' => $channel, 'ttl' => VerificationCodes::TTL_MINUTES, 'resendIn' => VerificationCodes::RESEND_SECONDS,
+            'email' => $email, 'channel' => $channel, 'ttl' => $verification->codes($channel)->ttl('password'), 'resendIn' => VerificationCodes::RESEND_SECONDS,
             // O canal de verdade diria se a conta existe: o texto cita a reserva sempre que ela pode entrar.
             'smsReserve' => $channel === 'whatsapp' && $verification->smsReserve('password_reset'),
-            'captcha' => $channel === 'sms' ? app(FirebasePhoneAuth::class)->config() : null,
+            'captcha' => $channel === 'sms' ? app(FirebasePhoneAuth::class)->captchaConfig('password') : null,
         ]);
     }
 
