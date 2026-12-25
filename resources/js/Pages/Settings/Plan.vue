@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Barcode, Check, Clock, CreditCard, ExternalLink, Package, QrCode, Send, Sms, Users, WhatsApp } from '@/icons';
+import { Barcode, Check, Clock, CreditCard, ExternalLink, Link2, Package, QrCode, Send, Sms, Users, WhatsApp } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import PlanCompare from '@/Components/Plans/PlanCompare.vue';
 import PlanIncluded from '@/Components/Plans/PlanIncluded.vue';
@@ -56,6 +56,9 @@ const props = defineProps<{
     subscription: { status: string; status_label: string; value: number; next_due_date: string | null; courtesy: boolean; method: PayMethod | 'other' | null; coupon: { code: string; pct: number; discount: number } | null } | null;
     pending: { id: number; plan: string | null; cycle: string | null; method: 'credit_card' | 'pix' | 'boleto' | 'other'; value: number; coupon: { code: string; pct: number; discount: number } | null; created_at: string | null; invoice_url: string | null } | null;
     usage: Record<'envelopes' | 'users' | 'whatsapp' | 'sms', { used: number; limit: number | null }>;
+    /** Links curtos: os criados no mês e os finais personalizados da conta (null sem eles), e o que muda neles em cada plano. */
+    links: { links: { used: number; limit: number | null }; custom: { used: number; limit: number | null } } | null;
+    linksAfter: Record<number, string>;
     /** A cobrança vencida mais antiga, com o último dia para pagar antes de os envios pararem (null com a regra desligada) ou se eles já pararam. */
     overdue: { count: number; value: number; due_date: string | null; last_day: string | null; paused: boolean; invoice_url: string | null } | null;
     payments: { id: number; description: string | null; value: number; due_date: string | null; status: string; status_label: string; invoice_url: string | null; checkout: boolean }[];
@@ -85,7 +88,7 @@ const props = defineProps<{
     awaitingPlan: { reason: string | null; plan: string | null } | null;
     // Cancelar plano: até quando o plano segue (o vencimento já pago; com a mensalidade vencida, hoje) e o que vem depois.
     // refund: nos 7 dias do arrependimento, até quando pedir o valor de volta, e onde.
-    cancellation: { ends_at: string; unpaid: boolean; fallback: string | null; pending: string | null; refund: { until: string; url: string } | null } | null;
+    cancellation: { ends_at: string; unpaid: boolean; fallback: string | null; links: string | null; pending: string | null; refund: { until: string; url: string } | null } | null;
     // Plano já cancelado, ainda em vigor até `until` (sem renovação); `resumable`: dá para desfazer (até o último dia), com a
     // próxima cobrança de `value` em `resume_due`.
     canceled: { plan: string | null; until: string | null; canceled_at: string | null; fallback: string | null; resumable: boolean; resume_due: string; value: number } | null;
@@ -226,17 +229,21 @@ function showIncluded() {
 // usageTone só quando há limite (70% aviso, 90% perigo).
 const num = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const usageCards = computed(() =>
-    (
-        [
-            ['envelopes', 'Envelopes neste mês', Send],
-            ['users', 'Usuários da conta', Users],
-            ['whatsapp', 'WhatsApp neste mês', WhatsApp],
-            ['sms', 'SMS neste mês', Sms],
-        ] as const
-    ).map(([key, label, icon]) => {
-        const { used, limit } = props.usage[key];
-        const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
-        return { key, label, icon, used, limit, pct, note: limit === null ? 'ilimitado' : limit === 0 ? (key === 'envelopes' && sendingPaused.value ? 'envios parados' : 'não incluído') : `${pct}% usado` };
+    [
+        { key: 'envelopes', label: 'Envelopes neste mês', icon: Send, ...props.usage.envelopes },
+        { key: 'users', label: 'Usuários da conta', icon: Users, ...props.usage.users },
+        { key: 'whatsapp', label: 'WhatsApp neste mês', icon: WhatsApp, ...props.usage.whatsapp },
+        { key: 'sms', label: 'SMS neste mês', icon: Sms, ...props.usage.sms },
+        ...(props.links
+            ? [
+                  { key: 'links', label: 'Links curtos neste mês', icon: Link2, ...props.links.links },
+                  { key: 'endings', label: 'Finais personalizados', icon: Link2, ...props.links.custom },
+              ]
+            : []),
+    ].map(({ key, label, icon, used, limit }) => {
+        // Os finais personalizados são por vez, e não por mês: usar todos é o normal, sem barra nem alerta.
+        const pct = limit && key !== 'endings' ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+        return { key, label, icon, used, limit, pct, note: limit === null ? 'ilimitado' : limit === 0 ? (key === 'envelopes' && sendingPaused.value ? 'envios parados' : 'não incluído') : key === 'endings' ? 'por vez' : `${pct}% usado` };
     }),
 );
 /** "Mudar de plano" / "Ver planos": desce até os planos. */
@@ -367,7 +374,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                                 <template v-else-if="plan.free && freePeriod?.ended">Dias grátis encerrados: contrate um plano para continuar</template>
                                 <template v-else-if="plan.free && freePeriod">Grátis até {{ formatDate(freePeriod.until) }}<template v-if="freePeriod.days_left"> ({{ freePeriod.days_left === 1 ? 'último dia' : `${freePeriod.days_left} dias restantes` }})</template></template>
                                 <template v-else-if="plan.free">Gratuito</template>
-                                <template v-else-if="usageBilling?.on">Sem mensalidade: paga só o que enviar</template>
+                                <template v-else-if="usageBilling?.on">Sem mensalidade: paga só o que usar</template>
                                 <template v-else>{{ money(plan.price) }} por {{ plan.cycle === 'yearly' ? 'ano' : 'mês' }}</template>
                             </p>
                         </div>
@@ -393,13 +400,13 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 </div>
 
                 <h3 class="mt-6 mb-3 text-sm font-medium text-on-surface-variant">Uso</h3>
-                <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2" :class="usageCards.length > 4 ? 'xl:grid-cols-3' : 'xl:grid-cols-4'">
                     <li v-for="u in usageCards" :key="u.key" class="ods-feature-card">
                         <span class="ods-feature-card-icon" aria-hidden="true"><component :is="u.icon" :size="20" /></span>
                         <div class="ods-feature-card-body">
                             <p class="ods-feature-card-value">{{ num(u.used) }}<span v-if="u.limit" class="text-base font-medium text-on-surface-variant"> de {{ num(u.limit) }}</span></p>
                             <p class="ods-feature-card-text">{{ u.label }} · <span :class="{ 'font-medium text-danger-600': u.pct >= 90 }">{{ u.note }}</span></p>
-                            <UiProgress v-if="u.limit" class="mt-2" :value="u.pct" :tone="usageTone(u.pct)" />
+                            <UiProgress v-if="u.limit && u.key !== 'endings'" class="mt-2" :value="u.pct" :tone="usageTone(u.pct)" />
                         </div>
                     </li>
                 </ul>
@@ -588,6 +595,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 <p class="text-on-surface-variant">
                     {{ cancellation.fallback ? `Depois dessa data, a conta vai para o plano ${cancellation.fallback}.` : 'Depois dessa data, o envio de envelopes para até você contratar um plano. Seus envelopes, documentos e modelos continuam disponíveis.' }}
                 </p>
+                <p v-if="cancellation.links">{{ cancellation.links }}</p>
                 <p v-if="cancellation.refund">
                     Contratou há menos de 7 dias e se arrependeu? Você tem direito ao valor de volta: peça até {{ formatDate(cancellation.refund.until) }} no
                     <UiButton variant="link" external :href="cancellation.refund.url" target="_blank" rel="noopener">Fale conosco<span class="sr-only"> (abre em outra aba)</span></UiButton>.
@@ -606,6 +614,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 <p>
                     O plano {{ changeTo.name }} começa em <b>{{ formatDate(change.on) }}</b>, o seu próximo vencimento, por <b>{{ money(change.plans[changeTo.id]) }}</b> por {{ plan?.cycle === 'yearly' ? 'ano' : 'mês' }}. Nada é cobrado agora.
                 </p>
+                <p v-if="linksAfter[changeTo.id]">{{ linksAfter[changeTo.id] }}</p>
                 <p class="text-on-surface-variant">Até lá, você continua com o {{ plan?.name }}, que já está pago, e pode desistir da mudança quando quiser.</p>
             </div>
             <template #footer>
@@ -661,6 +670,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     O teste grátis vale uma vez por conta. Sem assinatura, no fim do teste a conta volta ao plano gratuito, se os seus dias grátis ainda estiverem valendo; senão,
                     para de enviar envelopes até contratar um plano.
                 </p>
+                <p v-if="linksAfter[planFor(trialOffer)?.id ?? 0]">{{ linksAfter[planFor(trialOffer)?.id ?? 0] }}</p>
             </div>
             <template #footer>
                 <UiButton variant="ghost" @click="trialOffer = null">Cancelar</UiButton>

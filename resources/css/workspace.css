@@ -116,8 +116,8 @@
     /* Na gaveta do celular, os subitens abrem na própria lista, com o texto na coluna do rótulo do grupo. */
     .ods-subnav { display: grid; gap: 1px; padding: 1px 0 .25rem 2rem; }
     /* Pastas: quando são muitas, a lista delas rola sozinha, com ao menos cinco à vista e o que sobra da altura da janela
-       depois dos outros itens (47rem). No painel ao lado, quem rola é o painel. */
-    .ods-nav-folders { display: grid; max-height: max(13.25rem, 100dvh - 47rem); gap: 1px; overflow-y: auto; }
+       depois dos outros itens (47rem; com Links curtos, AppLayout diz quanto). No painel ao lado, quem rola é o painel. */
+    .ods-nav-folders { display: grid; max-height: max(13.25rem, 100dvh - var(--nav-others, 47rem)); gap: 1px; overflow-y: auto; }
     .ods-nav-flyout > .ods-nav-folders { max-height: none; gap: .125rem; overflow: visible; }
     .ods-subnav-action, .ods-nav-item.ods-subnav-action:hover { color: var(--accent-600); }
     .ods-rail-footer { flex: none; padding: .5rem 0; border-top: 1px solid var(--outline-variant); }

@@ -13,6 +13,8 @@ use App\Support\Dates;
 use Database\Seeders\PlanCatalogSeeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Concerns\MakesShortLinks;
 use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
@@ -22,10 +24,27 @@ use Tests\TestCase;
  */
 class PlanCoherenceTest extends TestCase
 {
-    use TestPlans;
+    use MakesShortLinks, TestPlans;
 
     /** Chave do limite na API pública => coluna do plano, que é a que o app confere no envio. */
     protected const LIMITS = ['users' => 'max_users', 'envelopes' => 'max_envelopes_month', 'whatsapp' => 'max_whatsapp_month', 'sms' => 'max_sms_month'];
+
+    /** Os dos links curtos, anunciados só com a funcionalidade ligada para todos. */
+    protected const LINK_LIMITS = ['short_links' => 'max_short_links_month', 'custom_links' => 'max_custom_links'];
+
+    /** Com os links curtos ligados, os planos de teste ganham os limites deles, um diferente do outro. @return array<string, string> */
+    protected function limits(bool $links): array
+    {
+        if (! $links) {
+            return self::LIMITS;
+        }
+        $this->linksOn();
+        foreach (['Starter' => [2, 1], 'Team' => [5, 1], 'Business' => [1200, 3], 'Corporate' => [null, 0]] as $name => [$month, $custom]) {
+            Plan::where('name', $name)->orWhere('name', "{$name} Anual")->get()->each(fn (Plan $p) => $p->update(['max_short_links_month' => $month, 'max_custom_links' => $custom]));
+        }
+
+        return self::LIMITS + self::LINK_LIMITS;
+    }
 
     /** @return Collection<int, array<string, mixed>> as ofertas como o site as recebe */
     protected function offers(): Collection
@@ -33,9 +52,12 @@ class PlanCoherenceTest extends TestCase
         return collect($this->getJson('/api/public/site')->assertOk()->json('plans.offers'));
     }
 
-    public function test_prices_limits_and_features_announced_are_the_ones_of_an_account_on_the_plan(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_prices_limits_and_features_announced_are_the_ones_of_an_account_on_the_plan(bool $links): void
     {
         $plans = $this->testPlans();
+        $limits = $this->limits($links);
         $plans['Team']->update(['discount_pct' => 16, 'trial_days' => 7]);
         $plans['Business Anual']->update(['discount_pct' => 10]);
         FeatureOverride::create(['feature_key' => 'templates', 'scope' => 'plan', 'scope_id' => $plans['Starter']->id, 'enabled' => false]);
@@ -50,7 +72,8 @@ class PlanCoherenceTest extends TestCase
                 // O preço que a página de pagamento cobra, e os dias de teste que a contratação dá.
                 $this->assertEqualsWithDelta(Coupons::quote($plan)['value'], $cycle['price'], 0.001, "preço do {$plan->name}");
                 $this->assertSame($plan->hasTrial() ? $plan->trial_days : 0, $cycle['trial_days'], "teste do {$plan->name}");
-                foreach (self::LIMITS as $key => $column) {
+                $this->assertSame(array_keys($limits), array_keys($offer['limits']));
+                foreach ($limits as $key => $column) {
                     $this->assertSame($user->account->limit($column), $offer['limits'][$key], "{$key} do {$plan->name}");
                 }
                 foreach ($offer['features'] as $key => $included) {
@@ -61,19 +84,22 @@ class PlanCoherenceTest extends TestCase
     }
 
     /** Os textos prontos (cartão e comparativo) repetem os números dos limites. */
-    public function test_ready_texts_repeat_the_limits_of_each_plan(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_ready_texts_repeat_the_limits_of_each_plan(bool $links): void
     {
         $this->testPlans();
+        $columns = $this->limits($links);
         $offers = $this->offers();
         $rows = collect($this->getJson('/api/public/site')->json('plans.comparison'))->flatten(1)->keyBy('limit');
         $number = fn (?int $n) => $n === null ? 'Ilimitado' : ($n === 0 ? false : number_format($n, 0, ',', '.'));
-        foreach (array_keys(self::LIMITS) as $key) {
+        foreach (array_keys($columns) as $key) {
             $limits = $offers->pluck("limits.{$key}")->map($number)->all();
             $this->assertSame($limits, $rows[$key]['values'] ?? $limits, "comparativo de {$key}");
         }
         foreach ($offers as $offer) {
             $quotas = collect($offer['quotas'])->keyBy('key');
-            foreach (self::LIMITS as $key => $column) {
+            foreach ($columns as $key => $column) {
                 $limit = $offer['limits'][$key];
                 $this->assertSame($limit !== 0, $quotas->has($key), "{$key} no cartão do {$offer['name']}");
                 if ($limit !== 0) {
@@ -102,7 +128,7 @@ class PlanCoherenceTest extends TestCase
         $catalog = collect(FeatureManager::CATALOG)->where('area', 'app')->pluck('key');
         $items = collect([...config('plans.comparison'), ...config('plans.included.groups'), config('plans.included.highlights')])->flatten(1);
         $this->assertSame([], $items->pluck('feature')->filter()->diff($catalog)->values()->all(), 'recurso fora do catálogo');
-        $this->assertSame([], $items->pluck('limit')->filter()->diff(array_keys(self::LIMITS))->values()->all(), 'limite que o plano não tem');
+        $this->assertSame([], $items->pluck('limit')->filter()->diff(array_keys(self::LIMITS + self::LINK_LIMITS))->values()->all(), 'limite que o plano não tem');
         foreach ($items->whereNotNull('feature')->whereNotNull('label')->groupBy('feature') as $key => $same) {
             $this->assertCount(1, $same->pluck('label')->unique(), "um nome só para {$key}");
         }

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\IntegrationConfigurator;
+use App\Services\Notifications\PlatformAlerts;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PageInk;
 use App\Services\Storage\DocumentStorage;
@@ -122,6 +123,30 @@ class ServerHealthTest extends TestCase
             $this->assertSame([0, "aviso: backup\n"], [$run->exitCode(), $run->output()], $run->errorOutput());
             // Só o que chegou espera um dia para ser repetido.
             $this->assertSame(["{$dir}/alert-backup"], glob("{$dir}/alert-*"));
+        } finally {
+            File::deleteDirectory($dir);
+        }
+    }
+
+    /** O domínio curto parado: os links que já saíram não abrem. Sem o domínio no .env, nada é conferido. */
+    public function test_the_team_hears_that_the_short_domain_stopped(): void
+    {
+        $dir = sys_get_temp_dir().'/monitor-'.bin2hex(random_bytes(6));
+        File::ensureDirectoryExists("{$dir}/bin");
+        $docker = 'case "$*" in *security-alert*) echo "aviso: ${*: -1}" ;; *"ps -q"*) echo abc ;; *inspect*) echo 127.0.0.1 ;; esac';
+        foreach (['docker' => $docker, 'curl' => 'case "$*" in *http_code*) printf 403 ;; *https://ods.li/robots.txt*) exit 22 ;; esac', 'systemctl' => '[[ $* != *is-failed* ]]', 'journalctl' => '', 'logger' => ''] as $name => $body) {
+            File::put("{$dir}/bin/{$name}", "#!/bin/bash\n{$body}\n");
+            chmod("{$dir}/bin/{$name}", 0700);
+        }
+        $monitor = fn () => Process::path($dir)->env(['PATH' => "{$dir}/bin:".getenv('PATH'), 'ODSIGN_SECURITY_STATE' => $dir, 'ODSIGN_HOST_FIREWALL' => 'none'])
+            ->run(['bash', base_path('scripts/security-monitor.sh')])->throw()->output();
+        try {
+            $this->assertSame("aviso: backup\n", $monitor());
+            File::put("{$dir}/.env", "SHORT_DOMAIN=\n");
+            $this->assertSame('', $monitor());
+            File::put("{$dir}/.env", "APP_URL=https://app.odsign.test\nSHORT_DOMAIN=\"ods.li\"\n");
+            $this->assertSame("aviso: short_domain\n", $monitor());
+            $this->assertArrayHasKey('short_domain', PlatformAlerts::SECURITY_EVENTS);
         } finally {
             File::deleteDirectory($dir);
         }

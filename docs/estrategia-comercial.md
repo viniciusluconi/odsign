@@ -18,7 +18,13 @@ pública (`/api/public/plans`) e conferidos em 22/12/2026 (o Corporate saiu de v
 | Envelopes/mês | 5 | 20 | 60 | 120 | 300 |
 | WhatsApp/mês | ilimitado | ilimitado | ilimitado | ilimitado | ilimitado |
 | SMS/mês | ilimitado | ilimitado | ilimitado | ilimitado | ilimitado |
+| Links curtos/mês (25/12/2026) | 2 | 5 | 10 | 15 | 20 |
+| Finais personalizados, por vez (25/12/2026) | 1 | 1 | 1 | 1 | 1 |
 | Formas de autenticação | todas, menos o código de acesso | todas | todas | todas | todas |
+
+- **Links curtos** ([`modulos/links-curtos.md`](modulos/links-curtos.md)), por decisão do dono de 25/12/2026: os limites estão no catálogo, e a página
+  nasce desligada. Os planos do app e a API do site só os mostram com a funcionalidade ligada para todos. No Pague pelo uso, sem limite: R$ 0,10 por
+  link e R$ 5,00 por mês por final personalizado. No limite do plano, a página para de criar até o dia 1º, sem excedente.
 
 - WhatsApp e SMS são ilimitados nos cinco planos, e o site volta sozinho a mostrar "WhatsApp ilimitado" e "SMS ilimitado"
   em todos os cartões.

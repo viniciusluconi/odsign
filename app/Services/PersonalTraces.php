@@ -12,6 +12,7 @@ use App\Models\Envelope;
 use App\Models\EnvelopeBatchRow;
 use App\Models\OauthConnection;
 use App\Models\Recipient;
+use App\Models\ShortUrl;
 use App\Models\Signup;
 use App\Models\SmsCode;
 use App\Models\SmsMessage;
@@ -22,6 +23,7 @@ use App\Models\WebhookDelivery;
 use App\Models\WhatsappCode;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappSigning;
+use App\Services\Links\ShortUrls;
 use App\Services\WhatsApp\Qr\QrSender;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -91,6 +93,8 @@ class PersonalTraces
         $this->signings($envelopes);
         $this->messages(fn (Builder $q) => $q->where('account_id', $a->id));
         $users->each(fn (User $u) => $this->user($u));
+        // Os links curtos saem com a conta; os códigos, só como hash, ficam fora do alcance de todos.
+        ShortUrls::retire(ShortUrl::withoutGlobalScopes()->where('account_id', $a->id), null);
         UserNotification::where('subject_type', 'account')->where('subject_id', (string) $a->id)->delete();
         ActivityLog::where('account_id', $a->id)->update(['description' => null, 'changes' => null]);
         ActivityLog::where('account_id', $a->id)->whereNull('user_id')->update(['ip' => null]);

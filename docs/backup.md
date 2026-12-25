@@ -37,6 +37,8 @@ e as fotos de quem assinou ficam enquanto o envelope existir.
 | Registro de atividades (`activity_log`) | 1 ano | `model:prune` |
 | SHA-256 e data do documento concluído que foi excluído (`erased_documents`) | 10 anos da conclusão | `model:prune` |
 | Valor, data e CPF ou CNPJ dos pagamentos de conta excluída (`erased_payments`) | 5 anos do pagamento | `model:prune` |
+| Links curtos: o código do que foi excluído (`retired_short_codes`) | sem prazo; só o HMAC do código, sem o destino, para ninguém reaproveitar o endereço. A conta sai com a exclusão dela | — |
+| Links curtos: o registro que conta no limite e vai para a fatura (`short_url_records`) | enquanto a conta existir; sem o destino nem quem criou | a exclusão da conta |
 | Notificações do sino | 90 dias | `notifications:prune` |
 | Códigos de verificação | 30 dias | `model:prune` |
 | Registros de acesso do Marco Civil | 200 dias | rotação do log (`docs/instalacao.md`) |

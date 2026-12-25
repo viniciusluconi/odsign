@@ -8,6 +8,7 @@ use App\Services\Pdf\PdfFont;
 use App\Services\SigningService;
 use App\Support\Dates;
 use App\Support\Phone;
+use App\Support\ShortLink;
 use App\Support\TaxId;
 use App\Support\Text;
 use Carbon\CarbonInterface;
@@ -810,9 +811,9 @@ class Recipient extends Model
         return hash_equals((string) $this->previous_token_hash, $hash) ? $this->previous_token_expires_at : $this->token_expires_at;
     }
 
-    /** Link de assinatura para e-mails: sempre a partir do APP_URL (nunca do Host da requisição). */
+    /** Link de assinatura para e-mails: pelo domínio curto ou, sem ele, sempre a partir do APP_URL (nunca do Host da requisição). */
     public function signingUrl(string $token): string
     {
-        return Notifier::url('signing.show', $token);
+        return ShortLink::on() ? ShortLink::signing($token) : Notifier::url('signing.show', $token);
     }
 }

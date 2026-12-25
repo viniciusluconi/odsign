@@ -12,10 +12,18 @@ export interface UsageLine {
     price: number;
     amount: number;
 }
+/** O que a fatura cobra além dos envelopes: links curtos criados (link) e finais personalizados do mês (custom). */
+export interface UsageExtra {
+    key: 'link' | 'custom';
+    quantity: number;
+    price: number;
+    amount: number;
+}
 export interface UsageEstimate {
     envelopes: number;
     free: number;
     lines: UsageLine[];
+    extras: UsageExtra[];
     amount: number;
 }
 export interface UsageInvoice extends UsageEstimate {
@@ -40,9 +48,10 @@ export interface UsageBilling {
     open: boolean;
     starts_on: string | null;
     would_start: string | null;
-    price: { id: number; free_envelopes: number; tiers: UsageTier[]; overage: number; minimum: number };
+    /** link e custom_link: null para quem não tem os links curtos. */
+    price: { id: number; free_envelopes: number; tiers: UsageTier[]; overage: number; minimum: number; link: number | null; custom_link: number | null };
     free_until: string | null;
-    next_price: { starts_on: string; free_envelopes: number; tiers: UsageTier[]; overage: number } | null;
+    next_price: { starts_on: string; free_envelopes: number; tiers: UsageTier[]; overage: number; link: number | null; custom_link: number | null } | null;
     cap: number | null;
     closes_on: string;
     current: UsageEstimate | null;
@@ -51,16 +60,24 @@ export interface UsageBilling {
     card: { label: string; needed: string | null } | null;
     needs_document: boolean;
     fallback: string | null;
+    /** O que muda nos finais personalizados dos links curtos ao cancelar. */
+    links_after: string | null;
     cheaper: { plan_id: number; plan: string; price: number; cost: number; envelopes: number } | null;
     invoices: UsageInvoice[];
 }
 /** A faixa do Início: cartão recusado, fatura pronta, fatura perto de fechar ou plano mensal mais barato. */
 export type UsageBanner =
     | ({ kind: 'declined' | 'ready'; card: string | null } & Omit<UsageInvoice, 'kind'>)
-    | { kind: 'closing'; days: number; month: string; closes_on: string; card: string | null; minimum: number; carried: number; usage: { kind: string; envelopes: number; amount: number } }
+    | { kind: 'closing'; days: number; month: string; closes_on: string; card: string | null; minimum: number; carried: number; usage: { kind: string; envelopes: number; amount: number; extras: UsageExtra[] } }
     | ({ kind: 'cheaper' } & NonNullable<UsageBilling['cheaper']>);
 
 export const envelopes = (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'envelope' : 'envelopes'}`;
+
+const EXTRAS = { link: ['link curto', 'links curtos'], custom: ['final personalizado', 'finais personalizados'] } as const;
+/** "12 links curtos", "1 final personalizado". */
+export const extraName = (e: Pick<UsageExtra, 'key' | 'quantity'>) => `${e.quantity.toLocaleString('pt-BR')} ${EXTRAS[e.key][e.quantity === 1 ? 0 : 1]}`;
+/** "3 envelopes, 12 links curtos e 1 final personalizado"; sem envelopes, só os links. */
+export const usedText = (n: number, extras: UsageExtra[]) => new Intl.ListFormat('pt-BR').format([...(n || !extras.length ? [envelopes(n)] : []), ...extras.map(extraName)]);
 
 /** "dezembro de 2026" a partir do primeiro dia do mês (aaaa-mm-01). */
 export const monthName = (iso: string) => new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`));

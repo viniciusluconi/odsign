@@ -7,6 +7,7 @@ use App\Models\Plan;
 use App\Models\UsageInvoice;
 use App\Models\UsagePrice;
 use App\Models\UsageRecord;
+use App\Services\Links\ShortUrls;
 use App\Support\Dates;
 use App\Support\TaxId;
 use Illuminate\Support\Carbon;
@@ -24,7 +25,7 @@ class UsageScreens
 
     protected const INVOICES = 24;
 
-    public function __construct(protected UsageBilling $billing, protected UsagePlan $plan) {}
+    public function __construct(protected UsageBilling $billing, protected UsagePlan $plan, protected ShortUrls $links) {}
 
     /**
      * Configurações › Plano e cobrança. $open: a pessoa escolheu o Pague pelo uso no site, e a janela de ativar já abre.
@@ -49,6 +50,9 @@ class UsageScreens
         $scheduled = is_array($account->setting(UsageBilling::NEXT)) ? $account->subscription : null;
         $overageOn = $this->billing->overageOn($account);
         $card = SavedCards::of($account);
+        $current = $this->billing->estimate($account);
+        $links = $this->links->offered($account);
+        $fallback = $on ? TrialService::freePlanFor($account, Dates::today(), (int) $account->plan_id) : null;
 
         return [
             'on' => $on,
@@ -58,13 +62,13 @@ class UsageScreens
             // De um plano com mensalidade, o uso começa no dia seguinte ao último já pago: marcado (starts_on) ou se ativar agora (would_start).
             'starts_on' => $scheduled?->ends_at?->addDay()->toDateString(),
             'would_start' => ! $on && ! $scheduled ? $this->wouldStart($account) : null,
-            'price' => ['id' => $price->id, 'free_envelopes' => $price->free_envelopes, 'tiers' => $price->tiers, 'overage' => (float) $price->overage_price, 'minimum' => (float) $price->minimum],
+            'price' => ['id' => $price->id, 'free_envelopes' => $price->free_envelopes, 'tiers' => $price->tiers, 'overage' => (float) $price->overage_price, 'minimum' => (float) $price->minimum] + self::linkPrices($links ? $price : null),
             // O último mês com envelopes grátis; null: já acabaram.
             'free_until' => ($last = $this->lastFreeMonth($account, $price)) >= $month ? $last : null,
-            'next_price' => $this->nextPrice($month),
+            'next_price' => $this->nextPrice($month, $links),
             'cap' => $on ? $account->limit('max_envelopes_month') : UsageBilling::cap($account),
             'closes_on' => Carbon::parse($month)->addMonth()->toDateString(),
-            'current' => $on || $this->billing->charged($account) ? $this->billing->estimate($account) : null,
+            'current' => $on || $current['extras'] || $this->billing->charged($account) ? $current : null,
             'balance' => $this->billing->balance($account),
             'overage' => $overage || $overageOn ? [
                 'on' => $overageOn,
@@ -75,7 +79,9 @@ class UsageScreens
             'card' => $card ? ['label' => $card->label(), 'needed' => app(SavedCards::class)->needed($account)] : null,
             'needs_document' => ! TaxId::valid($account->document),
             // Para onde a conta vai ao cancelar; null: os envios param até contratar.
-            'fallback' => $on ? TrialService::freePlanFor($account, Dates::today(), (int) $account->plan_id)?->name : null,
+            'fallback' => $fallback?->name,
+            // O que muda nos finais personalizados dos links curtos ao cancelar; null: nada.
+            'links_after' => $on ? $this->links->customsAfter($account, $fallback) : null,
             'cheaper' => $this->cheaper($account),
             'invoices' => $invoices->map(fn (UsageInvoice $i) => $this->invoice($i))->all(),
         ];
@@ -118,17 +124,18 @@ class UsageScreens
         $closes = Carbon::parse($month)->addMonth();
         $days = (int) Carbon::parse(Dates::today())->diffInDays($closes);
         $usage = $days <= self::CLOSING_DAYS ? $this->menu($account) : null;
-        if ($usage && $usage['envelopes'] > 0) {
+        $estimate = $usage ? $this->billing->estimate($account, $usage['kind']) : null;
+        if ($usage && ($usage['envelopes'] > 0 || $estimate['extras'])) {
             return ['kind' => 'closing', 'days' => $days, 'month' => $month, 'closes_on' => $closes->toDateString(), 'card' => $card, 'minimum' => (float) UsagePrice::forMonth($month)->minimum,
-                'carried' => $this->billing->balance($account)['carried']] + ['usage' => $usage + ['amount' => $this->billing->estimate($account, $usage['kind'])['amount']]];
+                'carried' => $this->billing->balance($account)['carried']] + ['usage' => $usage + ['amount' => $estimate['amount'], 'extras' => $estimate['extras']]];
         }
 
         return ($cheaper = $this->cheaper($account)) ? ['kind' => 'cheaper'] + $cheaper : null;
     }
 
     /**
-     * O plano mensal à venda que sairia mais barato neste mês, com os envelopes já enviados. Só nas telas: comparar preços é
-     * promocional, e aviso assim não sai por mensagem nem pelo sino, que vai ao iPhone.
+     * O plano mensal à venda que sairia mais barato neste mês, com os envelopes já enviados (os links curtos ficam fora da conta: o plano tem
+     * limite de links). Só nas telas: comparar preços é promocional, e aviso assim não sai por mensagem nem pelo sino, que vai ao iPhone.
      *
      * @return array{plan_id: int, plan: string, price: float, cost: float, envelopes: int}|null
      */
@@ -139,12 +146,13 @@ class UsageScreens
             return null;
         }
         $estimate = $this->billing->estimate($account, $usage ? UsageRecord::USAGE : UsageRecord::OVERAGE);
-        [$sent, $cost] = [$estimate['envelopes'], $estimate['amount']];
+        $envelopes = round($estimate['amount'] - array_sum(array_column($estimate['extras'], 'amount')), 2);
+        [$sent, $cost] = [$estimate['envelopes'], $envelopes];
         if (! $usage && ($sub = $account->subscription)) {
             $sent += $this->billing->standing($account)['sent'];
             $cost += $sub->plan?->cycle === 'yearly' ? $sub->effectiveValue() / 12 : $sub->effectiveValue();
         }
-        if ($estimate['amount'] <= 0) {
+        if ($envelopes <= 0) {
             return null;
         }
         $plan = Plan::where('active', true)->where('is_public', true)->where('cycle', 'monthly')->get()
@@ -167,6 +175,7 @@ class UsageScreens
             'envelopes' => $i->envelopes,
             'free' => $i->free,
             'lines' => $i->lines,
+            'extras' => $i->extras ?? [],
             'amount' => (float) $i->amount,
             'carried' => (float) $i->carried,
             'total' => (float) $i->total,
@@ -204,11 +213,17 @@ class UsageScreens
         return Dates::local($account->created_at)->addMonthsNoOverflow($price->free_months)->subDay()->format('Y-m-01');
     }
 
+    /** Os preços dos links curtos numa tabela; null para quem não tem os links. @return array{link: float|null, custom_link: float|null} */
+    protected static function linkPrices(?UsagePrice $price): array
+    {
+        return ['link' => $price ? (float) $price->link_price : null, 'custom_link' => $price ? (float) $price->custom_link_price : null];
+    }
+
     /** Preços novos já marcados, com o dia em que começam. @return array<string, mixed>|null */
-    protected function nextPrice(string $month): ?array
+    protected function nextPrice(string $month, bool $links): ?array
     {
         $next = UsagePrice::whereDate('starts_on', '>', $month)->orderBy('starts_on')->first();
 
-        return $next ? ['starts_on' => $next->starts_on->toDateString(), 'free_envelopes' => $next->free_envelopes, 'tiers' => $next->tiers, 'overage' => (float) $next->overage_price] : null;
+        return $next ? ['starts_on' => $next->starts_on->toDateString(), 'free_envelopes' => $next->free_envelopes, 'tiers' => $next->tiers, 'overage' => (float) $next->overage_price] + self::linkPrices($links ? $next : null) : null;
     }
 }

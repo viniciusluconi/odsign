@@ -169,7 +169,7 @@ final class TemplateSchema
         if ($t->variables) {
             return $t->variables;
         }
-        $data = WhatsAppActions::recommended()[$t->name] ?? null;
+        $data = WhatsAppActions::textOf($t->name);
         if (! $data || ($data['category'] ?? null) !== $t->category || $t->category === 'AUTHENTICATION') {
             return [];
         }

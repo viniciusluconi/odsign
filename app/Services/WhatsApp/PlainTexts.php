@@ -6,6 +6,7 @@ use App\Services\CompletionService;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsText;
 use App\Services\Verification\VerificationCodes;
+use App\Support\ShortLink;
 
 /**
  * Textos das mensagens comuns do WhatsApp (fora de modelo): os mesmos avisos dos modelos recomendados da Cloud API
@@ -203,9 +204,9 @@ final class PlainTexts
         return trim((string) preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)));
     }
 
-    /** Link curto do convite (o /s/ redireciona para /assinar/). */
+    /** Link curto do convite (redireciona para /assinar/). */
     public static function link(string $token): string
     {
-        return rtrim((string) config('app.url'), '/').'/s/'.$token;
+        return ShortLink::signing($token);
     }
 }

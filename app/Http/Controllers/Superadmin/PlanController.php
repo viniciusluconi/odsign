@@ -183,7 +183,8 @@ class PlanController extends Controller
     public function store(Request $request, FeatureManager $fm)
     {
         $data = $this->pricingFields($this->siteFields($this->validated($request)));
-        $plan = Plan::create(collect($data)->except('features')->all());
+        // Um limite que o pedido não trouxe nasce em 0 (não incluído), nunca ilimitado.
+        $plan = Plan::create(collect($data)->except('features')->all() + ['max_short_links_month' => 0, 'max_custom_links' => 0]);
         $this->syncFeatures($plan, $data['features'] ?? [], $fm);
 
         return back()->with('success', 'Plano criado.');

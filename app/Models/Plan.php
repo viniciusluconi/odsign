@@ -20,23 +20,25 @@ class Plan extends Model
     public const MAX_LIMIT = 1000000;
 
     /** Os limites do plano e da conta (custom_limits), com o nome que têm nas telas. */
-    public const LIMITS = ['max_users' => 'usuários', 'max_envelopes_month' => 'envelopes por mês', 'max_whatsapp_month' => 'WhatsApp por mês', 'max_sms_month' => 'SMS por mês'];
+    public const LIMITS = ['max_users' => 'usuários', 'max_envelopes_month' => 'envelopes por mês', 'max_whatsapp_month' => 'WhatsApp por mês', 'max_sms_month' => 'SMS por mês',
+        'max_short_links_month' => 'links curtos por mês', 'max_custom_links' => 'finais personalizados'];
 
     protected $fillable = [
-        'name', 'price', 'discount_pct', 'trial_days', 'cycle', 'max_users', 'max_envelopes_month', 'max_whatsapp_month', 'max_sms_month', 'active',
+        'name', 'price', 'discount_pct', 'trial_days', 'cycle', 'max_users', 'max_envelopes_month', 'max_whatsapp_month', 'max_sms_month', 'max_short_links_month', 'max_custom_links', 'active',
         // Site e contratação online (Superadmin › Planos › Site e contratação).
         'is_public', 'purchasable', 'sort_order', 'badge', 'description', 'benefits', 'cta_label', 'monthly_plan_id',
     ];
 
     /**
      * max_whatsapp_month / max_sms_month: envios pelo WhatsApp / SMS da plataforma por mês (vazio = ilimitado,
-     * 0 = não incluído). discount_pct: desconto em % sobre o preço (0 = sem desconto); trial_days: no plano pago, dias de
+     * 0 = não incluído). max_short_links_month: links curtos que a conta cria por mês; max_custom_links: finais personalizados ao mesmo
+     * tempo, à parte dos do mês (App\Services\Links\ShortUrls). discount_pct: desconto em % sobre o preço (0 = sem desconto); trial_days: no plano pago, dias de
      * teste grátis sem cartão (0 = o plano não oferece teste); no gratuito, por quantos dias ele vale (freeDays).
      * usage_based: o Pague pelo uso, sem mensalidade, cobrado pelo que a conta enviou no mês (UsageBilling). O preço dele é zero,
      * mas ele não é o gratuito. Não vem de formulário: há um só, criado pela migration.
      */
     protected $casts = [
-        'price' => 'decimal:2', 'discount_pct' => 'integer', 'trial_days' => 'integer', 'active' => 'boolean', 'max_users' => 'integer', 'max_envelopes_month' => 'integer', 'max_whatsapp_month' => 'integer', 'max_sms_month' => 'integer',
+        'price' => 'decimal:2', 'discount_pct' => 'integer', 'trial_days' => 'integer', 'active' => 'boolean', 'max_users' => 'integer', 'max_envelopes_month' => 'integer', 'max_whatsapp_month' => 'integer', 'max_sms_month' => 'integer', 'max_short_links_month' => 'integer', 'max_custom_links' => 'integer',
         'is_public' => 'boolean', 'purchasable' => 'boolean', 'sort_order' => 'integer', 'benefits' => 'array', 'monthly_plan_id' => 'integer', 'usage_based' => 'boolean',
     ];
 

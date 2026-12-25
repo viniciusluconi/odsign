@@ -19,12 +19,12 @@ const home = computed(() => route(has('superadmin.system') ? 'superadmin.system.
 /** `whole`: a página abre numa carga completa, e não por uma visita do Inertia (a CLI tem uma política de conteúdo só dela). */
 interface NavItem { label: string; route: string; prefix: string | string[]; icon: unknown; show?: boolean; whole?: boolean }
 // Lista única, sem divisórias nem títulos, na ordem e com os nomes do Superadmin do Orvya (03/12/2026): Painel, Contas e
-// usuários (abas Contas | Usuários), Aquisição (a antiga Origem dos clientes de Cobranças), Planos (com a aba
+// usuários (abas Contas | Usuários | Links curtos), Aquisição (a antiga Origem dos clientes de Cobranças), Planos (com a aba
 // Funcionalidades), Cobranças, Integrações (WhatsApp e SMS abrem por ela), CLI (o terminal do servidor, 23/12/2026) e Configurações. Atividades fica no botão do cabeçalho, fora do menu.
 const items = computed(() => {
     const all: NavItem[] = [
         { label: 'Painel', route: 'superadmin.system.dashboard', prefix: '/superadmin/dashboard', icon: LayoutDashboard, show: has('superadmin.system') },
-        { label: 'Contas e usuários', route: has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index', prefix: ['/superadmin/contas', '/superadmin/usuarios'], icon: Building2, show: has('superadmin.accounts') || has('superadmin.users') },
+        { label: 'Contas e usuários', route: has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index', prefix: ['/superadmin/contas', '/superadmin/usuarios', '/superadmin/links-curtos'], icon: Building2, show: has('superadmin.accounts') || has('superadmin.users') },
         { label: 'Aquisição', route: 'superadmin.origin.index', prefix: '/superadmin/origem', icon: Megaphone, show: has('superadmin.billing') },
         { label: 'Planos', route: 'superadmin.plans.index', prefix: ['/superadmin/planos', '/superadmin/cupons', '/superadmin/parceiros', '/superadmin/funcionalidades'], icon: Package, show: has('superadmin.plans') },
         { label: 'Cobranças', route: 'superadmin.billing.index', prefix: '/superadmin/cobrancas', icon: Receipt, show: has('superadmin.billing') },

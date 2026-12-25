@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { Clock, Package, TriangleAlert } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import { formatDate, money } from '@/lib/format';
-import { envelopes, invoiceNote, monthName, type UsageBanner } from './usage';
+import { envelopes, invoiceNote, monthName, usedText, type UsageBanner } from './usage';
 
 /** Faixa do Início para quem paga por envelope: a fatura que fecha em até 3 dias, a pronta, a recusada ou um plano mais barato. */
 const props = defineProps<{ banner: UsageBanner }>();
@@ -16,7 +16,7 @@ const view = computed(() => {
             tone: 'primary',
             title: `Sua fatura de ${monthName(b.month)} fecha em ${formatDate(b.closes_on)}`,
             chip: b.days === 1 ? 'falta 1 dia' : `faltam ${b.days} dias`,
-            text: `${envelopes(b.usage.envelopes)} até agora, ${money(b.usage.amount)}. ${small ? `Abaixo de ${money(b.minimum)}, o valor passa para o mês seguinte.` : b.card ? `A cobrança sai no cartão ${b.card} no mesmo dia.` : 'Cadastre um cartão para pagar.'}`,
+            text: `${usedText(b.usage.envelopes, b.usage.extras)} até agora, ${money(b.usage.amount)}. ${small ? `Abaixo de ${money(b.minimum)}, o valor passa para o mês seguinte.` : b.card ? `A cobrança sai no cartão ${b.card} no mesmo dia.` : 'Cadastre um cartão para pagar.'}`,
             action: 'Ver o uso',
         };
     }

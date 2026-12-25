@@ -12,6 +12,7 @@ use App\Services\Billing\UsageScreens;
 use App\Services\Deploy\ReleaseService;
 use App\Services\FeatureManager;
 use App\Services\Help\HelpCenter;
+use App\Services\Links\ShortUrls;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\PhoneVerification;
 use App\Services\SendModes;
@@ -56,6 +57,8 @@ class HandleInertiaRequests extends Middleware
                 'folders' => feature('folders') ? Folder::where('user_id', $user->id)->orderBy('name')->get(['id', 'name']) : [],
                 'plan' => $user->role === 'admin' && ! $request->routeIs('superadmin.*') && $user->account?->plan
                     ? ['name' => $user->account->plan->name, 'envelopes' => $user->account->limit('max_envelopes_month')] + $this->usage($user->account) : null,
+                // Links curtos no menu: a funcionalidade sozinha não basta, o domínio curto precisa estar no ar (ShortUrls::available).
+                'links' => ! $request->routeIs('superadmin.*') && app(ShortUrls::class)->available($user),
             ] : null,
             'features' => fn () => $user ? app(FeatureManager::class)->all($user) : [],
             // Recursos fora do plano da conta, com o plano mais barato que os tem: o app mostra cadeado em vez de esconder.

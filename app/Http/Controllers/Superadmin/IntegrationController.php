@@ -16,6 +16,7 @@ use App\Services\Auth\GoogleOAuth;
 use App\Services\Billing\AsaasClient;
 use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
+use App\Services\Links\WebRisk;
 use App\Services\Mail\HostingerMailClient;
 use App\Services\Mail\MailApiException;
 use App\Services\Marketing\ConversionDestinations;
@@ -37,6 +38,8 @@ use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Cnpj;
 use App\Support\Dates;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -85,6 +88,8 @@ class IntegrationController extends Controller
         // Preencher com IA (11/12/2026, docs/integracoes/anthropic.md): a chave da API da Anthropic e o modelo que lê os
         // documentos (vazio = config('ai.default_model'), o Haiku). Desligada por padrão.
         'anthropic' => ['api_key', 'model'],
+        // Google Web Risk: confere o destino dos links curtos dos clientes (App\Services\Links\WebRisk). Desligada por padrão.
+        'web_risk' => ['api_key'],
         'google_ads' => ['feed_password', 'name_cadastro', 'name_ativacao', 'name_teste_iniciado', 'name_checkout_iniciado', 'name_pagamento_1', 'name_renovacao'],
     ];
 
@@ -174,7 +179,7 @@ class IntegrationController extends Controller
     public static function envFallback(): array
     {
         // S3 pelo .env só vale para documentos com DOCUMENTS_DISK=s3 (só AWS_BUCKET não muda o disco).
-        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'whatsapp_qr' => false, 'smsmais' => (bool) config('services.smsmais.token'), 'comtele' => (bool) config('services.comtele.api_key'), 'firebase_sms' => false, 'freetsa' => false, 'digicert' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'google_ads' => false, 'anthropic' => false];
+        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'whatsapp_qr' => false, 'smsmais' => (bool) config('services.smsmais.token'), 'comtele' => (bool) config('services.comtele.api_key'), 'firebase_sms' => false, 'freetsa' => false, 'digicert' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'google_ads' => false, 'anthropic' => false, 'web_risk' => false];
     }
 
     /** Servidor embutido do PHP atendendo uma requisição por vez (o processo `php -S` só recebe a variável com mais de um worker). */
@@ -284,6 +289,7 @@ class IntegrationController extends Controller
                 'credentials.api_key' => ['nullable', 'string', 'max:300', 'regex:/^(sk-ant-[A-Za-z0-9_-]+|••••.*)?$/u'],
                 'credentials.model' => ['nullable', 'string', 'max:60', 'regex:/^[a-z0-9.-]*$/'],
             ],
+            'web_risk' => ['credentials.api_key' => ['nullable', 'string', 'max:100', 'regex:/^([A-Za-z0-9_.-]{30,100}|••••.*)?$/u']],
             'google_ads' => collect(ConversionDestinations::EVENTS)->mapWithKeys(fn ($e) => ["credentials.name_{$e}" => ['nullable', 'string', 'max:100']])->all(),
             'icp_seal' => ['credentials.operator_cnpj' => ['nullable', 'string', 'max:20', function ($attr, $value, $fail) {
                 if ($value !== null && $value !== '' && ! Cnpj::valid($value)) {
@@ -291,7 +297,7 @@ class IntegrationController extends Controller
                 }
             }], 'credentials.icp_brand' => ['nullable', 'boolean']],
             default => [],
-        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.api_key.regex' => 'Cole a chave da API como o Console da Anthropic mostra (começa com sk-ant-).', 'credentials.model.regex' => 'Use o ID do modelo como a Anthropic publica (ex.: claude-haiku-5-5).', 'credentials.project_id.regex' => 'Use o ID do projeto como o Firebase mostra (letras minúsculas, números e hífens).', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.login_config_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.login_config_id' => 'ID da configuração do login', 'credentials.api_version' => 'versão da Graph API', 'credentials.long_sms' => 'SMS longo', 'credentials.api' => 'painel', 'credentials.sender' => 'identificação', 'credentials.route' => 'ID da rota', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8', 'credentials.model' => 'modelo']);
+        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.api_key.regex' => $type === 'web_risk' ? 'Cole a chave da API inteira, como o Google Cloud mostra.' : 'Cole a chave da API como o Console da Anthropic mostra (começa com sk-ant-).', 'credentials.model.regex' => 'Use o ID do modelo como a Anthropic publica (ex.: claude-haiku-5-5).', 'credentials.project_id.regex' => 'Use o ID do projeto como o Firebase mostra (letras minúsculas, números e hífens).', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.login_config_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.login_config_id' => 'ID da configuração do login', 'credentials.api_version' => 'versão da Graph API', 'credentials.long_sms' => 'SMS longo', 'credentials.api' => 'painel', 'credentials.sender' => 'identificação', 'credentials.route' => 'ID da rota', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8', 'credentials.model' => 'modelo']);
         $i = Integration::firstOrNew(['type' => $type]);
         $current = $i->credentials ?? [];
         foreach (self::FIELDS[$type] as $f) {
@@ -354,7 +360,7 @@ class IntegrationController extends Controller
             return back()->withErrors(['credentials.bucket' => 'Informe o bucket antes de ativar o armazenamento S3.'])->with('error', 'Informe o bucket antes de ativar o armazenamento S3.');
         }
         // Sem a chave, ligada não faria nada (a IA só aparece com a integração ligada e a chave salva).
-        if ($type === 'anthropic' && $request->boolean('active', (bool) $i->active) && ! filled($current['api_key'] ?? null)) {
+        if (in_array($type, ['anthropic', 'web_risk'], true) && $request->boolean('active', (bool) $i->active) && ! filled($current['api_key'] ?? null)) {
             return back()->withErrors(['credentials.api_key' => 'Informe a chave da API antes de ligar a integração.'])->with('error', 'Informe a chave da API antes de ligar a integração.');
         }
         if ($type === 'icp_seal') {
@@ -414,6 +420,31 @@ class IntegrationController extends Controller
 
         return 'Conectado: '.($snapshot['waba']['name'] ?? 'conta WhatsApp Business').' · '.($number['verified_name'] ?? '').' '.($number['display_phone_number'] ?? '')
             .($status && $status !== 'CONNECTED' ? " (situação do número: {$status})" : '').'.';
+    }
+
+    /** Pergunta ao Google por uma página que ele mantém marcada para testes: a chave vale quando ele a aponta como perigosa. */
+    protected static function testWebRisk(string $key): string
+    {
+        if ($key === '') {
+            throw new \RuntimeException('Informe a chave da API antes de testar.');
+        }
+        try {
+            $threats = app(WebRisk::class)->threats($key, WebRisk::MARKED, 10);
+        } catch (RequestException $e) {
+            throw new \RuntimeException(match ($e->response->status()) {
+                400 => 'O Google não reconheceu a chave. Copie-a de novo em Google Cloud › APIs e serviços › Credenciais.',
+                403 => 'O Google recusou a chave. Confira se a Web Risk API está ativada no projeto, com o faturamento ligado, e se a restrição da chave a inclui.',
+                429 => 'O Google recusou por excesso de consultas. Tente de novo em alguns minutos.',
+                default => 'O Google respondeu com o erro '.$e->response->status().'. Tente de novo em alguns minutos.',
+            });
+        } catch (ConnectionException) {
+            throw new \RuntimeException('O Google não respondeu. Tente de novo em alguns minutos.');
+        }
+        if ($threats === []) {
+            throw new \RuntimeException('O Google respondeu, mas não apontou a página de teste dele. Confira se a chave é da Web Risk API.');
+        }
+
+        return 'O Google Web Risk respondeu e apontou a página de teste. Os destinos dos links curtos passam a ser conferidos.';
     }
 
     /**
@@ -634,6 +665,10 @@ class IntegrationController extends Controller
                     break;
                 case 'anthropic':
                     $msg = app(AnthropicReader::class)->test((string) ($c['api_key'] ?? ''), AiReadings::model($i));
+                    $ok = true;
+                    break;
+                case 'web_risk':
+                    $msg = self::testWebRisk((string) ($c['api_key'] ?? ''));
                     $ok = true;
                     break;
                 case 'google_ads':

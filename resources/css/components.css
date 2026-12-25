@@ -508,6 +508,37 @@
         color: var(--disabled-content);
         cursor: not-allowed;
     }
+    /* Começo fixo do valor (UiInput `prefix`: "ods.li/"), de qualquer tamanho e encostado no texto: a caixa vira a moldura dos dois, com o
+       foco e o erro dela, e o campo de dentro fica sem os próprios. */
+    .ods-field--affixed {
+        display: flex;
+        align-items: stretch;
+    }
+    .ods-field-affix {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        color: var(--on-surface-variant);
+        cursor: text;
+    }
+    .ods-field--affixed[aria-disabled='true'] > .ods-field-affix {
+        color: inherit;
+    }
+    .ods-field--affixed > input {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: inherit;
+        box-shadow: none;
+        font: inherit;
+    }
+    .ods-field--affixed > input::placeholder {
+        color: var(--placeholder);
+        opacity: 1;
+    }
     /* Campos sem a classe (controles escritos à mão nas páginas): o mesmo foco de 2 px no primary por dentro. */
     :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='submit'], [type='button']), textarea, select):focus-visible {
         box-shadow: inset 0 0 0 2px var(--focus-ring);

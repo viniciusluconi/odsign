@@ -4,13 +4,14 @@ namespace App\Models;
 
 use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
+use App\Support\ShortLink;
 use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Parceiro que indica clientes (Superadmin › Planos › Parceiros): o link odsign.com.br/?parceiro=CODIGO leva o código na
+ * Parceiro que indica clientes (Superadmin › Planos › Parceiros): o link ods.li/p/CODIGO (ou odsign.com.br/?parceiro=CODIGO, para onde ele vai) leva o código na
  * origem do cadastro (App\Support\SignupOrigin), a conta nasce ligada a ele (accounts.partner_id) com o cupom dele e a
  * comissão é o percentual sobre os pagamentos confirmados dessas contas (App\Services\Marketing\PartnerCommissions).
  */
@@ -46,9 +47,15 @@ class Partner extends Model
         return isset($changes['document']) ? array_replace($changes, ['document' => TaxId::mask($changes['document'])]) : $changes;
     }
 
-    /** Endereço do link do parceiro no site. */
+    /** O link do parceiro, para ele divulgar: o curto (ods.li/p/CODIGO) ou, sem ele, o endereço no site. */
     public function link(): string
     {
-        return 'https://'.config('site.domain').'/?parceiro='.$this->code;
+        return ShortLink::partner($this->code, self::address($this->code));
+    }
+
+    /** Para onde o link leva: a página inicial do site com o código. @param  array<string, mixed>  $query  o que mais veio no link (campanha) */
+    public static function address(string $code, array $query = []): string
+    {
+        return 'https://'.config('site.domain').'/?'.http_build_query(['parceiro' => $code] + $query);
     }
 }

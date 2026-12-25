@@ -30,9 +30,10 @@ interface Settings {
     signup_enabled: boolean;
     signup_terms_url: string | null;
     signup_privacy_url: string | null;
+    short_links: boolean;
 }
 interface SignupInfo { url: string; default_plan: string | null; issues: string[] }
-const props = defineProps<{ settings: Settings; signup: SignupInfo }>();
+const props = defineProps<{ settings: Settings; signup: SignupInfo; shortDomain: string | null }>();
 const { has } = useFeature();
 
 const blank = { logo: null, remove_logo: false, superadmin_logo: null, remove_superadmin_logo: false, favicon: null, remove_favicon: false, superadmin_favicon: null, remove_superadmin_favicon: false };
@@ -54,7 +55,8 @@ const form = useForm<{
     signup_enabled: boolean;
     signup_terms_url: string | null;
     signup_privacy_url: string | null;
-}>({ app_name: props.settings.app_name, mail_from_address: props.settings.mail_from_address, mail_from_name: props.settings.mail_from_name, ...mailLinks(), ...signupFields(), ...blank });
+    short_links: boolean;
+}>({ app_name: props.settings.app_name, mail_from_address: props.settings.mail_from_address, mail_from_name: props.settings.mail_from_name, short_links: props.settings.short_links, ...mailLinks(), ...signupFields(), ...blank });
 
 function mailLinks() {
     return { mail_contact_url: props.settings.mail_contact_url, mail_support_url: props.settings.mail_support_url, mail_report_url: props.settings.mail_report_url };
@@ -84,7 +86,7 @@ function save() {
         forceFormData: true,
         onSuccess: () => {
             Object.assign(form, blank);
-            form.defaults({ app_name: form.app_name, mail_from_address: form.mail_from_address, mail_from_name: form.mail_from_name, ...mailLinks(), ...signupFields(), ...blank });
+            form.defaults({ app_name: form.app_name, mail_from_address: form.mail_from_address, mail_from_name: form.mail_from_name, short_links: form.short_links, ...mailLinks(), ...signupFields(), ...blank });
             ownBrand.value = hasOwnBrand();
         },
     });
@@ -168,7 +170,16 @@ function save() {
                 </div>
             </UiCard>
 
-            <!-- Um Salvar para os quatro cartões, no fim da página e à direita (no celular, na largura toda). -->
+            <!-- Só com o domínio curto no ar (SHORT_DOMAIN): sem ele, os links saem pelo endereço do app. -->
+            <UiCard v-if="shortDomain" title="Links curtos">
+                <UiSwitch
+                    v-model="form.short_links"
+                    :label="`Links do app pelo ${shortDomain}`"
+                    description="Convites, lembretes, Copiar link, indicação e parceiros. Desligado, os próximos links voltam ao endereço do app, e os que já saíram continuam abrindo."
+                />
+            </UiCard>
+
+            <!-- Um Salvar para todos os cartões, no fim da página e à direita (no celular, na largura toda). -->
             <div class="flex flex-col-reverse gap-2 border-t border-outline-variant pt-6 sm:flex-row sm:items-center sm:justify-end sm:gap-3 [&>*]:max-sm:w-full">
                 <SaveActions :dirty="form.isDirty" :processing="form.processing" label="Salvar alterações" submit discard @discard="(form.reset(), (ownBrand = hasOwnBrand()))" />
             </div>

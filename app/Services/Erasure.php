@@ -14,6 +14,7 @@ use App\Models\ErasedDocument;
 use App\Models\ErasedPayment;
 use App\Models\Folder;
 use App\Models\Payment;
+use App\Models\ShortUrlRecord;
 use App\Models\Subscription;
 use App\Models\UsagePrice;
 use App\Models\UsageRecord;
@@ -195,7 +196,8 @@ class Erasure
     /** O uso não cobrado que se dispensa ao excluir a conta. @throws ValidationException há o que cobrar, e a equipe não dispensou */
     protected function usageToForgive(Account $account, bool $forgiven): float
     {
-        $owed = UsageBilling::installed() && UsageRecord::where('account_id', $account->id)->exists() ? app(UsageBilling::class)->balance($account)['total'] : 0.0;
+        $used = UsageBilling::installed() && (UsageRecord::where('account_id', $account->id)->exists() || ShortUrlRecord::where('account_id', $account->id)->where('charged', true)->exists());
+        $owed = $used ? app(UsageBilling::class)->balance($account)['total'] : 0.0;
         if (! $forgiven && $owed > 0 && $owed >= (float) UsagePrice::forMonth(UsageBilling::monthOf(now()))->minimum) {
             throw ValidationException::withMessages(['usage' => 'Ela tem '.self::money($owed).' de uso ainda não cobrado: cobre ou dispense antes de excluir.']);
         }

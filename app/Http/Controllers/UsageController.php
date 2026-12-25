@@ -56,7 +56,7 @@ class UsageController extends Controller
         return $this->done(function () use ($account, $request, $plan) {
             $fallback = $plan->leave($account, $this->user($request));
 
-            return 'Pague pelo uso cancelado. '.($fallback ? 'Sua conta está agora no plano '.$fallback->name.'.' : 'O envio de envelopes está parado até você contratar um plano.').' O que já foi enviado sai na fatura do dia 1º.';
+            return 'Pague pelo uso cancelado. '.($fallback ? 'Sua conta está agora no plano '.$fallback->name.'.' : 'O envio de envelopes está parado até você contratar um plano.').' O que já foi usado sai na fatura do dia 1º.';
         });
     }
 

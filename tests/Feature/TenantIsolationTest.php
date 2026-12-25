@@ -12,6 +12,7 @@ use App\Models\OauthClient;
 use App\Models\OauthConnection;
 use App\Models\Recipient;
 use App\Models\RecipientAttachment;
+use App\Models\ShortUrl;
 use App\Models\UsageInvoice;
 use App\Models\User;
 use App\Models\Webhook;
@@ -23,17 +24,20 @@ use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Tests\Concerns\MakesShortLinks;
 use Tests\TestCase;
 
 /**
  * Varredura de contas (multi-tenant): toda rota web logada que recebe um registro (envelope, modelo, contato, pasta,
- * envio em massa, webhook, token, aplicativo conectado, usuário, documento, destinatário, documento pessoal e documento
- * enviado) responde 404 ou 403 quando o registro é de outra conta, inclusive com o envelope da própria conta e o
+ * envio em massa, webhook, token, aplicativo conectado, usuário, documento, destinatário, documento pessoal, documento
+ * enviado e link curto) responde 404 ou 403 quando o registro é de outra conta, inclusive com o envelope da própria conta e o
  * registro filho da outra. Rota nova com registro na URL entra aqui sozinha; parâmetro novo faz o teste falhar até ser
  * incluído em records(). E quem não tem conta (Superadmin da plataforma) não acha nada de conta nenhuma em tela alguma.
  */
 class TenantIsolationTest extends TestCase
 {
+    use MakesShortLinks;
+
     /**
      * Fora da varredura: assinatura por token (pública), API e app do iPhone (token próprio), Superadmin, a contratação e
      * o descadastro dos avisos por e-mail (link público assinado, sem login: a assinatura da URL é que protege o usuário).
@@ -44,6 +48,7 @@ class TenantIsolationTest extends TestCase
     {
         // Sem os limites de pedidos por minuto: a varredura faz uma centena deles, e um 429 esconderia a resposta.
         $this->withoutMiddleware([ThrottleRequests::class, ThrottleRequestsWithRedis::class]);
+        $this->linksOn(); // desligados, a página deles é 404 para todos
         $other = $this->records(User::factory()->create());
         $mine = $this->records(User::factory()->create());
         $this->actingAs($mine['_admin']);
@@ -51,6 +56,7 @@ class TenantIsolationTest extends TestCase
         $this->get(route('envelopes.show', $mine['envelope']))->assertOk();
         $this->get(route('batches.show', $mine['batch']))->assertOk();
         $this->get(route('documents.show', ['envelope' => $mine['envelope'], 'document' => $mine['document']]))->assertOk();
+        $this->put(route('links.update', $mine['link']), ['url' => 'https://exemplo.com.br/meu'])->assertSessionHasNoErrors()->assertRedirect();
 
         $checked = [];
         $missing = [];
@@ -88,11 +94,13 @@ class TenantIsolationTest extends TestCase
         Tenant::clear();
         $this->assertNotNull(Envelope::withoutGlobalScopes()->find($other['envelope'])?->subject);
         $this->assertSame('active', User::find($other['user'])->status);
+        $this->assertSame('https://exemplo.com.br/', ShortUrl::find($other['link'])?->url);
     }
 
     public function test_who_has_no_account_finds_nothing_of_any_account(): void
     {
         $this->withoutMiddleware([ThrottleRequests::class, ThrottleRequestsWithRedis::class]);
+        $this->linksOn(); // desligados, a página deles é 404 para todos
         $owner = User::factory()->create(['email' => 'dono@conta.test']);
         $other = $this->records($owner);
         $team = User::factory()->superadmin()->create(['account_id' => null, 'email' => 'equipe@plataforma.test']);
@@ -100,7 +108,7 @@ class TenantIsolationTest extends TestCase
         // O envelope da conta espera a assinatura de quem não tem conta: ela abre pelo link do convite, não pelas telas.
         Envelope::withoutGlobalScopes()->whereKey($other['envelope'])->update(['status' => 'sent', 'sent_at' => now()]);
         Recipient::whereKey($other['recipient'])->update(['status' => 'sent', 'email' => $team->email]);
-        $secrets = ['Contrato da conta '.$owner->account_id, 'Contato '.$owner->id, 'Pasta '.$owner->id, $owner->email, $colleague->email];
+        $secrets = ['Contrato da conta '.$owner->account_id, 'Contato '.$owner->id, 'Pasta '.$owner->id, 'link-da-conta-'.$owner->id, $owner->email, $colleague->email];
 
         $checked = 0;
         foreach (Route::getRoutes() as $route) {
@@ -130,7 +138,7 @@ class TenantIsolationTest extends TestCase
         }
         $this->assertGreaterThan(70, $checked, 'a varredura passou pelas rotas');
 
-        foreach (['envelopes.index', 'envelopes.export', 'reports.index', 'reports.export', 'settings.users', 'settings.account'] as $name) {
+        foreach (['links.index', 'envelopes.index', 'envelopes.export', 'reports.index', 'reports.export', 'settings.users', 'settings.account'] as $name) {
             $this->get(route($name))->assertForbidden();
         }
         $this->post(route('envelopes.store'))->assertForbidden();
@@ -192,6 +200,7 @@ class TenantIsolationTest extends TestCase
             'apiToken' => ApiToken::create(['user_id' => $admin->id, 'name' => 'Token', 'kind' => 'personal', 'token_hash' => hash('sha256', Str::random(40))])->id,
             'oauthConnection' => OauthConnection::create(['oauth_client_id' => $client->id, 'account_id' => $admin->account_id, 'user_id' => $admin->id, 'scopes' => ['account:read']])->id,
             'user' => User::factory()->create(['account_id' => $admin->account_id, 'role' => 'sender'])->id,
+            'link' => ShortUrl::create(['account_id' => $admin->account_id, 'user_id' => $admin->id, 'code' => 'link-da-conta-'.$admin->id, 'custom' => true, 'url' => 'https://exemplo.com.br/'])->id,
             'invoice' => UsageInvoice::create(['account_id' => $admin->account_id, 'kind' => 'usage', 'month' => '2026-12-01', 'envelopes' => 9, 'free' => 0, 'lines' => [], 'amount' => 17.91, 'carried' => 0, 'total' => 17.91, 'status' => 'open', 'result' => 'declined', 'closed_at' => now()])->id,
         ];
     }

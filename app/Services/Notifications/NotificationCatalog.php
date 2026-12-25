@@ -83,6 +83,8 @@ class NotificationCatalog
             'label' => 'Aplicativo desconectado', 'description' => 'Quando um aplicativo deixa de ter acesso à conta: desconectado por um administrador, pelo próprio aplicativo ou por segurança.'],
         'account.webhook_failed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'danger',
             'label' => 'Webhook sem resposta', 'description' => 'Quando um evento não chega ao seu sistema depois de 6 horas de tentativas. No máximo um aviso por dia para cada webhook.'],
+        'account.link_blocked' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Ban', 'tone' => 'danger',
+            'label' => 'Link curto bloqueado', 'description' => 'Quando o Google aponta o destino de um link curto da conta como perigoso, por golpe ou vírus, e ele deixa de abrir.'],
         'account.legal_changed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Info', 'tone' => 'accent', 'locked' => true,
             'label' => 'Mudança na Política de privacidade', 'description' => 'Mudanças relevantes na Política de privacidade e no Acordo de tratamento de dados. Aviso obrigatório.'],
         'billing.payment_overdue' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'danger', 'email' => true, 'locked' => true,
@@ -115,6 +117,8 @@ class NotificationCatalog
             'label' => 'Pagamento para conferir', 'description' => 'Um pagamento que não liberou nada na conta: de um pedido ou plano já cancelado, por exemplo. A equipe devolve o valor ou acerta com o cliente.'],
         'platform.usage' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'TriangleAlert', 'tone' => 'warning',
             'label' => 'Pague pelo uso: algo para conferir', 'description' => 'O fechamento do mês não terminou, a soma não confere com os envios, o Asaas recusou ou não respondeu a uma fatura, ou o cartão falhou em todas as tentativas.'],
+        'platform.short_links' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'TriangleAlert', 'tone' => 'danger',
+            'label' => 'Link curto perigoso', 'description' => 'O Google apontou o destino de um link curto de um cliente, que foi bloqueado, ou o próprio domínio curto, por onde saem os links do app.'],
         'platform.payment_reversed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Receipt', 'tone' => 'danger',
             'label' => 'Estorno ou contestação', 'description' => 'Um pagamento foi estornado, inteiro ou em parte, ou o cliente contestou a compra no cartão. O estorno total encerra o plano; a contestação, não.'],
         'platform.coupon_exhausted' => ['category' => 'platform', 'audience' => 'team', 'module' => 'plans', 'icon' => 'BadgePercent', 'tone' => 'warning',
@@ -352,6 +356,11 @@ class NotificationCatalog
                 'body' => 'O '.($v['event'] ?? 'evento').' não foi recebido em 6 horas de tentativas. '.self::sentence((string) ($v['error'] ?? 'Sem resposta do servidor')).' Os próximos eventos continuam saindo.',
                 'url' => self::path('settings.api', ['tab' => 'webhooks']),
             ],
+            'account.link_blocked' => [
+                'title' => 'O link '.($v['link'] ?? 'curto').' foi bloqueado',
+                'body' => 'O Google aponta '.($v['host'] ?? 'o destino').' como perigoso, por golpe ou vírus, e o link não abre mais. Se for engano, fale com o suporte.',
+                'url' => self::path('links.index'),
+            ],
             'account.app_disconnected' => [
                 'actor' => $v['by'] ?? null,
                 'title' => 'O aplicativo '.($v['app'] ?? '').' foi desconectado',
@@ -440,7 +449,7 @@ class NotificationCatalog
             'billing.plan_canceled' => [
                 'actor' => $v['by'] ?? null,
                 'title' => 'O plano '.($v['plan'] ?? '').' foi cancelado',
-                'body' => (! empty($v['by']) ? $v['by'].' cancelou. ' : '').(! empty($v['usage']) ? 'O que já foi enviado sai na fatura do dia 1º.'
+                'body' => (! empty($v['by']) ? $v['by'].' cancelou. ' : '').(! empty($v['usage']) ? 'O que já foi usado sai na fatura do dia 1º.'
                     : 'A cobrança recorrente já foi cancelada e a conta continua com o plano até '.(Dates::date((string) ($v['until'] ?? '')) ?? '—').'.'),
                 'url' => self::path('settings.plan'),
             ],
@@ -484,6 +493,16 @@ class NotificationCatalog
                 'url' => $subjectId ? self::path('superadmin.accounts.show', ['account' => $subjectId, 'tab' => 'billing']) : null,
             ],
             'platform.usage' => self::usage($v),
+            'platform.short_links' => ($v['problem'] ?? null) === 'domain' ? [
+                'title' => 'O Google aponta '.($v['domain'] ?? 'o domínio curto').' como perigoso',
+                'body' => 'Quem abre um link dele pode ver um aviso no navegador. Desligue os links do app pelo domínio curto em Configurações gerais, ache o link que causou isso em Contas e usuários › Links curtos e peça a revisão no Google Search Console.',
+                'url' => self::path('superadmin.settings.general'),
+            ] : [
+                'actor' => $v['account'] ?? null,
+                'title' => 'O link '.($v['link'] ?? 'curto').' de '.($v['account'] ?? 'uma conta').' foi bloqueado',
+                'body' => 'O Google aponta '.($v['host'] ?? 'o destino').' como perigoso. Confira os outros links da conta em Contas e usuários › Links curtos.',
+                'url' => self::path('superadmin.short-links.index'),
+            ],
             'platform.payment_reversed' => [
                 'actor' => $v['account'] ?? null,
                 'title' => match ($v['kind'] ?? null) {

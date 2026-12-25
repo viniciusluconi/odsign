@@ -7,9 +7,11 @@ use App\Jobs\AnnounceUsagePrices;
 use App\Models\Account;
 use App\Models\Plan;
 use App\Models\Setting;
+use App\Models\ShortUrlRecord;
 use App\Models\UsagePrice;
 use App\Models\UsageRecord;
 use App\Services\Billing\UsageBilling;
+use App\Services\Links\ShortUrls;
 use App\Support\Dates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +21,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Superadmin › Planos › Pague pelo uso (mesma permissão de Planos): os preços por faixa, os envelopes grátis e o excedente, sempre a
+ * Superadmin › Planos › Pague pelo uso (mesma permissão de Planos): os preços por faixa, os envelopes grátis, o excedente e os links curtos, sempre a
  * partir de um dia 1º. Com clientes usando, a tabela em vigor não muda, e a que encarece precisa de NOTICE_DAYS dias de aviso.
  */
 class UsagePriceController extends Controller
@@ -43,6 +45,8 @@ class UsagePriceController extends Controller
                 'tiers' => array_map(fn (array $t) => ['up_to' => $t['up_to'], 'price' => (float) $t['price']], $p->tiers),
                 'overage_price' => (float) $p->overage_price,
                 'minimum' => (float) $p->minimum,
+                'link_price' => (float) $p->link_price,
+                'custom_link_price' => (float) $p->custom_link_price,
                 'status' => $p->is($current) ? 'current' : ($p->started() ? 'past' : 'scheduled'),
                 'editable' => ! $p->started() || ($p->is($current) && ! $inUse),
                 'examples' => array_map(fn (int $n) => ['envelopes' => $n, 'total' => $p->usage($n, 0)['amount']], [10, 30, 50, 100]),
@@ -52,6 +56,7 @@ class UsagePriceController extends Controller
             'noticeDays' => self::NOTICE_DAYS,
             'maxTiers' => self::MAX_TIERS,
             'newAccountCap' => (int) Setting::get('usage.new_account_cap', UsageBilling::NEW_ACCOUNT_CAP),
+            'newAccountLinkCap' => (int) Setting::get('usage.new_account_link_cap', ShortUrls::NEW_ACCOUNT_CAP),
         ]);
     }
 
@@ -73,11 +78,17 @@ class UsagePriceController extends Controller
         return $this->saved($price);
     }
 
-    /** Teto de envelopes por mês até a primeira fatura paga, no Pague pelo uso e no excedente (UsageBilling::cap). */
+    /** Tetos por mês até a primeira fatura paga: de envelopes, no Pague pelo uso e no excedente (UsageBilling::cap), e de links curtos (ShortUrls). */
     public function cap(Request $request): RedirectResponse
     {
-        $data = $request->validate(['cap' => ['required', 'integer', 'min:1', 'max:'.Plan::MAX_LIMIT]], [], ['cap' => 'limite das contas novas']);
-        Setting::logged('Planos › Pague pelo uso', fn () => Setting::put('usage.new_account_cap', (int) $data['cap']));
+        $limit = ['required', 'integer', 'min:1', 'max:'.Plan::MAX_LIMIT];
+        $data = $request->validate(['cap' => $limit, 'link_cap' => ['sometimes', ...$limit]], [], ['cap' => 'limite de envelopes', 'link_cap' => 'limite de links curtos']);
+        Setting::logged('Planos › Pague pelo uso', function () use ($data) {
+            Setting::put('usage.new_account_cap', (int) $data['cap']);
+            if (isset($data['link_cap'])) {
+                Setting::put('usage.new_account_link_cap', (int) $data['link_cap']);
+            }
+        });
 
         return back()->with('success', 'Limite das contas novas salvo.');
     }
@@ -122,11 +133,14 @@ class UsagePriceController extends Controller
             'free_months' => ['required', 'integer', 'min:0', 'max:120'],
             'overage_price' => ['required', 'decimal:0,2', 'min:0.01', 'max:9999'],
             'minimum' => ['required', 'decimal:0,2', 'min:5', 'max:9999'],
+            'link_price' => ['sometimes', 'required', 'decimal:0,2', 'min:0.01', 'max:9999'],
+            'custom_link_price' => ['sometimes', 'required', 'decimal:0,2', 'min:0.01', 'max:9999'],
             'tiers' => ['required', 'array', 'min:1', 'max:'.self::MAX_TIERS],
             'tiers.*.up_to' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'tiers.*.price' => ['required', 'decimal:0,2', 'min:0.01', 'max:9999'],
         ], ['minimum.min' => 'O Asaas não cobra menos de R$ 5,00 no cartão.'], [
             'starts_on' => 'início', 'free_envelopes' => 'envelopes grátis', 'free_months' => 'meses grátis', 'overage_price' => 'preço do excedente', 'minimum' => 'valor mínimo',
+            'link_price' => 'preço do link curto', 'custom_link_price' => 'preço do final personalizado',
             'tiers' => 'faixas', 'tiers.*.up_to' => 'fim da faixa', 'tiers.*.price' => 'preço da faixa',
         ]);
         $last = 0;
@@ -160,10 +174,10 @@ class UsagePriceController extends Controller
         return $data;
     }
 
-    /** Alguma conta está no Pague pelo uso ou já teve envelope cobrado por estes preços. */
+    /** Alguma conta está no Pague pelo uso ou já teve envelope ou link curto cobrado por estes preços. */
     protected function inUse(): bool
     {
-        return UsageRecord::query()->exists() || Account::query()->whereHas('plan', fn ($q) => $q->where('usage_based', true))->exists();
+        return UsageRecord::query()->exists() || ShortUrlRecord::where('charged', true)->exists() || Account::query()->whereHas('plan', fn ($q) => $q->where('usage_based', true))->exists();
     }
 
     protected static function thisMonth(): string

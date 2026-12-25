@@ -23,10 +23,10 @@ class ActivityLog extends Model
     protected $casts = ['changes' => 'array', 'created_at' => 'datetime'];
 
     /**
-     * De quem o log guarda dados pessoais (nome, e-mail, celular, assunto e mensagem). Com a exclusão, o que ele já dizia
+     * De quem o log guarda dados pessoais (nome, e-mail, celular, assunto, mensagem e o final escolhido de um link). Com a exclusão, o que ele já dizia
      * deles sai, e ficam só quem fez, o quê e quando, com o número no lugar do nome.
      */
-    public const PERSONAL = [Envelope::class, User::class, Account::class, Contact::class, Partner::class];
+    public const PERSONAL = [Envelope::class, User::class, Account::class, Contact::class, Partner::class, ShortUrl::class];
 
     /** Fora do registro automático (LogsActivity): o que tem registro próprio (duas etapas, troca de e-mail) e o que o app grava sozinho. */
     public const SKIPPED = [

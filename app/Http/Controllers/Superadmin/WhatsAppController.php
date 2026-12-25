@@ -179,7 +179,7 @@ class WhatsAppController extends Controller
             'category' => $def['category'],
             'variables' => $def['variables'],
             'quota' => $def['quota'],
-            'recommended' => $def['recommended'] ?? null,
+            'recommended' => WhatsAppActions::recommendedFor($key),
             'fallback' => isset($def['fallback']) ? (WhatsAppActions::get($def['fallback'])['label'] ?? null) : null,
             'template_id' => $a?->whatsapp_template_id,
             'active' => (bool) $a?->active,

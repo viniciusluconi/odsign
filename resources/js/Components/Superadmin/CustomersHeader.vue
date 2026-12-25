@@ -5,12 +5,13 @@ import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import StatGrid from './StatGrid.vue';
 import type { CustomerCan, CustomerKpis } from './types';
 
-/** Topo comum de Clientes: indicadores da base e abas Contas | Usuários (cada aba é uma rota). */
-const props = defineProps<{ kpis: CustomerKpis; can: CustomerCan; tab: 'accounts' | 'users' }>();
+/** Topo comum de Clientes: indicadores da base e abas Contas | Usuários | Links curtos (cada aba é uma rota). */
+const props = defineProps<{ kpis: CustomerKpis; can: CustomerCan; tab: 'accounts' | 'users' | 'links' }>();
 const tabs = computed(() =>
     [
         { key: 'accounts', label: 'Contas', href: route('superadmin.accounts.index'), count: props.kpis.accounts_active + props.kpis.accounts_suspended, show: props.can.accounts },
         { key: 'users', label: 'Usuários', href: route('superadmin.users.index'), count: props.kpis.users, show: props.can.users },
+        { key: 'links', label: 'Links curtos', href: route('superadmin.short-links.index'), show: props.can.links },
     ].filter((t) => t.show)
         .map(({ show: _show, ...t }) => t),
 );

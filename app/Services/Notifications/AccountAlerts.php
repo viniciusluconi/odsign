@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\OauthConnection;
 use App\Models\Payment;
 use App\Models\Plan;
+use App\Models\ShortUrl;
 use App\Models\Subscription;
 use App\Models\UsageInvoice;
 use App\Models\UsagePrice;
@@ -16,6 +17,7 @@ use App\Models\WebhookDelivery;
 use App\Services\Billing\AccountUsage;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\UsageBilling;
+use App\Services\Links\ShortUrls;
 use App\Services\Notifier;
 use App\Support\Dates;
 use Carbon\CarbonInterface;
@@ -78,6 +80,16 @@ class AccountAlerts
                 $this->center->send($this->admins($account), 'account.webhook_failed', [
                     'host' => (string) parse_url($webhook->url, PHP_URL_HOST), 'event' => $delivery->event, 'error' => $delivery->error,
                 ], 'webhook', $webhook->id, "webhook:{$webhook->id}:".Dates::today(), once: true);
+            }
+        });
+    }
+
+    /** O Google apontou o destino de um link curto da conta como perigoso, e ele foi bloqueado (ShortUrls::recheck). */
+    public function linkBlocked(ShortUrl $link): void
+    {
+        NotificationCenter::safely(function () use ($link) {
+            if ($account = Account::find($link->account_id)) {
+                $this->center->send($this->admins($account), 'account.link_blocked', ['link' => $link->activityLabel(), 'host' => $link->host()], 'short_url', $link->id, "link-blocked:{$link->id}", once: true);
             }
         });
     }
@@ -161,7 +173,7 @@ class AccountAlerts
         NotificationCenter::safely(function () use ($account, $price, $kind) {
             $admins = $this->admins($account);
             $starts = $price->starts_on->toDateString();
-            $key = "usage-prices:{$price->id}:".substr(sha1(json_encode([$starts, $price->tiers, $price->overage_price, $price->free_envelopes, $price->free_months])), 0, 12).":{$account->id}";
+            $key = "usage-prices:{$price->id}:".substr(sha1(json_encode([$starts, $price->tiers, $price->overage_price, $price->free_envelopes, $price->free_months, $price->link_price, $price->custom_link_price])), 0, 12).":{$account->id}";
             if (! $this->center->send($admins, 'billing.usage_prices', ['starts_on' => $starts, 'kind' => $kind], 'account', $account->id, $key, once: true)) {
                 return;
             }
@@ -173,9 +185,13 @@ class AccountAlerts
 
                 return $row;
             }, $price->tiers);
+            $links = $kind === UsageRecord::USAGE && app(ShortUrls::class)->offered($account);
+            if ($links) {
+                array_push($rows, ['label' => 'Link curto', 'value' => self::money((float) $price->link_price)], ['label' => 'Final personalizado, por mês', 'value' => self::money((float) $price->custom_link_price)]);
+            }
             $this->mail($admins, 'billing.usage_prices', $what.' no '.config('app.name').($kind === UsageRecord::OVERAGE ? ' muda' : ' mudam').' em '.Dates::date($starts), $kind === UsageRecord::OVERAGE ? 'Novo preço do excedente' : 'Novos preços do Pague pelo uso', [
                 'icon' => 'lembrete',
-                'lead' => $what.($kind === UsageRecord::OVERAGE ? ' muda' : ' mudam').' em '.Dates::date($starts).' na conta '.$account->name.'. Os envelopes enviados antes dessa data seguem pelos preços de hoje.',
+                'lead' => $what.($kind === UsageRecord::OVERAGE ? ' muda' : ' mudam').' em '.Dates::date($starts).' na conta '.$account->name.'. Os envelopes enviados'.($links ? ' e os links curtos criados' : '').' antes dessa data seguem pelos preços de hoje.',
                 'details' => $rows,
                 'note' => 'Se preferir não continuar, você pode '.($kind === UsageRecord::OVERAGE ? 'desligar o excedente' : 'cancelar').' em Plano e cobrança até lá, sem custo.',
                 'button' => 'Ver Plano e cobrança',
@@ -215,8 +231,9 @@ class AccountAlerts
             $this->center->send($admins->reject(fn (User $u) => (int) $u->id === (int) $by->id), 'billing.plan_canceled', ['plan' => 'Pague pelo uso', 'usage' => true, 'by' => $by->name], 'account', $account->id, 'usage-canceled:'.$account->id.':'.now()->getTimestamp(), once: true);
             $this->mail($admins, 'billing.plan_canceled', 'Pague pelo uso cancelado', 'O Pague pelo uso foi cancelado', [
                 'icon' => 'cancelado',
-                'lead' => $by->name.' cancelou o Pague pelo uso da conta '.$account->name.'. '.($balance > 0 ? 'O que já foi enviado, '.self::money($balance).' até agora, sai na fatura do dia 1º. ' : 'Não há nada a pagar. ')
-                    .($fallback ? 'A conta está agora no plano '.$fallback->name.'.' : 'O envio de envelopes está parado até você contratar um plano. Seus envelopes, documentos e modelos continuam disponíveis.'),
+                'lead' => $by->name.' cancelou o Pague pelo uso da conta '.$account->name.'. '.($balance > 0 ? 'O que já foi usado, '.self::money($balance).' até agora, sai na fatura do dia 1º. ' : 'Não há nada a pagar. ')
+                    .($fallback ? 'A conta está agora no plano '.$fallback->name.'.' : 'O envio de envelopes está parado até você contratar um plano. Seus envelopes, documentos e modelos continuam disponíveis.')
+                    .(($links = app(ShortUrls::class)->customsAfter($account, $fallback)) ? ' '.$links : ''),
             ]);
         });
     }

@@ -527,7 +527,7 @@ class UsageInvoiceTest extends TestCase
         $this->saveCard($user);
         $this->assertNull(app(UsagePlan::class)->activate($user->account->fresh(), $user));
         $this->sends($user, 5);
-        $this->assertSame(['envelopes' => 5, 'free' => 2, 'amount' => 5.97], collect(app(UsageBilling::class)->estimate($user->account->fresh()))->except('lines')->all());
+        $this->assertSame(['envelopes' => 5, 'free' => 2, 'amount' => 5.97], collect(app(UsageBilling::class)->estimate($user->account->fresh()))->except(['lines', 'extras'])->all());
 
         // Voltar ao gratuito no mesmo mês não dá outros 5.
         $this->envelopes($user, 5);

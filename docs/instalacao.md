@@ -239,11 +239,45 @@ O site e a central de ajuda (os dois na Hostinger) ficam fora deste repositório
    `LEGAL_DPO_NAME` e `LEGAL_DPO_EMAIL` (`config/legal.php`, `App\Support\LegalInfo`). Sem razão social e CNPJ, valem os
    do certificado do selo ICP-Brasil ativo. Preencha o encarregado (DPO): a LGPD exige nome e contato públicos.
 
-### Links curtos da assinatura (sem domínio próprio, 04/12/2026)
+### Domínio curto (ods.li, 25/12/2026)
 
-Os links de assinatura no SMS e no QR saem em `APP_URL/s/{token}` e a verificação do documento em
-`verificar.odsign.com.br/{sha256}` (`App\Support\ShortLink`). O domínio curto próprio saiu em 04/12/2026: não há DNS,
-`.env` nem bloco de servidor a configurar para os links.
+Os links que o app manda e os da página Links curtos ([`modulos/links-curtos.md`](modulos/links-curtos.md)) respondem em `ods.li`, no mesmo
+app, pelo mesmo WAF. Sem o `SHORT_DOMAIN`, nada disto existe e os links saem em `APP_URL/s/{token}`, que vale para sempre. A verificação do
+documento continua em `verificar.odsign.com.br/{sha256}`.
+
+O bloco do nginx fica num arquivo só dele (`docker/nginx/odsign-curto.conf`), com certificado próprio: assim, um problema do domínio curto nunca
+impede o nginx de abrir o app nem trava a renovação do certificado dele. Na ordem:
+
+1. **DNS:** `ods.li` (registro A) apontando para a VPS e `www.ods.li` como CNAME dele. Sem AAAA, como o `app.`. O domínio não manda
+   e-mail: TXT `v=spf1 -all` na raiz e `v=DMARC1; p=reject` em `_dmarc`.
+2. **Só o HTTP**, para o certbot conferir o domínio:
+
+   ```bash
+   cd /opt/odsign && sed '/^# HTTPS/,$d' docker/nginx/odsign-curto.conf > /etc/nginx/sites-available/11-odsign-curto && ln -sfn ../sites-available/11-odsign-curto /etc/nginx/sites-enabled/11-odsign-curto && nginx -t && systemctl reload nginx
+   ```
+
+3. **Certificado**, renovado pelo mesmo `certbot.timer`:
+
+   ```bash
+   certbot certonly --webroot -w /var/www/html --cert-name ods-li -d ods.li -d www.ods.li
+   ```
+
+4. **O arquivo inteiro:**
+
+   ```bash
+   cd /opt/odsign && cp docker/nginx/odsign-curto.conf /etc/nginx/sites-available/11-odsign-curto && nginx -t && systemctl reload nginx
+   ```
+
+5. **`.env`:** `SHORT_DOMAIN=ods.li`; depois, `php artisan optimize` no contêiner `app` e reinicie `queue`, `queue-fast` e `scheduler`, que
+   montam os links dos avisos.
+6. **WAF e monitor:** recrie o WAF (`docker compose up -d --force-recreate waf`), que ganhou a exceção do endereço encurtado, e copie de novo o
+   `security-monitor.sh` (comando em Segurança do servidor, abaixo): com o `SHORT_DOMAIN`, ele confere o domínio a cada 5 minutos
+   e avisa a equipe quando ele para (`short_domain`).
+
+Se o `nginx -t` falhar em 2 ou 4, o nginx segue com a configuração anterior: apague o link
+(`rm /etc/nginx/sites-enabled/11-odsign-curto`) antes de qualquer outro `reload`. Para conferir: `https://ods.li/` leva ao site,
+`https://ods.li/robots.txt` responde 200 e `https://ods.li/nao-existe` mostra a página Link não encontrado (404). Os links do app só passam a
+sair pelo domínio com o interruptor de Superadmin › Configurações gerais.
 
 ### Verificação pública (verificar.odsign.com.br, 02/12/2026)
 

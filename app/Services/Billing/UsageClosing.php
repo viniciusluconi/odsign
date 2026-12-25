@@ -5,11 +5,14 @@ namespace App\Services\Billing;
 use App\Models\Account;
 use App\Models\DeletedEnvelopeSend;
 use App\Models\Envelope;
+use App\Models\ShortUrlRecord;
 use App\Models\UsageInvoice;
 use App\Models\UsagePrice;
 use App\Models\UsageRecord;
+use App\Services\Links\ShortUrls;
 use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -18,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  * cópia da quantidade, das faixas e dos preços. Repetir não muda nada, e o dia 1º perdido (servidor parado) é fechado no dia seguinte.
  *
  * O envelope registrado depois de o mês dele fechar (o envio que terminou na virada) entra na fatura seguinte: nada fica de fora, e a
- * fatura fechada não muda. Abaixo do mínimo, o valor vai para a próxima fatura da conta, de qualquer tipo; sem envios, não há fatura.
+ * fatura fechada não muda. Os links curtos do Pague pelo uso (ShortUrlRecord) vão na mesma fatura, também no mês sem envelopes. Abaixo do mínimo,
+ * o valor vai para a próxima fatura da conta, de qualquer tipo; sem nada a cobrar, não há fatura.
  */
 class UsageClosing
 {
@@ -30,7 +34,8 @@ class UsageClosing
         $done = ['closed' => 0, 'failed' => 0];
         $current = UsageBilling::monthOf(now());
         $last = Carbon::parse($current)->subMonth()->toDateString();
-        UsageRecord::whereNull('usage_invoice_id')->whereDate('month', '<', $current)->distinct()->orderBy('account_id')->pluck('account_id')
+        $accounts = fn (Builder $open) => $open->whereNull('usage_invoice_id')->whereDate('month', '<', $current)->distinct()->pluck('account_id');
+        $accounts(UsageRecord::query())->merge(ShortUrls::installed() ? $accounts(ShortUrlRecord::where('charged', true)) : [])->unique()->sort()
             ->each(function (int $id) use ($last, &$done) {
                 // Uma conta que falha não segura as outras, e é tentada de novo no dia seguinte.
                 try {
@@ -61,7 +66,8 @@ class UsageClosing
             if (! $account) {
                 return [];
             }
-            $months = $this->open($accountId, $through)->distinct()->pluck('month')->map(fn ($m) => Carbon::parse($m)->toDateString())->push($through)->unique()->sort();
+            $months = $this->open($accountId, $through)->distinct()->pluck('month')->concat($this->openLinks($accountId, $through)->distinct()->pluck('month'))
+                ->map(fn ($m) => Carbon::parse($m)->toDateString())->push($through)->unique()->sort();
             $invoices = [];
             foreach ($months as $month) {
                 foreach ([UsageRecord::USAGE, UsageRecord::OVERAGE] as $kind) {
@@ -73,19 +79,30 @@ class UsageClosing
         });
     }
 
-    protected function open(int $accountId, string $through)
+    protected function open(int $accountId, string $through): Builder
     {
         return UsageRecord::where('account_id', $accountId)->whereNull('usage_invoice_id')->whereDate('month', '<=', $through);
+    }
+
+    /** Os links curtos do Pague pelo uso que ainda não estão em nenhuma fatura (os do plano com mensalidade não se cobram). */
+    protected function openLinks(int $accountId, string $through): Builder
+    {
+        return ShortUrlRecord::where('account_id', $accountId)->where('charged', true)->whereNull('usage_invoice_id')->whereDate('month', '<=', $through);
     }
 
     protected function close(Account $account, string $month, string $kind): ?UsageInvoice
     {
         $ids = $this->open($account->id, $month)->where('kind', $kind)->pluck('id');
-        if ($ids->isEmpty() || UsageInvoice::where('account_id', $account->id)->where('kind', $kind)->whereDate('month', $month)->exists()) {
+        $links = $kind === UsageRecord::USAGE ? $this->openLinks($account->id, $month)->pluck('kind', 'id') : collect();
+        if (($ids->isEmpty() && $links->isEmpty()) || UsageInvoice::where('account_id', $account->id)->where('kind', $kind)->whereDate('month', $month)->exists()) {
             return null;
         }
         $price = UsagePrice::forMonth($month);
         $sum = $kind === UsageRecord::USAGE ? $price->usage($ids->count(), $this->billing->freeIn($account, $month, $price)) : $price->overage($ids->count());
+        // Os links curtos entram na mesma fatura, sem ocupar lugar nas faixas dos envelopes.
+        $kinds = $links->countBy();
+        $sum['extras'] = $price->extras((int) $kinds->get(ShortUrlRecord::LINK, 0), (int) $kinds->get(ShortUrlRecord::CUSTOM, 0)) ?: null;
+        $sum['amount'] = (UsagePrice::cents($sum['amount']) + array_sum(array_map(fn (array $e) => UsagePrice::cents($e['amount']), $sum['extras'] ?? []))) / 100;
         // O que ficou abaixo do mínimo nas faturas anteriores e ainda não foi para nenhuma outra.
         $waiting = UsageInvoice::where('account_id', $account->id)->where('status', 'carried')->whereNull('carried_to_id')->get();
         $carried = $waiting->sum(fn (UsageInvoice $i) => UsagePrice::cents($i->total));
@@ -101,8 +118,10 @@ class UsageClosing
         ] + $sum);
         $waiting->each(fn (UsageInvoice $i) => $i->update(['carried_to_id' => $invoice->id]));
         $taken = UsageRecord::whereKey($ids)->whereNull('usage_invoice_id')->update(['usage_invoice_id' => $invoice->id]);
-        // A conta tem de fechar: cada envelope na fatura uma vez, grátis ou numa faixa. Senão, nada é gravado.
-        if ($taken !== $ids->count() || $taken !== $sum['free'] + array_sum(array_column($sum['lines'], 'quantity'))) {
+        $takenLinks = ShortUrlRecord::whereKey($links->keys())->whereNull('usage_invoice_id')->update(['usage_invoice_id' => $invoice->id]);
+        // A conta tem de fechar: cada envelope na fatura uma vez, grátis ou numa faixa, e cada link, uma vez. Senão, nada é gravado.
+        if ($taken !== $ids->count() || $taken !== $sum['free'] + array_sum(array_column($sum['lines'], 'quantity'))
+            || $takenLinks !== $links->count() || $takenLinks !== array_sum(array_column($sum['extras'] ?? [], 'quantity'))) {
             throw new \LogicException("Fechamento do uso não confere (conta {$account->id}, {$month}, {$kind}).");
         }
 

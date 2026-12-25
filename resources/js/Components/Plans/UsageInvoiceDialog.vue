@@ -9,7 +9,7 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import { copyText } from '@/lib/clipboard';
 import { money } from '@/lib/format';
 import { http, HttpError } from '@/lib/http';
-import { envelopes, invoiceNote, monthName, type UsageInvoice } from './usage';
+import { envelopes, extraName, invoiceNote, monthName, type UsageInvoice } from './usage';
 
 /** Uma fatura do uso: a conta feita por faixa e, quando o cartão falhou, tentar de novo, trocar o cartão ou pagar com Pix. */
 const props = defineProps<{ invoice: UsageInvoice | null; card: string | null; readonly: boolean }>();
@@ -59,6 +59,7 @@ const copy = () => pix.value && copyText(pix.value.payload, 'Código Pix');
                 <UiDetail label="Envelopes enviados">{{ invoice.envelopes.toLocaleString('pt-BR') }}</UiDetail>
                 <UiDetail v-if="invoice.free" label="Grátis">{{ invoice.free.toLocaleString('pt-BR') }}</UiDetail>
                 <UiDetail v-for="l in invoice.lines" :key="l.from" :label="`${envelopes(l.quantity)} × ${money(l.price)}`"><span class="tabular-nums">{{ money(l.amount) }}</span></UiDetail>
+                <UiDetail v-for="e in invoice.extras" :key="e.key" :label="`${extraName(e)} × ${money(e.price)}`"><span class="tabular-nums">{{ money(e.amount) }}</span></UiDetail>
                 <UiDetail v-if="invoice.carried" label="Acumulado de meses anteriores"><span class="tabular-nums">{{ money(invoice.carried) }}</span></UiDetail>
                 <div class="flex items-baseline justify-between gap-4 border-t border-outline-variant pt-3">
                     <dt class="text-base font-semibold">Total</dt>

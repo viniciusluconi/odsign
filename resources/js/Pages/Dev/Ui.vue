@@ -134,6 +134,7 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                     <UiInput model-value="x" label="Com erro" error="Mensagem de erro" />
                     <UiInput model-value="Desativado" label="Desativado" disabled />
                     <UiInput model-value="ana@example.com" label="Só leitura" readonly />
+                    <UiInput model-value="minha-loja" label="Com começo fixo" prefix="ods.li/" />
                     <UiSelect v-model="sel" label="Seleção com erro" size="sm" error="Escolha uma opção" :options="[{ value: 'a', label: 'Opção A' }, { value: 'b', label: 'Opção B' }]" />
                     <UiSelect v-model="sel" label="Seleção" :options="[{ value: 'a', label: 'Opção A' }, { value: 'b', label: 'Opção B' }, { value: 'c', label: 'Indisponível', disabled: true }]" />
                     <UiPhoneInput v-model="phone" label="Celular" help="Para outro país, comece com +." />

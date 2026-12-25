@@ -5,7 +5,7 @@ import { money } from '@/lib/format';
 /** O que a suspensão faz (sessões encerradas, API parada), igual na lista, no lote e na página da conta. */
 const SUSPEND_EFFECT = [
     'As pessoas da conta saem do app na próxima ação e não entram até a reativação. A API e os aplicativos conectados param de responder.',
-    'Quem já recebeu um envelope continua podendo assinar.',
+    'Quem já recebeu um envelope continua podendo assinar. Os links curtos da conta deixam de abrir.',
     'Para voltar, use Reativar: as pessoas entram de novo, mas as sessões encerradas não voltam.',
 ];
 
@@ -39,7 +39,7 @@ export function confirmBulkSuspend(ids: number[], done?: () => void): ConfirmReq
 /** O que a exclusão leva (AccountController::destroy): tudo, de vez, e a assinatura no Asaas cancelada. */
 const IN_PROGRESS = 'Os envelopes em curso são anulados antes, e quem ia assinar recebe o aviso por e-mail.';
 const PAID = 'Do que já foi pago, ficam só o valor, a data e o CPF ou CNPJ, por 5 anos.';
-const DELETE_EFFECT = ['A conta sai de vez com os usuários, envelopes, documentos e contatos. A assinatura no Asaas é cancelada.', IN_PROGRESS, PAID, 'Não dá para desfazer.'];
+const DELETE_EFFECT = ['A conta sai de vez com os usuários, envelopes, documentos, contatos e links curtos. A assinatura no Asaas é cancelada.', IN_PROGRESS, PAID, 'Não dá para desfazer.'];
 
 /** Excluir uma conta (lista de Clientes e página da conta). `owed`: uso ainda não cobrado, que a exclusão dispensa. */
 export function confirmDeleteAccount(a: { id: number; name: string; plan?: string | null }, done?: () => void, owed = 0): ConfirmRequest {

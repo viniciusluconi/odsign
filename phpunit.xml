@@ -30,6 +30,7 @@
         <env name="LOG_CHANNEL" value="null" force="true"/>
         <env name="LOG_ACCESS_ENABLED" value="false" force="true"/>
         <env name="VERIFY_DOMAIN" value="verificar.odsign.com.br" force="true"/>
+        <env name="SHORT_DOMAIN" value="ods.li" force="true"/>
         <env name="RELEASE_REQUIRE_GIT" value="false"/>
         <env name="SUPERADMIN_TWO_FACTOR" value="false" force="true"/>
         <env name="GITHUB_TOKEN" value=""/>

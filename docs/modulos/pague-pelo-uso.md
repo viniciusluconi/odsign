@@ -26,6 +26,9 @@ migration `2026_12_24_700001`, nada disto age nem consulta as tabelas novas (`Us
   fatura, e trocar de plano não muda o regime em que ele saiu.
 - **Liberação só por `UsageBilling::offered`:** `FeatureManager::enabled` dá como ligada a chave que o banco ainda não tem, o que cobraria
   de todos antes da migration.
+- **Links curtos** (25/12/2026, desligados; [`links-curtos.md`](links-curtos.md)): R$ 0,10 por link criado e R$ 5,00 por mês por final personalizado, na
+  mesma fatura e na mesma tabela de preços, com as mesmas regras de mudança. Eles não ocupam lugar nas faixas nem nos grátis, e um mês só com
+  links também tem fatura.
 - O plano tem preço zero, mas **não é o gratuito** (`Plan::freeLimited`): não dá nem gasta os dias grátis do Starter e nunca é o plano do
   cadastro.
 
@@ -35,7 +38,8 @@ migration `2026_12_24_700001`, nada disto age nem consulta as tabelas novas (`Us
 |---|---|
 | `usage_prices` | uma tabela de preços por data de início (sempre um dia 1º) |
 | `usage_records` | um registro por envelope a cobrar: conta, envelope, tipo (`usage` ou `overage`), mês e hora do envio |
-| `usage_invoices` | uma fatura por conta, mês e tipo, com a cópia da quantidade, das faixas e dos preços |
+| `short_url_records` | um registro por link curto criado e um por mês de cada final personalizado; só os de quem está no Pague pelo uso (`charged`) vão para a fatura |
+| `usage_invoices` | uma fatura por conta, mês e tipo, com a cópia da quantidade, das faixas e dos preços e, em `extras`, dos links curtos |
 | `saved_cards` | um cartão por conta: o código do Asaas (cifrado), a bandeira e os 4 últimos dígitos; nunca o número, a validade nem o CVV |
 
 Tudo sai com a exclusão da conta.
@@ -45,10 +49,11 @@ Tudo sai com a exclusão da conta.
 - **Envio** (`EnvelopeService::send`): o registro nasce na mesma transação do envio, pelas mesmas contas da cota de hoje, também pela API,
   pelos apps e pelo envio em massa. No excedente, só os envelopes depois do limite do plano.
 - **Teto das contas novas:** 50 por mês até a primeira fatura paga, no uso e no excedente (`UsageBilling::NEW_ACCOUNT_CAP`). A equipe muda
-  o de todas em Superadmin › Planos › Pague pelo uso e, no uso, o de uma conta pelos limites próprios dela. Aparece na contratação.
+  o de todas em Superadmin › Planos › Pague pelo uso e, no uso, o de uma conta pelos limites próprios dela. Aparece na contratação. O dos links
+  curtos, à parte, é de 100 por mês, somando os finais personalizados.
 - **Fechamento** (`UsageClosing`, `billing:usage-close`, todo dia às 0h05 de Brasília): fecha os meses que já viraram; repetir não muda
-  nada, e o dia perdido é fechado no seguinte. O envelope registrado depois de o mês dele fechar entra na fatura seguinte. Sem envios, não
-  há fatura.
+  nada, e o dia perdido é fechado no seguinte. O envelope registrado depois de o mês dele fechar entra na fatura seguinte. Sem envios nem
+  links curtos, não há fatura.
 - **Cobrança** (`UsageCharging`, `billing:usage-charge`, a cada 10 minutos, pela fila `ChargeUsageInvoice`): às 9h do dia 1º. Recusada, a
   fatura segue em aberto, o Pix é liberado na hora e o cartão é tentado de novo nos dias 3 e 7, ao trocar de cartão ou quando a pessoa pede.
   Uma fatura é uma cobrança no Asaas, para sempre, achada pela referência antes de criar outra.
@@ -64,6 +69,9 @@ Tudo sai com a exclusão da conta.
 | plano com mensalidade | uso | a renovação para e o uso começa no dia seguinte ao último já pago; até lá se desfaz |
 | uso | plano com mensalidade | ao pagar; o que já está na fatura não gasta a cota do plano novo |
 | uso | cancelado | a fatura sai no dia 1º; volta ao Starter se ainda tiver dias grátis, senão só os envios param |
+
+Os finais personalizados que passam do que o plano novo inclui ficam pausados, e a pessoa lê isso antes de confirmar. Quem entra no uso já com
+finais só os paga a partir do dia 1º seguinte.
 
 Excluir a conta com R$ 5,00 ou mais não cobrados é recusado até a equipe cobrar ou dispensar o valor; abaixo disso, ele é perdoado. A
 dispensa fica em Atividades (`usage_forgiven`).

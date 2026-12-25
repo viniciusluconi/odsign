@@ -18,6 +18,8 @@ return [
             ['limit' => 'users', 'label' => 'Usuários', 'help' => 'Pessoas da sua equipe com acesso à conta.'],
             ['limit' => 'whatsapp', 'label' => 'Mensagens de WhatsApp por mês', 'help' => 'Convites, lembretes, avisos e códigos (como o de assinatura) enviados pelo WhatsApp da plataforma.'],
             ['limit' => 'sms', 'label' => 'SMS por mês', 'help' => 'Convites, lembretes, avisos e códigos (como o de assinatura) enviados por SMS.'],
+            ['limit' => 'short_links', 'label' => 'Links curtos por mês', 'help' => 'Encurte qualquer endereço em ods.li, com o link pronto para copiar.'],
+            ['limit' => 'custom_links', 'label' => 'Finais personalizados', 'help' => 'Links curtos com o final que você escolher, como ods.li/suaempresa, ao mesmo tempo.'],
             ['value' => 'Ilimitado', 'label' => 'Armazenamento', 'help' => 'Guarde todos os documentos assinados, sem limite de espaço.'],
         ],
         'Envio e assinatura' => [
@@ -71,6 +73,7 @@ return [
                 ['feature' => 'reminders'],
                 ['feature' => 'docx_conversion'],
                 ['feature' => 'contacts', 'label' => 'Contatos', 'help' => 'Agenda de destinatários para preencher envios mais rápido.'],
+                ['feature' => 'short_links', 'label' => 'Links curtos', 'help' => 'Encurte qualquer endereço em ods.li. A quantidade por mês é a do plano, e um deles pode ter o final que você escolher.'],
                 ['feature' => 'folders'],
                 ['feature' => 'reports'],
                 ['feature' => 'bulk_actions'],

@@ -8,10 +8,12 @@ use App\Models\Contact;
 use App\Models\Envelope;
 use App\Models\Partner;
 use App\Models\Plan;
+use App\Models\ShortUrl;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Tests\Concerns\MakesShortLinks;
 use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
@@ -21,12 +23,13 @@ use Tests\TestCase;
  */
 class OddInputTest extends TestCase
 {
-    use SendsEnvelopes;
+    use MakesShortLinks, SendsEnvelopes;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->actingAs(User::factory()->superadmin()->create());
+        $this->linksOn();
     }
 
     /** O pedido num ponto de retorno: no PostgreSQL, uma consulta recusada abortaria a transação do teste. */
@@ -46,7 +49,8 @@ class OddInputTest extends TestCase
             foreach (['GET /superadmin/contas/%s', 'GET /superadmin/usuarios/%s', 'DELETE /superadmin/planos/%s', 'DELETE /superadmin/planos/cupons/%s', 'DELETE /superadmin/planos/parceiros/%s',
                 'POST /superadmin/cobrancas/%s/pagar', 'POST /superadmin/sistema/versoes/%s/cancelar', 'POST /superadmin/sistema/provas/%s/reemitir', 'POST /superadmin/sms/mensagens/%s/consultar',
                 'DELETE /superadmin/whatsapp/modelos/%s', 'POST /superadmin/integracoes/oauth/%s/ativo', 'GET /contratar/%s', 'GET /email/descadastrar/%s/envelope.viewed', 'GET /criar-senha/%s/'.str_repeat('a', 32),
-                'GET /confirmar-email/%s/'.str_repeat('a', 32), 'POST /confirmar-email/%s/'.str_repeat('a', 32), 'DELETE /assinar/abc/documentos-pedidos/%s'] as $route) {
+                'GET /confirmar-email/%s/'.str_repeat('a', 32), 'POST /confirmar-email/%s/'.str_repeat('a', 32), 'DELETE /assinar/abc/documentos-pedidos/%s',
+                'DELETE /links-curtos/%s', 'POST /superadmin/links-curtos/%s/bloqueio'] as $route) {
                 [$method, $uri] = explode(' ', sprintf($route, $key));
                 $this->assertSame(404, $this->answer($method, $uri), "{$method} {$uri}");
             }
@@ -55,7 +59,7 @@ class OddInputTest extends TestCase
 
     public function test_a_filter_or_a_list_of_ids_out_of_the_format_never_breaks_the_screen(): void
     {
-        foreach (['contas?q[]=a&view[]=a', 'usuarios?q[]=a&role[]=a', 'atividades?q[]=a&type[]=a', 'cobrancas?q[]=a&period[]=a', 'sms?tab=messages&q[]=a&provider[]=a', 'whatsapp?tab=falhas&period[]=a', 'origem?period[]=a', 'buscar?q[]=a'] as $list) {
+        foreach (['contas?q[]=a&view[]=a', 'usuarios?q[]=a&role[]=a', 'atividades?q[]=a&type[]=a', 'cobrancas?q[]=a&period[]=a', 'sms?tab=messages&q[]=a&provider[]=a', 'whatsapp?tab=falhas&period[]=a', 'origem?period[]=a', 'links-curtos?q[]=a&view[]=a', 'buscar?q[]=a'] as $list) {
             $this->assertSame(200, $this->answer('GET', '/superadmin/'.$list), $list);
         }
         foreach (['abc', '99999999999999999999'] as $value) {
@@ -99,10 +103,11 @@ class OddInputTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $sent = $this->sent($admin, [$this->person('Ana', 'ana@teste.test'), $this->person('Bia', 'bia@teste.test')]);
         $partner = Partner::create(['name' => 'Parceiro', 'code' => 'PARCEIRO', 'commission_pct' => 10, 'status' => 'active']);
-        $ids = ['envelope' => $sent->id, 'token' => $sent->recipients[0]->shareToken(), 'recipient' => $sent->recipients[0]->id, 'document' => $sent->documents[0]->id, 'account' => $admin->account_id, 'user' => $admin->id, 'partner' => $partner->id];
+        $ids = ['envelope' => $sent->id, 'token' => $sent->recipients[0]->shareToken(), 'recipient' => $sent->recipients[0]->id, 'document' => $sent->documents[0]->id, 'account' => $admin->account_id, 'user' => $admin->id, 'partner' => $partner->id,
+            'link' => ShortUrl::create(['account_id' => $admin->account_id, 'user_id' => $admin->id, 'code' => 'promocao', 'custom' => true, 'url' => 'https://exemplo.com.br/'])->id];
         $keys = 'email password password_confirmation current_password token code name phone tax_id reason message client_id client_secret grant_type refresh_token q page per_page filter sort dir state credential nonce '
             .'plan plan_id coupon value type action ids signature typed company url events role subject files folder_id mode kind period tab view date category sender status channel recipients documents fields send items '
-            .'account_id user_id modules admin_email admin_name document notes description discount_pct commission_pct starts_at timezone settings credentials text body';
+            .'ending price blocked link_cap short_links account_id user_id modules admin_email admin_name document notes description discount_pct commission_pct starts_at timezone settings credentials text body';
         $body = array_fill_keys(explode(' ', $keys), ['x' => ['y']]);
         $people = ['ninguém' => null, 'administrador' => $admin, 'Superadmin' => auth()->user(), 'API' => ApiToken::issue($admin, 'teste')[1], 'app' => ApiToken::issue($admin, 'App do celular (iPhone)', 'device')[1]];
         foreach (Route::getRoutes() as $route) {
