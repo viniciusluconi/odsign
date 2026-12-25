@@ -144,8 +144,8 @@ class ShortUrls
 
         return match (true) {
             $limit !== null && $used >= $limit => match (true) {
-                $custom && $limit === 0 => 'O seu plano não inclui final personalizado. Deixe o final em branco para o link sair com um sorteado.',
-                $custom => 'O seu plano inclui '.self::amount($limit, 'final personalizado', 'finais personalizados').' por vez. Exclua um para criar outro, ou deixe o final em branco.',
+                $custom && $limit === 0 => 'O seu plano não inclui final personalizado.',
+                $custom => 'O seu plano inclui '.self::amount($limit, 'final personalizado', 'finais personalizados').' por vez. Exclua um para criar outro.',
                 $limit === 0 => 'O seu plano não inclui links curtos.',
                 default => ($limit === 1 ? 'O link curto deste mês já foi.' : 'Os '.PlanCatalog::number($limit).' links curtos deste mês já foram.').' Você cria outros a partir do dia 1º.',
             },
