@@ -160,7 +160,7 @@ class LoginController extends Controller
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['phone' => $e->getMessage()]);
         }
-        $channel = $logins->channel($data['channel'] ?? null);
+        $channel = $logins->channel($data['channel'] ?? null, $phone);
         $remember = $request->has('remember') ? $request->boolean('remember')
             : ($previous && ($previous['phone'] ?? null) === $phone ? (bool) ($previous['remember'] ?? true) : true);
         $request->session()->put(self::SMS_SESSION, ['phone' => $phone, 'channel' => $channel, 'remember' => $remember, 'at' => now()->getTimestamp()]);
@@ -191,12 +191,12 @@ class LoginController extends Controller
         }
 
         if (isset($pending['phone'])) {
-            $channels = app(PhoneLogin::class)->channels();
+            $channels = app(PhoneLogin::class)->channels($pending['phone']);
 
             return Inertia::render('Auth/LoginCode', [
                 'phone' => Phone::mask($pending['phone']), 'channel' => $pending['channel'], 'channels' => $channels,
                 // O canal de verdade diria se a conta existe: o texto cita a reserva sempre que ela pode entrar.
-                'smsReserve' => $pending['channel'] === 'whatsapp' && app(PhoneVerification::class)->smsReserve(PhoneLogin::ACTION),
+                'smsReserve' => $pending['channel'] === 'whatsapp' && app(PhoneVerification::class)->smsReserve(PhoneLogin::ACTION, $pending['phone']),
                 'ttl' => app(PhoneVerification::class)->codes($pending['channel'])->ttl(PhoneLogin::PURPOSE), 'resendIn' => VerificationCodes::RESEND_SECONDS,
             ]);
         }

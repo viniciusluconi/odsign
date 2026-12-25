@@ -101,7 +101,7 @@ function sendTest() {
                 </ul>
             </UiAlert>
             <UiSwitch v-model="form.active" label="Ação ligada" :description="action.fallback ? `Desligada, usa o texto de &quot;${action.fallback}&quot;.` : 'Desligada, nada é enviado por SMS nesta ação.'" />
-            <UiSwitch v-if="action.key === 'phone_verification'" v-model="form.required" label="Exigir antes de liberar o app" description="Usuários sem celular confirmado passam pela confirmação (WhatsApp ou SMS) no próximo acesso. Superadmins e o acessar como não são bloqueados." />
+            <UiSwitch v-if="action.key === 'phone_verification'" v-model="form.required" label="Exigir antes de liberar o app" description="Ligada, quem não confirmou o celular passa pela confirmação (WhatsApp ou SMS) no próximo acesso, menos os superadmins. Desligada, o Início só convida a confirmar." />
 
             <div>
                 <UiTextarea id="sms-body" v-model="form.body" label="Texto" :rows="5" :counter="640" :error="form.errors.body" />

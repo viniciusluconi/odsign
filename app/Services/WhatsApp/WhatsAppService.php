@@ -215,10 +215,10 @@ class WhatsAppService
         return $this->status($key)['ready'];
     }
 
-    /** Confirmação do celular obrigatória antes de usar o app (só quando o envio do código está pronto). */
+    /** Confirmação do celular obrigatória antes de usar o app: só com a opção ligada no Superadmin e o envio do código pronto. */
     public function phoneVerificationRequired(): bool
     {
-        return $this->ready('phone_verification') && (bool) $this->action('phone_verification')?->option('required', true);
+        return $this->ready('phone_verification') && (bool) $this->action('phone_verification')?->option('required', false);
     }
 
     // ---------------------------------------------------------------- cota

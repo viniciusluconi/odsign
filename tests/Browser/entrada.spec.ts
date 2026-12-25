@@ -77,3 +77,24 @@ test('o campo não atrapalha o e-mail que começa com números nem aceita o que 
         await expect(page).toHaveURL(/\/login$/);
     }
 });
+
+test('cadastro: o e-mail errado se corrige na etapa do código, sem preencher tudo de novo', async ({ visit }) => {
+    const unique = Date.now();
+    const page = await visit(PHONE);
+    await page.goto('/cadastro');
+    await page.getByLabel(/^E-mail/).fill(`errado-${unique}@gmail.com`);
+    await page.getByRole('button', { name: 'Começar agora' }).click();
+    await page.getByLabel(/^Nome/).fill('Maria');
+    await page.getByLabel(/^Sobrenome/).fill('Silva');
+    await page.getByLabel(/^Crie uma senha/).fill('senha-de-teste');
+    await page.getByRole('button', { name: 'Próxima' }).click();
+    await expect(page.getByRole('heading', { name: 'Confirme seu e-mail' })).toBeVisible();
+    await page.getByRole('link', { name: 'Corrigir e-mail' }).click();
+    await expect(page.getByLabel(/^E-mail/)).toHaveValue(`errado-${unique}@gmail.com`);
+    expect(await sideways(page)).toBe(0);
+    await page.getByLabel(/^E-mail/).fill(`certo-${unique}@gmail.com`);
+    await page.getByRole('button', { name: 'Enviar código' }).click();
+    await expect(page.getByRole('heading', { name: 'Confirme seu e-mail' })).toBeVisible();
+    await expect(page.getByRole('main').getByText(`certo-${unique}@gmail.com`).last()).toBeVisible();
+    expect(await sideways(page)).toBe(0);
+});

@@ -8,11 +8,13 @@ use App\Models\UsageRecord;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Ai\AiReadings;
+use App\Services\Auth\PhoneLogin;
 use App\Services\Billing\AccountUsage;
 use App\Services\Billing\UsageBilling;
 use App\Services\Billing\UsageScreens;
 use App\Services\Help\HelpCenter;
 use App\Services\Notifications\QueuedNotices;
+use App\Services\PhoneVerification;
 use App\Support\AccountProfile;
 use App\Support\Dates;
 use App\Support\Presenter;
@@ -86,6 +88,7 @@ class HomeController extends Controller
             ],
             'templates' => $this->templates($u),
             'onboarding' => $this->onboarding($u),
+            'phoneInvite' => $this->phoneInvite($request, $u),
             'plan' => $this->plan($u),
             'usage' => $this->usage($u),
             'articles' => $this->articles(),
@@ -158,6 +161,16 @@ class HomeController extends Controller
         return Envelope::templates()->where('account_id', $u->account_id)->whereHas('documents')
             ->orderByDesc('template_use_count')->latest('updated_at')->orderByDesc('id')->limit(3)->get(['id', 'template_name'])
             ->map(fn (Envelope $t) => ['id' => $t->id, 'name' => $t->template_name ?: 'Modelo sem título'])->all();
+    }
+
+    /**
+     * Convite para confirmar o celular, que não trava mais o primeiro acesso (25/12/2026): só para quem passa a entrar com ele,
+     * até confirmar ou tocar em Agora não. No "acessar como" não aparece: o celular é da própria pessoa.
+     */
+    protected function phoneInvite(Request $request, User $u): bool
+    {
+        return ! $u->phone_verified_at && ! $u->phone_invite_dismissed_at && ! $request->session()->has('impersonator_id')
+            && app(PhoneVerification::class)->available() && app(PhoneLogin::class)->promises($u);
     }
 
     /**
@@ -292,5 +305,14 @@ class HomeController extends Controller
         $request->user()->forceFill(['onboarding_dismissed_at' => now()])->save();
 
         return back();
+    }
+
+    /** Agora não, no convite do celular ou na tela que ele abre: o convite não volta (Meu perfil continua confirmando o número). */
+    public function dismissPhone(Request $request)
+    {
+        abort_if($request->session()->has('impersonator_id'), 403, 'O acesso como cliente é só para consulta.');
+        $request->user()->forceFill(['phone_invite_dismissed_at' => now()])->save();
+
+        return redirect()->route('home');
     }
 }

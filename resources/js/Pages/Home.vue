@@ -38,7 +38,7 @@ const props = defineProps<{
     ai?: boolean;
     /** Precisa de ajuda?: artigos da central (vazio com os links dela desligados). */
     articles: { title: string; text: string; url: string }[];
-    /** Convite para confirmar o celular (proposta de 25/12/2026; por enquanto só na pré-visualização do Superadmin). */
+    /** Convite para confirmar o celular, até a pessoa confirmar ou tocar em Agora não. */
     phoneInvite?: boolean;
     /** Pré-visualização do Superadmin: o Início de uma conta nova, com dados de exemplo; nada é enviado. */
     preview?: { name: string };
@@ -119,7 +119,13 @@ function onDragOver(ev: DragEvent) {
     dragging.value = true;
 }
 
+// ---------------------------------------------------------------- convite para confirmar o celular
 const inviteOpen = ref(true);
+/** Agora não: some na hora e não volta (guardado por pessoa). */
+function dismissInvite() {
+    inviteOpen.value = false;
+    if (!props.preview) router.post(route('home.phone.dismiss'), {}, { preserveScroll: true });
+}
 
 // ---------------------------------------------------------------- faixa do plano (administrador)
 // Desde 02/12/2026 na largura toda, acima da saudação: o ícone grande, a data em destaque, os dias que faltam, o uso do
@@ -221,7 +227,7 @@ const planBanner = computed(() => {
                 <input v-if="canSend" ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
                 <HomeUsageCard v-if="usage" :usage="usage" />
             </div>
-            <PhoneInvite v-if="phoneInvite && inviteOpen" class="mb-6" :href="preview ? route('superadmin.settings.signup.preview', { etapa: 'phone' }) : route('phone.show')" @dismiss="inviteOpen = false" />
+            <PhoneInvite v-if="phoneInvite && inviteOpen" class="mb-6" :href="preview ? route('superadmin.settings.signup.preview', { etapa: 'phone' }) : route('phone.show')" @dismiss="dismissInvite" />
             <!-- A ordem é a do trabalho (24/12/2026): o que precisa da pessoa, o que está com os outros e o que mudou por último. -->
             <div v-if="hasAccount || articles.length" class="ods-home-column">
                 <section v-if="pendingCount" class="ods-home-list" aria-labelledby="precisa-de-voce">

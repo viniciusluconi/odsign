@@ -136,6 +136,7 @@ class SignatureRolesAndAttachmentsTest extends TestCase
         $this->assertSame('completed', $env->status);
         $this->assertCount($pages, $spy->pages, 'uma rubrica em cada página dos documentos (a trilha não leva)');
         $this->assertSame(['Maria'], $spy->pages[0]);
+        $this->assertTrue($env->recipients->first()->signed_at->equalTo($env->recipients->first()->initialed_at));
         $this->assertSame("Rubricou as {$pages} páginas", Trail::initialsLine($env->recipients->first(), $env, 'America/Sao_Paulo'));
     }
 

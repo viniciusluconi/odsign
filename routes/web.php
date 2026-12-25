@@ -132,7 +132,7 @@ Route::middleware('throttle:20,1')->group(function () {
     Route::post('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'confirm'])->where(['user' => '[0-9]{1,18}', 'stamp' => '[a-f0-9]{32}'])->name('email.confirm.store');
 });
 
-// ---------------------------------------------------------------- confirmação do celular (antes de liberar o app)
+// ---------------------------------------------------------------- confirmação do celular (convite do Início, Meu perfil ou, se obrigatória, antes de liberar o app)
 Route::middleware('auth')->group(function () {
     Route::get('/confirmar-celular', [PhoneVerificationController::class, 'show'])->name('phone.show');
     Route::post('/confirmar-celular/enviar', [PhoneVerificationController::class, 'send'])->middleware('throttle:10,1')->name('phone.send');
@@ -143,6 +143,7 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('/', HomeController::class)->name('home');
     Route::post('/inicio/primeiros-passos/dispensar', [HomeController::class, 'dismissOnboarding'])->name('home.onboarding.dismiss');
+    Route::post('/inicio/celular/dispensar', [HomeController::class, 'dismissPhone'])->name('home.phone.dismiss');
     Route::post('/inicio/sobre', [HomeController::class, 'about'])->name('home.about');
     Route::post('/voltar-superadmin', [ImpersonationController::class, 'stop'])->name('impersonate.stop');
     Route::get('/avatar/{user}', [AvatarController::class, 'show'])->name('avatar.show');

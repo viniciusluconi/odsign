@@ -65,7 +65,7 @@ final class SmsActions
         'phone_verification' => [
             'group' => 'account',
             'label' => 'Confirmação do celular',
-            'description' => 'Código para confirmar o celular antes de liberar o app (primeiro acesso e troca de número), como alternativa ao WhatsApp.',
+            'description' => 'Código para confirmar o celular (convite do Início, Meu perfil, troca de número e, se for obrigatória, primeiro acesso), como alternativa ao WhatsApp. Só para celular do Brasil.',
             'variables' => self::CODE_VARS,
             'quota' => false,
             'required' => ['codigo'],

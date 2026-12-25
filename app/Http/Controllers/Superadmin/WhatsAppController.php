@@ -184,7 +184,7 @@ class WhatsAppController extends Controller
             'template_id' => $a?->whatsapp_template_id,
             'active' => (bool) $a?->active,
             'mapping' => (object) ($a?->mapping ?? []),
-            'required' => $key === 'phone_verification' ? (bool) ($a?->option('required', true) ?? true) : null,
+            'required' => $key === 'phone_verification' ? (bool) $a?->option('required', false) : null,
             'flow_id' => ! empty($def['replies']) ? (string) $a?->option('flow_id', '') : null,
             'flow_document_id' => ! empty($def['replies']) ? (string) $a?->option('flow_document_id', '') : null,
             'document' => ! empty($def['document']),
@@ -435,7 +435,7 @@ class WhatsAppController extends Controller
     {
         $options = $a->options ?? [];
         if ($action === 'phone_verification') {
-            $options['required'] = (bool) ($data['required'] ?? $a->option('required', true));
+            $options['required'] = (bool) ($data['required'] ?? $a->option('required', false));
         }
         if (! empty($def['replies'])) {
             foreach (['flow_id', 'flow_document_id'] as $f) {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\Auth\PhoneLogin;
 use App\Services\PhoneVerification;
 use App\Services\Verification\VerificationCodes;
 use App\Support\Phone;
@@ -13,8 +14,8 @@ use Inertia\Response;
 use RuntimeException;
 
 /**
- * Confirmação do celular pelo WhatsApp ou por SMS: obrigatória no primeiro acesso (quando o Superadmin exige) e
- * usada também para trocar o número em Meu perfil. O número só é gravado depois do código certo.
+ * Confirmação do celular pelo WhatsApp ou por SMS: pelo convite do Início ou por Meu perfil, onde também se troca o número,
+ * e no primeiro acesso quando o Superadmin a deixa obrigatória. O número só é gravado depois do código certo.
  */
 class PhoneVerificationController extends Controller
 {
@@ -32,6 +33,10 @@ class PhoneVerificationController extends Controller
         $channel = $this->channel($request);
         $codes = $channel ? $this->verification->codes($channel) : null;
         $pending = $codes?->pending('phone', $user);
+        // Aberta em Meu perfil: depois do código, volta para lá, e não para o Início.
+        if ($fromProfile = $request->query('voltar') === 'perfil') {
+            $request->session()->put('url.intended', route('settings.profile'));
+        }
 
         return Inertia::render('Auth/VerifyPhone', [
             'phone' => $pending?->phone ?? $user->phone,
@@ -43,8 +48,12 @@ class PhoneVerificationController extends Controller
             // Por onde o código saiu: a reserva por SMS do WhatsApp por QR Code.
             'via' => $pending ? $codes->sentVia('phone', $user) : $channel,
             'channels' => collect($this->verification->channels())->map(fn ($c) => ['value' => $c, 'label' => PhoneVerification::LABELS[$c]])->values(),
-            // Troca de número (já confirmado) x confirmação exigida para liberar o app.
+            // Troca de número (já confirmado), confirmação opcional ou exigida para liberar o app.
             'changing' => (bool) $user->phone_verified_at,
+            'optional' => ! $user->phone_verified_at && ($user->is_superadmin || ! $this->verification->required()),
+            'fromProfile' => $fromProfile,
+            // Com o celular confirmado, a pessoa passa a entrar só com ele.
+            'signsIn' => app(PhoneLogin::class)->promises($user),
             'current' => $user->phone_verified_at ? Phone::format($user->phone) : null,
             // Trocar o número confirmado (canal do código por SMS e da recuperação da senha) pede a senha atual.
             'passwordRequired' => $user->phone_verified_at && ! RecentPassword::fresh($request),
@@ -69,9 +78,9 @@ class PhoneVerificationController extends Controller
         if ($user->phone_verified_at) {
             RecentPassword::require($request);
         }
-        $channel = $this->verification->pick($data['channel'] ?? $request->session()->get('phone.channel'));
+        $channel = $this->verification->pick($data['channel'] ?? $request->session()->get('phone.channel'), phone: $phone);
         if (! $channel) {
-            return back()->withErrors(['phone' => 'O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.']);
+            return back()->withErrors(['phone' => $this->verification->available() ? 'Por SMS, só enviamos para celular do Brasil.' : 'O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.']);
         }
         $codes = $this->verification->codes($channel);
         try {

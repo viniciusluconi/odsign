@@ -17,7 +17,7 @@ use RuntimeException;
  * 5 por hora) em VerificationCodes, as mesmas do SMS.
  *
  * Com o WhatsApp por QR Code (15/12/2026), o código que não sai pelo número nem pela Cloud API (QrUnavailable) vai, o
- * mesmo código, por SMS quando a finalidade tem SMS (celular, senha, signatário e entrar); na verificação em duas etapas, que não
+ * mesmo código, por SMS quando a finalidade tem SMS (celular, senha, signatário e entrar) e o celular é do Brasil; na verificação em duas etapas, que não
  * tem SMS, a pessoa tenta de novo ou usa um código de recuperação. O código continua conferido aqui, e o registro guarda por
  * onde ele saiu: a tela, a trilha e a evidência da assinatura dizem esse canal (sentVia).
  */
@@ -79,7 +79,7 @@ class WhatsAppCodes extends VerificationCodes
             $this->whatsapp->sendNow($action, $phone, $values, $context);
         } catch (QrUnavailable $e) {
             $sms = app(SmsService::class);
-            if (! in_array($action, SmsCodes::PURPOSES, true) || ! $sms->ready($action)) {
+            if (! in_array($action, SmsCodes::PURPOSES, true) || ! $sms->ready($action) || ! SmsService::reaches($phone)) {
                 throw $action === 'two_factor_code'
                     ? new RuntimeException('Não foi possível enviar o código pelo WhatsApp agora. Tente de novo em instantes ou use um código de recuperação.')
                     : $e;

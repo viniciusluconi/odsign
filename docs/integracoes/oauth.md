@@ -15,8 +15,8 @@ consentimento genéricos, para servir também ao MCP remoto e a Zapier, Make, n8
    novo; "Trocar de conta" no aplicativo). `prompt=none` sempre volta com `consent_required` ou `login_required`.
 2. Sem sessão, o pedido fica na sessão do app (`OAuthServer::PENDING`, 15 min) e a pessoa vai ao login ou ao cadastro do
    app. Ao concluir (senha, Google, código por SMS ou cadastro), o `LoginHandoffs::complete` leva de volta ao pedido, à frente do
-   destino do cadastro (início ou Plano e cobrança); a mensagem de boas-vindas segue. A confirmação do celular
-   (`EnsurePhoneVerified`) vem antes e volta ao pedido pelo `url.intended`.
+   destino do cadastro (início ou Plano e cobrança); a mensagem de boas-vindas segue. A confirmação do celular,
+   quando é obrigatória (`EnsurePhoneVerified`), vem antes e volta ao pedido pelo `url.intended`.
 3. Tela de consentimento (`Pages/OAuth/Authorize.vue`, sempre exibida): o aplicativo e o endereço de retorno, a conta e
    o usuário ("Não é você? Entrar com outra conta"), o plano com a situação e o uso do mês (`AccountUsage`) e as
    permissões em linguagem simples. **Permitir** grava o código; **Cancelar** devolve `access_denied`.

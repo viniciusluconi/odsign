@@ -116,14 +116,14 @@ class AuthController extends Controller
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['phone' => $e->getMessage()]);
         }
-        $channel = $logins->channel($data['channel'] ?? null);
+        $channel = $logins->channel($data['channel'] ?? null, $phone);
         defer(fn () => $logins->send($phone, $channel))->always();
         $response = response()->json([
             'phone' => Phone::mask($phone),
             'channel' => $channel,
-            'channels' => $logins->channels(),
+            'channels' => $logins->channels($phone),
             // O canal de verdade diria se a conta existe: o texto do app cita a reserva sempre que ela pode entrar.
-            'sms_reserve' => $channel === 'whatsapp' && $verification->smsReserve(PhoneLogin::ACTION),
+            'sms_reserve' => $channel === 'whatsapp' && $verification->smsReserve(PhoneLogin::ACTION, $phone),
             'ttl' => $verification->codes($channel)->ttl(PhoneLogin::PURPOSE),
             'resend_in' => VerificationCodes::RESEND_SECONDS,
         ]);

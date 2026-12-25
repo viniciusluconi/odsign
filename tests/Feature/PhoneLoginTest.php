@@ -155,6 +155,22 @@ class PhoneLoginTest extends TestCase
         $this->assertGuest();
     }
 
+    /** Por SMS, só celular do Brasil: o de fora recebe pelo WhatsApp, com ou sem conta, no site e nos apps. */
+    public function test_a_foreign_number_gets_the_code_only_by_whatsapp(): void
+    {
+        $this->ready();
+        $this->person(['phone' => '351912345678']);
+        foreach (['+351 912 345 678' => 1, '+351 912 345 679' => 0] as $phone => $codes) {
+            $this->sent = [];
+            $this->ask(['phone' => $phone, 'channel' => 'sms'])->assertRedirect(route('login.code'));
+            $this->get(route('login.code'))->assertInertia(fn ($p) => $p->where('channel', 'whatsapp')->where('channels', ['whatsapp']));
+            $this->askInApp(['phone' => $phone, 'channel' => 'sms'])->assertOk()->assertJsonPath('channel', 'whatsapp')->assertJsonPath('channels', ['whatsapp']);
+            $this->assertCount($codes, $this->sent, 'o segundo pedido espera o intervalo');
+        }
+        $this->assertSame([], $this->smsTexts());
+        $this->askInApp(['channel' => 'sms'])->assertJsonPath('channel', 'sms')->assertJsonPath('channels', ['whatsapp', 'sms']);
+    }
+
     public function test_an_invalid_number_stays_on_the_login(): void
     {
         $this->ready();

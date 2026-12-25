@@ -1198,9 +1198,10 @@
     }
     .ods-alert-action {
         display: flex;
-        flex: none;
+        flex: 0 1 auto;
         flex-wrap: wrap;
         align-items: center;
+        justify-content: flex-end;
         gap: 0 .5rem;
         margin: -.5rem -1rem -.5rem auto;
     }

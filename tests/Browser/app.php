@@ -95,16 +95,21 @@ switch ($argv[1] ?? '') {
         // Preencher com IA: só para quem o teste liga (`features` da pessoa); a leitura é respondida pelo próprio teste.
         Feature::where('key', 'envelopes.ai_recipients')->update(['default_enabled' => false]);
         Integration::create(['type' => 'anthropic', 'active' => true, 'credentials' => ['api_key' => 'chave-de-teste']]);
-        // Entrar com o celular, com os dois canais prontos só para esse código (nenhum pedido sai da máquina) e, como na
-        // produção, sem o Receber código por SMS.
+        // Entrar com o celular e confirmá-lo pelo convite do Início, com os dois canais prontos só para esses códigos (nenhum pedido
+        // sai da máquina) e, como na produção, sem o Receber código por SMS.
         Feature::where('key', 'login.phone')->update(['default_enabled' => true]);
         Feature::where('key', 'login.sms')->update(['default_enabled' => false]);
         Integration::create(['type' => 'smsmais', 'active' => true, 'credentials' => ['token' => 'tokenDeTeste0123456789abcdefABCDEF', 'webhook_token' => 'TokenDeTeste1234567890abcd']]);
-        SmsAction::create(['action' => 'login_code', 'active' => true]);
+        foreach (['login_code', 'phone_verification'] as $action) {
+            SmsAction::create(['action' => $action, 'active' => true]);
+        }
         Integration::create(['type' => 'whatsapp', 'active' => true, 'credentials' => ['token' => 'teste', 'waba_id' => '111', 'phone_number_id' => '222', 'app_id' => '333', 'app_secret' => 'segredo', 'verify_token' => 'v', 'api_version' => 'v27.0']]);
         Integration::create(['type' => 'google', 'active' => true, 'credentials' => ['client_id' => '000-teste.apps.googleusercontent.com', 'client_secret' => 'segredo']]);
         $template = WhatsappTemplate::create(['name' => 'odsign_codigo', 'meta_id' => '9001', 'language' => 'pt_BR', 'category' => 'AUTHENTICATION', 'status' => 'APPROVED', 'components' => [['type' => 'BODY', 'text' => '*{{1}}* é seu código de verificação.']]]);
-        WhatsappAction::create(['action' => 'login_code', 'whatsapp_template_id' => $template->id, 'active' => true, 'mapping' => TemplateSchema::autoMapping($template, ['codigo', 'nome'])]);
+        foreach (['login_code', 'phone_verification'] as $action) {
+            WhatsappAction::create(['action' => $action, 'whatsapp_template_id' => $template->id, 'active' => true, 'mapping' => TemplateSchema::autoMapping($template, ['codigo', 'nome'])]);
+        }
+        Setting::put('signup.enabled', '1');
         break;
 
     case 'envelope':

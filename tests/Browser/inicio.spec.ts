@@ -40,3 +40,44 @@ test('Início: Em andamento e Últimos envelopes lado a lado no computador e um 
         expect(await sideways(page)).toBeLessThanOrEqual(0);
     }
 });
+
+test('convite do celular: um botão para cada canal, sem SMS para fora do Brasil, e o Agora não não volta', async ({ visit }) => {
+    const page = await visit(PHONE);
+    await enter(page, await newOwner());
+    const invite = page.getByText('Entre sem senha, só com o celular');
+    await expect(invite).toBeVisible();
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    await page.getByRole('link', { name: 'Confirmar celular' }).click();
+    await page.waitForURL('**/confirmar-celular');
+    const phone = page.getByLabel(/^Celular/);
+    const sms = page.getByRole('button', { name: 'Receber por SMS' });
+    await phone.fill('11987654321');
+    await expect(page.getByRole('button', { name: 'Receber código pelo WhatsApp' })).toBeEnabled();
+    await expect(sms).toBeEnabled();
+    await phone.fill('+351912345678');
+    await expect(page.getByRole('button', { name: 'Receber código pelo WhatsApp' })).toBeEnabled();
+    await expect(sms).toHaveCount(0);
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'Agora não' }).click();
+    await page.waitForURL((url) => url.pathname === '/');
+    await expect(page.getByText('Enviar documentos')).toBeVisible();
+    await expect(invite).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText('Enviar documentos')).toBeVisible();
+    await expect(invite).toHaveCount(0);
+});
+
+test('Agora não no próprio Início tira o convite, e Meu perfil continua confirmando o celular', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    await enter(page, await newOwner());
+    await page.getByRole('button', { name: 'Agora não' }).click();
+    await expect(page.getByText('Entre sem senha, só com o celular')).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    await page.goto('/configuracoes/perfil');
+    await page.getByRole('link', { name: 'Adicionar celular' }).click();
+    await page.getByRole('link', { name: 'Voltar ao perfil' }).click();
+    await expect(page.getByText('Nenhum celular cadastrado.')).toBeVisible();
+    await page.goto('/');
+    await expect(page.getByText('Enviar documentos')).toBeVisible();
+    await expect(page.getByText('Entre sem senha, só com o celular')).toHaveCount(0);
+});

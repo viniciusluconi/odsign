@@ -40,6 +40,10 @@ desde 24/12/2026 e nos apps a partir do iPhone 1.7.0 e do Android 1.6.0 (`app-lo
 - **Duas etapas pelo app autenticador:** o Superadmin digita o código do app depois do código do celular; as demais pessoas não
   entram pelo celular, como no código por SMS.
 - **Superadmin sem as duas etapas ativas** entra antes com a senha, para ativar.
+- **Número de fora do Brasil:** só pelo WhatsApp, com ou sem conta: a tela não oferece o SMS, e o pedido por SMS sai pelo WhatsApp
+  (`PhoneLogin::channel`, 25/12/2026).
+- **Convite no Início:** quem ainda não confirmou o celular e passaria a entrar com ele é convidado a confirmar, até tocar em **Agora
+  não** (`PhoneLogin::promises`, `cadastro-publico.md`, 25/12/2026).
 - **Só o último código vale**, de qualquer canal, e só no celular que o recebeu. Se o segundo envio falha, o anterior continua
   valendo.
 - **Limites:** 10 min (5 no SMS), 5 tentativas, 60 s para reenviar e 5 por hora por canal (`VerificationCodes`; no

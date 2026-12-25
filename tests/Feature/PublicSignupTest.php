@@ -17,6 +17,7 @@ use App\Support\LegalInfo;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -108,6 +109,55 @@ class PublicSignupTest extends TestCase
         }
         $this->post(route('signup.verify'), ['code' => $this->lastSignupCode()])->assertRedirect(route('home'));
         $this->assertSame(['certo@teste.test'], User::whereIn('email', ['errado@teste.test', 'certo@teste.test'])->pluck('email')->all());
+    }
+
+    /** Corrigir e-mail, na etapa do código: só o endereço, sem preencher os dados de novo nem esperar para o código sair. */
+    public function test_the_wrong_email_is_corrected_without_filling_everything_again(): void
+    {
+        $this->signupReady();
+        $this->get(route('signup', ['corrigir' => 1]))->assertInertia(fn ($p) => $p->where('step', 'email')->where('correcting', false));
+        $this->post(route('signup.start'), ['email' => 'errado@teste.test']);
+        $this->get(route('signup', ['corrigir' => 1]))->assertInertia(fn ($p) => $p->where('step', 'details')->where('correcting', false));
+        $this->post(route('signup.details'), self::DETAILS + ['company' => 'Empresa Nova']);
+        $old = $this->lastSignupCode();
+        $started = fn () => (int) DB::table('site_metrics')->where('kind', 'signup')->sum('count');
+        $before = $started();
+
+        $this->get(route('signup', ['corrigir' => 1]))->assertInertia(fn ($p) => $p->where('step', 'email')->where('correcting', true)->where('email', 'errado@teste.test'));
+        // Sem mudar o endereço, a pessoa volta ao código que já tem.
+        $this->post(route('signup.start'), ['email' => 'errado@teste.test', 'correcting' => true])->assertRedirect(route('signup'))->assertSessionMissing('success');
+        Mail::assertSentCount(1);
+
+        $this->post(route('signup.start'), ['email' => ' Certo@teste.test', 'correcting' => true])->assertRedirect(route('signup'))->assertSessionHas('success', 'Código enviado para certo@teste.test.');
+        $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('step', 'code')->where('correcting', false)->where('email', 'certo@teste.test')->where('details.company', 'Empresa Nova'));
+        $this->assertSame(['certo@teste.test'], Signup::pluck('email')->all());
+        $this->assertSame($before, $started(), 'corrigir não é outro cadastro iniciado');
+        if ($old !== $this->lastSignupCode()) {
+            $this->post(route('signup.verify'), ['code' => $old])->assertSessionHasErrors('code');
+        }
+        $this->post(route('signup.verify'), ['code' => $this->lastSignupCode()])->assertRedirect(route('home'));
+        $user = User::where('email', 'certo@teste.test')->sole();
+        $this->assertSame(['Nova Pessoa', 'Empresa Nova'], [$user->name, $user->account->name]);
+        $this->assertTrue(Hash::check('123456', $user->password), 'a senha digitada antes continua valendo');
+        $this->assertFalse(User::where('email', 'errado@teste.test')->exists());
+    }
+
+    /** O limite do novo endereço vale na correção, com o motivo no campo; um e-mail que já tem conta leva ao login. */
+    public function test_the_correction_keeps_the_limits_and_finds_an_existing_account(): void
+    {
+        $this->signupReady();
+        User::factory()->create(['email' => 'ana@teste.test']);
+        $this->post(route('signup.start'), ['email' => 'errado@teste.test']);
+        $this->post(route('signup.details'), self::DETAILS);
+        foreach (range(1, SignupService::MAX_CODES_PER_EMAIL_DAY) as $i) {
+            EmailCode::forceCreate(['purpose' => 'signup', 'subject_type' => 'signup', 'subject_id' => 9000 + $i, 'email' => 'cheio@teste.test', 'code_hash' => str_repeat('0', 64), 'expires_at' => now()->addMinutes(10)]);
+        }
+        $this->from(route('signup', ['corrigir' => 1]))->post(route('signup.start'), ['email' => 'cheio@teste.test', 'correcting' => true])
+            ->assertRedirect(route('signup', ['corrigir' => 1]))->assertSessionHasErrors(['email' => 'Muitos códigos pedidos para este e-mail. Tente de novo amanhã.']);
+        $this->get(route('signup', ['corrigir' => 1]))->assertInertia(fn ($p) => $p->where('step', 'email')->where('correcting', true)->where('email', 'cheio@teste.test'));
+
+        $this->post(route('signup.start'), ['email' => 'ana@teste.test', 'correcting' => true])->assertRedirect(route('signup'));
+        $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('step', 'email')->where('existing', 'ana@teste.test')->where('correcting', false));
     }
 
     public function test_codes_are_limited_per_email_even_with_new_signups_and_per_ip(): void
@@ -244,8 +294,9 @@ class PublicSignupTest extends TestCase
         foreach (['email' => 'email', 'details' => 'details', 'code' => 'code', 'existing' => 'email', 'outra' => 'email'] as $step => $shown) {
             $preview(['etapa' => $step])->assertInertia(fn ($p) => $p->component('Auth/Signup')->where('preview', true)->where('step', $shown)->where('google', null)->where('existing', $step === 'existing' ? 'maria.exemplo@gmail.com' : null));
         }
+        $preview(['etapa' => 'email', 'corrigir' => 1])->assertInertia(fn ($p) => $p->where('step', 'email')->where('correcting', true));
         $preview(['etapa' => 'details', 'google' => 1])->assertInertia(fn ($p) => $p->where('step', 'details')->where('google.email', 'maria.exemplo@gmail.com'));
-        // Depois do cadastro, o Início com o convite para confirmar o celular, no lugar da tela que trava o primeiro acesso.
+        // Depois do cadastro, o Início com o convite para confirmar o celular.
         $preview(['etapa' => 'home'])->assertInertia(fn ($p) => $p->component('Home')->where('preview.name', 'Maria')->where('phoneInvite', true)->where('plan.name', 'Starter')->where('usage.limit', 5));
         $preview(['etapa' => 'home', 'convite' => 0])->assertInertia(fn ($p) => $p->component('Home')->where('phoneInvite', false));
         $preview(['etapa' => 'phone'])->assertInertia(fn ($p) => $p->component('Auth/VerifyPhone')->where('preview', true)->where('optional', true)->where('step', 'phone')->has('channels', 2));
@@ -256,13 +307,5 @@ class PublicSignupTest extends TestCase
         $this->assertSame([0, 0, 0, 0], [Signup::count(), EmailCode::count(), SmsCode::count(), WhatsappCode::count()]);
         $this->assertSame($before, $sa->fresh()->getAttributes());
         Mail::assertNothingOutgoing();
-    }
-
-    /** O celular opcional é uma proposta (25/12/2026): as páginas dos clientes seguem como estavam até a decisão. */
-    public function test_the_proposal_stays_out_of_the_pages_of_the_customers(): void
-    {
-        $this->signupReady();
-        $this->get(route('signup'))->assertInertia(fn ($p) => $p->component('Auth/Signup')->missing('preview'));
-        $this->actingAs(User::factory()->create())->get(route('home'))->assertInertia(fn ($p) => $p->component('Home')->missing('phoneInvite')->missing('preview'));
     }
 }

@@ -6,7 +6,7 @@
 > **Desde 25/12/2026**, o código vale 5 minutos, e sai pela SMS Mais, com a Comtele de reserva
 > (`docs/integracoes/sms.md`); as regras daqui continuam.
 
-> **Desligada na produção em 22/12/2026** (padrão global em Superadmin › Planos › Funcionalidades). O código continua no app e
+> **Desligada na produção** em 22/12/2026 e, depois de algumas horas ligada, de novo em 25/12/2026 (padrão global em Superadmin › Planos › Funcionalidades). O código continua no app e
 > este documento vale para quando ela for ligada.
 
 Funcionalidade da área app (clientes), de base (`FeatureManager::BASE`: faz parte de todo plano; o plano não liga nem

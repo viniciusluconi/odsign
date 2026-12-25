@@ -26,6 +26,8 @@ const props = defineProps<{
     step: 'email' | 'details' | 'code';
     available: boolean;
     existing: string | null;
+    /** Corrigir e-mail, na etapa do código: só o endereço, com os dados já preenchidos guardados. */
+    correcting?: boolean;
     email: string | null;
     details: { first_name: string | null; last_name: string | null; company: string | null } | null;
     resendIn: number;
@@ -35,10 +37,7 @@ const props = defineProps<{
     privacyUrl: string | null;
     /** Plano pago escolhido no site (odsign.com.br/planos): contratado em Plano e cobrança logo depois do cadastro. */
     chosenPlan?: { name: string; cycle: string; price: number; usage?: boolean } | null;
-    /**
-     * Pré-visualização do Superadmin (Configurações gerais): dados de exemplo, e os botões só levam à etapa seguinte. A do código
-     * mostra a proposta de 25/12/2026 (abrir a caixa de entrada e o Corrigir e-mail ao lado do endereço), que os clientes ainda não veem.
-     */
+    /** Pré-visualização do Superadmin (Configurações gerais): dados de exemplo, e os botões só levam à etapa seguinte. */
     preview?: boolean;
     /** Cadastro pelo Continuar com o Google: e-mail já confirmado (travado), sem senha e sem código. */
     google?: { email: string; name: string } | null;
@@ -56,12 +55,12 @@ const page = usePage();
 const appName = computed(() => page.props.app?.name ?? 'ODSign');
 
 // ---------------------------------------------------------------- 1/3 e-mail
-const emailForm = useForm({ email: props.google?.email ?? props.email ?? '', website: '' });
+const emailForm = useForm({ email: props.google?.email ?? props.email ?? '', website: '', correcting: !!props.correcting });
 const emailTouched = ref(false);
 const emailLocal = computed(() => (emailTouched.value ? emailError(emailForm.email) : null));
 function start() {
     emailTouched.value = true;
-    if (emailError(emailForm.email) || previewed('details')) return;
+    if (emailError(emailForm.email) || previewed(props.correcting ? 'code' : 'details')) return;
     emailForm.post(route('signup.start'), { preserveScroll: true });
 }
 /** Voltar ao começo (outro e-mail): o carregamento aparece no próprio link. */
@@ -111,17 +110,19 @@ const resend = () => !previewed() && router.post(route('signup.resend'), {}, { p
 const errors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
 const codeError = computed(() => codeForm.errors.code || errors.value.code);
 
-const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dados', code: 'Confirme seu e-mail' })[props.step]);
+const title = computed(() => (props.correcting ? 'Corrigir e-mail' : { email: 'Experimente grátis', details: 'Seus dados', code: 'Confirme seu e-mail' }[props.step]));
 /** Título, subtítulo e ícone do cartão em cada etapa. */
 const heading = computed(() => {
+    if (props.correcting) return 'Corrigir e-mail';
     if (props.step === 'email') return props.existing ? 'Bem-vindo(a) de volta!' : `Experimente o ${appName.value} gratuitamente`;
     return { details: 'Vamos começar!', code: 'Confirme seu e-mail' }[props.step];
 });
 const subheading = computed(() => {
+    if (props.correcting) return 'O código vai para o novo endereço, e os seus dados continuam aqui.';
     if (props.step === 'email') return props.existing ? undefined : 'Sem exigência de cartão de crédito.';
     return props.step === 'details' ? 'Conte um pouco sobre você.' : 'Para liberar o acesso, confirme que o e-mail é seu.';
 });
-const headingIcon = computed(() => (props.step === 'email' ? (props.existing ? CircleUser : UserPlus) : props.step === 'details' ? CircleUser : Mail));
+const headingIcon = computed(() => (props.correcting ? Mail : props.step === 'email' ? (props.existing ? CircleUser : UserPlus) : props.step === 'details' ? CircleUser : Mail));
 /** Etapa do cartão: pelo Google são 2, sem a do código. */
 const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
 const stepCount = computed(() => (props.google ? 2 : 3));
@@ -141,8 +142,17 @@ const stepCount = computed(() => (props.google ? 2 : 3));
             <span>Etapa {{ stepNumber }} de {{ stepCount }}</span>
         </div>
 
+        <!-- De volta da etapa do código, só para acertar o endereço -->
+        <form v-if="correcting" class="space-y-6" novalidate @submit.prevent="start">
+            <UiInput id="email" v-model="emailForm.email" label="E-mail" type="email" autocomplete="email" required autofocus :error="emailForm.errors.email || emailLocal" @blur="emailTouched = true" />
+            <div class="ods-auth-actions">
+                <UiButton variant="ghost" :href="preview ? route('superadmin.settings.signup.preview', { etapa: 'code' }) : route('signup')">Voltar</UiButton>
+                <UiButton type="submit" variant="primary" :loading="emailForm.processing">Enviar código</UiButton>
+            </div>
+        </form>
+
         <!-- 1/3: o e-mail -->
-        <template v-if="step === 'email'">
+        <template v-else-if="step === 'email'">
             <template v-if="existing">
                 <p class="ods-auth-text">Você já tem uma conta com <b class="[overflow-wrap:anywhere]">{{ existing }}</b>. Entre para continuar.</p>
                 <div class="ods-auth-actions">
@@ -199,22 +209,21 @@ const stepCount = computed(() => (props.google ? 2 : 3));
 
         <!-- 3/3: o código por e-mail -->
         <form v-else @submit.prevent="verify">
-            <p v-if="preview" class="ods-auth-text">
-                Enviamos um código de 6 dígitos para <b class="[overflow-wrap:anywhere]">{{ email }}</b>. <UiButton variant="link" @click="restart">Corrigir e-mail</UiButton>
+            <p class="ods-auth-text">
+                Enviamos um código de 6 dígitos para <b class="[overflow-wrap:anywhere]">{{ email }}</b>.
+                <UiButton variant="link" :href="preview ? route('superadmin.settings.signup.preview', { etapa: 'email', corrigir: 1 }) : route('signup', { corrigir: 1 })">Corrigir e-mail</UiButton>
             </p>
-            <p v-else class="ods-auth-text">Enviamos um código de 6 dígitos para <b class="[overflow-wrap:anywhere]">{{ email }}</b>. Digite-o para liberar o acesso. Se não encontrar, confira a caixa de spam.</p>
             <div class="space-y-6">
-                <OpenInbox v-if="preview" :email="email" />
+                <OpenInbox :email="email" />
                 <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeError" :help="`O código vale por ${ttl} minutos.`" />
                 <UiCodeSubmit :code="codeForm.code" :loading="codeForm.processing" :wait="wait" :sending="resending" @resend="resend">
                     Confirmar e entrar
-                    <template v-if="!preview" #aside><UiButton variant="ghost" :loading="restarting" @click="restart">Usar outro e-mail</UiButton></template>
                 </UiCodeSubmit>
-                <p v-if="preview" class="ods-auth-legal">Não chegou? Procure por {{ appName }} no spam ou no lixo eletrônico.</p>
+                <p class="ods-auth-legal">Não chegou? Procure por {{ appName }} no spam ou no lixo eletrônico.</p>
             </div>
         </form>
 
-        <template v-if="step === 'email' && !existing" #below>
+        <template v-if="step === 'email' && !existing && !correcting" #below>
             Já tem uma conta? <UiButton variant="ghost" external :href="route('login')">Entrar</UiButton>
         </template>
     </AuthLayout>

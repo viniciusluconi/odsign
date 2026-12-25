@@ -317,6 +317,12 @@ class SmsService
         return $values;
     }
 
+    /** O SMS chega ao número (com o DDI)? Os provedores só enviam para celular do Brasil. */
+    public static function reaches(string $phone): bool
+    {
+        return str_starts_with($phone, '55');
+    }
+
     /** Primeiro nome, com o tratamento quando há ("Olá, Dr. João"): as mensagens do celular são curtas. */
     public static function firstName(?string $name): string
     {

@@ -61,9 +61,9 @@ class SettingsController extends Controller
     }
 
     /**
-     * Pré-visualização do cadastro público com dados de exemplo: as três etapas e a proposta de 25/12/2026 para depois delas, em que o
-     * celular deixa de travar o primeiro acesso (o Início com o convite e a confirmação opcional). Nada é enviado nem gravado: as
-     * páginas recebem `preview`, e os botões só levam à etapa seguinte.
+     * Pré-visualização do cadastro público com dados de exemplo: as três etapas e, depois delas, o Início com o convite para confirmar
+     * o celular e a confirmação, que é opcional. Nada é enviado nem gravado: as páginas recebem `preview`, e os botões só levam à
+     * etapa seguinte.
      */
     public function signupPreview(Request $request, SignupService $signup): Response
     {
@@ -84,6 +84,7 @@ class SettingsController extends Controller
             return Inertia::render('Auth/VerifyPhone', [
                 'preview' => true,
                 'optional' => true,
+                'signsIn' => true,
                 'phone' => null,
                 'masked' => Phone::mask('5511992345678'),
                 'step' => $step === 'phone' ? 'phone' : 'code',
@@ -106,6 +107,7 @@ class SettingsController extends Controller
             'step' => $step === 'existing' ? 'email' : $step,
             'available' => true,
             'existing' => $step === 'existing' ? 'maria.exemplo@gmail.com' : null,
+            'correcting' => $step === 'email' && $request->boolean('corrigir'),
             'email' => 'maria.exemplo@gmail.com',
             'details' => ['first_name' => 'Maria', 'last_name' => 'Silva', 'company' => 'Imobiliária Exemplo'],
             'google' => $google ? ['email' => 'maria.exemplo@gmail.com', 'name' => 'Maria Silva'] : null,

@@ -80,7 +80,7 @@ final class WhatsAppActions
         'phone_verification' => [
             'group' => 'account',
             'label' => 'Confirmação do celular',
-            'description' => 'Código para confirmar o celular antes de liberar o app (primeiro acesso e troca de número).',
+            'description' => 'Código para confirmar o celular: pelo convite do Início, em Meu perfil, na troca de número e, se for obrigatória, no primeiro acesso.',
             'category' => 'AUTHENTICATION',
             'variables' => ['codigo', 'nome'],
             'quota' => false,

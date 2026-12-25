@@ -120,6 +120,22 @@ class SignupService
     }
 
     /**
+     * Corrigir e-mail, na etapa do código: o cadastro continua com os mesmos dados e o endereço certo. É um registro novo, no
+     * lugar do anterior, para o código sair na hora, sem o intervalo do que foi para o endereço errado.
+     */
+    public function correctEmail(Signup $signup, string $email): Signup
+    {
+        return DB::transaction(function () use ($signup, $email) {
+            $fixed = $signup->replicate()->fill(['email' => $email]);
+            $fixed->save();
+            $this->codes->cancel('signup', $signup);
+            $signup->delete();
+
+            return $fixed;
+        });
+    }
+
+    /**
      * Cria a conta e o usuário administrador a partir do cadastro com o e-mail já confirmado (código por e-mail, Google
      * ou Apple). O e-mail é conferido de novo aqui: dois cadastros simultâneos com o mesmo e-mail não criam duas contas.
      * Cadastro desligado no meio do caminho não cria conta.

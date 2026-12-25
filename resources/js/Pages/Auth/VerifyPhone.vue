@@ -10,17 +10,15 @@ import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
-import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { phoneError, phoneFieldValue } from '@/lib/phone';
 import { toast } from '@/lib/toast';
 
 /**
- * Confirmação do celular pelo WhatsApp ou por SMS: obrigatória antes de liberar o app (quando o Superadmin exige)
- * e usada para trocar o número em Meu perfil. O número só é gravado depois do código certo. `optional` (proposta de
- * 25/12/2026, por enquanto só na pré-visualização do Superadmin): a tela do convite do Início, com um botão para cada canal, no
- * lugar da escolha, e "Agora não".
+ * Confirmação do celular pelo WhatsApp ou por SMS, com um botão para cada canal: pelo convite do Início (com "Agora não"), por Meu
+ * perfil, onde também se troca o número, e antes de liberar o app, quando o Superadmin a deixa obrigatória. O número só é gravado
+ * depois do código certo.
  */
 type Channel = 'whatsapp' | 'sms';
 const props = defineProps<{
@@ -39,18 +37,22 @@ const props = defineProps<{
     /** Trocar o número confirmado pede a senha atual (a não ser que tenha sido confirmada há pouco). */
     passwordRequired: boolean;
     impersonating: boolean;
+    /** O app não depende dela: a pessoa pode deixar para depois. */
     optional?: boolean;
+    /** Aberta em Meu perfil, para onde a pessoa volta. */
+    fromProfile?: boolean;
+    /** Com o celular confirmado, a pessoa passa a entrar só com ele. */
+    signsIn?: boolean;
     /** Pré-visualização do Superadmin: dados de exemplo, e os botões só levam à etapa seguinte. */
     preview?: boolean;
 }>();
 
 const phoneForm = useForm({ phone: props.changing ? '' : phoneFieldValue(props.phone), channel: (props.channel ?? 'whatsapp') as Channel, current_password: '' });
-const by = computed(() => (phoneForm.channel === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
 const sentBy = computed(() => (props.via === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
 const ChannelIcon = computed(() => (props.via === 'sms' ? Sms : WhatsAppIcon));
 const codeForm = useForm({ code: '' });
 const step = ref(props.step);
-/** Saindo da conta pelo link de baixo (o carregamento aparece nele). */
+/** Saindo da conta ou deixando para depois, pelo link de baixo (o carregamento aparece nele). */
 const leaving = ref(false);
 watch(
     () => props.step,
@@ -59,17 +61,20 @@ watch(
 const { wait } = useCountdown(() => props.resendIn);
 
 const localError = computed(() => phoneError(phoneForm.phone));
-/** Por que o "Enviar código" está desabilitado (a dica do UiTooltip); null quando dá para enviar. */
+/** Canais que chegam ao número digitado: por SMS, só celular do Brasil. O primeiro é o botão principal. */
+const ways = computed<Channel[]>(() => {
+    const typed = String(phoneForm.phone ?? '').trim();
+    const abroad = typed.startsWith('+') && !typed.replace(/\D/g, '').startsWith('55');
+    return props.channels.map((c) => c.value).filter((c) => c !== 'sms' || !abroad);
+});
+const main = computed<Channel>(() => ways.value[0] ?? props.channel ?? 'whatsapp');
+const sending = (channel: Channel) => phoneForm.processing && phoneForm.channel === channel;
+/** Por que o envio está desabilitado (a dica do UiTooltip); null quando dá para enviar. */
 const sendHint = computed(() => {
     if (props.impersonating) return 'No “acessar como”, o celular não pode ser alterado.';
     if (!props.available) return 'O envio de códigos está indisponível no momento.';
     if (!phoneForm.phone) return 'Digite o celular com DDD.';
-    return localError.value;
-});
-/** Por SMS, só celular do Brasil: a SMS Mais não envia para outros países. */
-const canSms = computed(() => {
-    const typed = String(phoneForm.phone ?? '').trim();
-    return props.channels.some((c) => c.value === 'sms') && !(typed.startsWith('+') && !typed.replace(/\D/g, '').startsWith('55'));
+    return localError.value ?? (ways.value.length ? null : 'Por SMS, só enviamos para celular do Brasil.');
 });
 function sendBy(channel: Channel) {
     phoneForm.channel = channel;
@@ -91,12 +96,15 @@ function verify() {
     }
     codeForm.post(route('phone.verify'), { preserveScroll: true });
 }
+const leave = (to: 'logout' | 'home.phone.dismiss') => router.post(route(to), {}, { onStart: () => (leaving.value = true), onFinish: () => (leaving.value = false) });
 const title = computed(() => (props.changing ? 'Alterar celular' : 'Confirme seu celular'));
 const subtitle = computed(() =>
     props.changing
         ? `Número atual: ${props.current}. O novo número só vale depois do código enviado a ele.`
         : props.optional
-          ? 'Para entrar sem senha e recuperar a conta com um código.'
+          ? props.signsIn
+              ? 'Para entrar sem senha e recuperar a conta com um código.'
+              : 'Para recuperar a conta com um código, se você esquecer a senha.'
           : 'Para liberar o acesso, confirme o seu celular com um código de 6 dígitos.',
 );
 </script>
@@ -109,29 +117,9 @@ const subtitle = computed(() =>
         <UiAlert v-if="impersonating" tone="warning" class="mb-4">O celular é da própria pessoa: não dá para alterar no “acessar como”.</UiAlert>
         <UiAlert v-else-if="!available" tone="warning" class="mb-4">O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.</UiAlert>
 
-        <!-- 1) Pelo convite: o número e um botão para cada canal, sem escolher antes -->
-        <form v-if="optional && step === 'phone'" class="space-y-6" @submit.prevent="sendBy('whatsapp')">
-            <UiPhoneInput id="phone" v-model="phoneForm.phone" label="Celular" required autofocus :error="phoneForm.errors.phone || localError" help="Com DDD. Fora do Brasil, comece com + e o código do país." />
-            <div class="space-y-3">
-                <UiTooltip class="w-full" :text="sendHint">
-                    <UiButton type="submit" variant="primary" block :loading="phoneForm.processing" :disabled="!!sendHint"><WhatsAppIcon v-if="!phoneForm.processing" :size="20" />Receber código pelo WhatsApp</UiButton>
-                </UiTooltip>
-                <UiButton v-if="canSms" variant="ghost" block :disabled="!!sendHint || phoneForm.processing" @click="sendBy('sms')">Receber por SMS</UiButton>
-            </div>
-        </form>
-
-        <!-- 1) O número e, quando há os dois envios, por onde o código chega (o botão diz qual) -->
-        <form v-else-if="step === 'phone'" class="space-y-6" @submit.prevent="send">
+        <!-- 1) O número e um botão para cada canal, sem escolher antes -->
+        <form v-if="step === 'phone'" class="space-y-6" @submit.prevent="sendBy(main)">
             <UiPhoneInput id="phone" v-model="phoneForm.phone" :label="changing ? 'Novo celular' : 'Celular'" required autofocus :error="phoneForm.errors.phone || localError" help="Com DDD. Fora do Brasil, comece com + e o código do país." />
-            <div v-if="channels.length > 1">
-                <p id="phone-channel-label" class="ods-label">Receber o código por</p>
-                <UiSegmented
-                    :model-value="phoneForm.channel"
-                    :options="channels.map((c) => ({ ...c, icon: c.value === 'sms' ? Sms : WhatsAppIcon }))"
-                    labelledby="phone-channel-label"
-                    @update:model-value="(v) => (phoneForm.channel = v as Channel)"
-                />
-            </div>
             <UiInput
                 v-if="changing && passwordRequired"
                 id="phone-current-password"
@@ -143,9 +131,14 @@ const subtitle = computed(() =>
                 help="O celular também serve para entrar e recuperar a senha: confirme a troca com a sua senha."
                 :error="phoneForm.errors.current_password"
             />
-            <UiTooltip class="w-full" :text="sendHint">
-                <UiButton type="submit" variant="primary" block :loading="phoneForm.processing" :disabled="!!sendHint">Enviar código {{ by }}</UiButton>
-            </UiTooltip>
+            <div class="space-y-3">
+                <UiTooltip class="w-full" :text="sendHint">
+                    <UiButton type="submit" variant="primary" block :loading="sending(main)" :disabled="!!sendHint || phoneForm.processing">
+                        <component :is="main === 'sms' ? Sms : WhatsAppIcon" v-if="!sending(main)" :size="20" />Receber código {{ main === 'sms' ? 'por SMS' : 'pelo WhatsApp' }}
+                    </UiButton>
+                </UiTooltip>
+                <UiButton v-if="ways.includes('sms') && main !== 'sms'" variant="ghost" block :loading="sending('sms')" :disabled="!!sendHint || phoneForm.processing" @click="sendBy('sms')">Receber por SMS</UiButton>
+            </div>
         </form>
 
         <!-- 2) O código recebido -->
@@ -161,8 +154,9 @@ const subtitle = computed(() =>
 
         <template #below>
             <UiButton v-if="changing" variant="ghost" :href="route('settings.profile')">Cancelar e voltar ao perfil</UiButton>
-            <UiButton v-else-if="preview" variant="ghost" @click="showStep('home', { convite: 0 })">Agora não</UiButton>
-            <UiButton v-else variant="ghost" :loading="leaving" @click="router.post(route('logout'), {}, { onStart: () => (leaving = true), onFinish: () => (leaving = false) })">Sair</UiButton>
+            <UiButton v-else-if="fromProfile" variant="ghost" :href="route('settings.profile')">Voltar ao perfil</UiButton>
+            <UiButton v-else-if="optional" variant="ghost" :loading="leaving" @click="preview ? showStep('home', { convite: 0 }) : leave('home.phone.dismiss')">Agora não</UiButton>
+            <UiButton v-else variant="ghost" :loading="leaving" @click="leave('logout')">Sair</UiButton>
         </template>
     </AuthLayout>
 </template>

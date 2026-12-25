@@ -13,7 +13,7 @@ import { Link } from '@inertiajs/vue3';
 
 /**
  * Faixa da pré-visualização do cadastro (Superadmin › Configurações gerais › Cadastro público), com dados de exemplo: as três
- * etapas e a proposta de 25/12/2026 para o celular, que deixa de travar o primeiro acesso e vira um convite no Início.
+ * etapas, o Início de uma conta nova e o celular, que é opcional.
  */
 defineProps<{ step: PreviewStep }>();
 const steps: { key: PreviewStep; label: string }[] = [
@@ -32,7 +32,7 @@ onMounted(() => bar.value?.querySelector('[aria-current]')?.scrollIntoView({ blo
 
 <template>
     <nav ref="bar" class="ods-preview-bar" aria-label="Pré-visualização do cadastro">
-        <span class="font-medium">Proposta do cadastro · nada é enviado</span>
+        <span class="font-medium">Pré-visualização do cadastro · nada é enviado</span>
         <span class="ods-preview-steps">
             <Link v-for="s in steps" :key="s.key" :href="href(s.key)" class="ods-preview-step" :aria-current="s.key === step ? 'page' : undefined">{{ s.label }}</Link>
             <Link :href="route('superadmin.settings.general')" class="ods-preview-step">Sair da prévia</Link>

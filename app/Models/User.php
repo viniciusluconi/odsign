@@ -51,6 +51,8 @@ class User extends Authenticatable
             'notification_preferences' => 'array',
             'send_choice' => 'array',
             'onboarding_dismissed_at' => 'datetime',
+            // Agora não no convite do Início para confirmar o celular (HomeController::phoneInvite).
+            'phone_invite_dismissed_at' => 'datetime',
             // Verificação em duas etapas (App\Services\Auth\TwoFactor): segredo cifrado e só os hashes dos códigos de recuperação.
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'array',

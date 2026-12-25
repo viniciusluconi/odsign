@@ -39,17 +39,18 @@ decidiu em 23/12/2026.
 
 - **Funcionalidades:** todas ligadas, inclusive Indique e ganhe (`referral`), duas etapas pelo WhatsApp
   (`two_factor.whatsapp`) e Preencher com IA (`envelopes.ai_recipients`).
-  Entrar com o celular (`login.phone`, `docs/modulos/login-telefone.md`) ligada em 24/12/2026 e Receber código por SMS
-  (`login.sms`), em 25/12/2026. Desligadas: Assinatura pelo WhatsApp (`whatsapp_signing`) e documentos pedidos a quem
-  assina (`signer_attachments`), desde 24/12/2026, os links curtos (`short_links`, de 25/12/2026, item 11) e a CLI (`superadmin.cli`), ligada
-  por pessoa.
-- **Integrações:** todas ligadas (e-mail, WhatsApp, WhatsApp por QR Code, SMS Mais, Asaas, S3, Google, Apple,
-  FreeTSA, DigiCert, selo ICP-Brasil, Anthropic, Google Ads, GitHub e webhooks), menos o Google Web Risk (item 11), com a Comtele ligada e sem
-  saldo (item 13). A linha `codex_personal_10` está desligada e
+  Entrar com o celular (`login.phone`, `docs/modulos/login-telefone.md`) ligada em 24/12/2026, e a Assinatura pelo WhatsApp
+  (`whatsapp_signing`), de novo em 25/12/2026. Desligadas: Receber código por SMS pelo e-mail (`login.sms`), desde 25/12/2026,
+  documentos pedidos a quem assina (`signer_attachments`), desde 24/12/2026, os links curtos (`short_links`, de 25/12/2026, item 11) e a
+  CLI (`superadmin.cli`), ligada por pessoa.
+- **Confirmação do celular:** opcional desde 25/12/2026, com o convite no Início (`docs/modulos/cadastro-publico.md`).
+- **Integrações:** ligadas o e-mail, o WhatsApp (Cloud API), a SMS Mais, o Asaas, o S3, o Google, a Apple, a FreeTSA, a DigiCert, o
+  selo ICP-Brasil, a Anthropic, o Google Ads, o GitHub e os webhooks. Desligadas: o WhatsApp por QR Code e a Comtele, sem saldo,
+  desde 25/12/2026 (item 13), e o Google Web Risk (item 11). A linha `codex_personal_10` está desligada e
   não tem código nenhum (item 16).
-- **WhatsApp:** a conexão em uso é a do QR Code (WAHA), e o texto comum com a conversa aberta está ligado. A Assinatura pelo
-  WhatsApp depende da Cloud API: com o QR Code em uso, o item **Aceite via WhatsApp** some do menu, e o envelope que já estava
-  nesse modo recebe o convite com link (item 9).
+- **WhatsApp:** a conexão em uso é a Cloud API da Meta, desde 25/12/2026, e o texto comum com a conversa aberta está ligado. A
+  Assinatura pelo WhatsApp depende dela: com o QR Code (WAHA) em uso, o item **Aceite via WhatsApp** some do menu, e o envelope que
+  já estava nesse modo recebe o convite com link (item 9).
 - **Carimbo do tempo:** o último teste da FreeTSA (14/12/2026) falhou; a DigiCert está ligada como reserva.
 
 ## Pendências abertas
@@ -122,7 +123,7 @@ no site, nas lojas e nos textos legais: o roteiro do servidor (fora do repositó
 13. **Códigos por SMS:** desde 25/12/2026, a SMS Mais vai na frente em todo SMS, com a Comtele de reserva nos códigos da conta. Falta,
     com o dono: perguntar à SMS Mais o que mudou na conta em 03/12/2026, quando as confirmações passaram de segundos a minutos, em
     que rota ela está e se a Rota Premium pode ser ligada nos códigos, porque isso não se faz pela API nem pelo painel
-    (`integracoes/sms.md`, Quanto o SMS demora); recarregar a Comtele (saldo zerado em 25/12/2026; sem ele, os códigos ficam sem
+    (`integracoes/sms.md`, Quanto o SMS demora); recarregar e religar a Comtele (saldo zerado e integração desligada em 25/12/2026; sem ela, os códigos ficam sem
     reserva); e medir as duas com `sms:test-code` em celulares das quatro operadoras.
 14. **WhatsApp:** rever os modelos recusados pela Meta e apagar o `confirmacao_cadastro`, sem uso desde 07/12/2026. Na mesma
     revisão, que pede nova aprovação: `odsign_convite` e `odsign_lembrete` com um texto que sirva a quem não assina; e criar e, depois

@@ -237,7 +237,7 @@ function sendTest() {
                     v-if="action.key === 'phone_verification'"
                     v-model="required"
                     label="Confirmação obrigatória para usar o app"
-                    description="Antes de liberar o app, cada usuário confirma o celular com o código (no primeiro acesso ou na próxima visita). Superadmins não são bloqueados."
+                    description="Ligada, cada usuário confirma o celular antes de usar o app (no primeiro acesso ou na próxima visita), menos os superadmins. Desligada, o Início só convida a confirmar."
                 />
                 <p v-if="action.quota" class="text-xs text-on-surface-variant">Conta na cota mensal de WhatsApp do plano da conta{{ action.key === 'signing_code' ? ' (o código sai mesmo com a cota esgotada, para a assinatura não travar)' : '' }}.</p>
                 <p v-else class="text-xs text-on-surface-variant">Mensagem de segurança da conta: não conta na cota do plano.</p>

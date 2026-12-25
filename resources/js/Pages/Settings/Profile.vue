@@ -197,7 +197,7 @@ function removePhoto() {
                             {{ !phone.number ? 'O número é confirmado com um código enviado a ele.' : phone.verified ? 'Trocar o número pede um código enviado ao novo número.' : 'Confirme o número com um código enviado a ele.' }}
                         </p>
                     </div>
-                    <UiButton v-if="!impersonating" :href="route('phone.show')">{{ !phone.number ? 'Adicionar celular' : phone.verified ? 'Alterar número' : 'Confirmar número' }}</UiButton>
+                    <UiButton v-if="!impersonating" :href="route('phone.show', phone.verified ? {} : { voltar: 'perfil' })">{{ !phone.number ? 'Adicionar celular' : phone.verified ? 'Alterar número' : 'Confirmar número' }}</UiButton>
                 </div>
                 <form v-else id="phone-form" @submit.prevent="phoneForm.put(route('settings.phone.update'), { preserveScroll: true })">
                     <div class="max-w-sm">

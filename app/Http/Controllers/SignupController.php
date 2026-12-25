@@ -81,8 +81,10 @@ class SignupController extends Controller
         }
         $google = $this->google($request);
         $pending = $signup?->hasDetails() ? $this->codes->pending('signup', $signup) : null;
+        // Corrigir e-mail, na etapa do código: a primeira etapa de novo, com o endereço digitado e os dados guardados.
+        $correcting = ! $google && $signup?->hasDetails() && $request->boolean('corrigir');
         $step = match (true) {
-            ! $signup => 'email',
+            ! $signup, $correcting => 'email',
             (bool) $pending => 'code',
             default => 'details',
         };
@@ -91,6 +93,7 @@ class SignupController extends Controller
             'step' => $step,
             'available' => $this->signups->available(),
             'existing' => session('signup_existing'),
+            'correcting' => $correcting,
             'email' => $signup?->email ?? $google['email'] ?? null,
             'details' => $signup ? ['first_name' => $signup->first_name ?? ($google['given_name'] ?? null), 'last_name' => $signup->last_name ?? ($google['family_name'] ?? null), 'company' => $signup->company] : null,
             // Cadastro pelo Google: e-mail travado (já confirmado), sem senha e sem código.
@@ -113,6 +116,7 @@ class SignupController extends Controller
         $data = $request->validate([
             'email' => ['required', 'email:filter', 'max:190'],
             'website' => ['nullable', 'max:0'], // armadilha para robôs (campo escondido)
+            'correcting' => ['sometimes', 'boolean'],
         ], ['website.max' => 'Não foi possível continuar.'], ['email' => 'e-mail']);
         if (! $this->signups->available()) {
             return back()->with('error', 'O cadastro está indisponível no momento. Tente mais tarde.');
@@ -127,6 +131,18 @@ class SignupController extends Controller
             return redirect()->route('signup')->with('signup_existing', $email);
         }
         $signup = $this->current($request);
+        // Corrigir e-mail: os dados já preenchidos seguem com o endereço certo, e o código vai para ele.
+        if (! $google && $request->boolean('correcting') && $signup?->hasDetails()) {
+            if ($signup->email === $email && $this->codes->pending('signup', $signup)) {
+                return redirect()->route('signup');
+            }
+            if ($signup->email !== $email) {
+                $signup = $this->signups->correctEmail($signup, $email);
+                $request->session()->put(self::SESSION, $signup->id);
+            }
+
+            return $this->sendCode($request, $signup, 'email');
+        }
         if (! $signup || $signup->email !== $email) {
             $signup = Signup::create(['email' => $email, 'ip' => $request->ip(), 'user_agent' => mb_substr((string) $request->userAgent(), 0, 255), 'origin' => SignupOrigin::stored($request)]);
             // Cadastro iniciado, para o funil do relatório Origem (somado por dia e origem, sem a pessoa).

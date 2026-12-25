@@ -4,8 +4,8 @@ O cadastro permite criar uma conta sem convite. A pessoa informa o e-mail, preen
 
 ## Pontos de entrada e regras
 
-- `routes/auth.php` reúne o GET `/cadastro` e os POSTs de início, dados, confirmação, reenvio e reinício (Usar outro e-mail). `SignupController` atende essas rotas e apresenta `resources/js/Pages/Auth/Signup.vue`. Todos os POSTs usam `throttle:10,1`.
-- Superadmin › Configurações gerais › Cadastro público controla a abertura e os links dos Termos de Uso e da Política de Privacidade. Links em branco usam os endereços do site. **Pré-visualizar o cadastro** (`SettingsController::signupPreview`) abre as telas com dados de exemplo e a proposta abaixo; os botões levam de uma tela à outra, e nada é enviado nem gravado.
+- `routes/auth.php` reúne o GET `/cadastro` e os POSTs de início (também o de Corrigir e-mail), dados, confirmação, reenvio e reinício (Usar outro e-mail). `SignupController` atende essas rotas e apresenta `resources/js/Pages/Auth/Signup.vue`. Todos os POSTs usam `throttle:10,1`.
+- Superadmin › Configurações gerais › Cadastro público controla a abertura e os links dos Termos de Uso e da Política de Privacidade. Links em branco usam os endereços do site. **Pré-visualizar o cadastro** (`SettingsController::signupPreview`) abre as telas com dados de exemplo, do e-mail ao Início e à confirmação do celular; os botões levam de uma tela à outra, e nada é enviado nem gravado.
 - `SignupService::available` exige cadastro ligado e plano disponível. O início valida o campo oculto contra robôs. Para um e-mail existente, a tela oferece login e recuperação usando o endereço informado.
 - A sessão identifica o registro em `signups`. O fluxo expira após 24 horas. A senha segue `Password::defaults()` (mínimo de seis caracteres) e fica em hash. No cadastro pelo Google, a sessão do provedor vale por 30 minutos: dentro dela, a conta nasce ao enviar os dados, com o e-mail já confirmado pelo provedor e uma senha aleatória; vencida, a tela pede a senha e o código por e-mail, sem vincular o Google. Nos apps, o mesmo vale para o Google e a Apple (`app-login.md`).
 - `SignupService::sendCode` envia por `EmailCodes` (finalidade `signup`) e `Notifier::signupCode`, sem o nome digitado no e-mail, que pode ser de outra pessoa. `VerificationCodes` guarda o HMAC do código de seis dígitos, válido por dez minutos e de uso único. São cinco tentativas por código, com intervalo de 60 segundos entre envios e até cinco códigos por cadastro por hora. O cadastro limita ainda a dez códigos por IP por hora e seis por e-mail em 24 horas, mesmo com cadastros novos para o mesmo endereço.
@@ -19,16 +19,18 @@ O cadastro permite criar uma conta sem convite. A pessoa informa o e-mail, preen
 - A verificação em duas etapas (`docs/estrategia-login.md`) vale em toda entrada, inclusive pelo Google e pela Apple.
 - Testes: `PublicSignupTest`, `GoogleLoginTest` e `MobileAppNativeAuthTest`.
 
-## Proposta em avaliação: um código só (25/12/2026)
+## Um código só: o celular é opcional (25/12/2026)
 
-Só existe na pré-visualização do Superadmin; para os clientes nada mudou, e o celular segue pedido no primeiro acesso conforme **Confirmação obrigatória para usar o app** (Superadmin › WhatsApp › Mensagens).
+Decisão do dono: a pessoa confirma o e-mail e já usa o app. Antes, quem se cadastrava digitava dois códigos, o do e-mail e o do celular, e o segundo travava o primeiro acesso. São três telas e um código, no lugar de cinco telas e dois códigos.
 
 - **O e-mail continua confirmado:** é o login, recebe o documento assinado e identifica quem envia. Pelo Google e pela Apple ele já chega confirmado, sem código.
-- **O celular deixa de travar o primeiro acesso:** depois do código do e-mail, a pessoa cai no Início, com um convite (`PhoneInvite.vue`) que diz o que ela ganha (entrar sem senha e recuperar a conta) e o **Agora não**. São três telas e um código, no lugar de cinco telas e dois códigos.
-- **Confirmar o celular** (`VerifyPhone.vue` com `optional`): um botão para cada canal, sem escolher antes, com o WhatsApp na frente. **Receber por SMS** some quando o número é de fora do Brasil, para onde a SMS Mais não envia.
-- **Código do e-mail:** no computador, um botão abre a caixa de entrada dos serviços conhecidos (`OpenInbox.vue`), e no Gmail já procura pelo nosso e-mail, também no spam; **Corrigir e-mail** fica ao lado do endereço.
-- **Falta para valer, depois da decisão:** desligar a obrigatoriedade, mandar o convite pelo `HomeController` (com o "Agora não" guardado por pessoa), recusar no servidor o SMS para fora do Brasil e atualizar as regras, os documentos dos apps e a central de ajuda.
-- Testes: `PublicSignupTest` (as etapas da prévia, que nada é gravado nem enviado, e que as páginas dos clientes não recebem a proposta).
+- **Convite no Início** (`HomeController::phoneInvite`, `PhoneInvite.vue`): diz o que a pessoa ganha, entrar sem senha e recuperar a conta. Aparece só para quem passa a entrar com o celular (`PhoneLogin::promises`): sem celular confirmado, com um canal pronto e `login.phone` ligada; não aparece para quem usa o app autenticador nas duas etapas nem no "acessar como". Some ao confirmar ou no **Agora não**, guardado por pessoa (`users.phone_invite_dismissed_at`), e não volta. Nenhuma mensagem lembra a pessoa dele.
+- **Confirmar o celular** (`PhoneVerificationController`, `VerifyPhone.vue`): um botão para cada canal, sem escolher antes, com o WhatsApp na frente, também na troca de número. Pelo convite, termina no Início e tem **Agora não**; por Meu perfil (`?voltar=perfil`), volta para lá.
+- **Número de fora do Brasil:** só pelo WhatsApp, porque nenhum provedor de SMS envia para lá. **Receber por SMS** some da tela, e o servidor usa o WhatsApp mesmo que o pedido diga SMS; sem o WhatsApp, a tela diz por quê. Vale também para entrar com o celular, no site e nos apps, e para a reserva por SMS do QR Code (`SmsService::reaches`).
+- **Exigir de novo:** Superadmin › WhatsApp › Mensagens (**Confirmação obrigatória para usar o app**) ou SMS › Mensagens (**Exigir antes de liberar o app**). As duas nascem desligadas, e a migração de 25/12/2026 as desligou na produção. Ligada uma delas, o `EnsurePhoneVerified` volta a pedir o celular antes do app, no site, nos apps e no OAuth.
+- **Etapa do código do e-mail:** no computador, um botão abre a caixa de entrada dos serviços conhecidos (`OpenInbox.vue`), e no Gmail já procura pelo nosso e-mail, também no spam. **Corrigir e-mail**, ao lado do endereço (`/cadastro?corrigir=1`), pede só o endereço: os dados já preenchidos seguem, e o código sai na hora (`SignupService::correctEmail`). Os limites por e-mail e por conexão continuam valendo.
+- **Limites:** os de códigos por e-mail e por conexão e os do plano continuam valendo. Se um dia for preciso, a alternativa é pedir o celular só antes do primeiro envio, e não no primeiro acesso.
+- Testes: `PhoneInviteTest`, `PublicSignupTest`, `PhoneLoginTest`, `tests/Browser/inicio.spec.ts` e `entrada.spec.ts`.
 
 ## Integridade
 

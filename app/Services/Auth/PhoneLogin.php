@@ -46,10 +46,10 @@ class PhoneLogin
 
     public function __construct(protected PhoneVerification $verification, protected FeatureManager $features) {}
 
-    /** Canais prontos, com o WhatsApp primeiro (o padrão). @return list<string> */
-    public function channels(): array
+    /** Canais prontos, com o WhatsApp primeiro (o padrão); dito o número, só os que chegam a ele. @return list<string> */
+    public function channels(?string $phone = null): array
     {
-        return $this->verification->channels(self::ACTION);
+        return $phone === null ? $this->verification->channels(self::ACTION) : $this->verification->channelsTo($phone, self::ACTION);
     }
 
     /** A tela de entrada aceita o celular (ninguém identificado ainda), como LoginController::smsOffered. */
@@ -66,7 +66,18 @@ class PhoneLogin
             return false;
         }
 
-        // O Superadmin sem as duas etapas ativas entra antes com a senha, para ativar.
+        return $this->fitsSecondStep($user);
+    }
+
+    /** Falta só confirmar o celular para a pessoa entrar com ele: é o que o convite do Início e a tela de confirmar prometem. */
+    public function promises(User $user): bool
+    {
+        return ! $user->phone_verified_at && feature(self::FEATURE, $user) && $this->channels() !== [] && $this->fitsSecondStep($user);
+    }
+
+    /** O Superadmin sem as duas etapas ativas entra antes com a senha, para ativar. */
+    protected function fitsSecondStep(User $user): bool
+    {
         return $user->is_superadmin ? ! TwoFactor::missing($user) : (! TwoFactor::enabled($user) || self::coversSecondStep($user));
     }
 
@@ -118,10 +129,10 @@ class PhoneLogin
         RateLimiter::hit($key, 3600);
     }
 
-    /** O canal pedido, se estiver pronto; senão, o padrão. */
-    public function channel(?string $wanted): string
+    /** O canal pedido, se estiver pronto e chegar ao número (para fora do Brasil, só o WhatsApp); senão, o padrão. */
+    public function channel(?string $wanted, string $phone): string
     {
-        return (string) $this->verification->pick($wanted, self::ACTION);
+        return (string) ($this->verification->pick($wanted, self::ACTION, $phone) ?? $this->verification->pick($wanted, self::ACTION));
     }
 
     /** Envia o código a quem pode entrar com o número. Nada diz se saiu: a falha fica no histórico do Superadmin. */

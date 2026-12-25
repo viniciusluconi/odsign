@@ -10,7 +10,8 @@ use App\Services\WhatsApp\WhatsAppService;
 
 /**
  * Confirmação do celular e códigos da conta (recuperação de senha) pelos canais da plataforma: WhatsApp e SMS.
- * A pessoa escolhe o canal quando os dois estão prontos; sem nenhum, ninguém fica preso na confirmação.
+ * A pessoa escolhe o canal quando os dois estão prontos; sem nenhum, ninguém fica preso na confirmação, que desde
+ * 25/12/2026 é opcional: um convite no Início (docs/modulos/cadastro-publico.md).
  */
 class PhoneVerification
 {
@@ -25,6 +26,12 @@ class PhoneVerification
             $this->whatsapp->ready($action) ? 'whatsapp' : null,
             $this->sms->ready($action) ? 'sms' : null,
         ]));
+    }
+
+    /** Os que chegam ao número (com o DDI): por SMS, só celular do Brasil. @return list<string> */
+    public function channelsTo(string $phone, string $action = 'phone_verification'): array
+    {
+        return array_values(array_filter($this->channels($action), fn (string $c) => $c !== 'sms' || SmsService::reaches($phone)));
     }
 
     public function available(string $action = 'phone_verification'): bool
@@ -49,15 +56,15 @@ class PhoneVerification
     }
 
     /** O código pedido pelo WhatsApp pode sair por SMS: a última reserva do número conectado por QR Code (WhatsAppCodes). */
-    public function smsReserve(string $action): bool
+    public function smsReserve(string $action, ?string $phone = null): bool
     {
-        return $this->whatsapp->qrMode() && $this->sms->ready($action);
+        return $this->whatsapp->qrMode() && $this->sms->ready($action) && ($phone === null || SmsService::reaches($phone));
     }
 
-    /** Canal válido entre os prontos (o pedido ou, sem ele, o primeiro disponível). */
-    public function pick(?string $wanted, string $action = 'phone_verification'): ?string
+    /** Canal válido entre os prontos (o pedido ou, sem ele, o primeiro disponível) e, dito o número, entre os que chegam a ele. */
+    public function pick(?string $wanted, string $action = 'phone_verification', ?string $phone = null): ?string
     {
-        $channels = $this->channels($action);
+        $channels = $phone === null ? $this->channels($action) : $this->channelsTo($phone, $action);
 
         return in_array($wanted, $channels, true) ? $wanted : ($channels[0] ?? null);
     }
