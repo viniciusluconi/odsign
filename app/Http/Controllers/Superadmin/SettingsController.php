@@ -5,11 +5,16 @@ namespace App\Http\Controllers\Superadmin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Setting;
+use App\Services\Auth\GoogleLogin;
+use App\Services\Auth\GoogleOAuth;
 use App\Services\Host\HostAgent;
+use App\Services\PhoneVerification;
 use App\Services\SignupService;
 use App\Services\SystemInfo;
+use App\Services\Verification\VerificationCodes;
 use App\Support\Branding;
 use App\Support\Hosting;
+use App\Support\Phone;
 use App\Support\ShortLink;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -56,22 +61,58 @@ class SettingsController extends Controller
     }
 
     /**
-     * Pré-visualização do cadastro público (etapas 1, 2 e 3) com dados de exemplo, para o Superadmin conferir antes
-     * de abrir ao público. Nada é enviado nem gravado: a página recebe preview = true e não envia os formulários.
+     * Pré-visualização do cadastro público com dados de exemplo: as três etapas e a proposta de 25/12/2026 para depois delas, em que o
+     * celular deixa de travar o primeiro acesso (o Início com o convite e a confirmação opcional). Nada é enviado nem gravado: as
+     * páginas recebem `preview`, e os botões só levam à etapa seguinte.
      */
     public function signupPreview(Request $request, SignupService $signup): Response
     {
-        $step = in_array($request->query('etapa'), ['email', 'details', 'code', 'existing'], true) ? $request->query('etapa') : 'email';
+        $step = in_array($request->query('etapa'), ['email', 'details', 'code', 'existing', 'home', 'phone', 'phone-code'], true) ? $request->query('etapa') : 'email';
+        $plan = $signup->plan();
+        if ($step === 'home') {
+            return Inertia::render('Home', [
+                'preview' => ['name' => 'Maria'],
+                'phoneInvite' => $request->boolean('convite', true),
+                'tasks' => [], 'attention' => [], 'pending' => ['tasks' => 0, 'attention' => 0], 'progress' => [], 'recent' => [], 'articles' => [],
+                'plan' => $plan ? ['name' => $plan->name, 'status' => 'free', 'until' => $plan->freeLimited() ? now()->addDays($plan->freeDays())->toDateString() : null, 'used' => 0, 'limit' => $plan->max_envelopes_month] : null,
+                'usage' => ['sent' => 0, 'overage' => 0, 'limit' => $plan?->max_envelopes_month, 'amount' => null, 'free' => 0],
+            ]);
+        }
+        if (in_array($step, ['phone', 'phone-code'], true)) {
+            $channel = $request->query('canal') === 'sms' ? 'sms' : 'whatsapp';
+
+            return Inertia::render('Auth/VerifyPhone', [
+                'preview' => true,
+                'optional' => true,
+                'phone' => null,
+                'masked' => Phone::mask('5511992345678'),
+                'step' => $step === 'phone' ? 'phone' : 'code',
+                'resendIn' => 42,
+                'available' => true,
+                'channel' => $channel,
+                'via' => $channel,
+                'channels' => collect(PhoneVerification::LABELS)->map(fn (string $label, string $value) => ['value' => $value, 'label' => $label])->values(),
+                'changing' => false,
+                'current' => null,
+                'passwordRequired' => false,
+                'impersonating' => false,
+                'ttl' => VerificationCodes::TTL_MINUTES,
+            ]);
+        }
+        // Pelo Continuar com o Google, o e-mail já vem confirmado: sem senha e sem código.
+        $google = $step === 'details' && $request->boolean('google');
 
         return Inertia::render('Auth/Signup', [
             'step' => $step === 'existing' ? 'email' : $step,
             'available' => true,
-            'existing' => $step === 'existing' ? 'maria@empresa.com.br' : null,
-            'email' => 'maria@empresa.com.br',
+            'existing' => $step === 'existing' ? 'maria.exemplo@gmail.com' : null,
+            'email' => 'maria.exemplo@gmail.com',
             'details' => ['first_name' => 'Maria', 'last_name' => 'Silva', 'company' => 'Imobiliária Exemplo'],
+            'google' => $google ? ['email' => 'maria.exemplo@gmail.com', 'name' => 'Maria Silva'] : null,
+            'googleLogin' => app(GoogleOAuth::class)->configured() && app(GoogleLogin::class)->forNewAccounts(),
             'resendIn' => 42,
-            'ttl' => 10,
-            'plan' => $signup->plan()?->only(['name', 'max_users', 'max_envelopes_month']),
+            'ttl' => VerificationCodes::TTL_MINUTES,
+            'plan' => $plan ? $plan->only(['name', 'max_users', 'max_envelopes_month']) + ['free_days' => $plan->freeLimited() ? $plan->freeDays() : 0] : null,
             'termsUrl' => $signup->termsUrl(),
             'privacyUrl' => $signup->privacyUrl(),
             'preview' => true,

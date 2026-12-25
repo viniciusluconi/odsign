@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { CircleUser, Mail, UserPlus } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import LoginAlternatives from '@/Components/Auth/LoginAlternatives.vue';
+import OpenInbox from '@/Components/Auth/OpenInbox.vue';
+import SignupPreviewBar, { showStep, type PreviewStep } from '@/Components/Auth/SignupPreviewBar.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -33,24 +35,23 @@ const props = defineProps<{
     privacyUrl: string | null;
     /** Plano pago escolhido no site (odsign.com.br/planos): contratado em Plano e cobrança logo depois do cadastro. */
     chosenPlan?: { name: string; cycle: string; price: number; usage?: boolean } | null;
-    /** Pré-visualização do Superadmin (Configurações gerais): dados de exemplo, nada é enviado. */
+    /**
+     * Pré-visualização do Superadmin (Configurações gerais): dados de exemplo, e os botões só levam à etapa seguinte. A do código
+     * mostra a proposta de 25/12/2026 (abrir a caixa de entrada e o Corrigir e-mail ao lado do endereço), que os clientes ainda não veem.
+     */
     preview?: boolean;
     /** Cadastro pelo Continuar com o Google: e-mail já confirmado (travado), sem senha e sem código. */
     google?: { email: string; name: string } | null;
     /** Botão Continuar com o Google disponível (integração ligada). */
     googleLogin?: boolean;
 }>();
-/** Na pré-visualização os formulários não são enviados. */
-function blocked(): boolean {
-    if (props.preview) toast('Pré-visualização: nada foi enviado.', 'success');
-    return !!props.preview;
+/** Na pré-visualização os formulários não são enviados: a tela segue para a etapa seguinte. */
+function previewed(next?: PreviewStep, extra?: Record<string, string>): boolean {
+    if (!props.preview) return false;
+    if (next) showStep(next, extra);
+    else toast('Pré-visualização: nada foi enviado.', 'success');
+    return true;
 }
-const previewSteps = [
-    { key: 'email', label: '1/3 E-mail' },
-    { key: 'details', label: '2/3 Dados' },
-    { key: 'code', label: '3/3 Código' },
-    { key: 'existing', label: 'E-mail já cadastrado' },
-];
 const page = usePage();
 const appName = computed(() => page.props.app?.name ?? 'ODSign');
 
@@ -60,12 +61,12 @@ const emailTouched = ref(false);
 const emailLocal = computed(() => (emailTouched.value ? emailError(emailForm.email) : null));
 function start() {
     emailTouched.value = true;
-    if (emailError(emailForm.email) || blocked()) return;
+    if (emailError(emailForm.email) || previewed('details')) return;
     emailForm.post(route('signup.start'), { preserveScroll: true });
 }
 /** Voltar ao começo (outro e-mail): o carregamento aparece no próprio link. */
 const restarting = ref(false);
-const restart = () => !blocked() && router.post(route('signup.restart'), {}, { onStart: () => (restarting.value = true), onFinish: () => (restarting.value = false) });
+const restart = () => !previewed('email') && router.post(route('signup.restart'), {}, { onStart: () => (restarting.value = true), onFinish: () => (restarting.value = false) });
 /** "1 envelope", "5 envelopes": plural certo, nunca "envelope(s)". */
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const planLine = computed(() => {
@@ -97,16 +98,16 @@ const local = computed(() =>
 );
 function next() {
     tried.value = true;
-    if (Object.values(local.value).some(Boolean) || blocked()) return;
+    if (Object.values(local.value).some(Boolean) || previewed(props.google ? 'home' : 'code')) return;
     detailsForm.post(route('signup.details'), { preserveScroll: true });
 }
 
 // ---------------------------------------------------------------- 3/3 código
 const codeForm = useForm({ code: '' });
 const { wait } = useCountdown(() => props.resendIn);
-const verify = () => !blocked() && codeForm.post(route('signup.verify'), { preserveScroll: true });
+const verify = () => !previewed('home') && codeForm.post(route('signup.verify'), { preserveScroll: true });
 const resending = ref(false);
-const resend = () => !blocked() && router.post(route('signup.resend'), {}, { preserveScroll: true, onStart: () => (resending.value = true), onFinish: () => (resending.value = false) });
+const resend = () => !previewed() && router.post(route('signup.resend'), {}, { preserveScroll: true, onStart: () => (resending.value = true), onFinish: () => (resending.value = false) });
 const errors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
 const codeError = computed(() => codeForm.errors.code || errors.value.code);
 
@@ -130,20 +131,7 @@ const stepCount = computed(() => (props.google ? 2 : 3));
     <Head :title="title" />
     <AuthLayout :title="heading" :subtitle="subheading" :account="step === 'email' ? null : email">
         <template #top>
-            <div v-if="preview" class="ods-preview-bar">
-                <span class="font-medium">Pré-visualização do cadastro público · nada é enviado</span>
-                <span class="flex flex-wrap gap-1">
-                    <Link
-                        v-for="s in previewSteps"
-                        :key="s.key"
-                        :href="route('superadmin.settings.signup.preview', { etapa: s.key })"
-                        class="ods-preview-step"
-                        :aria-current="(s.key === 'existing' ? !!existing : !existing && step === s.key) ? 'page' : undefined"
-                        >{{ s.label }}</Link
-                    >
-                    <Link :href="route('superadmin.settings.general')" class="ods-preview-step">Voltar às configurações</Link>
-                </span>
-            </div>
+            <SignupPreviewBar v-if="preview" :step="existing ? 'existing' : step" />
         </template>
         <template #icon><component :is="headingIcon" :size="24" /></template>
 
@@ -189,7 +177,7 @@ const stepCount = computed(() => (props.google ? 2 : 3));
                         <UiButton type="submit" variant="primary" :loading="emailForm.processing">Começar agora</UiButton>
                     </div>
                 </form>
-                <LoginAlternatives v-if="available && !google" class="mt-6" :google="googleLogin" :google-href="route('google.redirect', { para: 'cadastro' })" />
+                <LoginAlternatives v-if="available && !google" class="mt-6" :google="googleLogin" :google-href="preview ? route('superadmin.settings.signup.preview', { etapa: 'details', google: 1 }) : route('google.redirect', { para: 'cadastro' })" />
                 <p v-if="available && planLine" class="ods-auth-legal mt-6">{{ planLine }}</p>
             </template>
         </template>
@@ -211,13 +199,18 @@ const stepCount = computed(() => (props.google ? 2 : 3));
 
         <!-- 3/3: o código por e-mail -->
         <form v-else @submit.prevent="verify">
-            <p class="ods-auth-text">Enviamos um código de 6 dígitos para <b class="[overflow-wrap:anywhere]">{{ email }}</b>. Digite-o para liberar o acesso. Se não encontrar, confira a caixa de spam.</p>
+            <p v-if="preview" class="ods-auth-text">
+                Enviamos um código de 6 dígitos para <b class="[overflow-wrap:anywhere]">{{ email }}</b>. <UiButton variant="link" @click="restart">Corrigir e-mail</UiButton>
+            </p>
+            <p v-else class="ods-auth-text">Enviamos um código de 6 dígitos para <b class="[overflow-wrap:anywhere]">{{ email }}</b>. Digite-o para liberar o acesso. Se não encontrar, confira a caixa de spam.</p>
             <div class="space-y-6">
+                <OpenInbox v-if="preview" :email="email" />
                 <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeError" :help="`O código vale por ${ttl} minutos.`" />
                 <UiCodeSubmit :code="codeForm.code" :loading="codeForm.processing" :wait="wait" :sending="resending" @resend="resend">
                     Confirmar e entrar
-                    <template #aside><UiButton variant="ghost" :loading="restarting" @click="restart">Usar outro e-mail</UiButton></template>
+                    <template v-if="!preview" #aside><UiButton variant="ghost" :loading="restarting" @click="restart">Usar outro e-mail</UiButton></template>
                 </UiCodeSubmit>
+                <p v-if="preview" class="ods-auth-legal">Não chegou? Procure por {{ appName }} no spam ou no lixo eletrônico.</p>
             </div>
         </form>
 

@@ -130,7 +130,7 @@ function save() {
 
             <UiCard title="Cadastro público">
                 <template #actions>
-                    <UiButton variant="ghost" :href="route('superadmin.settings.signup.preview')"><Eye :size="18" />Pré-visualizar as 3 etapas</UiButton>
+                    <UiButton variant="ghost" :href="route('superadmin.settings.signup.preview')"><Eye :size="18" />Pré-visualizar o cadastro</UiButton>
                 </template>
                 <div class="space-y-6">
                     <UiSwitch v-model="form.signup_enabled" label="Permitir cadastro público" description="Página Experimente grátis: e-mail, dados e código por e-mail (dispensado pelo Google e pela Apple). A conta só é criada com o e-mail confirmado." />

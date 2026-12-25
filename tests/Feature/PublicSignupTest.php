@@ -230,4 +230,39 @@ class PublicSignupTest extends TestCase
         $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign'])->assertSessionHas('success');
         $this->assertTrue($signup->enabled());
     }
+
+    public function test_superadmin_previews_the_signup_with_the_optional_phone_and_nothing_is_saved_or_sent(): void
+    {
+        $this->signupReady();
+        $preview = fn (array $query = []) => $this->get(route('superadmin.settings.signup.preview', $query));
+        $preview()->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create());
+        $preview()->assertForbidden();
+
+        $this->actingAs($sa = User::factory()->superadmin()->create());
+        $before = $sa->fresh()->getAttributes();
+        foreach (['email' => 'email', 'details' => 'details', 'code' => 'code', 'existing' => 'email', 'outra' => 'email'] as $step => $shown) {
+            $preview(['etapa' => $step])->assertInertia(fn ($p) => $p->component('Auth/Signup')->where('preview', true)->where('step', $shown)->where('google', null)->where('existing', $step === 'existing' ? 'maria.exemplo@gmail.com' : null));
+        }
+        $preview(['etapa' => 'details', 'google' => 1])->assertInertia(fn ($p) => $p->where('step', 'details')->where('google.email', 'maria.exemplo@gmail.com'));
+        // Depois do cadastro, o Início com o convite para confirmar o celular, no lugar da tela que trava o primeiro acesso.
+        $preview(['etapa' => 'home'])->assertInertia(fn ($p) => $p->component('Home')->where('preview.name', 'Maria')->where('phoneInvite', true)->where('plan.name', 'Starter')->where('usage.limit', 5));
+        $preview(['etapa' => 'home', 'convite' => 0])->assertInertia(fn ($p) => $p->component('Home')->where('phoneInvite', false));
+        $preview(['etapa' => 'phone'])->assertInertia(fn ($p) => $p->component('Auth/VerifyPhone')->where('preview', true)->where('optional', true)->where('step', 'phone')->has('channels', 2));
+        foreach (['whatsapp' => 'whatsapp', 'sms' => 'sms', 'outro' => 'whatsapp'] as $channel => $via) {
+            $preview(['etapa' => 'phone-code', 'canal' => $channel])->assertInertia(fn ($p) => $p->component('Auth/VerifyPhone')->where('step', 'code')->where('via', $via));
+        }
+
+        $this->assertSame([0, 0, 0, 0], [Signup::count(), EmailCode::count(), SmsCode::count(), WhatsappCode::count()]);
+        $this->assertSame($before, $sa->fresh()->getAttributes());
+        Mail::assertNothingOutgoing();
+    }
+
+    /** O celular opcional é uma proposta (25/12/2026): as páginas dos clientes seguem como estavam até a decisão. */
+    public function test_the_proposal_stays_out_of_the_pages_of_the_customers(): void
+    {
+        $this->signupReady();
+        $this->get(route('signup'))->assertInertia(fn ($p) => $p->component('Auth/Signup')->missing('preview'));
+        $this->actingAs(User::factory()->create())->get(route('home'))->assertInertia(fn ($p) => $p->component('Home')->missing('phoneInvite')->missing('preview'));
+    }
 }

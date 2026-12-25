@@ -561,8 +561,11 @@
         color: var(--inverse-on-surface);
         font: var(--type-body-medium);
     }
-    .ods-auth:has(.ods-preview-bar) { padding-top: 4.25rem; }
-    .ods-preview-step { padding: .125rem .5rem; border-radius: var(--shape-sm); font: var(--type-label-medium); }
+    /* Numa linha só, que rola de lado quando não cabe. No app (o Início), a faixa fica acima da página, sem cobrir a barra superior. */
+    .ods-preview-steps { display: flex; max-width: 100%; gap: .25rem; overflow-x: auto; scrollbar-width: none; }
+    .ods-workspace > .ods-preview-bar { position: static; }
+    .ods-auth:has(.ods-preview-bar) { padding-top: 6rem; }
+    .ods-preview-step { flex: none; padding: .25rem .5rem; border-radius: var(--shape-sm); font: var(--type-label-medium); }
     .ods-preview-step:hover { background: color-mix(in oklab, var(--inverse-on-surface) var(--state-hover), transparent); }
     .ods-preview-step[aria-current='page'] { background: color-mix(in oklab, var(--inverse-on-surface) 20%, transparent); }
 

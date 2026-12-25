@@ -3,8 +3,10 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { CircleHelp, Clock, ExternalLink, FileText, UploadFilled, Rocket, Sparkles, TriangleAlert, WhatsApp } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import SignupPreviewBar from '@/Components/Auth/SignupPreviewBar.vue';
 import HomeEnvelope, { type HomeRow } from '@/Components/HomeEnvelope.vue';
 import HomeIllustration from '@/Components/HomeIllustration.vue';
+import PhoneInvite from '@/Components/PhoneInvite.vue';
 import HomeUsageCard, { type HomeUsage } from '@/Components/Plans/HomeUsage.vue';
 import UsageBanner from '@/Components/Plans/UsageBanner.vue';
 import type { UsageBanner as UsageNotice } from '@/Components/Plans/usage';
@@ -36,16 +38,20 @@ const props = defineProps<{
     ai?: boolean;
     /** Precisa de ajuda?: artigos da central (vazio com os links dela desligados). */
     articles: { title: string; text: string; url: string }[];
+    /** Convite para confirmar o celular (proposta de 25/12/2026; por enquanto só na pré-visualização do Superadmin). */
+    phoneInvite?: boolean;
+    /** Pré-visualização do Superadmin: o Início de uma conta nova, com dados de exemplo; nada é enviado. */
+    preview?: { name: string };
 }>();
 const page = usePage();
 const { has } = useFeature();
 // Assinar e Lembrar: o carregamento no botão e um clique só.
 const { busy, run } = useBusyAction();
 /** Sem conta (Superadmin da plataforma), não há envelopes para enviar nem para contar. */
-const hasAccount = computed(() => !!page.props.auth.user?.account);
-const canSend = computed(() => hasAccount.value && has('envelopes.send') && page.props.auth.user?.role !== 'viewer');
+const hasAccount = computed(() => !!props.preview || !!page.props.auth.user?.account);
+const canSend = computed(() => !!props.preview || (hasAccount.value && has('envelopes.send') && page.props.auth.user?.role !== 'viewer'));
 // Saudação curta com o primeiro nome (o nome inteiro quebrava em duas linhas no celular).
-const firstName = computed(() => (page.props.auth.user?.name ?? '').trim().split(/\s+/)[0] ?? '');
+const firstName = computed(() => (props.preview?.name ?? page.props.auth.user?.name ?? '').trim().split(/\s+/)[0] ?? '');
 const pendingCount = computed(() => props.pending.tasks + props.pending.attention);
 const sign = (e: HomeRow) => run(e.id, route('envelopes.sign-now', e.id));
 const remind = (e: HomeRow) => run(e.id, route('envelopes.recipients.remind', [e.id, e.remind!]), {}, { preserveScroll: true });
@@ -63,6 +69,7 @@ const fileInput = ref<HTMLInputElement | null>(null);
 async function upload(files: FileList | File[] | null | undefined) {
     const list = Array.from(files ?? []);
     if (!list.length || uploading.value) return;
+    if (props.preview) return toast('Pré-visualização: nada foi enviado.', 'success');
     if (list.length > 10) {
         toast('Escolha até 10 arquivos para começar o envelope. Você pode adicionar os demais em Preparar.', 'error');
         if (fileInput.value) fileInput.value.value = '';
@@ -112,6 +119,8 @@ function onDragOver(ev: DragEvent) {
     dragging.value = true;
 }
 
+const inviteOpen = ref(true);
+
 // ---------------------------------------------------------------- faixa do plano (administrador)
 // Desde 02/12/2026 na largura toda, acima da saudação: o ícone grande, a data em destaque, os dias que faltam, o uso do
 // mês com a barra (primary; âmbar a partir de 80%; vermelho no limite) e o botão para Plano e cobrança.
@@ -155,6 +164,7 @@ const planBanner = computed(() => {
 <template>
     <Head title="Início" />
     <AppLayout>
+        <template v-if="preview" #notice><SignupPreviewBar step="home" /></template>
         <div class="ods-page" @dragover="onDragOver" @dragleave.self="dragging = false" @drop.prevent="onDrop">
             <!-- Faixa do plano (administrador), só quando importa: na largura toda, acima da saudação. -->
             <UsageBanner v-if="usageBanner" :banner="usageBanner" />
@@ -211,6 +221,7 @@ const planBanner = computed(() => {
                 <input v-if="canSend" ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
                 <HomeUsageCard v-if="usage" :usage="usage" />
             </div>
+            <PhoneInvite v-if="phoneInvite && inviteOpen" class="mb-6" :href="preview ? route('superadmin.settings.signup.preview', { etapa: 'phone' }) : route('phone.show')" @dismiss="inviteOpen = false" />
             <!-- A ordem é a do trabalho (24/12/2026): o que precisa da pessoa, o que está com os outros e o que mudou por último. -->
             <div v-if="hasAccount || articles.length" class="ods-home-column">
                 <section v-if="pendingCount" class="ods-home-list" aria-labelledby="precisa-de-voce">

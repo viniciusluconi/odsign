@@ -210,6 +210,7 @@ const folderModal = ref(false);
                 <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }}), só para consulta<template v-if="imp.since"> desde {{ formatTime(imp.since) }}; termina sozinho às {{ formatTime(imp.until ?? imp.since) }}</template>.</span>
                 <UiButton variant="ghost" size="sm" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</UiButton>
             </div>
+            <slot name="notice" />
         </template>
         <template #navigation="{ mini }">
             <nav class="ods-rail-nav" aria-label="Principal">
