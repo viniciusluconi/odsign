@@ -295,23 +295,41 @@ class ShortUrls
     public function retarget(ShortUrl $link, ?string $url): void
     {
         $url = LinkTarget::of($url);
-        $refusal = match (true) {
-            ! $link->custom => 'Só dá para trocar o destino de um link com final personalizado. Crie outro link.',
-            $link->blocked_at !== null => 'Este link está bloqueado e não muda mais. Exclua-o e crie outro.',
-            default => null,
+        $allow = function (ShortUrl $link) {
+            $refusal = match (true) {
+                ! $link->custom => 'Só dá para trocar o destino de um link com final personalizado. Crie outro link.',
+                $link->blocked_at !== null => 'Este link está bloqueado e não muda mais. Exclua-o e crie outro.',
+                default => null,
+            };
+            if ($refusal) {
+                throw ValidationException::withMessages(['url' => $refusal]);
+            }
+
+            return $link;
         };
-        if ($refusal) {
-            throw ValidationException::withMessages(['url' => $refusal]);
-        }
-        $link->update(['url' => $url, 'checked_at' => $this->check($url)]);
+        $allow($link);
+        // Fora da transação: o link não fica travado à espera do Google.
+        $checked = $this->check($url);
+        DB::transaction(fn () => $allow(self::current($link) ?? abort(404))->update(['url' => $url, 'checked_at' => $checked]));
+    }
+
+    /**
+     * O link como está agora, travado até o fim da transação; null: acabou de ser excluído. Excluir, bloquear, trocar o destino e conferir
+     * podem acontecer ao mesmo tempo, e o que cada um leu antes já pode ter mudado.
+     */
+    protected static function current(ShortUrl $link): ?ShortUrl
+    {
+        return ShortUrl::withoutGlobalScopes()->lockForUpdate()->find($link->id);
     }
 
     /** Exclui de vez. O código nunca passa para outra conta; o de um link bloqueado, nem para a mesma. */
     public function delete(ShortUrl $link): void
     {
         DB::transaction(function () use ($link) {
-            self::retire($link->newQueryWithoutScopes()->whereKey($link->id), $link->blocked_at ? null : (int) $link->account_id);
-            $link->delete();
+            if ($now = self::current($link)) {
+                self::retire(ShortUrl::withoutGlobalScopes()->whereKey($now->id), $now->blocked_at ? null : (int) $now->account_id);
+                $now->delete();
+            }
         });
     }
 
@@ -466,10 +484,19 @@ class ShortUrls
     /** Bloqueio pela conferência do Google ou pela equipe: o link deixa de abrir na hora. $by: ShortUrl::GOOGLE ou TEAM. */
     public function block(ShortUrl $link, string $by): void
     {
-        if (! $link->blocked_at) {
-            $link->fill(['blocked_at' => now(), 'blocked_reason' => $by])->saveQuietly();
+        DB::transaction(function () use ($link, $by) {
+            $now = self::current($link);
+            if ($now?->blocked_at) {
+                return;
+            }
+            if ($now) {
+                $now->fill(['blocked_at' => now(), 'blocked_reason' => $by])->saveQuietly();
+            } else {
+                // Excluído neste instante: o código também não volta para quem o tinha.
+                DB::table('retired_short_codes')->where('hash', self::hash($link->code))->update(['account_id' => null]);
+            }
             ActivityLog::record('short_link_blocked', $link, ['destino' => $link->host()], $link->activityLabel().($by === ShortUrl::GOOGLE ? ', pelo Google Web Risk' : ', pela equipe'));
-        }
+        });
     }
 
     public function unblock(ShortUrl $link): void
@@ -511,12 +538,24 @@ class ShortUrls
                 continue;
             }
             $silent = 0;
+            // A resposta vale para o endereço perguntado: o link que mudou de destino ou saiu enquanto ela vinha fica para a próxima vez.
+            $same = DB::transaction(function () use ($link, $safe) {
+                $now = self::current($link);
+                if (! $now || $now->blocked_at || $now->url !== $link->url) {
+                    return false;
+                }
+                // Direto na linha: a conferência de rotina não é uma mudança do link.
+                ShortUrl::withoutGlobalScopes()->whereKey($link->id)->toBase()->update(['checked_at' => now()]);
+                $safe || $this->block($link, ShortUrl::GOOGLE);
+
+                return true;
+            });
+            if (! $same) {
+                continue;
+            }
             $done['checked']++;
-            // Direto na linha: a conferência de rotina não é uma mudança do link.
-            ShortUrl::withoutGlobalScopes()->whereKey($link->id)->toBase()->update(['checked_at' => now()]);
             if (! $safe) {
                 $done['blocked']++;
-                $this->block($link, ShortUrl::GOOGLE);
                 app(AccountAlerts::class)->linkBlocked($link);
                 app(PlatformAlerts::class)->shortLinks('blocked', (string) $link->id, ['link' => $link->activityLabel(), 'account' => $link->account?->name, 'host' => $link->host()], $link->account_id);
             }

@@ -16,6 +16,7 @@ use App\Services\Links\ShortUrls;
 use App\Services\Links\WebRisk;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -37,6 +38,9 @@ class ShortUrlSafetyTest extends TestCase
 
     protected int $status = 200;
 
+    /** O que acontece no app enquanto o Google responde sobre o endereço. */
+    protected ?\Closure $meanwhile = null;
+
     protected User $user;
 
     protected function setUp(): void
@@ -50,6 +54,7 @@ class ShortUrlSafetyTest extends TestCase
         Http::fake(['webrisk.googleapis.com/*' => function (HttpRequest $r) {
             parse_str((string) preg_replace('/threatTypes=[A-Z_]+&/', '', (string) parse_url($r->url(), PHP_URL_QUERY)), $q);
             $this->asked[] = $q['uri'];
+            $this->meanwhile && ($this->meanwhile)($q['uri']);
             $this->assertSame([self::KEY], $r->header('X-Goog-Api-Key'));
             $this->assertStringNotContainsString(self::KEY, $r->url(), 'a chave vai no cabeçalho, fora dos registros do caminho');
 
@@ -135,6 +140,25 @@ class ShortUrlSafetyTest extends TestCase
         $this->actingAs($this->user)->get(route('links.index'))->assertInertia(fn ($p) => $p->where('links.data.0.situation', 'blocked'));
     }
 
+    /** A resposta vale para o endereço perguntado: o destino trocado e o link excluído enquanto ela vinha não são bloqueados. */
+    public function test_an_answer_about_the_old_destination_does_not_touch_the_new_one(): void
+    {
+        $sa = User::factory()->superadmin()->create();
+        $changed = $this->short($this->user, 'https://golpe.com.br/antigo', 'trocado-agora');
+        $gone = $this->short($this->user, 'https://golpe.com.br/outro', 'excluido-agora');
+        $this->google();
+        $this->meanwhile = fn (string $uri) => match ($uri) {
+            'https://golpe.com.br/antigo' => app(ShortUrls::class)->retarget(ShortUrl::withoutGlobalScopes()->find($changed->id), 'https://www.exemplo.com.br/novo'),
+            'https://golpe.com.br/outro' => app(ShortUrls::class)->delete(ShortUrl::withoutGlobalScopes()->find($gone->id)),
+            default => null,
+        };
+        $this->artisan('links:check')->expectsOutputToContain('0 bloqueado(s)')->assertSuccessful();
+        $this->assertSame([null, 'https://www.exemplo.com.br/novo'], [$changed->fresh()->blocked_at, $changed->fresh()->url]);
+        $this->assertSame(0, UserNotification::whereIn('user_id', [$sa->id, $this->user->id])->whereIn('type', ['account.link_blocked', 'platform.short_links'])->count());
+        $this->visit($changed)->assertRedirect('https://www.exemplo.com.br/novo');
+        $this->assertSame($this->user->account_id, (int) DB::table('retired_short_codes')->value('account_id'), 'o excluído pela própria conta continua dela');
+    }
+
     /** Fora do ar, a rotina não insiste: para depois de 5 perguntas sem resposta. */
     public function test_the_routine_stops_when_google_is_silent(): void
     {
@@ -172,6 +196,33 @@ class ShortUrlSafetyTest extends TestCase
     }
 
     // ---------------------------------------------------------------- equipe
+
+    /** Bloquear e excluir no mesmo instante, em qualquer ordem: o código de um link bloqueado não volta para ninguém, nem o destino dele muda. */
+    public function test_blocking_and_deleting_at_the_same_time_never_frees_the_code(): void
+    {
+        $urls = app(ShortUrls::class);
+        $now = fn (ShortUrl $link) => ShortUrl::withoutGlobalScopes()->find($link->id);
+        [$first, $second, $third] = array_map(fn (string $ending) => $this->short($this->user, ending: $ending), ['bloqueado-antes', 'excluido-antes', 'trocado-depois']);
+
+        $urls->block($now($first), ShortUrl::TEAM);
+        $urls->delete($first); // a tela do cliente ainda o via ativo
+        $seen = $now($second);
+        $urls->delete($second);
+        $urls->block($seen, ShortUrl::TEAM); // a da equipe ainda o via na lista
+        $this->assertSame([null, null], DB::table('retired_short_codes')->pluck('account_id')->all());
+        foreach (['bloqueado-antes', 'excluido-antes'] as $ending) {
+            $this->actingAs($this->user)->post(route('links.store'), ['url' => 'https://www.exemplo.com.br/', 'ending' => $ending])->assertSessionHasErrors(['ending' => ShortUrls::TAKEN]);
+        }
+
+        $urls->block($now($third), ShortUrl::TEAM);
+        try {
+            $urls->retarget($third, 'https://www.exemplo.com.br/novo');
+            $this->fail('o destino de um link bloqueado não muda');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('bloqueado', $e->getMessage());
+        }
+        $this->assertSame('https://www.exemplo.com.br/pagina', $third->fresh()->url);
+    }
 
     public function test_the_team_finds_blocks_and_unblocks_a_link(): void
     {
