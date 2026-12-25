@@ -59,11 +59,12 @@ return [
     ],
 
     // Códigos da conta por SMS (entrar, confirmar o celular e nova senha; App\Services\Sms\PhoneOtpService). provider:
-    // comtele = gerados e conferidos aqui e enviados pela Comtele; firebase = como antes. domain: o da última linha do SMS
-    // ("@dominio #codigo"), que prende a sugestão do código ao site e aos aplicativos associados a ele.
+    // comtele = gerados e conferidos aqui e enviados pela Comtele (sem a chave dela, pela SMS Mais); firebase = a
+    // contingência. domain: o da última linha do SMS ("@dominio #codigo"), que prende a sugestão do código ao site e aos
+    // aplicativos associados a ele (o do iPhone só a app.odsign.com.br).
     'phone_otp' => [
-        'provider' => env('PHONE_OTP_PROVIDER', 'firebase'),
-        'domain' => env('PHONE_OTP_DOMAIN', 'odsign.com.br'),
+        'provider' => env('PHONE_OTP_PROVIDER', 'comtele'),
+        'domain' => env('PHONE_OTP_DOMAIN', 'app.odsign.com.br'),
     ],
 
     // Comtele, o transporte desses códigos, pela Rota Premium. api: v4 (Painel Novo) ou v2 (Painel Antigo). route: o ID da

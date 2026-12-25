@@ -73,7 +73,7 @@ class PhoneOtpTest extends TestCase
 
         $code = $this->comteleCode();
         $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
-        $this->assertSame(["ODSign: seu código é {$code}\n@odsign.com.br #{$code}"], $this->comteleTexts());
+        $this->assertSame(["ODSign: seu código é {$code}\n@app.odsign.com.br #{$code}"], $this->comteleTexts());
         $this->assertSame(1, SmsText::measure($this->comteleTexts()[0])['segments'], 'um SMS só, com os acentos');
         $this->assertSame([], $this->smsTexts(), 'a SMS Mais é só a reserva');
         $this->assertSame(0, Http::recorded(fn ($r) => str_contains($r->url(), 'googleapis.com'))->count(), 'nada passa pelo Firebase');
@@ -226,7 +226,7 @@ class PhoneOtpTest extends TestCase
         foreach (['sms_codes', 'sms_messages', (new ActivityLog)->getTable()] as $table) {
             $this->assertStringNotContainsString($code, json_encode(DB::table($table)->get(), JSON_UNESCAPED_UNICODE), $table);
         }
-        $this->assertSame("ODSign: seu código é ••••••\n@odsign.com.br #••••••", SmsMessage::sole()->body);
+        $this->assertSame("ODSign: seu código é ••••••\n@app.odsign.com.br #••••••", SmsMessage::sole()->body);
     }
 
     // ---------------------------------------------------------------- intervalo e limites
@@ -362,6 +362,22 @@ class PhoneOtpTest extends TestCase
         $this->assertSame('failed', SmsMessage::sole()->status);
     }
 
+    /** A rota nova é o padrão; enquanto a chave da Comtele não está salva, o código daqui sai direto pela SMS Mais. */
+    public function test_the_new_route_is_the_default_and_without_the_comtele_key_the_codes_go_by_sms_mais(): void
+    {
+        $this->assertSame(['comtele', 'app.odsign.com.br'], array_values((require config_path('services.php'))['phone_otp']));
+        config(['services.comtele.api_key' => null]);
+        app(SmsService::class)->forget();
+        $user = $this->person();
+        $this->ask()->assertRedirect(route('login.code'))->assertSessionHasNoErrors();
+        $this->get(route('login.code'))->assertInertia(fn ($p) => $p->where('ttl', 5)->where('captcha', null));
+        $this->assertSame([], $this->comteleSends());
+        $this->assertSame(["ODSign: seu código é {$this->lastSmsCode()}\n@app.odsign.com.br #{$this->lastSmsCode()}"], $this->smsTexts());
+        $this->assertSame(['smsmais', false], [SmsMessage::sole()->provider, SmsMessage::sole()->usedFallback()]);
+        $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($user);
+    }
+
     public function test_comtele_alone_is_enough_for_the_codes_and_for_nothing_else(): void
     {
         $this->withoutReserve();
@@ -466,8 +482,9 @@ class PhoneOtpTest extends TestCase
 
     public function test_the_domain_of_the_last_line_can_change_or_be_left_out(): void
     {
-        config(['services.phone_otp.domain' => 'app.odsign.com.br']);
         $this->assertSame("{{app}}: seu código é {{codigo}}\n@app.odsign.com.br #{{codigo}}", PhoneOtpService::text());
+        config(['services.phone_otp.domain' => 'exemplo.com.br']);
+        $this->assertSame("{{app}}: seu código é {{codigo}}\n@exemplo.com.br #{{codigo}}", PhoneOtpService::text());
         foreach ([null, '', 'https://odsign.com.br', 'odsign.com.br #1', 'localhost'] as $invalid) {
             config(['services.phone_otp.domain' => $invalid]);
             $this->assertSame(PhoneOtpService::TEXT, PhoneOtpService::text());

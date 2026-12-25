@@ -29,7 +29,7 @@ class ComteleTest extends TestCase
 {
     use FakesComtele;
 
-    protected const TEXT = "ODSign: seu código é 482913\n@odsign.com.br #482913";
+    protected const TEXT = "ODSign: seu código é 482913\n@app.odsign.com.br #482913";
 
     protected function setUp(): void
     {
@@ -256,13 +256,13 @@ class ComteleTest extends TestCase
             $login = $row($actions->all(), 'login_code');
             $signing = $row($actions->all(), 'signing_code');
 
-            return $login['fixed'] === true && $login['text'] === 'Entre com {{codigo}}' && $login['preview'] === "ODSign: seu código é 483920\n@odsign.com.br #483920" && $login['ready'] === true
+            return $login['fixed'] === true && $login['text'] === 'Entre com {{codigo}}' && $login['preview'] === "ODSign: seu código é 483920\n@app.odsign.com.br #483920" && $login['ready'] === true
                 && $signing['fixed'] === false && ! str_contains($signing['preview'], '@');
         }));
 
         // O envio de teste sai pela Comtele, com o texto dos códigos.
         $this->post(route('superadmin.sms.actions.test', 'login_code'), ['phone' => '(11) 98765-4321'])->assertSessionHas('success', fn ($m) => str_contains($m, 'SMS de teste enviado pela Comtele'));
-        $this->assertStringEndsWith('@odsign.com.br #'.$this->comteleCode(), $this->comteleTexts()[0]);
+        $this->assertStringEndsWith('@app.odsign.com.br #'.$this->comteleCode(), $this->comteleTexts()[0]);
         config(['services.phone_otp.provider' => 'firebase']);
         app(SmsService::class)->forget();
         $this->assertSame('Entre com {{codigo}}', app(SmsService::class)->template('login_code'));

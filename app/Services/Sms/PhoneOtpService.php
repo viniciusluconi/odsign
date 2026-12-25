@@ -11,9 +11,9 @@ use RuntimeException;
 
 /**
  * Códigos da conta por SMS gerados, guardados e conferidos aqui (25/12/2026, docs/integracoes/sms.md): entrar, confirmar o
- * celular e nova senha, com PHONE_OTP_PROVIDER=comtele. O provedor só leva o texto (SmsProviders::route: a Comtele na Rota
- * Premium e, se ela recusar ou estiver fora do ar, a SMS Mais, com o mesmo código), e trocá-lo não muda nada daqui. Com
- * PHONE_OTP_PROVIDER=firebase, os códigos voltam ao Firebase; os que já saíram continuam valendo nos dois sentidos
+ * celular e nova senha. O provedor só leva o texto (SmsProviders::route: a Comtele na Rota Premium e, se ela recusar, estiver
+ * fora do ar ou sem a chave, a SMS Mais, com o mesmo código), e trocá-lo não muda nada daqui. Com
+ * PHONE_OTP_PROVIDER=firebase, a contingência, os códigos voltam ao Firebase; os que já saíram continuam valendo nos dois sentidos
  * (SmsCodes, a porta de entrada dos dois caminhos).
  *
  * 6 dígitos sorteados (random_int), só o HMAC-SHA-256 guardado, 5 tentativas e uso único, como nos outros canais

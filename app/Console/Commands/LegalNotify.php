@@ -25,12 +25,12 @@ class LegalNotify extends Command
     protected $description = 'Avisa os administradores da versão nova da Política de privacidade e do Acordo de tratamento de dados';
 
     /** Texto da versão atual (LegalInfo::VERSION). */
-    public const SUMMARY = 'O código para entrar com o celular confirmado também pode ir pelo WhatsApp.';
+    public const SUMMARY = 'Os códigos por SMS da sua conta passam a ser enviados pela Comtele.';
 
     public const LINES = [
-        'Publicamos a versão 2.18.1 da Política de privacidade do ODSign, em vigor desde 24/12/2026. O Acordo de tratamento de dados e os Termos de uso não mudaram.',
-        'Quem tem o celular confirmado agora pode entrar com o número dele e um código, que vai pelo WhatsApp ou por SMS. A Política passou a citar o WhatsApp, além do SMS, nesse código. Guardamos o código só como hash.',
-        'As outras formas de entrar continuam as mesmas.',
+        'Publicamos a versão 2.18.3 da Política de privacidade do ODSign, em vigor desde 25/12/2026. Nesta versão, o Acordo de tratamento de dados e os Termos de uso não mudaram.',
+        'Os códigos por SMS da sua conta (para entrar, confirmar o celular e criar uma nova senha) passam a ser gerados e conferidos por nós e enviados pela Comtele, que recebe só o número do celular e o texto do SMS. Se ela não conseguir enviar, o código sai pela SMS Mais.',
+        'Os códigos de quem assina os envelopes continuam como antes.',
         'Se tiver dúvidas, fale conosco pelo canal de privacidade indicado na Política.',
     ];
 

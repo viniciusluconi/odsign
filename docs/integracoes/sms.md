@@ -1,6 +1,6 @@
 # Integração SMS (Comtele, Firebase e SMS Mais)
 
-SMS **da plataforma**, exclusivo do Superadmin. Desde 04/12/2026 o **Firebase** (Authentication, verificação por telefone) é o método principal dos **códigos digitados no site** e a **SMS Mais** é a reserva automática deles e o único provedor de todo o resto. A **Comtele**, que era a reserva, saiu nessa data e voltou em 25/12/2026 com outro papel: levar só os **códigos da conta** pela Rota Premium, no lugar do Firebase, quando `PHONE_OTP_PROVIDER=comtele` (seção abaixo; nasce desligada).
+SMS **da plataforma**, exclusivo do Superadmin, com três provedores, cada um com o seu papel (25/12/2026): a **Comtele**, pela Rota Premium, leva os **códigos da conta**, gerados e conferidos pelo ODSign; a **SMS Mais** é a reserva deles e o provedor de todo o resto; e o **Firebase** (Authentication, verificação por telefone) leva o **código do signatário** digitado no site a partir de 07/01/2027, com a SMS Mais de reserva, e fica de contingência dos da conta (`PHONE_OTP_PROVIDER`). De 04/12 a 25/12/2026, o Firebase era o principal de todos os códigos do site, e a Comtele, que antes era a reserva, não existia no código.
 
 Os SMS da plataforma são (o cadastro público e a verificação em duas etapas saíram em 07/12/2026: o código do cadastro vai só por e-mail e o das duas etapas vem do app autenticador): os códigos de confirmação do celular e de recuperação de senha, o código para entrar, o código do signatário (o código da assinatura), o convite, o lembrete e o documento concluído de envelope (forma de envio **SMS**; o concluído só para quem não tem e-mail) e os lembretes de cobrança. As regras de "só o essencial" são as mesmas do WhatsApp (`docs/integracoes/whatsapp.md`, "Mensagens enviadas"). Contas e usuários **não** conectam o próprio SMS; a quantidade de envios de cada conta segue o plano (`max_sms_month`). Todos os módulos enviam por `App\Services\Sms\SmsService` (avisos) ou `App\Services\Sms\SmsCodes` (códigos), qualquer que seja o provedor.
 
@@ -11,20 +11,20 @@ Documentação conferida:
 
 ## Códigos da conta pela Comtele (25/12/2026)
 
-O SMS do Firebase levava cerca de 30 s para chegar. Com `PHONE_OTP_PROVIDER=comtele`, o ODSign gera, guarda e confere o código, e a Comtele só leva o texto, na rota dela para códigos de acesso.
+O SMS do Firebase levava cerca de 30 s para chegar. O ODSign passou a gerar, guardar e conferir o código, e a Comtele só leva o texto, na rota dela para códigos de acesso.
 
 | | |
 |---|---|
 | Onde | Entrar com o celular, **Receber código por SMS** e a confirmação do vínculo com o Google (finalidade `login`), confirmar ou trocar o celular (`phone`) e nova senha (`password`), no site e nos apps. O **código do signatário** e todo o resto não mudam. |
-| Ligar e desligar | `PHONE_OTP_PROVIDER` no `.env`: `comtele` ou `firebase` (o padrão, também para qualquer outro valor). Na VPS o app lê o `.env` a cada pedido: os códigos trocam de rota na hora, sem publicar. A fila e o agendador, que só conferem situação, saldo e rota, pegam a troca ao reiniciar (`docker compose restart queue queue-fast scheduler`). Na hospedagem compartilhada, depois do `php artisan optimize`. Os códigos que já saíram continuam valendo nos dois sentidos. |
+| Ligar e desligar | `PHONE_OTP_PROVIDER` no `.env`: `comtele`, o padrão sem a linha (decisão do dono de 25/12/2026), ou `firebase`, a contingência, que vale também para qualquer outro valor. Sem a chave da Comtele, o código do ODSign sai direto pela SMS Mais. Na VPS o app lê o `.env` a cada pedido: os códigos trocam de rota na hora, sem publicar. A fila e o agendador, que só conferem situação, saldo e rota, pegam a troca ao reiniciar (`docker compose restart queue queue-fast scheduler`). Na hospedagem compartilhada, depois do `php artisan optimize`. Os códigos que já saíram continuam valendo nos dois sentidos. |
 | Código | `PhoneOtpService`: 6 dígitos (`random_int`), só o HMAC-SHA-256 com a chave do app no banco, **5 minutos**, 5 tentativas (a quinta errada encerra o código) e uso único. Só o último código do número vale, seja qual for a finalidade. |
 | Limites | Por número: 60 s entre um e outro e 5 por hora. Por conexão (IP): 20 por hora. Só conta o que saiu. Somam-se aos da pessoa (`VerificationCodes`) e aos do login (`PhoneLogin`). |
-| Texto | `ODSign: seu código é 123456` e, na última linha, `@odsign.com.br #123456`: 50 caracteres, um SMS só, com os acentos ("Remover acentos" não vale aqui). O texto da ação em Superadmin › SMS espera a volta ao Firebase. |
+| Texto | `ODSign: seu código é 123456` e, na última linha, `@app.odsign.com.br #123456`: 54 caracteres, um SMS só, com os acentos ("Remover acentos" não vale aqui). O texto da ação em Superadmin › SMS espera a volta ao Firebase. |
 | Reserva | Recusa certa da Comtele (chave, saldo, número, fora do ar): o **mesmo código** sai pela SMS Mais no mesmo pedido, e a Comtele fica em pausa quando o problema é dela. Sem resposta (8 s), nada é reenviado: o código vale se chegar, e quem pedir outro nos 2 minutos seguintes o recebe pela SMS Mais. |
 | Telas | Sem o reCAPTCHA nem conexão com o Google. As respostas, os endereços e a sessão são os mesmos (`LoginHandoffs::complete` e `DeviceSessions::open`); muda só o `ttl`, de 10 para 5, que as telas e os apps já leem da resposta. |
 | Registros | O histórico guarda o provedor, o identificador do envio, a situação e a hora da entrega, com o código mascarado. A mensagem de erro da Comtele é limpa antes de ir ao histórico e ao log: sem a chave, o texto, o código nem o número inteiro (`ComteleClient::hide`). |
 
-**A última linha e a sugestão do código.** O iPhone só sugere um código com `@dominio` no site desse domínio, nos subdomínios e nos aplicativos **associados a ele** ([Apple](https://developer.apple.com/documentation/security/enabling-autofill-for-domain-bound-sms-codes)). Com `odsign.com.br`, o texto pedido pelo dono, a sugestão funciona no Safari em `app.odsign.com.br`, mas **não no app do iPhone**, que é associado só a `app.odsign.com.br` (`ios/ODSign/Supporting/*.entitlements`); sem a linha, ele sugere pelo texto. No Chrome do Android, o preenchimento pela WebOTP pede o domínio exato da página. Para valer em todos: `PHONE_OTP_DOMAIN=app.odsign.com.br`. Vazio, a linha não vai.
+**A última linha e a sugestão do código.** O iPhone só sugere um código com `@dominio` no site desse domínio, nos subdomínios e nos aplicativos **associados a ele** ([Apple](https://developer.apple.com/documentation/security/enabling-autofill-for-domain-bound-sms-codes)). O app do iPhone é associado só a `app.odsign.com.br` (`ios/ODSign/Supporting/*.entitlements`), e no Chrome do Android o preenchimento pela WebOTP pede o domínio exato da página: por isso o padrão é `app.odsign.com.br` (decisão do dono de 25/12/2026). Com `odsign.com.br`, a sugestão só funcionaria no Safari. `PHONE_OTP_DOMAIN` troca o domínio; vazio, a linha não vai, e o celular sugere só pelo texto.
 
 ### O transporte
 
@@ -49,23 +49,23 @@ O remetente só identifica o envio nos relatórios da Comtele: quem recebe não 
 
 | Variável | O quê |
 |---|---|
-| `PHONE_OTP_PROVIDER` | `comtele` ou `firebase` (padrão) |
+| `PHONE_OTP_PROVIDER` | `comtele` (padrão) ou `firebase` |
 | `COMTELE_API_KEY` | chave da API |
 | `COMTELE_SENDER` | identificação nos relatórios (padrão `ODSign`) |
 | `COMTELE_API` | `v4` (padrão) ou `v2` |
 | `COMTELE_ROUTE` | ID da Rota Premium, só se ela não tiver "Premium" no nome |
 | `COMTELE_WEBHOOK_TOKEN` | token da URL do webhook |
-| `PHONE_OTP_DOMAIN` | domínio da última linha (padrão `odsign.com.br`) |
+| `PHONE_OTP_DOMAIN` | domínio da última linha (padrão `app.odsign.com.br`) |
 
 ### Testar com um número real
 
-Com a chave preenchida e **sem ligar a flag para ninguém**:
+Com a chave preenchida, também com a rota desligada (`PHONE_OTP_PROVIDER=firebase`):
 
 ```
 docker compose exec app php artisan sms:test-code 11987654321 --vezes=5
 ```
 
-Manda um código por vez pela Comtele, pede para digitar o que chegou e mostra a média (com o tempo de digitar) e, com o webhook cadastrado, a hora da entrega confirmada. Cada SMS é pago. Depois, para o fluxo inteiro em homologação, `PHONE_OTP_PROVIDER=comtele` no `.env` de lá e a entrada pelo celular, no site e nos apps.
+Manda um código por vez pela Comtele, pede para digitar o que chegou e mostra a média (com o tempo de digitar) e, com o webhook cadastrado, a hora da entrega confirmada. Cada SMS é pago. Depois, o fluxo inteiro: entrar pelo celular, no site e nos apps. No Painel Novo, `GET /reports/messages/sent?startDate=AAAA-MM-DD&limit=N` mostra a rota e a hora em que cada SMS foi criado, enviado e atualizado, também sem o webhook.
 
 A média de entrega dos códigos, com a rota ligada (PostgreSQL):
 
@@ -74,18 +74,19 @@ select count(*), round(avg(extract(epoch from delivered_at - created_at))::numer
 from sms_messages where provider = 'comtele' and delivered_at is not null and created_at > now() - interval '7 days';
 ```
 
-### Ligar na produção
+### Pôr no ar
 
-1. **Política de privacidade** com a Comtele entre os fornecedores que recebem o celular de quem tem conta (`docs/legal/textos-2.21.md`), revista pelo dono.
-2. Chave, conexão testada e o `sms:test-code` com celulares das quatro operadoras.
-3. `PHONE_OTP_PROVIDER=comtele` e um acesso de verdade pelo celular no site, no iPhone e no Android. Superadmin › SMS › Histórico mostra o provedor **Comtele**.
-4. Central de ajuda (`docs/site-e-ajuda.md`): os 10 minutos viram 5 em `confirmar-celular`, `entrar-e-recuperar-senha` e `codigo-nao-chegou`, e `protecao-de-dados` deixa de citar o Google na confirmação do celular. Os artigos do código de assinatura não mudam.
+1. **Política de privacidade** com a Comtele: publicada em 25/12/2026, versão 2.18.3 (`docs/legal/textos-2.18.3.md`).
+2. **Publicar o código** (`docs/instalacao.md`), com o `npm run build` e a fila e o agendador reiniciados. A troca vale na hora: sem a chave da Comtele, os códigos saem pela SMS Mais.
+3. **Chave** em Superadmin › SMS › Conexão › Comtele, **Testar conexão** e o `sms:test-code`, de preferência com celulares das quatro operadoras.
+4. Um acesso de verdade pelo celular no site, no iPhone e no Android. Superadmin › SMS › Histórico mostra o provedor **Comtele**.
+5. **Central de ajuda** (`docs/site-e-ajuda.md`), junto com o passo 2: os 10 minutos viram 5 em `confirmar-celular`, `entrar-e-recuperar-senha` e `codigo-nao-chegou`, e `protecao-de-dados` deixa de citar o Google na confirmação do celular. Os artigos do código de assinatura não mudam.
 
-Para voltar: `PHONE_OTP_PROVIDER=firebase`.
+Para voltar ao Firebase: `PHONE_OTP_PROVIDER=firebase`.
 
 ## Firebase nos códigos do site (04/12/2026)
 
-> Com `PHONE_OTP_PROVIDER=comtele`, vale só para o **código do signatário**: os da conta saem pela Comtele (seção acima).
+> Desde 25/12/2026, vale só para o **código do signatário**: os da conta saem pela Comtele (seção acima), e o que está aqui sobre eles é a contingência, com `PHONE_OTP_PROVIDER=firebase`.
 
 | | |
 |---|---|
@@ -193,7 +194,7 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 - **Lembretes de cobrança**: antes do vencimento só para faturas pendentes que não sejam de assinatura no cartão de crédito; em atraso para vencidas ou pendentes com vencimento passado. A paga ou cancelada enquanto a fila estava parada não é cobrada. Cada etapa sai uma vez por fatura; sem administrador com celular, fica um registro "Não enviado".
 - **Código para entrar** (`login_code`, finalidade `login`, 13/11/2026): **Receber código por SMS** no login e a confirmação única do primeiro Continuar com o Google numa conta já usada. Pelo Firebase, pedido pelo servidor, com a SMS Mais de reserva (23/12/2026). Só sai para o celular confirmado de um usuário ativo, com a funcionalidade `login.sms` ligada e que não seja Superadmin; a resposta é sempre a mesma e há um limite de 10 pedidos por conexão e hora. Registro do módulo: `docs/modulos/login-sms.md`. Desde 24/12/2026, a mesma ação leva o código de quem entra com o celular confirmado e pede o SMS (`login.phone`, também para o Superadmin; `docs/modulos/login-telefone.md`).
 - **Verificação em duas etapas**: sem SMS desde 07/12/2026, pelo app autenticador ou, desde 11/12/2026, pelo WhatsApp (`docs/estrategia-login.md`, seção 11). A ação `two_factor_code` e a finalidade `two_factor` saíram; os SMS antigos ficam no histórico.
-- **Sem o endereço no SMS de código** (08/12/2026): o código aparece uma vez só, no texto da ação. A linha final `@host #código` (13/11/2026), para o preenchimento automático só no endereço certo, saiu, porque a pessoa via o código junto do endereço. O celular ainda pode sugerir o código pelo texto. O SMS do Firebase tem o texto dele. Exceção desde 25/12/2026, por nova decisão do dono: os códigos da conta pela Comtele levam a linha com `@odsign.com.br`.
+- **Sem o endereço no SMS de código** (08/12/2026): o código aparece uma vez só, no texto da ação. A linha final `@host #código` (13/11/2026), para o preenchimento automático só no endereço certo, saiu, porque a pessoa via o código junto do endereço. O celular ainda pode sugerir o código pelo texto. O SMS do Firebase tem o texto dele. Exceção desde 25/12/2026, por nova decisão do dono: os códigos da conta gerados aqui levam a linha com `@app.odsign.com.br`.
 - **Remover acentos** (Superadmin › SMS › Visão geral): ligado por padrão; sem acentos cada parte tem 160 caracteres, com acentos 70. O texto dos códigos da conta pela Comtele sai com os acentos: cabe num SMS só do mesmo jeito.
 
 ## Testes
@@ -206,8 +207,7 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 
 ## Pendências
 
-- **Comtele** (25/12/2026): nada foi enviado de verdade ainda. Faltam a chave, o teste com celulares reais e o que está em "Ligar na produção". Conferir com ela: o nome da Rota Premium em `GET /routes`, o tamanho aceito no `Sender` da v2 e se o webhook repete.
-- **Domínio da última linha** (decisão do dono): com `odsign.com.br`, o app do iPhone não sugere o código; `PHONE_OTP_DOMAIN=app.odsign.com.br` resolve (seção da Comtele).
+- **Comtele** (25/12/2026): nada foi enviado de verdade ainda. Faltam publicar o código, a chave e o teste com celulares reais ("Pôr no ar"). Conferir com ela: o nome da Rota Premium em `GET /routes`, o tamanho aceito no `Sender` da v2 e se o webhook repete.
 - **Código do signatário** (25/12/2026): segue pela SMS Mais e, a partir de 07/01/2027, volta ao Firebase, com a mesma demora de cerca de 30 s que motivou a troca nos códigos da conta. Decidir antes dessa data: deixar na SMS Mais, mandar ao Firebase como previsto ou levar à Comtele, que aí trata Dado do Cliente e pede o aviso de 30 dias do Acordo.
 - Conferir com um celular de verdade a recuperação de senha pelo Firebase (23/12/2026): o pedido do servidor foi testado com respostas simuladas e, na API de verdade, só com dados inválidos. O histórico em Superadmin › SMS mostra o provedor **Firebase** e a situação Entregue; se o Firebase recusar, mostra o código do erro e o SMS sai pela SMS Mais.
 - **Política de privacidade e Acordo de tratamento de dados** (site, fora deste repositório): citam o Google desde a 2.14 (08/12/2026, `docs/legal/textos-2.14.md`). No código do signatário (Dado do Cliente), o Google vale como suboperador a partir de 07/01/2027, pelo aviso de 30 dias do Acordo. Até essa data, o código do signatário sai só pela SMS Mais, e a tela de assinatura não abre conexões com o Google (`FirebasePhoneAuth::available`, `LegalInfo::googleSmsSubprocessor`); depois, o Firebase volta sozinho.
