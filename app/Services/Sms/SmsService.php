@@ -345,7 +345,7 @@ class SmsService
             throw new RuntimeException($test ? $error->getMessage() : $error->publicMessage());
         }
         if ($error) {
-            $this->recheckLater($message, $text);
+            $this->recheckLater($message, $text, (int) ($values['minutos'] ?? VerificationCodes::TTL_MINUTES));
         }
 
         return $message;
@@ -568,8 +568,10 @@ class SmsService
      * identificador impede o envio em dobro na SMS Mais, até se o pedido antigo ainda chegar) e, se ele recusar, pela
      * reserva. Sem resposta da consulta: continua sem confirmação (com $retry, a fila tenta de novo). Provedor sem
      * consulta: espera o webhook.
+     *
+     * @param  int|null  $minutes  quanto vale o código da mensagem (null: os 10 minutos de sempre); vencido, não sai de novo
      */
-    public function reconcile(SmsMessage $message, string $text, bool $retry = false): ?SmsException
+    public function reconcile(SmsMessage $message, string $text, bool $retry = false, ?int $minutes = null): ?SmsException
     {
         $key = (string) $message->provider;
         $client = isset(SmsProviders::PROVIDERS[$key]) ? $this->providers->client($key) : null;
@@ -592,7 +594,7 @@ class SmsService
         }
         $message->recordAttempt($key, SmsException::UNAVAILABLE, 'A consulta mostrou que o provedor não recebeu o pedido anterior.');
         $message->save();
-        if ($this->tooLate($message)) {
+        if ($this->tooLate($message, $minutes)) {
             return null;
         }
         SmsMessage::whereKey($message->id)->where('status', 'uncertain')->update(['status' => 'queued']);
@@ -602,13 +604,12 @@ class SmsService
     }
 
     /** A fila demorou, e o SMS que não chegou ao provedor não serve mais: o código venceu ou o aviso perdeu o sentido. */
-    protected function tooLate(SmsMessage $message): bool
+    protected function tooLate(SmsMessage $message, ?int $minutes): bool
     {
         if (! in_array($message->action, SmsCodes::PURPOSES, true)) {
             return app(QueuedNotices::class)->drops($message);
         }
-        $minutes = PhoneOtpService::sends($message->action) ? PhoneOtpService::TTL_MINUTES : VerificationCodes::TTL_MINUTES;
-        if ($message->created_at->copy()->addMinutes($minutes)->isFuture()) {
+        if ($message->created_at->copy()->addMinutes($minutes ?? VerificationCodes::TTL_MINUTES)->isFuture()) {
             return false;
         }
         $message->update(['status' => 'failed', 'failed_at' => now(), 'error' => 'O código venceu antes de sair.']);
@@ -616,11 +617,11 @@ class SmsService
         return true;
     }
 
-    /** Código sem confirmação: a fila confere a situação daqui a pouco (só com provedor que tem consulta). */
-    protected function recheckLater(SmsMessage $message, string $text): void
+    /** Código sem confirmação: a fila confere a situação daqui a pouco (só com provedor que tem consulta). $minutes: quanto ele vale. */
+    protected function recheckLater(SmsMessage $message, string $text, int $minutes): void
     {
         if ($message->provider && $this->providers->client($message->provider)->supportsLookup()) {
-            SendSmsMessage::dispatch($message->id, $text)->delay(now()->addSeconds(self::RECHECK_SECONDS));
+            SendSmsMessage::dispatch($message->id, $text, minutes: $minutes)->delay(now()->addSeconds(self::RECHECK_SECONDS));
         }
     }
 

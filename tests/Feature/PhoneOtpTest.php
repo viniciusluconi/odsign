@@ -17,10 +17,12 @@ use App\Services\Firebase\FirebaseSessions;
 use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\PhoneOtpService;
 use App\Services\Sms\SmsCodes;
+use App\Services\Sms\SmsException;
 use App\Services\Sms\SmsProviders;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsText;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -46,11 +48,16 @@ class PhoneOtpTest extends TestCase
 
     protected const WRONG = 'Código incorreto ou expirado. Confira o código ou peça um novo.';
 
+    /** Resposta da SMS Mais, trocada pelo teste; null: aceita. @var \Closure(HttpRequest): mixed|null */
+    protected ?\Closure $reserveSend = null;
+
     protected function setUp(): void
     {
         parent::setUp();
         Sleep::fake();
         Http::preventStrayRequests();
+        // Antes do smsReady: a resposta da SMS Mais que o teste pedir vale no lugar do aceite.
+        Http::fake(['smsmais.com/send' => fn (HttpRequest $r) => $this->reserveSend ? ($this->reserveSend)($r) : null]);
         $this->smsReady();
         $this->comteleReady();
         Feature::where('key', PhoneLogin::FEATURE)->update(['default_enabled' => true]);
@@ -325,25 +332,34 @@ class PhoneOtpTest extends TestCase
         $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
     }
 
-    /** A SMS Mais ficou sem confirmação e a fila demorou: o código que já venceu não é mandado de novo. */
+    /** A SMS Mais ficou sem confirmação e a fila demorou: vale o prazo do código que saiu, mesmo com a flag trocada no caminho. */
     public function test_a_late_queue_never_sends_an_expired_code_again(): void
     {
         $this->person();
-        $this->comteleSend = fn () => Http::response('', 503);
-        Http::fake(['smsmais.com/status*' => Http::response('Messages not found', 404)]);
-        $this->ask();
-        $check = function () {
-            SmsMessage::sole()->update(['status' => 'uncertain']);
-            SendSmsMessage::dispatchSync(SmsMessage::sole()->id, $this->smsTexts()[0]);
-        };
+        $check = $this->unconfirmed(fn () => $this->ask());
+        config(['services.phone_otp.provider' => 'firebase']);
 
-        $this->travel(2)->minutes();
+        $this->travel(4)->minutes();
         $check();
         $this->assertCount(2, $this->smsTexts(), 'o provedor não recebeu e o código ainda vale: sai de novo');
-        $this->travel(4)->minutes();
+        $this->travel(2)->minutes();
         $check();
         $this->assertCount(2, $this->smsTexts());
         $this->assertSame(['failed', 'O código venceu antes de sair.'], array_values(SmsMessage::sole()->only(['status', 'error'])));
+    }
+
+    /** A reserva por SMS do código do WhatsApp (WhatsAppCodes) vale 10 minutos também com a rota nova ligada. */
+    public function test_a_late_queue_still_sends_the_whatsapp_code_that_is_valid(): void
+    {
+        $check = $this->unconfirmed(fn () => app(SmsService::class)->sendNow('login_code', self::PHONE, ['codigo' => '482915', 'minutos' => '10']));
+
+        $this->travel(9)->minutes();
+        $check();
+        $this->assertCount(2, $this->smsTexts());
+        $this->travel(2)->minutes();
+        $check();
+        $this->assertCount(2, $this->smsTexts());
+        $this->assertSame('failed', SmsMessage::sole()->status);
     }
 
     public function test_comtele_alone_is_enough_for_the_codes_and_for_nothing_else(): void
@@ -495,6 +511,29 @@ class PhoneOtpTest extends TestCase
     protected function ask(array $data = []): TestResponse
     {
         return $this->inertiaPost(route('login.phone'), $data + ['phone' => self::PHONE, 'channel' => 'sms', 'remember' => true]);
+    }
+
+    /**
+     * Um código que a Comtele recusou e a SMS Mais deixou sem confirmação. Devolve a conferência que a fila faz depois: a
+     * consulta diz que ele não chegou ao provedor.
+     */
+    protected function unconfirmed(\Closure $send): \Closure
+    {
+        Queue::fake([SendSmsMessage::class]);
+        $this->comteleSend = fn () => Http::response('', 503);
+        $this->reserveSend = fn () => Http::response('Gateway Timeout', 504);
+        Http::fake(['smsmais.com/status*' => Http::response('Messages not found', 404)]);
+        $send();
+        $this->assertSame(['smsmais', 'uncertain'], array_values(SmsMessage::sole()->only(['provider', 'status'])));
+        $job = Queue::pushed(SendSmsMessage::class)->sole();
+
+        return function () use ($job) {
+            try {
+                app()->call([$job, 'handle']);
+            } catch (SmsException) {
+                // Sem confirmação de novo: a fila tentaria outra vez.
+            }
+        };
     }
 
     protected function answer(string $code): TestResponse
