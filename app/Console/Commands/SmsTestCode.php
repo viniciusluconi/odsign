@@ -11,7 +11,9 @@ use RuntimeException;
 
 /**
  * Teste dos códigos da conta por SMS num celular de verdade (docs/integracoes/sms.md, "Testar com um número real"), pela SMS
- * Mais ou pela Comtele, a reserva. Mede do pedido até a pessoa digitar o código e até a entrega que o provedor informa. O código só aparece no celular. Cada SMS é pago.
+ * Mais ou pela Comtele, a reserva. Mede do pedido até a pessoa digitar o código, que é o que ela espera, e, na SMS Mais, até o
+ * SMS sair dela para a operadora: o resto é a rota. A hora da entrega que o provedor informa é a da confirmação, que pode vir
+ * minutos depois do SMS, e não entra na conta. O código só aparece no celular. Cada SMS é pago.
  */
 class SmsTestCode extends Command
 {
@@ -37,7 +39,7 @@ class SmsTestCode extends Command
 
             return self::FAILURE;
         }
-        $seconds = [];
+        $seconds = $waits = [];
         $times = max(1, min(10, (int) $this->option('vezes')));
         foreach (range(1, $times) as $_) {
             $sms->providers()->resume($provider);
@@ -63,18 +65,23 @@ class SmsTestCode extends Command
 
                 continue;
             }
-            $seconds[] = microtime(true) - $start;
-            if ($client->supportsLookup()) {
-                rescue(fn () => $sms->check($message->fresh()), report: false);
+            $seconds[] = $took = microtime(true) - $start;
+            $left = $client->supportsLookup() ? rescue(function () use ($sms, $message) {
+                $sms->check($message->fresh());
+
+                return $message->fresh()->sent_at;
+            }, report: false) : null;
+            if ($left) {
+                $waits[] = max(0, (int) $message->created_at->diffInSeconds($left));
             }
-            $delivered = $message->fresh()?->delivered_at;
-            $this->info('Chegou e foi digitado em '.$this->since($start).'.'.($delivered ? ' Entrega confirmada em '.(int) $message->created_at->diffInSeconds($delivered).' s.' : ''));
+            $this->info('Chegou e foi digitado em '.self::seconds($took).($left ? " (saiu da {$label} aos ".end($waits).' s)' : '').'.');
         }
         if (! $seconds) {
             return self::FAILURE;
         }
         if ($times > 1) {
-            $this->info(count($seconds)." de {$times} chegaram, em média em ".number_format(array_sum($seconds) / count($seconds), 1, ',', '.').' s (com o tempo de digitar).');
+            $this->info(count($seconds)." de {$times} chegaram, em média em ".self::seconds(array_sum($seconds) / count($seconds)).' (com o tempo de digitar)'
+                .($waits ? "; saíram da {$label}, em média, aos ".self::seconds(array_sum($waits) / count($waits)) : '').'.');
         }
 
         return self::SUCCESS;
@@ -82,6 +89,11 @@ class SmsTestCode extends Command
 
     protected function since(float $start): string
     {
-        return number_format(microtime(true) - $start, 1, ',', '.').' s';
+        return self::seconds(microtime(true) - $start);
+    }
+
+    protected static function seconds(float $seconds): string
+    {
+        return number_format($seconds, 1, ',', '.').' s';
     }
 }

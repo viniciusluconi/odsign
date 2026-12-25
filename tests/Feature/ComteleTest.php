@@ -30,7 +30,7 @@ class ComteleTest extends TestCase
 {
     use FakesComtele;
 
-    protected const TEXT = "ODSign: seu código é 482913\n@app.odsign.com.br #482913";
+    protected const TEXT = 'ODSign: seu código é 482913';
 
     protected function setUp(): void
     {
@@ -255,13 +255,14 @@ class ComteleTest extends TestCase
             $login = $row($actions->all(), 'login_code');
             $signing = $row($actions->all(), 'signing_code');
 
-            return $login['fixed'] === true && $login['text'] === 'Entre com {{codigo}}' && $login['preview'] === "ODSign: seu código é 483920\n@app.odsign.com.br #483920" && $login['ready'] === true
-                && $signing['fixed'] === false && ! str_contains($signing['preview'], '@');
+            return $login['text'] === 'Entre com {{codigo}}' && $login['preview'] === 'Entre com 483920' && $login['ready'] === true
+                && $login['max_chars'] === 160 && $login['minutes'] === '5'
+                && $signing['max_chars'] === null;
         }));
 
         // O envio de teste sai pela Comtele, com o texto dos códigos.
         $this->post(route('superadmin.sms.actions.test', 'login_code'), ['phone' => '(11) 98765-4321'])->assertSessionHas('success', fn ($m) => str_contains($m, 'SMS de teste enviado pela Comtele'));
-        $this->assertStringEndsWith('@app.odsign.com.br #'.$this->comteleCode(), $this->comteleTexts()[0]);
+        $this->assertMatchesRegularExpression('/^Entre com \d{6}$/', $this->comteleTexts()[0]);
     }
 
     public function test_the_general_order_never_takes_comtele(): void
@@ -320,16 +321,7 @@ class ComteleTest extends TestCase
     public function test_the_command_sends_a_real_code_and_measures_it(): void
     {
         $this->comteleReady();
-        // Quem testa digita o código que acabou de chegar ao celular.
-        $phone = new class
-        {
-            public string $code = '';
-
-            public function __toString(): string
-            {
-                return $this->code;
-            }
-        };
+        $phone = $this->whoeverTests();
         $this->comteleSend = function (HttpRequest $r) use ($phone) {
             $phone->code = preg_match('/\d{6}/', $r['message'], $m) ? $m[0] : '';
 
@@ -347,6 +339,28 @@ class ComteleTest extends TestCase
         $this->assertStringNotContainsString($phone->code, json_encode(SmsMessage::all(), JSON_UNESCAPED_UNICODE));
     }
 
+    public function test_the_command_tells_the_wait_inside_sms_mais_from_the_rest(): void
+    {
+        $this->comteleReady();
+        $this->smsMais();
+        $phone = $this->whoeverTests();
+        Http::fake([
+            'smsmais.com/send' => function (HttpRequest $r) use ($phone) {
+                $phone->code = preg_match('/\d{6}/', $r['messages'][0]['msg'], $m) ? $m[0] : '';
+                $this->travel(3)->seconds();
+
+                return Http::response([['id' => 1]]);
+            },
+            'smsmais.com/status*' => fn () => Http::response([['entrega' => 'Sent', 'to' => '5511987654321', 'data' => now('America/Sao_Paulo')->format('Y-m-d H:i:s')]]),
+        ]);
+        $question = 'Digite o código assim que ele chegar (só Enter se não chegar)';
+        $this->artisan('sms:test-code', ['celular' => '11987654321', '--vezes' => 2])
+            ->expectsQuestion($question, $phone)->expectsQuestion($question, $phone)
+            ->expectsOutputToContain('(saiu da SMS Mais aos 3 s)')
+            ->expectsOutputToContain('saíram da SMS Mais, em média, aos 3,0 s')
+            ->assertSuccessful();
+    }
+
     public function test_the_command_says_why_when_comtele_refuses_or_has_no_key(): void
     {
         $this->comteleReady(['api_key' => null]);
@@ -360,13 +374,32 @@ class ComteleTest extends TestCase
         $this->artisan('sms:test-code', ['celular' => '11987654321', '--provedor' => 'comtele'])->expectsOutputToContain('chave da API recusada')->assertFailed();
 
         // Com a reserva pronta, o código sai por ela: o teste diz que não foi a Comtele.
-        Integration::create(['type' => 'smsmais', 'active' => true, 'credentials' => ['token' => 'token-da-sms-mais']]);
-        app(SmsService::class)->forget();
+        $this->smsMais();
         Http::fake(['smsmais.com/send' => Http::response([['id' => 1]])]);
         $this->artisan('sms:test-code', ['celular' => '11987654321', '--provedor' => 'comtele'])->expectsOutputToContain('foi pela reserva (SMS Mais)')->assertFailed();
     }
 
     // ---------------------------------------------------------------- apoio
+
+    /** Quem testa digita o código que acabou de chegar ao celular. */
+    protected function whoeverTests(): object
+    {
+        return new class
+        {
+            public string $code = '';
+
+            public function __toString(): string
+            {
+                return $this->code;
+            }
+        };
+    }
+
+    protected function smsMais(): void
+    {
+        Integration::create(['type' => 'smsmais', 'active' => true, 'credentials' => ['token' => 'token-da-sms-mais']]);
+        app(SmsService::class)->forget();
+    }
 
     /** @param  array<string, mixed>  $credentials */
     protected function client(array $credentials = []): ComteleClient

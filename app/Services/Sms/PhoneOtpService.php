@@ -34,7 +34,7 @@ class PhoneOtpService extends VerificationCodes
     /** Códigos pedidos pela mesma conexão (IP) por hora: um escritório inteiro costuma sair pelo mesmo endereço. */
     public const PER_CONNECTION_HOUR = 20;
 
-    /** Texto do SMS, o mesmo em toda finalidade: com acentos e tudo, cabe num SMS só. */
+    /** Texto padrão do SMS, o mesmo em toda finalidade (cada uma se edita em Superadmin › SMS › Mensagens). */
     public const TEXT = '{{app}}: seu código é {{codigo}}';
 
     public function __construct(protected SmsService $sms) {}
@@ -49,17 +49,6 @@ class PhoneOtpService extends VerificationCodes
     public static function sends(string $action): bool
     {
         return in_array($action, self::PURPOSES, true);
-    }
-
-    /**
-     * O texto com a última linha "@dominio #codigo": o iPhone só sugere o código no site do domínio, nos subdomínios e nos
-     * aplicativos associados a ele (developer.apple.com, "Enabling AutoFill for domain-bound SMS codes").
-     */
-    public static function text(): string
-    {
-        $domain = trim((string) config('services.phone_otp.domain'));
-
-        return self::TEXT.(preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i', $domain) ? "\n@{$domain} #{{codigo}}" : '');
     }
 
     protected function purposes(): array
@@ -85,6 +74,7 @@ class PhoneOtpService extends VerificationCodes
 
     protected function deliver(string $action, string $phone, array $values, array $context): void
     {
+        $values['nome'] = SmsService::firstName($values['nome'] ?? '');
         $this->sms->sendNow($action, $phone, $values + ['minutos' => (string) self::TTL_MINUTES], $context);
     }
 

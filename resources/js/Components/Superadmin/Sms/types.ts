@@ -60,8 +60,12 @@ export interface SmsAction {
     body: string | null;
     default: string;
     text: string;
-    /** Código da conta: sai com um texto só dele (a prévia). */
-    fixed: boolean;
+    /** Código da conta: "Remover acentos" não vale. */
+    keeps_accents: boolean;
+    /** Código da conta: o máximo de caracteres (null: só o aviso do limite do provedor). */
+    max_chars: number | null;
+    /** Minutos que o código vale ({{minutos}}). */
+    minutes: string;
     preview: string;
     measure: SmsMeasure;
     /** Texto maior que o limite do primeiro provedor (SMS Mais sem SMS longo: 160). */

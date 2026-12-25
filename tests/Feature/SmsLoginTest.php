@@ -41,7 +41,7 @@ class SmsLoginTest extends TestCase
         $code = $this->lastSmsCode();
         $text = (string) collect($this->smsTexts())->last();
         // Curto, com a linha do domínio, que faz o celular sugerir o código; no histórico, mascarado.
-        $this->assertSame("ODSign: seu código é {$code}\n@app.odsign.com.br #{$code}", $text);
+        $this->assertSame("ODSign: seu código é {$code}", $text);
         $sms = SmsMessage::where('action', 'login_code')->sole();
         $this->assertStringNotContainsString($code, (string) $sms->body);
         $this->assertSame([false, $user->id], [$sms->counts_quota, $sms->user_id]);
@@ -188,21 +188,17 @@ class SmsLoginTest extends TestCase
         // Quem não é Superadmin continua recebendo.
         $user = $this->person();
         $this->post(route('password.sms'), ['email' => $user->email]);
-        $this->assertStringEndsWith("\n@app.odsign.com.br #{$this->lastSmsCode()}", (string) collect($this->smsTexts())->last());
+        $this->assertSame("ODSign: seu código é {$this->lastSmsCode()}", collect($this->smsTexts())->last());
     }
 
-    /** A linha com o domínio vai só nos códigos da conta: o de quem assina segue sem endereço. */
-    public function test_only_the_account_codes_carry_the_line_with_the_domain(): void
+    /** O código aparece uma vez só, sem a linha com o endereço e o código. */
+    public function test_no_code_carries_a_line_with_the_domain(): void
     {
-        foreach (SmsCodes::PURPOSES as $purpose => $action) {
+        foreach (SmsCodes::PURPOSES as $action) {
             [$text, $stored] = app(SmsService::class)->compose($action, ['codigo' => '123456']);
             $this->assertStringNotContainsString('123456', $stored, $action);
-            if ($purpose !== 'signing') {
-                $this->assertStringEndsWith("\n@app.odsign.com.br #123456", $text, $action);
-            } else {
-                $this->assertSame(1, substr_count($text, '123456'), $action);
-                $this->assertDoesNotMatchRegularExpression('/[@#\n]/', $text, $action);
-            }
+            $this->assertSame(1, substr_count($text, '123456'), $action);
+            $this->assertDoesNotMatchRegularExpression('/[@#\n]/', $text, $action);
         }
     }
 }

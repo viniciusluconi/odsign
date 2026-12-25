@@ -8,6 +8,7 @@ use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\Feature;
 use App\Models\Recipient;
+use App\Models\SmsAction;
 use App\Models\SmsMessage;
 use App\Models\User;
 use App\Services\Auth\PhoneLogin;
@@ -78,7 +79,7 @@ class PhoneOtpTest extends TestCase
 
         $code = $this->lastSmsCode();
         $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
-        $this->assertSame(["ODSign: seu código é {$code}\n@app.odsign.com.br #{$code}"], $this->smsTexts());
+        $this->assertSame(["ODSign: seu código é {$code}"], $this->smsTexts());
         $this->assertSame(1, SmsText::measure($this->smsTexts()[0])['segments'], 'um SMS só, com os acentos');
         $this->assertSame([], $this->comteleSends(), 'a Comtele é só a reserva');
         $this->assertSame(0, Http::recorded(fn ($r) => str_contains($r->url(), 'googleapis.com'))->count(), 'nada passa pelo Google');
@@ -218,7 +219,7 @@ class PhoneOtpTest extends TestCase
         foreach (['sms_codes', 'sms_messages', (new ActivityLog)->getTable()] as $table) {
             $this->assertStringNotContainsString($code, json_encode(DB::table($table)->get(), JSON_UNESCAPED_UNICODE), $table);
         }
-        $this->assertSame("ODSign: seu código é ••••••\n@app.odsign.com.br #••••••", SmsMessage::sole()->body);
+        $this->assertSame('ODSign: seu código é ••••••', SmsMessage::sole()->body);
     }
 
     // ---------------------------------------------------------------- intervalo e limites
@@ -359,6 +360,41 @@ class PhoneOtpTest extends TestCase
         $this->assertSame('comtele', SmsMessage::sole()->provider);
     }
 
+    public function test_the_news_that_takes_minutes_still_calls_the_reserve(): void
+    {
+        $user = $this->person();
+        $this->ask();
+        $this->statusIs('Waiting');
+        foreach (SmsService::FOLLOW_SECONDS as $step => $wait) {
+            $this->travel($wait)->seconds();
+            if ($step === array_key_last(SmsService::FOLLOW_SECONDS)) {
+                $this->assertSame([], $this->comteleSends());
+                $this->statusIs('Undelivered');
+            }
+            $this->follow();
+        }
+        $this->assertGreaterThan(149, array_sum(SmsService::FOLLOW_SECONDS), 'a SMS Mais levou 2 min 29 s para dizer que a operadora não entregou');
+        $this->assertSame($this->smsTexts(), $this->comteleTexts());
+        $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_a_code_already_used_or_replaced_by_the_whatsapp_one_never_goes_by_the_reserve(): void
+    {
+        $user = $this->person();
+        $this->ask();
+        $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
+        $this->statusIs('Undelivered');
+        $this->follow();
+
+        $this->travel(61)->seconds();
+        app(SmsCodes::class)->send('phone', $user, self::PHONE, ['user_id' => $user->id]);
+        app(SmsCodes::class)->cancel('phone', $user);
+        $this->follow();
+        $this->assertSame([], $this->comteleSends());
+        $this->assertCount(2, Queue::pushed(FollowSmsCode::class), 'nem é conferido de novo');
+    }
+
     public function test_a_delivered_code_ends_the_follow_up_and_silence_is_never_a_new_send(): void
     {
         $this->person();
@@ -445,14 +481,13 @@ class PhoneOtpTest extends TestCase
     /** Gerar o código aqui é o padrão, e ele não depende da chave da Comtele. */
     public function test_the_own_codes_are_the_default_and_do_not_need_the_comtele_key(): void
     {
-        $this->assertSame(['domain' => 'app.odsign.com.br'], (require config_path('services.php'))['phone_otp']);
         config(['services.comtele.api_key' => null]);
         app(SmsService::class)->forget();
         $user = $this->person();
         $this->ask()->assertRedirect(route('login.code'))->assertSessionHasNoErrors();
         $this->get(route('login.code'))->assertInertia(fn ($p) => $p->where('ttl', 5)->missing('captcha'));
         $this->assertSame([], $this->comteleSends());
-        $this->assertSame(["ODSign: seu código é {$this->lastSmsCode()}\n@app.odsign.com.br #{$this->lastSmsCode()}"], $this->smsTexts());
+        $this->assertSame(["ODSign: seu código é {$this->lastSmsCode()}"], $this->smsTexts());
         $this->assertSame(['smsmais', false], [SmsMessage::sole()->provider, SmsMessage::sole()->usedFallback()]);
         $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($user);
@@ -493,15 +528,33 @@ class PhoneOtpTest extends TestCase
         $this->assertNotNull($codes->verify('signing', $r, $signing)->consumed_at);
     }
 
-    public function test_the_domain_of_the_last_line_can_change_or_be_left_out(): void
+    /** Cada código da conta tem o texto dele em Superadmin › SMS › Mensagens, e sai como foi escrito. */
+    public function test_the_superadmin_edits_the_text_of_each_code_of_the_account(): void
     {
-        $this->assertSame("{{app}}: seu código é {{codigo}}\n@app.odsign.com.br #{{codigo}}", PhoneOtpService::text());
-        config(['services.phone_otp.domain' => 'exemplo.com.br']);
-        $this->assertSame("{{app}}: seu código é {{codigo}}\n@exemplo.com.br #{{codigo}}", PhoneOtpService::text());
-        foreach ([null, '', 'https://odsign.com.br', 'odsign.com.br #1', 'localhost'] as $invalid) {
-            config(['services.phone_otp.domain' => $invalid]);
-            $this->assertSame(PhoneOtpService::TEXT, PhoneOtpService::text());
-        }
+        $user = $this->person();
+        $name = SmsService::firstName($user->name);
+        $this->actingAs(User::factory()->superadmin()->create());
+        $save = fn (string $action, ?string $body) => $this->put(route('superadmin.sms.actions.update', $action), ['active' => true, 'body' => $body]);
+
+        $save('login_code', 'Entre sem o número')->assertSessionHasErrors('body');
+        $save('login_code', str_repeat('a', 155).' {{codigo}}')->assertSessionHasErrors('body');
+        $save('login_code', '{{nome}}, seu código para entrar é {{codigo}}. Vale {{minutos}} minutos.')->assertSessionHasNoErrors();
+        $save('password_reset', 'Nova senha: {{codigo}}')->assertSessionHasNoErrors();
+        app(SmsService::class)->forget();
+
+        $codes = app(SmsCodes::class);
+        $codes->send('login', $user, self::PHONE);
+        $code = $this->lastSmsCode();
+        $this->assertSame("{$name}, seu código para entrar é {$code}. Vale 5 minutos.", $this->smsTexts()[0]);
+        $this->travel(2)->minutes();
+        $codes->send('password', $user, self::PHONE);
+        $this->assertStringStartsWith('Nova senha: ', $this->smsTexts()[1]);
+        $this->travel(2)->minutes();
+        $codes->send('phone', $user, self::PHONE);
+        $this->assertStringStartsWith('ODSign: seu código é ', $this->smsTexts()[2]);
+
+        $save('login_code', PhoneOtpService::TEXT)->assertSessionHasNoErrors();
+        $this->assertNull(SmsAction::find('login_code')->body, 'texto igual ao padrão é guardado vazio');
     }
 
     // ---------------------------------------------------------------- registros

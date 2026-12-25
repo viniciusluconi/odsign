@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\Http;
  *   repetido não duplica a mensagem (reenvio seguro); saldo insuficiente recusa o lote inteiro com HTTP 402 sem
  *   inserir nada (a reserva pode enviar).
  * - Situação: GET /status?ext_id= (404 = mensagem desconhecida) e o webhook de entrega cadastrado no painel da SMS
- *   Mais (lista de {externalid, to, delivery, data_entrega}).
+ *   Mais (lista de {externalid, to, delivery, data, data_entrega}). Nos dois, `data` é a hora em que o SMS saiu para a
+ *   operadora; a da entrega só vem no webhook, em `data_entrega`.
  * - Saldo: GET /saldo (R$, preço do SMS e SMS equivalentes). Respostas (MO): GET /buscar_respostas.
  * - Até 160 caracteres por SMS; acima disso só com o SMS longo contratado (sem ele, chars_exceeded).
  */
@@ -29,9 +30,10 @@ class SmsMaisClient implements SmsProvider
 
     public const MAX_CHARS = 160;
 
-    /** Segundos para conectar e para responder. Num código, a pessoa espera na tela: a reserva entra logo. */
+    /** Segundos para conectar e para responder. */
     protected const TIMEOUTS = [5, 20];
 
+    /** Num código, a pessoa espera na tela, e a reserva entra logo; a consulta da situação passa à frente das outras filas. */
     protected const CODE_TIMEOUTS = [3, 8];
 
     /** Situação de entrega (webhook "delivery", consulta "entrega") → situação local. */
@@ -250,7 +252,7 @@ class SmsMaisClient implements SmsProvider
     public function lookup(string $reference): ?array
     {
         try {
-            $row = self::first($this->call('get', '/status', ['ext_id' => $reference]));
+            $row = self::first($this->call('get', '/status', ['ext_id' => $reference], timeouts: self::CODE_TIMEOUTS));
         } catch (SmsException $e) {
             if ($e->status === 404) {
                 return null;
@@ -265,7 +267,7 @@ class SmsMaisClient implements SmsProvider
         }
         $status = is_string($row['entrega'] ?? null) ? $row['entrega'] : '';
 
-        return ['status' => $status, 'at' => is_string($row['data'] ?? null) ? $row['data'] : null];
+        return ['status' => $status, 'sent_at' => is_string($row['data'] ?? null) ? $row['data'] : null];
     }
 
     /**
@@ -291,9 +293,10 @@ class SmsMaisClient implements SmsProvider
     }
 
     /**
-     * Eventos do webhook de entrega (lista de {externalid, delivery, data_entrega}; voz usa "entrega").
+     * Eventos do webhook de entrega (lista de {externalid, delivery, data, data_entrega}; voz usa "entrega"): `at` é a hora da
+     * situação e `sent_at`, a da saída para a operadora.
      *
-     * @return list<array{reference: string, status: string, at: string|null}>
+     * @return list<array{reference: string, status: string, at: string|null, sent_at: string|null}>
      */
     public static function events(array $payload): array
     {
@@ -302,7 +305,8 @@ class SmsMaisClient implements SmsProvider
             $ref = is_array($e) ? ($e['externalid'] ?? $e['externalId'] ?? $e['ext_id'] ?? null) : null;
             $status = is_array($e) ? ($e['delivery'] ?? $e['entrega'] ?? $e['status'] ?? null) : null;
             if (is_scalar($ref) && (string) $ref !== '' && is_string($status) && $status !== '') {
-                $events[] = ['reference' => (string) $ref, 'status' => $status, 'at' => is_string($e['data_entrega'] ?? null) ? $e['data_entrega'] : null];
+                $time = fn (string $field) => is_string($e[$field] ?? null) && $e[$field] !== '' ? $e[$field] : null;
+                $events[] = ['reference' => (string) $ref, 'status' => $status, 'at' => $time('data_entrega'), 'sent_at' => $time('data')];
             }
         }
 

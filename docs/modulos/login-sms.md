@@ -3,7 +3,7 @@
 > Este é o código pedido com o **e-mail**. Entrar com o **celular** no lugar do e-mail é outra funcionalidade:
 > [`login-telefone.md`](login-telefone.md).
 
-> **Desde 25/12/2026**, o código vale 5 minutos, sai pela SMS Mais, com a Comtele de reserva, e leva a última linha com `@app.odsign.com.br`
+> **Desde 25/12/2026**, o código vale 5 minutos, e sai pela SMS Mais, com a Comtele de reserva
 > (`docs/integracoes/sms.md`); as regras daqui continuam.
 
 > **Desligada na produção em 22/12/2026** (padrão global em Superadmin › Planos › Funcionalidades). O código continua no app e

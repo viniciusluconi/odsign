@@ -142,7 +142,8 @@ class SmsController extends Controller
     {
         $a = $this->sms->action($key);
         $status = $this->sms->status($key);
-        [$preview] = $this->sms->compose($key, SmsActions::examples());
+        [$preview] = $this->sms->compose($key, SmsActions::examples($key));
+        $own = PhoneOtpService::sends($key);
 
         return [
             'key' => $key,
@@ -159,8 +160,10 @@ class SmsController extends Controller
             'body' => $a?->body,
             'default' => $def['default'],
             'text' => $a?->text() ?? $def['default'],
-            // Código da conta: sai sempre com o texto do PhoneOtpService (a prévia).
-            'fixed' => PhoneOtpService::sends($key),
+            // Código da conta: os acentos ficam e o texto precisa caber num SMS (updateAction).
+            'keeps_accents' => $own,
+            'max_chars' => $own ? SmsMaisClient::MAX_CHARS : null,
+            'minutes' => SmsActions::minutes($key),
             'preview' => $preview,
             'measure' => SmsText::measure($preview),
             'ready' => $status['ready'],
@@ -343,6 +346,13 @@ class SmsController extends Controller
                 return back()->withErrors(['body' => 'O texto precisa ter {{'.$var.'}}.']);
             }
         }
+        // Código da conta que não coubesse num SMS seria recusado pela SMS Mais, e ninguém entraria por ele: confere com o maior nome.
+        if (PhoneOtpService::sends($action)) {
+            [$longest] = $this->sms->compose($action, ['nome' => str_repeat('N', 30)] + SmsActions::examples($action), $text);
+            if (($over = mb_strlen($longest) - SmsMaisClient::MAX_CHARS) > 0) {
+                return back()->withErrors(['body' => 'O código precisa caber num SMS de '.SmsMaisClient::MAX_CHARS." caracteres: tire {$over} do texto."]);
+            }
+        }
         $row = SmsAction::firstOrNew(['action' => $action]);
         $options = $row->options ?? [];
         // Confirmação do celular: "Exigir antes de liberar o app" (as demais ações não têm opções).
@@ -385,7 +395,7 @@ class SmsController extends Controller
     {
         abort_unless(SmsActions::get($action), 404);
         $data = $request->validate(['phone' => ['required', 'string', 'max:30', Phone::rule()]], [], ['phone' => 'celular']);
-        $values = SmsActions::examples();
+        $values = SmsActions::examples($action);
         $values['nome'] = SmsService::firstName($request->user()->name);
         $values['codigo'] = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         try {
