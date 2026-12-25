@@ -68,7 +68,7 @@ final class SmsActions
             'variables' => self::CODE_VARS,
             'quota' => false,
             'required' => ['codigo'],
-            'default' => '{{app}}: seu código para confirmar o celular é {{codigo}}. Ele vale por {{minutos}} minutos. Não compartilhe este código.',
+            'default' => PhoneOtpService::TEXT,
         ],
         'password_reset' => [
             'group' => 'account',
@@ -77,7 +77,7 @@ final class SmsActions
             'variables' => self::CODE_VARS,
             'quota' => false,
             'required' => ['codigo'],
-            'default' => '{{app}}: seu código para criar uma nova senha é {{codigo}}. Ele vale por {{minutos}} minutos. Se não foi você, ignore esta mensagem.',
+            'default' => PhoneOtpService::TEXT,
         ],
         'login_code' => [
             'group' => 'account',
@@ -86,7 +86,7 @@ final class SmsActions
             'variables' => self::CODE_VARS,
             'quota' => false,
             'required' => ['codigo'],
-            'default' => '{{app}}: seu código para entrar é {{codigo}}. Ele vale por {{minutos}} minutos. Não compartilhe este código com ninguém.',
+            'default' => PhoneOtpService::TEXT,
         ],
         'signing_code' => [
             'group' => 'signing',
@@ -156,13 +156,19 @@ final class SmsActions
         return self::ACTIONS[$action]['label'] ?? self::RETIRED[$action] ?? $action;
     }
 
-    /** Valores de exemplo para a prévia e o teste do Superadmin. @return array<string, string> */
-    public static function examples(): array
+    /** Minutos que o código da ação vale. */
+    public static function minutes(?string $action): string
+    {
+        return (string) ($action !== null && PhoneOtpService::sends($action) ? PhoneOtpService::TTL_MINUTES : VerificationCodes::TTL_MINUTES);
+    }
+
+    /** Valores de exemplo para a prévia e o teste do Superadmin (a validade do código é a da ação). @return array<string, string> */
+    public static function examples(?string $action = null): array
     {
         $out = array_map(fn ($v) => $v['example'], self::VARIABLES);
         $app = rtrim((string) config('app.url'), '/');
         $out['app'] = (string) config('app.name');
-        $out['minutos'] = (string) VerificationCodes::TTL_MINUTES;
+        $out['minutos'] = self::minutes($action);
         $out['link'] = $app.'/s/k3J9xQ2mWvR8tY1uI0oP5aS7dF4gH6jK9lZ2xC3v';
 
         return $out;

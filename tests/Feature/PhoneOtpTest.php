@@ -8,6 +8,7 @@ use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\Feature;
 use App\Models\Recipient;
+use App\Models\SmsAction;
 use App\Models\SmsMessage;
 use App\Models\User;
 use App\Services\Auth\PhoneLogin;
@@ -491,6 +492,35 @@ class PhoneOtpTest extends TestCase
         $codes->send('login', $user, self::PHONE);
         $this->travel(6)->minutes();
         $this->assertNotNull($codes->verify('signing', $r, $signing)->consumed_at);
+    }
+
+    /** Cada código da conta tem o texto dele em Superadmin › SMS › Mensagens; a última linha entra sozinha. */
+    public function test_the_superadmin_edits_the_text_of_each_code_of_the_account(): void
+    {
+        $user = $this->person();
+        $name = SmsService::firstName($user->name);
+        $this->actingAs(User::factory()->superadmin()->create());
+        $save = fn (string $action, ?string $body) => $this->put(route('superadmin.sms.actions.update', $action), ['active' => true, 'body' => $body]);
+
+        $save('login_code', 'Entre sem o número')->assertSessionHasErrors('body');
+        $save('login_code', str_repeat('a', 130).' {{codigo}}')->assertSessionHasErrors('body');
+        $save('login_code', '{{nome}}, seu código para entrar é {{codigo}}. Vale {{minutos}} minutos.')->assertSessionHasNoErrors();
+        $save('password_reset', 'Nova senha: {{codigo}}')->assertSessionHasNoErrors();
+        app(SmsService::class)->forget();
+
+        $codes = app(SmsCodes::class);
+        $codes->send('login', $user, self::PHONE);
+        $code = $this->lastSmsCode();
+        $this->assertSame("{$name}, seu código para entrar é {$code}. Vale 5 minutos.\n@app.odsign.com.br #{$code}", $this->smsTexts()[0]);
+        $this->travel(2)->minutes();
+        $codes->send('password', $user, self::PHONE);
+        $this->assertStringStartsWith('Nova senha: ', $this->smsTexts()[1]);
+        $this->travel(2)->minutes();
+        $codes->send('phone', $user, self::PHONE);
+        $this->assertStringStartsWith('ODSign: seu código é ', $this->smsTexts()[2]);
+
+        $save('login_code', PhoneOtpService::TEXT)->assertSessionHasNoErrors();
+        $this->assertNull(SmsAction::find('login_code')->body, 'texto igual ao padrão é guardado vazio');
     }
 
     public function test_the_domain_of_the_last_line_can_change_or_be_left_out(): void

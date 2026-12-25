@@ -27,7 +27,7 @@ use RuntimeException;
  * SMS da plataforma (exclusivo do Superadmin): provedores na ordem de envio (hoje só a SMS Mais; liga/desliga em
  * Superadmin › SMS), o texto de cada ação e o histórico. Contas e usuários nunca conectam
  * o próprio SMS. Todos os módulos enviam por aqui, qualquer que seja o provedor. Os códigos da conta (PhoneOtpService)
- * têm texto próprio e a Comtele de reserva, também quando a SMS Mais aceita e não entrega.
+ * levam uma última linha própria e têm a Comtele de reserva, também quando a SMS Mais aceita e não entrega.
  *
  * - sendNow(): códigos (cadastro público, celular, senha, signatário); a pessoa espera o resultado.
  * - follow(): depois do aceite, confere em segundos se o código chegou; se não, o mesmo sai pela reserva (FollowSmsCode).
@@ -115,10 +115,16 @@ class SmsService
         $this->providers->forget();
     }
 
-    /** Texto em uso pela ação: o próprio ou o padrão; nos códigos da conta pela rota nova, o do PhoneOtpService. */
+    /** Texto da ação, como se edita no Superadmin: o próprio ou o padrão. */
+    protected function body(string $key): string
+    {
+        return $this->action($key)?->text() ?? (string) (SmsActions::get($key)['default'] ?? '');
+    }
+
+    /** Texto que sai pela ação: nos códigos da conta, com a última linha do PhoneOtpService. */
     public function template(string $key): string
     {
-        return PhoneOtpService::sends($key) ? PhoneOtpService::text() : ($this->action($key)?->text() ?? (string) (SmsActions::get($key)['default'] ?? ''));
+        return PhoneOtpService::sends($key) ? PhoneOtpService::text($this->body($key)) : $this->body($key);
     }
 
     /**
@@ -136,7 +142,7 @@ class SmsService
         if (! $this->providers->ready($key)) {
             $issues[] = $this->providerIssue();
         }
-        $text = $this->template($key);
+        $text = $this->body($key);
         if (trim($text) === '') {
             $issues[] = 'Escreva o texto da mensagem.';
         } else {
@@ -260,7 +266,7 @@ class SmsService
     /**
      * Texto enviado e o texto guardado no histórico (código e token do link mascarados). Sempre num SMS só: o assunto e, se
      * preciso, os nomes são encurtados com "...". O texto dos códigos da conta (PhoneOtpService) sai como foi escrito, com os
-     * acentos: mesmo assim cabe num SMS só.
+     * acentos, e o Superadmin só o salva se couber.
      *
      * @param  array<string, string|null>  $values
      * @return array{0: string, 1: string}
@@ -272,7 +278,7 @@ class SmsService
         if ($def && PlainTexts::asksToSign($template, $def['variables'], $values)) {
             $template = $def['default'];
         }
-        $values += ['app' => (string) config('app.name'), 'minutos' => (string) VerificationCodes::TTL_MINUTES];
+        $values += ['app' => (string) config('app.name'), 'minutos' => SmsActions::minutes($action)];
         $values = $this->shrink($template, $values);
         $masked = $values;
         if (isset($masked['codigo']) && $masked['codigo'] !== '') {
