@@ -10,7 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Confere, segundos depois do aceite, se um código por SMS chegou; se a operadora não o entregou, o mesmo código sai pela
+ * Confere, nos 3 minutos depois do aceite, se um código por SMS chegou; se a operadora não o entregou, o mesmo código sai pela
  * reserva (SmsService::followUp). Uma tentativa só: cada conferência marca a seguinte. O payload vai cifrado: leva o texto com
  * o código.
  */

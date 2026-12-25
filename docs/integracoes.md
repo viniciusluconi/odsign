@@ -76,7 +76,7 @@ O modal "Alterar versão" mostra a situação do código pelo `git fetch` com o 
 - Sem confirmação (tempo esgotado depois do envio), nada é reenviado na hora: a SMS Mais é consultada pelo identificador (`ext_id`, que ela não duplica).
 - SMS Mais: `https://smsmais.com`, `Authorization: Bearer`, `POST /send`, `GET /status`, `GET /saldo`, `GET /buscar_respostas`; webhook `POST /webhooks/smsmais/{token}`.
 - Comtele: `https://api.comtele.com.br`, `x-api-key`, `POST /messages/sms/send`, `GET /balance`, `GET /routes` (Painel Novo) ou `https://sms.comtele.com.br/api/v2`, `auth-key`, `POST /send`, `GET /credits` (Painel Antigo); webhook `POST /webhooks/comtele/{token}`.
-- `sms:sync` de hora em hora (saldos, rotas da Comtele, situações e respostas da SMS Mais); `sms:test-code` manda um código de verdade pela SMS Mais ou pela Comtele e mede a entrega.
+- `sms:sync` de hora em hora (saldos, rotas da Comtele, situações e respostas da SMS Mais); `sms:test-code` manda um código de verdade pela SMS Mais ou pela Comtele e mede quanto ele leva.
 - Usos: confirmação do celular e recuperação de senha, forma de envio SMS e código do signatário (o da assinatura), avisos ao remetente (quando o WhatsApp não está pronto) e lembretes de cobrança.
 - Cota mensal por plano (`max_sms_month`: 0 = não incluído, vazio = ilimitado) e limite personalizado por conta.
 - Detalhes, passo a passo na Comtele e na SMS Mais e regras: [integracoes/sms.md](integracoes/sms.md).

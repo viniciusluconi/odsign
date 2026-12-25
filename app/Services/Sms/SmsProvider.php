@@ -40,9 +40,10 @@ interface SmsProvider
     public function account(): array;
 
     /**
-     * Situação de um envio pelo identificador: null quando o provedor não conhece a mensagem.
+     * Situação de um envio pelo identificador: null quando o provedor não conhece a mensagem. `sent_at` é quando o SMS saiu do
+     * provedor para a operadora; a hora da entrega só vem no webhook.
      *
-     * @return array{status: string, at: string|null}|null
+     * @return array{status: string, sent_at: string|null}|null
      *
      * @throws SmsException
      */

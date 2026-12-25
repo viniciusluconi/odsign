@@ -360,6 +360,41 @@ class PhoneOtpTest extends TestCase
         $this->assertSame('comtele', SmsMessage::sole()->provider);
     }
 
+    public function test_the_news_that_takes_minutes_still_calls_the_reserve(): void
+    {
+        $user = $this->person();
+        $this->ask();
+        $this->statusIs('Waiting');
+        foreach (SmsService::FOLLOW_SECONDS as $step => $wait) {
+            $this->travel($wait)->seconds();
+            if ($step === array_key_last(SmsService::FOLLOW_SECONDS)) {
+                $this->assertSame([], $this->comteleSends());
+                $this->statusIs('Undelivered');
+            }
+            $this->follow();
+        }
+        $this->assertGreaterThan(149, array_sum(SmsService::FOLLOW_SECONDS), 'a SMS Mais levou 2 min 29 s para dizer que a operadora não entregou');
+        $this->assertSame($this->smsTexts(), $this->comteleTexts());
+        $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_a_code_already_used_or_replaced_by_the_whatsapp_one_never_goes_by_the_reserve(): void
+    {
+        $user = $this->person();
+        $this->ask();
+        $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
+        $this->statusIs('Undelivered');
+        $this->follow();
+
+        $this->travel(61)->seconds();
+        app(SmsCodes::class)->send('phone', $user, self::PHONE, ['user_id' => $user->id]);
+        app(SmsCodes::class)->cancel('phone', $user);
+        $this->follow();
+        $this->assertSame([], $this->comteleSends());
+        $this->assertCount(2, Queue::pushed(FollowSmsCode::class), 'nem é conferido de novo');
+    }
+
     public function test_a_delivered_code_ends_the_follow_up_and_silence_is_never_a_new_send(): void
     {
         $this->person();

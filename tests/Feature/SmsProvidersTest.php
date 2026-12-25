@@ -151,7 +151,7 @@ class SmsProvidersTest extends TestCase
         $this->assertSame(SmsException::UNCERTAIN, $odd[0], 'resposta que não dá para interpretar deixa dúvida');
 
         $this->assertSame(['balance' => 16.56, 'price' => 0.08, 'sms' => 207, 'sandbox' => false], $client->account());
-        $this->assertSame(['status' => 'Delivered', 'at' => '2026-11-11 10:05:23'], $client->lookup('odsign-1-abcdef12'));
+        $this->assertSame(['status' => 'Delivered', 'sent_at' => '2026-11-11 10:05:23'], $client->lookup('odsign-1-abcdef12'));
         $this->assertNull($client->lookup('odsign-3-abcdef12'), '404: a SMS Mais não conhece a mensagem');
         $this->assertTrue((new SmsMaisClient('sbx_teste'))->sandbox());
         $this->assertSame(160, $client->maxChars());
@@ -318,7 +318,7 @@ class SmsProvidersTest extends TestCase
         $this->postJson(route('webhooks.smsmais', self::HOOK), [...$event('Sent'), ...$event('Duplicate'), ['externalid' => 'odsign-999-abcdef12', 'delivery' => 'Delivered']])->assertNoContent();
         $m->refresh();
         $this->assertSame(['delivered', 'Delivered'], [$m->status, $m->provider_status], 'atrasado e duplicado não fazem voltar');
-        $this->assertSame('2026-11-11 13:05:23', $m->delivered_at->utc()->format('Y-m-d H:i:s'), 'horário da SMS Mais é de Brasília');
+        $this->assertSame(['2026-11-11 13:00:00', '2026-11-11 13:05:23'], [$m->sent_at->format('Y-m-d H:i:s'), $m->delivered_at->format('Y-m-d H:i:s')], 'saída e entrega; o horário da SMS Mais é de Brasília');
         $this->assertNotNull(Setting::get(SmsService::WEBHOOK_KEYS['smsmais']));
 
         $failed = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511900000000', 'status' => 'accepted', 'provider' => 'smsmais', 'counts_quota' => true, 'account_id' => $account->id]);
@@ -328,6 +328,31 @@ class SmsProvidersTest extends TestCase
         $this->assertStringContainsString('não informa o motivo', (string) $failed->fresh()->error, 'sem adivinhar "fora de área"');
         $this->assertSame('accepted', $viaOther->fresh()->status, 'aviso da SMS Mais não vale para SMS que saiu por outro provedor');
         $this->assertSame(1, SmsMessage::countingQuota($account->id)->count(), 'falha não conta na cota');
+    }
+
+    public function test_the_lookup_says_when_the_sms_left_and_only_the_webhook_says_when_it_arrived(): void
+    {
+        $this->providersReady();
+        $this->travelTo('2026-12-25 19:58:20');
+        [$m, $lost, $quiet] = array_map(fn (string $to) => SmsMessage::create(['action' => 'login_code', 'to' => $to, 'status' => 'accepted', 'provider' => 'smsmais']), ['5511987654321', '5511987654322', '5511987654323']);
+        $said = [$m->externalId() => ['Delivered', '2026-12-25 16:58:08'], $lost->externalId() => ['Undelivered', '2026-12-25 16:58:08'], $quiet->externalId() => ['Sent', null]];
+        $this->fake($this->accepts(), function (HttpRequest $r) use ($said) {
+            [$status, $at] = $said[(string) str($r->url())->after('ext_id=')];
+
+            return Http::response([['entrega' => $status, 'entrega_voz' => '', 'to' => '5511987654321', 'data' => $at]]);
+        });
+        $times = fn (SmsMessage $m) => collect($m->fresh()->only(['sent_at', 'delivered_at', 'failed_at']))->map(fn ($at) => $at?->format('H:i:s'))->values()->all();
+
+        foreach ([$m, $lost, $quiet] as $sms) {
+            app(SmsService::class)->check($sms);
+        }
+        $this->assertSame(['delivered', 'failed', 'sent'], [$m->fresh()->status, $lost->fresh()->status, $quiet->fresh()->status]);
+        $this->assertSame([null, null, null], $times($quiet), 'enviado sem hora: nenhuma é inventada');
+        $this->assertSame(['19:58:08', null, null], $times($m), 'entregue, sem a hora: a consulta só diz a da saída');
+        $this->assertSame([null, null, '19:58:20'], $times($lost), 'a falha fica com a hora em que se soube dela');
+
+        $this->postJson(route('webhooks.smsmais', self::HOOK), [['externalid' => $m->externalId(), 'delivery' => 'Delivered', 'data' => '2026-12-25 16:58:08', 'data_entrega' => '2026-12-25 16:59:01']])->assertNoContent();
+        $this->assertSame(['19:58:08', '19:59:01', null], $times($m), 'o webhook completa a hora da entrega');
     }
 
     public function test_sync_reads_balance_statuses_without_webhook_and_replies(): void

@@ -9,6 +9,7 @@ use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\Setting;
 use App\Models\SmsAction;
+use App\Models\SmsCode;
 use App\Models\SmsMessage;
 use App\Services\Notifications\QueuedNotices;
 use App\Services\Notifier;
@@ -30,7 +31,7 @@ use RuntimeException;
  * levam uma última linha própria e têm a Comtele de reserva, também quando a SMS Mais aceita e não entrega.
  *
  * - sendNow(): códigos (cadastro público, celular, senha, signatário); a pessoa espera o resultado.
- * - follow(): depois do aceite, confere em segundos se o código chegou; se não, o mesmo sai pela reserva (FollowSmsCode).
+ * - follow(): depois do aceite, confere por até 3 minutos se o código chegou; se não, o mesmo sai pela reserva (FollowSmsCode).
  * - queue(): avisos de envelope e lembretes de cobrança, em segundo plano (job SendSmsMessage).
  * - deliver(): tenta os provedores na ordem. Recusa certa (fora do ar, sem saldo, credencial recusada, texto
  *   longo demais) passa para o próximo na hora; sem confirmação (tempo esgotado depois do envio) para tudo e não
@@ -44,10 +45,11 @@ class SmsService
     public const RECHECK_SECONDS = 10;
 
     /**
-     * Esperas entre as conferências de um código aceito (aos 5, 10, 20 e 40 s do envio): a SMS Mais diz em 2 a 9 s que a
-     * operadora não entregou.
+     * Esperas entre as conferências de um código aceito (aos 5, 10, 20, 40, 60, 90, 120, 150 e 180 s do envio). Desde
+     * 03/12/2026, a situação na SMS Mais só muda na virada do minuto, e a de que a operadora não entregou levou mais de 2
+     * minutos (antes, 2 s).
      */
-    public const FOLLOW_SECONDS = [5, 5, 10, 20];
+    public const FOLLOW_SECONDS = [5, 5, 10, 20, 20, 30, 30, 30, 30];
 
     /** Onde fica o retrato (saldo) de cada provedor. */
     public const SNAPSHOT_KEYS = ['smsmais' => 'sms.snapshot.smsmais', 'comtele' => 'sms.snapshot.comtele'];
@@ -388,14 +390,14 @@ class SmsService
     /**
      * Confere um código que o provedor aceitou (job FollowSmsCode). Entregue: acabou. Não entregue (pela consulta ou pelo
      * webhook): o mesmo código sai pela reserva, uma vez. Ainda sem notícia: confere de novo depois; o silêncio nunca vira
-     * reenvio, porque o SMS pode estar a caminho.
+     * reenvio, porque o SMS pode estar a caminho. Código já usado: acabou, diga o provedor o que disser.
      */
     public function followUp(SmsMessage $message, string $text, int $minutes, int $step): void
     {
         // Vencido, com os dados já excluídos ou trocado por um código mais novo do mesmo celular: não sai de novo.
         $over = $message->to === '' || $message->created_at->copy()->addMinutes($minutes)->isPast()
             || SmsMessage::where('to', $message->to)->where('id', '>', $message->id)->whereIn('action', PhoneOtpService::PURPOSES)->exists();
-        if ($over || ! $this->hasReserve($message)) {
+        if ($over || $this->spent($message) || ! $this->hasReserve($message)) {
             return;
         }
         $key = (string) $message->provider;
@@ -423,6 +425,21 @@ class SmsService
         $message->recordAttempt($key, SmsException::REJECTED, 'Aceitou e não entregou. '.$message->error);
         $message->save();
         $this->deliver($message, $text);
+    }
+
+    /**
+     * O código desta mensagem não serve mais: a pessoa já o usou, pediu outro pelo WhatsApp ou esgotou as tentativas. O
+     * registro dele nasce logo antes da mensagem; o do WhatsApp que saiu por SMS (WhatsAppCodes) fica noutra tabela, e a
+     * conferência segue até o prazo.
+     */
+    protected function spent(SmsMessage $message): bool
+    {
+        $code = SmsCode::where('purpose', (string) array_search($message->action, PhoneOtpService::PURPOSES, true))
+            ->where('subject_type', 'user')->where('subject_id', $message->user_id)
+            ->where('created_at', '>=', $message->created_at->copy()->subSeconds(VerificationCodes::RESEND_SECONDS / 2))
+            ->latest('id')->first();
+
+        return $code !== null && ! $code->usable();
     }
 
     /**
@@ -709,7 +726,8 @@ class SmsService
             SmsMessage::whereKey($message->id)->where('status', 'uncertain')->update(['status' => 'accepted']);
             $message->refresh();
         }
-        $this->applyProviderStatus($message, $provider, (string) ($found['status'] ?? ''), SmsMaisClient::time($found['at'] ?? null));
+        // A consulta diz quando o SMS saiu, e não quando chegou: a hora da entrega fica para o webhook.
+        $this->applyProviderStatus($message, $provider, (string) ($found['status'] ?? ''), sentAt: empty($found['sent_at']) ? null : SmsMaisClient::time($found['sent_at']));
         if ($doubt && ! $inQueue) {
             app(QueuedNotices::class)->left($message, confirmed: true);
         }
@@ -864,7 +882,7 @@ class SmsService
     // ---------------------------------------------------------------- webhooks
 
     /**
-     * Webhook de entrega da SMS Mais (token já conferido): lista de {externalid, delivery, data_entrega}. Só vale
+     * Webhook de entrega da SMS Mais (token já conferido): lista de {externalid, delivery, data, data_entrega}. Só vale
      * para mensagens que saíram (ou podem ter saído) pela SMS Mais.
      */
     public function handleSmsMaisWebhook(array $payload): void
@@ -873,7 +891,7 @@ class SmsService
         foreach (SmsMaisClient::events($payload) as $event) {
             $message = SmsMessage::findByExternalId($event['reference']);
             if ($message && $message->provider === 'smsmais') {
-                $this->applyProviderStatus($message, 'smsmais', $event['status'], SmsMaisClient::time($event['at']));
+                $this->applyProviderStatus($message, 'smsmais', $event['status'], SmsMaisClient::time($event['at']), sentAt: $event['sent_at'] ? SmsMaisClient::time($event['sent_at']) : null);
             }
         }
     }
@@ -909,11 +927,14 @@ class SmsService
      * "Entregue"); falha não desfaz entrega; "Cancelado" só vale antes do envio à operadora e um cancelado só muda
      * com a entrega de fato. Sem confirmação + qualquer situação conhecida = o provedor aceitou.
      *
+     * As horas são só as que o provedor diz: sem elas, a saída e a entrega ficam em branco, à espera de quem as diga.
+     *
+     * @param  Carbon|null  $at  hora da situação
      * @param  array<string, mixed>  $data  outros campos a gravar junto
+     * @param  Carbon|null  $sentAt  hora em que o SMS saiu do provedor para a operadora
      */
-    public function applyProviderStatus(SmsMessage $message, string $provider, string $status, ?Carbon $at = null, ?string $detail = null, array $data = []): void
+    public function applyProviderStatus(SmsMessage $message, string $provider, string $status, ?Carbon $at = null, ?string $detail = null, array $data = [], ?Carbon $sentAt = null): void
     {
-        $at ??= now();
         $doubt = $message->status === 'uncertain';
         [$map, $failures] = $provider === 'comtele' ? [ComteleClient::STATUS_MAP, ComteleClient::FAILURES] : [SmsMaisClient::STATUS_MAP, SmsMaisClient::FAILURES];
         // Situação do provedor guardada só quando o evento vale (falha ou avanço): um "Sent" atrasado não apaga o "Delivered".
@@ -921,7 +942,7 @@ class SmsService
         if (isset($failures[$status])) {
             // Na fila (reenviando depois da consulta): um aviso atrasado não a derruba.
             if (! in_array($message->status, ['delivered', 'read', 'queued'], true)) {
-                $data += $fields + ['status' => 'failed', 'failed_at' => $message->failed_at ?? $at, 'error' => $failures[$status].($detail ? " ({$detail})" : '')];
+                $data += $fields + ['status' => 'failed', 'failed_at' => $message->failed_at ?? $at ?? now(), 'error' => $failures[$status].($detail ? " ({$detail})" : '')];
             }
         } elseif (($local = $map[$status] ?? null) && $message->status !== 'failed') {
             $current = SmsMessage::PROGRESS[$message->status] ?? -1;
@@ -938,10 +959,10 @@ class SmsService
                     $data['error'] = null;
                 }
             }
-            if (in_array($local, ['sent', 'delivered', 'read'], true) && ! $message->sent_at) {
-                $data['sent_at'] = $at;
+            if (($left = $sentAt ?? $at) && in_array($local, ['sent', 'delivered', 'read'], true) && ! $message->sent_at) {
+                $data['sent_at'] = $left;
             }
-            if (in_array($local, ['delivered', 'read'], true) && ! $message->delivered_at) {
+            if ($at && in_array($local, ['delivered', 'read'], true) && ! $message->delivered_at) {
                 $data['delivered_at'] = $at;
             }
         }

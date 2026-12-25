@@ -114,9 +114,10 @@ no site, nas lojas e nos textos legais: o roteiro do servidor (fora do repositó
     a anterior no Google Cloud. Depois de 08/01/2027, tirar o `RetiredFirebaseSession`, o `firebase:purge` e as colunas; e, na próxima
     versão dos apps, a sessão do Firebase, as rotas `/api/app/auth/firebase/*` e as fixtures.
 11. **Códigos por SMS:** desde 25/12/2026, a SMS Mais vai na frente em todo SMS, com a Comtele de reserva nos códigos da conta. Falta,
-    com o dono: recarregar a Comtele (saldo zerado em 25/12/2026; sem ele, os códigos ficam sem reserva); perguntar à SMS Mais em que
-    rota está a conta e se a Rota Premium dela pode ser ligada (a API não tem parâmetro de rota); cadastrar de novo no painel dela o
-    webhook de entrega (o último aviso chegou em 12/11/2026); medir com `sms:test-code` em celulares das quatro operadoras.
+    com o dono: perguntar à SMS Mais o que mudou na conta em 03/12/2026, quando as confirmações passaram de segundos a minutos, em
+    que rota ela está e se a Rota Premium pode ser ligada nos códigos, porque isso não se faz pela API nem pelo painel
+    (`integracoes/sms.md`, Quanto o SMS demora); recarregar a Comtele (saldo zerado em 25/12/2026; sem ele, os códigos ficam sem
+    reserva); e medir as duas com `sms:test-code` em celulares das quatro operadoras.
 12. **WhatsApp:** rever os modelos recusados pela Meta e apagar o `confirmacao_cadastro`, sem uso desde 07/12/2026. Na mesma
     revisão, que pede nova aprovação: `odsign_convite` e `odsign_lembrete` com um texto que sirva a quem não assina; e criar e, depois
     de aprovados, escolher em Mensagens o `odsign_concluido_v2` e o `odsign_assinar_v3` (passo a passo em
