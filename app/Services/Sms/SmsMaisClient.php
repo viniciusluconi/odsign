@@ -2,6 +2,7 @@
 
 namespace App\Services\Sms;
 
+use App\Support\Phone;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\Http;
  *
  * - Envio: POST /send {"messages": [{"id": ext_id, "destinations": [{"to": "5511..."}], "msg": texto}]}. O ext_id
  *   repetido não duplica a mensagem (reenvio seguro); saldo insuficiente recusa o lote inteiro com HTTP 402 sem
- *   inserir nada (a reserva pode enviar).
+ *   inserir nada.
  * - Situação: GET /status?ext_id= (404 = mensagem desconhecida) e o webhook de entrega cadastrado no painel da SMS
  *   Mais (lista de {externalid, to, delivery, data, data_entrega}). Nos dois, `data` é a hora em que o SMS saiu para a
  *   operadora; a da entrega só vem no webhook, em `data_entrega`.
@@ -33,7 +34,7 @@ class SmsMaisClient implements SmsProvider
     /** Segundos para conectar e para responder. */
     protected const TIMEOUTS = [5, 20];
 
-    /** Num código, a pessoa espera na tela, e a reserva entra logo; a consulta da situação passa à frente das outras filas. */
+    /** Num código, a pessoa espera na tela; a consulta da situação passa à frente das outras filas. */
     protected const CODE_TIMEOUTS = [3, 8];
 
     /** Situação de entrega (webhook "delivery", consulta "entrega") → situação local. */
@@ -75,7 +76,15 @@ class SmsMaisClient implements SmsProvider
         'rate_limited' => 'limite de requisições atingido.',
     ];
 
-    public function __construct(protected ?string $token, protected bool $longSms = false) {}
+    /** O que nunca pode voltar numa mensagem de erro (histórico e log), com o que entra no lugar. @var array<string, string> */
+    protected array $secrets = [];
+
+    public function __construct(protected ?string $token, protected bool $longSms = false)
+    {
+        if ($this->token) {
+            $this->secrets[$this->token] = '••••';
+        }
+    }
 
     /** @param  array<string, mixed>  $c  credenciais da integração (token, long_sms) */
     public static function fromCredentials(array $c): self
@@ -116,7 +125,7 @@ class SmsMaisClient implements SmsProvider
 
     /**
      * Chama a API e devolve o JSON da resposta (null quando não é JSON). Toda falha vira SmsException com mensagem
-     * clara, sem o token, e com o desfecho certo para a reserva e a fila.
+     * clara, sem o token, o texto, o código nem o número inteiro, e com o desfecho certo para a fila.
      */
     protected function call(string $method, string $uri, array $data = [], array $headers = [], array $timeouts = self::TIMEOUTS): mixed
     {
@@ -191,9 +200,22 @@ class SmsMaisClient implements SmsProvider
         return $msg !== '' ? rtrim($msg, '.').' ('.$hint.').' : ucfirst($hint).'.';
     }
 
+    /** O texto do SMS leva o código: ele e o número não podem voltar num erro que vai para o histórico e para o log. */
+    protected function protect(string $text, string $digits): void
+    {
+        $this->secrets[$text] = '(texto do SMS)';
+        preg_match_all('/\d{4,8}/', $text, $codes);
+        foreach ($codes[0] as $code) {
+            $this->secrets[$code] = str_repeat('•', strlen($code));
+        }
+        $this->secrets[$digits] = Phone::mask($digits);
+        $this->secrets[substr($digits, 2)] = Phone::mask($digits);
+    }
+
     protected function hide(string $message): string
     {
-        return $this->token ? str_replace($this->token, '••••', $message) : $message;
+        // strtr troca primeiro o trecho mais longo: o texto inteiro antes do código, o número antes de um pedaço dele.
+        return strtr($message, array_filter($this->secrets, fn ($hidden, $secret) => (string) $secret !== '', ARRAY_FILTER_USE_BOTH));
     }
 
     /**
@@ -203,9 +225,11 @@ class SmsMaisClient implements SmsProvider
      */
     public function send(string $to, string $text, string $tag, string $reference): array
     {
+        $digits = (string) preg_replace('/\D+/', '', $to);
+        $this->protect($text, $digits);
         $json = $this->call('post', '/send', ['messages' => [[
             'id' => $reference,
-            'destinations' => [['to' => (string) preg_replace('/\D+/', '', $to)]],
+            'destinations' => [['to' => $digits]],
             'msg' => $text,
         ]]], ['Idempotency-Key' => $reference], in_array($tag, SmsCodes::PURPOSES, true) ? self::CODE_TIMEOUTS : self::TIMEOUTS);
         if (is_array($json) && $json === []) {
@@ -261,8 +285,8 @@ class SmsMaisClient implements SmsProvider
             throw $e;
         }
         if (! $row) {
-            // Só o 404 diz que a SMS Mais não recebeu: resposta 200 vazia ou estranha não autoriza um novo envio
-            // (a reserva poderia mandar em dobro). Continua sem confirmação até a próxima consulta.
+            // Só o 404 diz que a SMS Mais não recebeu: resposta 200 vazia ou estranha não autoriza um novo envio, que
+            // poderia sair em dobro. Continua sem confirmação até a próxima consulta.
             throw new SmsException(self::NAME.': resposta inesperada à consulta da situação; não dá para saber se o SMS foi recebido.', 200, SmsException::UNCERTAIN);
         }
         $status = is_string($row['entrega'] ?? null) ? $row['entrega'] : '';

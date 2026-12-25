@@ -31,7 +31,7 @@ regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/
 | Abas | `ui/UiPageTabs.vue` (importado como `PageTabs`), `composables/useTabUrl.ts` (o mesmo de Configurações › API) | aba no endereço (`?tab=`), também nas páginas da conta e do usuário; abas de rota própria pelo `href` (`planTabs.ts`, `settingsTabs.ts`) |
 | Grupo dentro da tabela | `Superadmin/TableGroupRow.vue` (novo) | nome do grupo em caixa-alta numa linha `scope="rowgroup"`, um `<tbody>` por grupo: Integrações › Visão geral, Mensagens do WhatsApp e do SMS |
 | Saída de processo | `Superadmin/LogOutput.vue` (novo) | registro da troca de versão e dos pedidos ao agente do host: nanquim, 12 px, quebra a linha, rola até 256 px (`tall` 320), foco pelo Tab e nome para o leitor de tela |
-| Ação em texto no cabeçalho do cartão | `ui/UiButton.vue` `variant="link"` | "Ver todos", "Trocar plano", "Gerenciar", "Mostrar menos", "Trocar", "Limpar" (os erros do Dashboard, com `text-danger-ink`); "Documentação da SMS Mais/Comtele" (`external`, em outra aba); também os links de ação soltos ("Abrir conta" no Log, "Ver as cobranças vencidas", "Editar os textos em SMS › Mensagens", "Mudar em Planos", "Conectar minha assinatura Codex", "Restaurar o texto padrão", "Ver os eventos do webhook", "Ver arquivos pendentes") e a ação do `UiAlert` (slot `action`, "Configurar o Asaas"): com a área de toque (`.ods-hit`), nunca o `<button class="text-accent-600 hover:underline">` ou o `<Link>` solto. Link no meio de uma frase continua link de texto |
+| Ação em texto no cabeçalho do cartão | `ui/UiButton.vue` `variant="link"` | "Ver todos", "Trocar plano", "Gerenciar", "Mostrar menos", "Trocar", "Limpar" (os erros do Dashboard, com `text-danger-ink`); "Documentação da SMS Mais" (`external`, em outra aba); também os links de ação soltos ("Abrir conta" no Log, "Ver as cobranças vencidas", "Editar os textos em SMS › Mensagens", "Mudar em Planos", "Conectar minha assinatura Codex", "Restaurar o texto padrão", "Ver os eventos do webhook", "Ver arquivos pendentes") e a ação do `UiAlert` (slot `action`, "Configurar o Asaas"): com a área de toque (`.ods-hit`), nunca o `<button class="text-accent-600 hover:underline">` ou o `<Link>` solto. Link no meio de uma frase continua link de texto |
 | Botão desabilitado | `ui/UiTooltip.vue` | todo botão que pode ficar desabilitado diz o motivo pelo `UiTooltip` (o leitor de tela o ouve no botão); no rodapé de gaveta ou janela, o botão de dentro leva `max-sm:w-full`. Nunca o `v-tooltip` num botão desabilitado (não abre) |
 | Envio de teste | `Superadmin/TestSend.vue` (novo em 25/11/2026) | o grupo "Enviar teste" das gavetas de ação do WhatsApp e do SMS: legenda, a frase do que o teste usa, o celular e o botão (no celular, embaixo), com o motivo de não poder testar (`blocked`) escrito embaixo e na dica |
 | Busca e filtros | `ui/UiFilterBar.vue` (com `clearable`), `Superadmin/SearchInput.vue`, `Superadmin/ViewPills.vue`, `ui/UiFilterMenu.vue`, `Superadmin/RemotePicker.vue` | busca → filtros → "Limpar filtros" (do próprio `UiFilterBar`, num pedido só); o estado vazio com filtros repete o "Limpar filtros" |
@@ -66,7 +66,7 @@ regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/
 2. Botões desabilitados sem o motivo, contra a regra "desabilitado com a dica":
    - os cinco Salvar do item 1 e o Descartar das Configurações gerais;
    - no modal Alterar versão (Dashboard): Fazer commit, Pull remote, Push GitHub, Verificar GitHub, Gerar Notas da revisão e Gerar Alterações realizadas;
-   - Testar conexão do WhatsApp e da SMS Mais e da Comtele, com alteração não salva (o motivo estava só no texto, e no SMS em outro lugar do cartão);
+   - Testar conexão do WhatsApp e da SMS Mais, com alteração não salva (o motivo estava só no texto, e no SMS em outro lugar do cartão);
    - Salvar da ação do SMS com variável que falta ou que a ação não oferece;
    - Adicionar botão do modelo do WhatsApp, no limite de 3.
 3. Confirmação fora do padrão: o pull e o push do GitHub e o "substituir o texto gerado" da troca de versão usavam o `window.confirm` do navegador, fora do tema, da fonte e do foco do kit, contra o item 7 do Padrão das páginas.
@@ -271,7 +271,7 @@ Continuam registradas na revisão anterior as decisões sobre convite por link n
      WhatsApp, indicador "Último teste" e "Enviado por" do certificado do selo;
    - seta de abrir a linha escrita à mão em dois tamanhos (20 em 36 px no Log, 24 em 40 px no Histórico de revisões).
 2. Padrões copiados no lugar de um componente:
-   - 7 confirmações num `UiModal` escrito à mão (desligar integração, desligar a SMS Mais ou a Comtele, desligar o
+   - 7 confirmações num `UiModal` escrito à mão (desligar integração, desligar a SMS Mais, desligar o
      WhatsApp, remover o certificado do selo, revogar membro da equipe, excluir modelo da Meta, trocar o número que
      envia), em vez do `ConfirmDialog`;
    - o "Limpar filtros" escrito à mão em Contas, Usuários, Faturas e Envelopes (app);

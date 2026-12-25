@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * SMS da plataforma (API da Comtele, uma única conta configurada pelo Superadmin): texto de cada ação, histórico
+ * SMS da plataforma (uma única conta configurada pelo Superadmin): texto de cada ação, histórico
  * de envios (também usado na cota mensal por plano e nos lembretes de cobrança), códigos de verificação, forma de
  * envio do destinatário (e-mail, WhatsApp ou SMS) e o cadastro público confirmado por código no celular.
  */
@@ -69,7 +69,7 @@ return new class extends Migration
             $table->string('to', 20);
             $table->text('body')->nullable(); // texto enviado (códigos ficam mascarados)
             $table->unsignedTinyInteger('segments')->default(1);
-            $table->string('request_id', 64)->nullable()->index(); // requestId devolvido pela Comtele no envio
+            $table->string('request_id', 64)->nullable()->index(); // identificador devolvido pelo provedor no envio
             $table->string('provider_message_id', 64)->nullable()->index(); // messageId do webhook de status
             $table->string('status', 20)->default('queued'); // queued|accepted|sent|delivered|read|failed|skipped|canceled
             $table->string('provider_status', 30)->nullable();

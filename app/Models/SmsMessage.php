@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
 /**
- * Cada SMS enviado (ou não enviado) pela plataforma, com o provedor que o aceitou (SMS Mais ou, nos códigos da conta, Comtele) e as
+ * Cada SMS enviado (ou não enviado) pela plataforma, com o provedor que o aceitou (SMS Mais) e as
  * tentativas por provedor; a situação de entrega chega pelo webhook do provedor ou pela consulta da situação.
  */
 class SmsMessage extends Model
@@ -74,7 +74,7 @@ class SmsMessage extends Model
     }
 
     /**
-     * Identificador do envio nos provedores (ext_id da SMS Mais, custom ou Sender da Comtele): o id e um HMAC curto com a
+     * Identificador do envio nos provedores (ext_id da SMS Mais): o id e um HMAC curto com a
      * chave do app e a data de criação, para dois ambientes (ou um banco recriado) na mesma conta do provedor não
      * repetirem identificadores. Sempre o mesmo para a mesma mensagem: repetido, a SMS Mais não envia em dobro.
      */

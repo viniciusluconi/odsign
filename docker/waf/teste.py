@@ -313,13 +313,6 @@ def pedidos():
     yield 'WhatsApp: conferência do endereço', 'hub.challenge', get('/webhooks/whatsapp', **{'hub.mode': 'subscribe', 'hub.challenge': '1158201444', 'hub.verify_token': 'a1B2c3D4'})
     yield 'Asaas', 'pagamento confirmado', js('POST', '/webhooks/asaas', {'id': 'evt_1', 'event': 'PAYMENT_CONFIRMED', 'payment': {'id': 'pay_1', 'value': 23.8, 'description': "Plano Team (mensal) - D'Ávila & Filhos", 'externalReference': 'order:12', 'invoiceUrl': 'https://www.asaas.com/i/123', 'bankSlipUrl': 'https://www.asaas.com/b/pdf/123'}}, **{'User-Agent': 'Java/21', 'asaas-access-token': 'k' * 40})
     yield 'SMS Mais', 'situação da mensagem', js('POST', '/webhooks/smsmais/' + 'a1B2' * 8, {'id': '1', 'status': 'DELIVRD', 'mensagem': "ODSign: D'Ávila enviou um documento. https://app.exemplo.test/s/aB3dE5fG7hJ"}, **{'User-Agent': 'curl/8.5'})
-    # Situação dos códigos da conta pela Comtele, no formato do Painel Novo (com a frase dela) e no do Antigo.
-    comtele = '/webhooks/comtele/' + 'a1B2' * 8
-    for situacao, frase in (('Delivered', 'A mensagem foi entregue com confirmação no aparelho do destinatário.'), ('Undeliverable', "Número inválido ou inexistente (operadora: 'Desconhecida')."), ('Rejected', 'Mensagem recusada pela operadora; tente novamente.')):
-        yield 'Comtele', f'Painel Novo, {situacao}', js('POST', comtele, {'messageId': E, 'messageStatus': situacao, 'messageStatusDetails': frase, 'messageTag': 'ODSign', 'messageCustom': 'odsign-12-a1b2c3d4', 'messageType': 'Sms', 'webhookType': 'Status'}, **{'User-Agent': 'axios/1.7.9'})
-        yield 'Comtele', f'Painel Antigo, {situacao}', js('POST', comtele, {'Sender': 'ODSign odsign-12-a1b2c3d4', 'Status': situacao, 'PhoneNumber': '5511987654321', 'StatusDate': '2026-12-25T12:00:05.000Z'}, **{'User-Agent': 'curl/8.5'})
-    for i in range(20):
-        yield 'credenciais da Comtele (Superadmin)', f'{i + 1}', js('PUT', '/superadmin/integracoes/comtele', {'active': True, 'credentials': {'api_key': str(uuid.UUID(bytes=random.Random(i + 40).randbytes(16), version=4)) if i % 2 else base64.b64encode(random.Random(i + 40).randbytes(48)).decode(), 'api': 'v4', 'sender': NOMES[i % len(NOMES)][:40], 'route': '17', 'webhook_token': 'a1B2' * 10}})
     # CLI do Superadmin: o ingresso e o serviço do servidor. O terminal em si não passa por aqui (docs/modulos/cli.md).
     yield 'CLI', 'ingresso', js('POST', '/superadmin/cli/ingresso', {})
     for i in range(20):

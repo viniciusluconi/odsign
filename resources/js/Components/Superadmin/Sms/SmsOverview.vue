@@ -17,7 +17,7 @@ import { providerBalance, providerState, type SmsAction, type SmsProvider } from
  * Visão geral do SMS: provedores na ordem de envio (liga/desliga, pausa e saldo; com mais de um, principal e reserva),
  * primeiros passos e remoção de acentos. Configurar leva à aba Conexão, com as credenciais de cada um.
  */
-const props = defineProps<{ providers: SmsProvider[]; comtele: SmsProvider; actions: SmsAction[]; stripAccents: boolean }>();
+const props = defineProps<{ providers: SmsProvider[]; actions: SmsAction[]; stripAccents: boolean }>();
 const emit = defineEmits<{ tab: [t: string]; configure: [p: SmsProvider] }>();
 
 const byKey = (k: string) => props.providers.find((p) => p.key === k);
@@ -56,7 +56,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
     <!-- Duas colunas só do xl: no lg, com o menu lateral aberto, a tabela de provedores ficaria espremida. -->
     <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
         <div class="space-y-6 xl:col-span-2">
-            <UiCard title="Provedores de envio" :description="`Todos os SMS da plataforma saem pelo primeiro provedor ligado e pronto${comtele.enabled ? '. A Comtele é a reserva dos códigos da conta' : ''}.`" :padded="false">
+            <UiCard :title="providers.length > 1 ? 'Provedores de envio' : 'Provedor de envio'" :description="providers.length > 1 ? 'Todos os SMS da plataforma saem pelo primeiro provedor ligado e pronto.' : 'Todos os SMS da plataforma saem por ele.'" :padded="false">
                 <UiDataTable class="!mt-0">
                     <table class="ods-table">
                         <thead>
@@ -141,7 +141,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
         </div>
 
         <div class="space-y-6">
-            <UiCard v-for="p in [...providers, comtele].filter((x) => x.has_key)" :key="p.key" :title="`Conta da ${p.label}`">
+            <UiCard v-for="p in providers.filter((x) => x.has_key)" :key="p.key" :title="`Conta da ${p.label}`">
                 <dl class="space-y-3 text-sm">
                     <UiDetail label="Saldo">{{ providerBalance(p) }}</UiDetail>
                     <UiDetail v-if="p.snapshot.price !== null && p.snapshot.price !== undefined" label="Preço do SMS">{{ money(p.snapshot.price) }}</UiDetail>
@@ -156,7 +156,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                 <ul class="list-disc space-y-1.5 pl-4 text-sm text-on-surface-variant">
                     <li>Códigos (celular, senha, entrada e signatário) saem na hora; avisos e lembretes vão pela fila, que tenta de novo quando o provedor está fora do ar.</li>
                     <li>A SMS Mais não envia em dobro o mesmo identificador: um SMS sem confirmação é conferido pela consulta da situação e só sai de novo se ela não o recebeu.</li>
-                    <li>Credenciais e webhooks de cada provedor ficam na aba Conexão, cifrados no banco.</li>
+                    <li>As credenciais e o webhook ficam na aba Conexão, cifrados no banco.</li>
                 </ul>
             </UiCard>
         </div>

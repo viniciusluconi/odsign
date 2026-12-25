@@ -7,7 +7,7 @@ use Illuminate\Http\Client\ConnectionException;
 use RuntimeException;
 
 /**
- * Erro de um provedor de SMS (SMS Mais ou Comtele), com mensagem em português e sem credenciais. O desfecho
+ * Erro de um provedor de SMS (SMS Mais), com mensagem em português e sem credenciais. O desfecho
  * decide o que acontece com a mensagem:
  *
  * - rejected: o provedor recusou com certeza (token inválido, sem saldo, número ou texto recusado). Nada saiu: o

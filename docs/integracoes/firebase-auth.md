@@ -11,7 +11,7 @@ serviço e a biblioteca `firebase/php-jwt` ficam.
 |---|---|---|
 | Senha | cópia do bcrypt, conferida lá primeiro | só o bcrypt do ODSign (`PasswordCheck`) |
 | Google e Apple | provedores vinculados na cópia | direto com o Google e a Apple (`GoogleOAuth`, `AppleSignIn`, `user_identities`), como já era |
-| Celular e códigos por SMS | verificação por telefone, contingência no fim | `PhoneLogin`, `PhoneOtpService` e `SmsCodes` (SMS Mais, com a Comtele de reserva; `sms.md`) |
+| Celular e códigos por SMS | verificação por telefone, contingência no fim | `PhoneLogin`, `PhoneOtpService` e `SmsCodes` (SMS Mais; `sms.md`) |
 | Duas etapas | `auth.firebase.mfa`, nunca ligada para os clientes | app autenticador (`Totp`) ou WhatsApp (`WhatsAppCodes`) |
 | Sessão do site | cookie `ods_firebase_session`, de 1 ou 14 dias | sessão do Laravel e o "Manter conectado" |
 | Sessão dos apps | token do aparelho e ID token de 1 h | só o token do aparelho (`DeviceSessions`) |

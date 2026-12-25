@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Cache;
 class LegalInfo
 {
     /** Versão e vigência dos documentos legais (mude ao publicar uma nova versão). */
-    public const VERSION = '2.18.4';
+    public const VERSION = '2.18.5';
 
     public const EFFECTIVE = '25/12/2026';
 

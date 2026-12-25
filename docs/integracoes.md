@@ -11,7 +11,6 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 | WhatsApp por QR Code (tipo `whatsapp_qr`, WAHA; um por vez com a Cloud API; em uso na produção em 22/12/2026) | endereço, chave e sessão do WAHA, segredo do webhook e limites por hora e por dia ([`integracoes/whatsapp.md`](integracoes/whatsapp.md)) | lê a situação da sessão do número |
 | WhatsApp (Cloud API da Meta) | token permanente de usuário do sistema, ID da conta WhatsApp Business, ID do número, ID e segredo do app, token de verificação do webhook (gerado), versão da Graph API (v27.0) | lê conta, números, token (`debug_token`) e inscrição do app; traz os modelos na primeira vez |
 | SMS Mais (SMS principal) | token da API (`sbx_` = homologação), SMS longo contratado, token do webhook (gerado; apagar e salvar gera outro; informado, 20 a 80 letras e números) | lê o saldo (R$, preço e SMS equivalentes) |
-| Comtele (reserva dos códigos da conta por SMS; em Superadmin › SMS › Conexão) | painel (Novo ou Antigo), chave da API, ID da Rota Premium (vazio, achada pelo nome), identificação nos relatórios, token do webhook (gerado) | lê o saldo e as rotas, e avisa quando a rota não parece ser a Premium |
 | GitHub (código-fonte) | token fine-grained (Contents: leitura; o painel só faz o `git fetch`), fallback `GITHUB_TOKEN` | `git ls-remote --heads origin` com o token salvo (mesmo com a integração desligada) |
 | FreeTSA (carimbo do tempo RFC 3161) | nenhum (só ativar) | pela fila e pelo limite de 1/s: carimba um resumo de exemplo e confere a resposta |
 | DigiCert (reserva do carimbo do tempo) | nenhum (só ativar; age quando a FreeTSA falha ou está desligada) | o mesmo teste, na própria DigiCert |
@@ -72,15 +71,14 @@ O modal "Alterar versão" mostra a situação do código pelo `git fetch` com o 
 - Cota mensal por plano (`max_whatsapp_month`: 0 = não incluído, vazio = ilimitado) e limite personalizado por conta.
 - Detalhes, plano, passo a passo na Meta, regras e diagnóstico da conexão real: [integracoes/whatsapp.md](integracoes/whatsapp.md).
 
-## SMS (SMS Mais e Comtele)
-- **Exclusivo do Superadmin**: um único SMS da plataforma para todas as contas. Desde 25/12/2026, os códigos da conta (entrar, celular e senha, no site e nos apps) são gerados e conferidos pelo ODSign e saem pela **SMS Mais**, com a Rota Premium da **Comtele** de reserva. O código do signatário e todo o resto saem só pela SMS Mais. O código do cadastro vai só por e-mail (07/12/2026). Tudo em **Superadmin › SMS** (provedor, liga/desliga, pausa, saldo, credenciais e webhook; texto de cada ação; histórico com o provedor e as tentativas).
+## SMS (SMS Mais)
+- **Exclusivo do Superadmin**: um único SMS da plataforma para todas as contas. Desde 25/12/2026, os códigos da conta (entrar, celular e senha, no site e nos apps) são gerados e conferidos pelo ODSign, e todo SMS, também o código do signatário, sai só pela **SMS Mais**, sem provedor de reserva. O código do cadastro vai só por e-mail (07/12/2026). Tudo em **Superadmin › SMS** (provedor, liga/desliga, pausa, saldo, credenciais e webhook; texto de cada ação; histórico com o provedor e as tentativas).
 - Sem confirmação (tempo esgotado depois do envio), nada é reenviado na hora: a SMS Mais é consultada pelo identificador (`ext_id`, que ela não duplica).
 - SMS Mais: `https://smsmais.com`, `Authorization: Bearer`, `POST /send`, `GET /status`, `GET /saldo`, `GET /buscar_respostas`; webhook `POST /webhooks/smsmais/{token}`.
-- Comtele: `https://api.comtele.com.br`, `x-api-key`, `POST /messages/sms/send`, `GET /balance`, `GET /routes` (Painel Novo) ou `https://sms.comtele.com.br/api/v2`, `auth-key`, `POST /send`, `GET /credits` (Painel Antigo); webhook `POST /webhooks/comtele/{token}`.
-- `sms:sync` de hora em hora (saldos, rotas da Comtele, situações e respostas da SMS Mais); `sms:test-code` manda um código de verdade pela SMS Mais ou pela Comtele e mede quanto ele leva.
+- `sms:sync` de hora em hora (saldo, situações e respostas); `sms:test-code` manda um código de verdade e mede quanto ele leva.
 - Usos: confirmação do celular e recuperação de senha, forma de envio SMS e código do signatário (o da assinatura), avisos ao remetente (quando o WhatsApp não está pronto) e lembretes de cobrança.
 - Cota mensal por plano (`max_sms_month`: 0 = não incluído, vazio = ilimitado) e limite personalizado por conta.
-- Detalhes, passo a passo na Comtele e na SMS Mais e regras: [integracoes/sms.md](integracoes/sms.md).
+- Detalhes, passo a passo na SMS Mais e regras: [integracoes/sms.md](integracoes/sms.md).
 
 ## Google (Continuar com o Google)
 - Login e cadastro com a conta Google no app, pelo OAuth com PKCE e só os escopos `openid`, `email` e `profile`; nenhum script do Google na página e nenhum token guardado. Regras de vínculo (pelo `sub`, confirmação única em conta já usada; o Superadmin também entra, desde 01/12/2026) em `App\Services\Auth\GoogleLogin`.

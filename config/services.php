@@ -58,16 +58,6 @@ return [
         'webhook_token' => env('SMSMAIS_WEBHOOK_TOKEN'),
     ],
 
-    // Comtele, a reserva dos códigos da conta por SMS (App\Services\Sms\PhoneOtpService), pela Rota Premium. api: v4 (Painel Novo) ou v2 (Painel Antigo). route: o ID da
-    // Rota Premium no Painel Novo (vazio, ela é achada pelo nome). sender: identifica o envio nos relatórios da Comtele.
-    'comtele' => [
-        'api_key' => env('COMTELE_API_KEY'),
-        'api' => env('COMTELE_API', 'v4'),
-        'sender' => env('COMTELE_SENDER', 'ODSign'),
-        'route' => env('COMTELE_ROUTE'),
-        'webhook_token' => env('COMTELE_WEBHOOK_TOKEN'),
-    ],
-
     'gotenberg' => [
         'url' => env('GOTENBERG_URL'),
     ],

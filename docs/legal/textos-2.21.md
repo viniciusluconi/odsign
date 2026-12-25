@@ -2,7 +2,7 @@
 
 **Situação:** proposta de 25/12/2026, **para revisão do dono e do advogado**. Nada muda no site nem no app até a publicação.
 
-Parte da 2.18.4, que está no ar, e conta com a 2.19 e a 2.20 (`textos-2.19.md` e `textos-2.20.md`), ainda não publicadas. As três podem sair juntas. O que
+Parte da 2.18.5, que está no ar, e conta com a 2.19 e a 2.20 (`textos-2.19.md` e `textos-2.20.md`), ainda não publicadas. As três podem sair juntas. O que
 cada parte libera:
 
 - **Links do app pelo `ods.li`** (convites, lembretes, Copiar link): pede só o item A1. Nenhum dado novo é tratado: o endereço leva o mesmo código do

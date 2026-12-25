@@ -3,7 +3,7 @@
 namespace App\Services\Sms;
 
 /**
- * Provedor de SMS da plataforma (SmsMaisClient, ComteleClient). O SmsService escolhe o provedor de cada envio
+ * Provedor de SMS da plataforma (SmsMaisClient). O SmsService escolhe o provedor de cada envio
  * (SmsProviders) e trata os desfechos; o provedor só fala com a própria API. Toda falha vira SmsException.
  */
 interface SmsProvider

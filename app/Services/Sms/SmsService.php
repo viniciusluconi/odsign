@@ -2,14 +2,12 @@
 
 namespace App\Services\Sms;
 
-use App\Jobs\FollowSmsCode;
 use App\Jobs\SendSmsMessage;
 use App\Models\Account;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\Setting;
 use App\Models\SmsAction;
-use App\Models\SmsCode;
 use App\Models\SmsMessage;
 use App\Services\Notifications\QueuedNotices;
 use App\Services\Notifier;
@@ -27,11 +25,9 @@ use RuntimeException;
 /**
  * SMS da plataforma (exclusivo do Superadmin): provedores na ordem de envio (hoje só a SMS Mais; liga/desliga em
  * Superadmin › SMS), o texto de cada ação e o histórico. Contas e usuários nunca conectam
- * o próprio SMS. Todos os módulos enviam por aqui, qualquer que seja o provedor. Os códigos da conta (PhoneOtpService)
- * têm a Comtele de reserva, também quando a SMS Mais aceita e não entrega.
+ * o próprio SMS. Todos os módulos enviam por aqui, qualquer que seja o provedor.
  *
  * - sendNow(): códigos (cadastro público, celular, senha, signatário); a pessoa espera o resultado.
- * - follow(): depois do aceite, confere por até 3 minutos se o código chegou; se não, o mesmo sai pela reserva (FollowSmsCode).
  * - queue(): avisos de envelope e lembretes de cobrança, em segundo plano (job SendSmsMessage).
  * - deliver(): tenta os provedores na ordem. Recusa certa (fora do ar, sem saldo, credencial recusada, texto
  *   longo demais) passa para o próximo na hora; sem confirmação (tempo esgotado depois do envio) para tudo e não
@@ -44,18 +40,11 @@ class SmsService
     /** Segundos até conferir um código sem confirmação (a consulta da situação resolve a dúvida). */
     public const RECHECK_SECONDS = 10;
 
-    /**
-     * Esperas entre as conferências de um código aceito (aos 5, 10, 20, 40, 60, 90, 120, 150 e 180 s do envio). Desde
-     * 03/12/2026, a situação na SMS Mais só muda na virada do minuto, e a de que a operadora não entregou levou mais de 2
-     * minutos (antes, 2 s).
-     */
-    public const FOLLOW_SECONDS = [5, 5, 10, 20, 20, 30, 30, 30, 30];
-
     /** Onde fica o retrato (saldo) de cada provedor. */
-    public const SNAPSHOT_KEYS = ['smsmais' => 'sms.snapshot.smsmais', 'comtele' => 'sms.snapshot.comtele'];
+    public const SNAPSHOT_KEYS = ['smsmais' => 'sms.snapshot.smsmais'];
 
     /** Último aviso recebido no webhook de cada provedor. */
-    public const WEBHOOK_KEYS = ['smsmais' => 'sms.webhook_last_at.smsmais', 'comtele' => 'sms.webhook_last_at.comtele'];
+    public const WEBHOOK_KEYS = ['smsmais' => 'sms.webhook_last_at.smsmais'];
 
     /** @var array<string, SmsAction|null> */
     protected array $actions = [];
@@ -135,7 +124,7 @@ class SmsService
             return ['ready' => false, 'issues' => ['Ação desconhecida.']];
         }
         $issues = [];
-        if (! $this->providers->ready($key)) {
+        if (! $this->providers->ready()) {
             $issues[] = $this->providerIssue();
         }
         $text = $this->template($key);
@@ -344,9 +333,8 @@ class SmsService
      *
      * @param  array<string, string|null>  $values  variáveis da ação
      * @param  array<string, mixed>  $context  account_id, user_id, recipient_id, envelope_id, payment_id, signup_id, reference
-     * @param  string|null  $prefer  provedor que vai na frente (teste de um deles)
      */
-    public function sendNow(string $action, string $to, array $values, array $context = [], bool $test = false, ?string $prefer = null): SmsMessage
+    public function sendNow(string $action, string $to, array $values, array $context = [], bool $test = false): SmsMessage
     {
         $def = SmsActions::get($action) ?? throw new RuntimeException('Ação desconhecida.');
         $status = $this->status($action);
@@ -358,88 +346,15 @@ class SmsService
         $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
         $this->assertQuota($action, $def, $account, $context);
         [$message, $text] = $this->prepare($action, $to, $values, $context, (bool) $def['quota'] && ! $test);
-        $error = $this->deliver($message, $text, prefer: $prefer);
+        $error = $this->deliver($message, $text);
         if ($error && ! $error->uncertain()) {
             throw new RuntimeException($test ? $error->getMessage() : $error->publicMessage());
         }
-        $minutes = (int) ($values['minutos'] ?? VerificationCodes::TTL_MINUTES);
         if ($error) {
-            $this->recheckLater($message, $text, $minutes);
-        } elseif (! $test) {
-            $this->follow($message, $text, $minutes);
+            $this->recheckLater($message, $text, (int) ($values['minutos'] ?? VerificationCodes::TTL_MINUTES));
         }
 
         return $message;
-    }
-
-    /** Marca a próxima conferência de um código aceito, enquanto houver reserva para mandá-lo de novo. */
-    protected function follow(SmsMessage $message, string $text, int $minutes, int $step = 0): void
-    {
-        if (isset(self::FOLLOW_SECONDS[$step]) && $this->hasReserve($message)) {
-            FollowSmsCode::dispatch($message->id, $text, $minutes, $step)->delay(now()->addSeconds(self::FOLLOW_SECONDS[$step]));
-        }
-    }
-
-    /** Há outro provedor para este SMS, que ainda não o recusou nem o aceitou. */
-    protected function hasReserve(SmsMessage $message): bool
-    {
-        return collect($this->providers->route($message->action))->keys()
-            ->contains(fn (string $key) => $key !== $message->provider && ! in_array($message->lastOutcome($key), [SmsException::REJECTED, 'accepted'], true));
-    }
-
-    /**
-     * Confere um código que o provedor aceitou (job FollowSmsCode). Entregue: acabou. Não entregue (pela consulta ou pelo
-     * webhook): o mesmo código sai pela reserva, uma vez. Ainda sem notícia: confere de novo depois; o silêncio nunca vira
-     * reenvio, porque o SMS pode estar a caminho. Código já usado: acabou, diga o provedor o que disser.
-     */
-    public function followUp(SmsMessage $message, string $text, int $minutes, int $step): void
-    {
-        // Vencido, com os dados já excluídos ou trocado por um código mais novo do mesmo celular: não sai de novo.
-        $over = $message->to === '' || $message->created_at->copy()->addMinutes($minutes)->isPast()
-            || SmsMessage::where('to', $message->to)->where('id', '>', $message->id)->whereIn('action', PhoneOtpService::PURPOSES)->exists();
-        if ($over || $this->spent($message) || ! $this->hasReserve($message)) {
-            return;
-        }
-        $key = (string) $message->provider;
-        $client = $this->providers->client($key);
-        if (in_array($message->status, ['accepted', 'sent'], true) && $client->supportsLookup()) {
-            try {
-                if ($found = $client->lookup($message->externalId())) {
-                    $this->confirm($message, $key, $found, inQueue: true);
-                }
-            } catch (SmsException) {
-                // Sem resposta da consulta: a próxima conferência tenta de novo.
-            }
-            $message->refresh();
-        }
-        if (in_array($message->status, ['accepted', 'sent'], true)) {
-            $this->follow($message, $text, $minutes, $step + 1);
-
-            return;
-        }
-        // Só um processo leva a mensagem de volta para a fila; um aviso atrasado do primeiro provedor já não a muda.
-        if (! SmsMessage::whereKey($message->id)->where('status', 'failed')->update(['status' => 'queued', 'failed_at' => null, 'sent_at' => null, 'provider_status' => null, 'status_detail' => null])) {
-            return;
-        }
-        $message->refresh();
-        $message->recordAttempt($key, SmsException::REJECTED, 'Aceitou e não entregou. '.$message->error);
-        $message->save();
-        $this->deliver($message, $text);
-    }
-
-    /**
-     * O código desta mensagem não serve mais: a pessoa já o usou, pediu outro pelo WhatsApp ou esgotou as tentativas. O
-     * registro dele nasce logo antes da mensagem; o do WhatsApp que saiu por SMS (WhatsAppCodes) fica noutra tabela, e a
-     * conferência segue até o prazo.
-     */
-    protected function spent(SmsMessage $message): bool
-    {
-        $code = SmsCode::where('purpose', (string) array_search($message->action, PhoneOtpService::PURPOSES, true))
-            ->where('subject_type', 'user')->where('subject_id', $message->user_id)
-            ->where('created_at', '>=', $message->created_at->copy()->subSeconds(VerificationCodes::RESEND_SECONDS / 2))
-            ->latest('id')->first();
-
-        return $code !== null && ! $code->usable();
     }
 
     /**
@@ -555,7 +470,7 @@ class SmsService
         $chars = mb_strlen($text);
         $fits = [];
         $tooLong = [];
-        $route = $this->providers->route($message->action);
+        $route = $this->providers->route();
         if ($prefer && isset($route[$prefer])) {
             $route = [$prefer => $route[$prefer]] + $route;
         }
@@ -638,7 +553,7 @@ class SmsService
             // Nenhum provedor para tentar: o motivo é a última recusa anotada (ex.: texto longo demais) ou a configuração.
             $attempts = $message->attempts ?? [];
             $why = $attempts ? (string) ($attempts[array_key_last($attempts)]['detail'] ?? '') : '';
-            $last = new SmsException($why ?: ($this->providers->ready($message->action) ? 'Nenhum provedor de SMS aceita esta mensagem.' : $this->providerIssue()));
+            $last = new SmsException($why ?: ($this->providers->ready() ? 'Nenhum provedor de SMS aceita esta mensagem.' : $this->providerIssue()));
         }
         if ($retry && $passing) {
             $message->fill(['error' => $last->getMessage()])->save();
@@ -835,10 +750,10 @@ class SmsService
         return $n;
     }
 
-    // ---------------------------------------------------------------- saldo e rotas
+    // ---------------------------------------------------------------- saldo
 
     /**
-     * Lê o saldo (e as rotas da Comtele) e guarda um retrato para as telas (Superadmin › SMS). Com a consulta
+     * Lê o saldo e guarda um retrato para as telas (Superadmin › SMS). Com a consulta
      * aceita, o provedor sai da pausa. Sem saldo para um SMS, ele fica no fim da ordem, e a equipe é avisada quando acaba.
      *
      * @return array<string, mixed>
@@ -897,32 +812,6 @@ class SmsService
     }
 
     /**
-     * Webhook de situação da Comtele (token já conferido). A mensagem é achada pelo identificador do ODSign, que volta em
-     * `messageCustom` (Painel Novo) ou no fim do `Sender` (Painel Antigo), e só vale para o que saiu por ela. As respostas das
-     * pessoas não são lidas nem guardadas: a um código ninguém precisa responder.
-     *
-     * @param  list<array<string, mixed>>  $events
-     */
-    public function handleComteleWebhook(array $events): void
-    {
-        Setting::put(self::WEBHOOK_KEYS['comtele'], now()->toIso8601String());
-        foreach ($events as $event) {
-            $text = fn (string $field) => is_string($event[$field] ?? null) ? $event[$field] : '';
-            $status = $text('messageStatus') ?: $text('Status');
-            $message = ($event['webhookType'] ?? 'Status') === 'Status' && $status !== ''
-                ? SmsMessage::findByExternalId(Str::afterLast($text('messageCustom') ?: $text('Sender'), ' ')) : null;
-            if ($message?->provider !== 'comtele') {
-                continue;
-            }
-            $id = Str::limit($text('messageId'), 64, '');
-            // Só o Painel Antigo diz a hora da situação; no Novo, vale a da chegada do aviso.
-            $at = rescue(fn () => $text('StatusDate') !== '' ? Carbon::parse($text('StatusDate'), 'UTC')->utc() : now(), now(), false);
-            $this->applyProviderStatus($message, 'comtele', $status, $at, Str::limit($text('messageStatusDetails'), 250) ?: null,
-                $id !== '' && ! $message->provider_message_id ? ['provider_message_id' => $id] : []);
-        }
-    }
-
-    /**
      * Aplica uma situação do provedor à mensagem. A situação só avança (um "Enviado" atrasado não desfaz
      * "Entregue"); falha não desfaz entrega; "Cancelado" só vale antes do envio à operadora e um cancelado só muda
      * com a entrega de fato. Sem confirmação + qualquer situação conhecida = o provedor aceitou.
@@ -936,7 +825,7 @@ class SmsService
     public function applyProviderStatus(SmsMessage $message, string $provider, string $status, ?Carbon $at = null, ?string $detail = null, array $data = [], ?Carbon $sentAt = null): void
     {
         $doubt = $message->status === 'uncertain';
-        [$map, $failures] = $provider === 'comtele' ? [ComteleClient::STATUS_MAP, ComteleClient::FAILURES] : [SmsMaisClient::STATUS_MAP, SmsMaisClient::FAILURES];
+        [$map, $failures] = [SmsMaisClient::STATUS_MAP, SmsMaisClient::FAILURES];
         // Situação do provedor guardada só quando o evento vale (falha ou avanço): um "Sent" atrasado não apaga o "Delivered".
         $fields = ['provider_status' => Str::limit($status, 30, ''), 'status_detail' => $detail];
         if (isset($failures[$status])) {

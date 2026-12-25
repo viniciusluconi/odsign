@@ -11,7 +11,7 @@
 
 | | Antes (até 04/12/2026) | Agora |
 |---|---|---|
-| Quem entrega os códigos por SMS no site | SMS Mais (Brasil), com a Comtele (Brasil) de reserva | **Google** (Firebase Authentication), com a SMS Mais de reserva. A Comtele saiu. |
+| Quem entrega os códigos por SMS no site | SMS Mais (Brasil) | **Google** (Firebase Authentication), com a SMS Mais de reserva |
 | Dados que vão ao Google | nenhum, nos códigos | o **número do celular** (em E.164) e os sinais do **reCAPTCHA** (endereço IP, navegador e interação com a página) de quem pede um código no cadastro, na confirmação do celular, na verificação em duas etapas e no token do signatário |
 | Onde | Brasil | Google LLC, com tratamento também nos Estados Unidos (transferência internacional, LGPD art. 33) |
 | Por quanto tempo | — | o usuário que o Firebase cria para o número é **apagado logo depois** da conferência do código (job `DeleteFirebaseUser`); registros de uso e de segurança ficam com o Google pelos prazos dele |
@@ -43,14 +43,12 @@
 > **SMS Mais** — Brasil. Envia os demais SMS da plataforma (avisos de envelope, lembretes de cobrança, código para
 > entrar e recuperação de senha) e é a reserva dos códigos do Google.
 
-Retirar a **Comtele** da lista de suboperadores.
-
 **Política de privacidade, transferência internacional:** incluir o Google (Firebase Authentication e reCAPTCHA) entre
 os fornecedores com tratamento fora do Brasil, com as cláusulas-padrão contratuais (Resolução CD/ANPD nº 19/2024) ou a
 garantia que o Google oferecer nos termos dele.
 
 **Acordo de tratamento de dados, lista de suboperadores:** o mesmo item do Google, com a finalidade "envio e conferência
-do código de confirmação da assinatura por SMS" e a data de vigência (aviso + 30 dias), e a saída da Comtele.
+do código de confirmação da assinatura por SMS" e a data de vigência (aviso + 30 dias).
 
 ## Depois de publicar
 

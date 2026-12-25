@@ -11,9 +11,8 @@ use RuntimeException;
 
 /**
  * Códigos da conta por SMS gerados, guardados e conferidos aqui (25/12/2026, docs/integracoes/sms.md): entrar, confirmar o
- * celular e nova senha. O provedor só leva o texto (SmsProviders::route: a SMS Mais e, se ela recusar, estiver fora do ar ou
- * não entregar, a Comtele na Rota Premium, com o mesmo código), e trocá-lo não muda nada daqui. A porta de entrada é o
- * SmsCodes, que leva também o código de quem assina.
+ * celular e nova senha. O provedor só leva o texto (a SMS Mais, SmsProviders), e trocá-lo não muda nada daqui. A porta de
+ * entrada é o SmsCodes, que leva também o código de quem assina.
  *
  * 6 dígitos sorteados (random_int), só o HMAC-SHA-256 guardado, 5 tentativas e uso único, como nos outros canais
  * (VerificationCodes). Daqui: valem 5 minutos; cada número recebe um a cada 60 s e no máximo PER_PHONE_HOUR por hora; cada

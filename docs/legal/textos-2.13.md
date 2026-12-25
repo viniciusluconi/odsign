@@ -15,7 +15,7 @@ novo. Cópias da 2.12 ao lado dos arquivos do site, com o final `.bak-20261207`.
 
 ### Política de privacidade
 
-- **6.1:** "SMS Mais e Comtele" vira "SMS Mais".
+- **6.1:** o SMS fica só com a SMS Mais.
 - **8.4:** "O aplicativo, o endereço de login e as páginas de assinatura usam…" vira "O aplicativo, inclusive no login, e
   as páginas de assinatura usam…".
 - **9, envelopes e contatos:** "até ele pedir a eliminação" vira "até ele excluir no app ou pedir a eliminação. A exclusão
@@ -28,7 +28,7 @@ novo. Cópias da 2.12 ao lado dos arquivos do site, com o final `.bak-20261207`.
   desfeita: a do envelope inclui os documentos, as evidências e as fotos de documentos pessoais e selfies, e o envelope em
   curso precisa ser anulado antes. A eliminação que o Controlador não puder fazer pelo app é feita pela Operadora, a
   pedido dele, pelo suporte, em até 15 dias."
-- **7.2, tabela:** sai a linha da Comtele; na SMS Mais, sai "(provedor principal)".
+- **7.2, tabela:** na SMS Mais, sai "(provedor principal)".
 - **10.1**, depois: "Enquanto a Conta estiver ativa, os documentos e as evidências ficam guardados até o Controlador
   excluí-los no app ou pedir a eliminação: é ele quem define por quanto tempo precisa guardar cada envelope. Envelopes e
   contatos excluídos no app não passam por lixeira nem podem ser restaurados, por isso o Controlador deve baixar antes o

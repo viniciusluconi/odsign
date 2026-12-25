@@ -2,7 +2,7 @@
 
 **Situação:** rascunho de 18/11/2026, revisto em 01/12/2026, em 03/12/2026 (a volta da Anthropic pelo chat de ajuda,
 os registros de acesso com a porta e a verificação em duas etapas) e em 04/12/2026 (duas etapas só por SMS, o Google
-pelo Firebase nos códigos por SMS e a saída da Comtele), **não publicado**. A versão no ar continua a 2.10
+pelo Firebase nos códigos por SMS), **não publicado**. A versão no ar continua a 2.10
 (`App\Support\LegalInfo::VERSION`, a página `/privacidade` do site, que fica fora deste repositório). Precisa da revisão
 do dono e do jurídico antes de ir ao ar.
 
@@ -28,11 +28,11 @@ do dono e do jurídico antes de ir ao ar.
 4. **Verificação em duas etapas (03/12/2026; só por SMS desde 04/12/2026).** Quem ativar recebe um código por SMS no
    celular confirmado a cada entrada; guardamos só os códigos de recuperação (o resumo criptográfico) e o uso fica no
    registro de atividades. O app autenticador saiu em 04/12/2026 e o segredo dele foi apagado.
-5. **Google (Firebase Authentication) nos códigos por SMS e a saída da Comtele (04/12/2026).** Os códigos digitados no
+5. **Google (Firebase Authentication) nos códigos por SMS (04/12/2026).** Os códigos digitados no
    site (cadastro, confirmação do celular, duas etapas e token do signatário) passam a ser enviados e conferidos pelo
    Google, que recebe o número do celular e os sinais do reCAPTCHA (IP, navegador e interação com a página); o cadastro
    que o Firebase cria para o número é excluído logo depois da conferência. A SMS Mais segue com os demais SMS e é a
-   reserva. A Comtele deixou de ser fornecedora. Contexto técnico: `docs/integracoes/sms.md` e
+   reserva. Contexto técnico: `docs/integracoes/sms.md` e
    `docs/relatorios/2026-12-firebase-privacidade.md`.
 
 **Enquanto a 2.11 não for publicada:** o ajuste "Guardar os identificadores de clique" (Superadmin › Cobranças › Origem
@@ -137,7 +137,7 @@ ajuda do app web (nome e e-mail de quem conversa, as mensagens e os dados dos en
 Acrescentar o **Google (Firebase Authentication e reCAPTCHA)**: envio e conferência dos códigos de verificação por SMS
 pedidos no site (cadastro, confirmação do celular, verificação em duas etapas e confirmação da assinatura por código),
 com o número do celular e os sinais do reCAPTCHA; o cadastro criado no Firebase é excluído logo depois da conferência.
-Ajustar a **SMS Mais** para "demais SMS da plataforma e reserva dos códigos do Google" e **tirar a Comtele**. A origem do
+Ajustar a **SMS Mais** para "demais SMS da plataforma e reserva dos códigos do Google". A origem do
 cadastro não vai a nenhum fornecedor.
 
 ### 7.1 Transferência internacional
@@ -163,13 +163,13 @@ cláusulas-padrão (Resolução CD/ANPD nº 19/2024) ou a garantia que o Google 
 Versão **2.11**, vigente desde a data da publicação (atualizar `LegalInfo::VERSION` e `LegalInfo::EFFECTIVE`). Registrar:
 a origem do cadastro com o identificador do clique, sem compartilhamento; o fim do assistente virtual e dos chats antigos;
 o chat de ajuda do app web com a Anthropic como suboperadora; os registros de acesso com a porta de origem; a verificação
-em duas etapas por SMS; o Google (Firebase) nos códigos por SMS e a saída da Comtele.
+em duas etapas por SMS; o Google (Firebase) nos códigos por SMS.
 
 ## Acordo de tratamento de dados (página `/dpa` ou equivalente no site)
 
 Manter a Anthropic na lista de suboperadores com a finalidade nova (chat de ajuda do app web, sem máscara dos dados) e
 publicar o aviso prévio que o jurídico decidir (ponto 1). Acrescentar o Google (Firebase Authentication: envio e
-conferência do código de confirmação da assinatura por SMS), com o aviso do ponto 5, e tirar a Comtele.
+conferência do código de confirmação da assinatura por SMS), com o aviso do ponto 5.
 
 ## Para publicar (depois da revisão)
 

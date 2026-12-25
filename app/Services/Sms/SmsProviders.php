@@ -12,9 +12,6 @@ use Illuminate\Support\Facades\Cache;
  * credenciais vêm do painel (integração ativa em Integrações) ou do .env e são lidas na hora: a fila, que roda sem
  * parar, usa na hora o que o Superadmin muda.
  *
- * A SMS Mais vai na frente em todo SMS (decisão do dono de 25/12/2026). A Comtele fica fora da ordem: é só a reserva dos
- * códigos da conta (PhoneOtpService). O resto, com o código de quem assina, não passa por ela.
- *
  * Pausa: um provedor fora do ar, sem saldo ou com a credencial recusada vai para o fim da ordem por alguns
  * minutos (com outro provedor, os próximos SMS saem por ele sem esperar o mesmo erro). Ele continua como último
  * recurso e volta com um envio aceito, com o teste da conexão, com o saldo atualizado ou com "Retomar agora".
@@ -28,20 +25,15 @@ class SmsProviders
     /** Provedor => nome, integração (Superadmin › Integrações) e configuração do .env (config/services.php). */
     public const PROVIDERS = [
         'smsmais' => ['label' => SmsMaisClient::NAME, 'integration' => 'smsmais', 'config' => 'services.smsmais'],
-        self::OTP => ['label' => ComteleClient::NAME, 'integration' => 'comtele', 'config' => 'services.comtele'],
     ];
 
-    /** Provedor só dos códigos da conta, de reserva. */
-    public const OTP = 'comtele';
-
-    /** Provedores de todos os SMS (os que entram na ordem e no liga/desliga do Superadmin). */
     public const DEFAULT_ORDER = ['smsmais'];
 
     /** @var array<string, Integration|false> */
     protected array $integrations = [];
 
-    /** @var array<string, array<string, SmsProvider>> ordens de envio memorizadas (zeram ao pausar, retomar ou salvar) */
-    protected array $routes = [];
+    /** @var array<string, SmsProvider>|null ordem de envio memorizada (zera ao pausar, retomar ou salvar) */
+    protected ?array $route = null;
 
     public static function label(?string $key): string
     {
@@ -72,7 +64,7 @@ class SmsProviders
 
     public function enabled(string $key): bool
     {
-        return $key === self::OTP || ! in_array($key, $this->disabled(), true);
+        return ! in_array($key, $this->disabled(), true);
     }
 
     /** @return list<string> provedores desligados em Superadmin › SMS */
@@ -88,7 +80,7 @@ class SmsProviders
     {
         Setting::put('sms.providers.order', json_encode(array_values(array_unique(array_intersect($order, self::DEFAULT_ORDER)))));
         Setting::put('sms.providers.disabled', json_encode(array_values(array_unique(array_intersect($disabled, self::DEFAULT_ORDER)))));
-        $this->routes = [];
+        $this->route = null;
     }
 
     /** Integração salva no painel (ativa ou não), lida uma vez por instância. */
@@ -125,33 +117,29 @@ class SmsProviders
 
     public function client(string $key, ?array $credentials = null): SmsProvider
     {
-        $c = $credentials ?? $this->credentials($key);
-
-        return $key === self::OTP ? ComteleClient::fromCredentials($c) : SmsMaisClient::fromCredentials($c);
+        return SmsMaisClient::fromCredentials($credentials ?? $this->credentials($key));
     }
 
-    /** Algum provedor ligado e pronto para enviar (a ação, quando dita: a Comtele só vale para os códigos da conta). */
-    public function ready(?string $action = null): bool
+    /** Algum provedor ligado e pronto para enviar. */
+    public function ready(): bool
     {
-        return $this->route($action) !== [];
+        return $this->route() !== [];
     }
 
     /**
-     * Provedores ligados e prontos para a ação, na ordem de envio; os em pausa vão para o fim (último recurso). Memorizada
+     * Provedores ligados e prontos, na ordem de envio; os em pausa vão para o fim (último recurso). Memorizada
      * por instância (uma requisição ou um job): a situação de cada ação consulta a ordem várias vezes.
      *
      * @return array<string, SmsProvider>
      */
-    public function route(?string $action = null): array
+    public function route(): array
     {
-        $last = $action !== null && PhoneOtpService::sends($action) ? [self::OTP] : [];
-        $memo = implode(',', $last);
-        if (isset($this->routes[$memo])) {
-            return $this->routes[$memo];
+        if ($this->route !== null) {
+            return $this->route;
         }
         $ready = [];
         $paused = [];
-        foreach ([...$this->order(), ...$last] as $key) {
+        foreach ($this->order() as $key) {
             $client = $this->client($key);
             if (! $this->enabled($key) || ! $client->configured()) {
                 continue;
@@ -163,7 +151,7 @@ class SmsProviders
             }
         }
 
-        return $this->routes[$memo] = $ready + $paused;
+        return $this->route = $ready + $paused;
     }
 
     /** @return array{until: string, reason: string, status: int|null}|null */
@@ -181,7 +169,7 @@ class SmsProviders
     /** @param  int|null  $status  código HTTP que causou a pausa (402: sem saldo) */
     public function pause(string $key, int $seconds, string $reason, ?int $status = null): void
     {
-        $this->routes = [];
+        $this->route = null;
         try {
             Cache::put('sms.pause.'.$key, ['until' => now()->addSeconds($seconds)->toIso8601String(), 'reason' => $reason, 'status' => $status], $seconds);
         } catch (\Throwable) {
@@ -193,7 +181,7 @@ class SmsProviders
 
     public function resume(string $key): void
     {
-        $this->routes = [];
+        $this->route = null;
         try {
             Cache::forget('sms.pause.'.$key);
         } catch (\Throwable) {
@@ -203,6 +191,6 @@ class SmsProviders
     public function forget(): void
     {
         $this->integrations = [];
-        $this->routes = [];
+        $this->route = null;
     }
 }

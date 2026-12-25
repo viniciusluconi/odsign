@@ -2,11 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Jobs\FollowSmsCode;
 use App\Jobs\SendSmsMessage;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\Feature;
+use App\Models\Integration;
 use App\Models\Recipient;
 use App\Models\SmsAction;
 use App\Models\SmsMessage;
@@ -29,43 +29,36 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
-use Tests\Concerns\FakesComtele;
 use Tests\Concerns\LoginHelpers;
 use Tests\TestCase;
 
 /**
- * Códigos da conta por SMS gerados e conferidos pelo ODSign e enviados pela SMS Mais, com a Comtele de reserva
- * (docs/integracoes/sms.md): entrar com o celular no site e nos apps, confirmar o celular e nova senha, com a validade, as
- * tentativas, o intervalo, os limites e a reserva. Comtele e SMS Mais simuladas.
+ * Códigos da conta por SMS gerados e conferidos pelo ODSign e enviados pela SMS Mais (docs/integracoes/sms.md): entrar com o
+ * celular no site e nos apps, confirmar o celular e nova senha, com a validade, as tentativas, o intervalo, os limites, o que
+ * acontece quando o SMS não sai e o teste com um celular de verdade. SMS Mais simulada.
  */
 class PhoneOtpTest extends TestCase
 {
-    use FakesComtele, LoginHelpers;
+    use LoginHelpers;
 
     protected const PHONE = '5511987654321';
 
     protected const WRONG = 'Código incorreto ou expirado. Confira o código ou peça um novo.';
 
+    /** O token da SMS Mais do smsReady. */
+    protected const TOKEN = 'tokenDaSmsMais0123456789abcdefABCDEF';
+
     /** Resposta da SMS Mais, trocada pelo teste; null: aceita. @var \Closure(HttpRequest): mixed|null */
     protected ?\Closure $smsMaisSend = null;
-
-    /** Situação na consulta da SMS Mais; null: o teste não a espera. */
-    protected ?string $status = null;
 
     protected function setUp(): void
     {
         parent::setUp();
         Sleep::fake();
-        // A conferência do código aceito roda quando o teste pedir (follow).
-        Queue::fake([FollowSmsCode::class]);
         Http::preventStrayRequests();
         // Antes do smsReady: a resposta da SMS Mais que o teste pedir vale no lugar do aceite.
-        Http::fake([
-            'smsmais.com/send' => fn (HttpRequest $r) => $this->smsMaisSend ? ($this->smsMaisSend)($r) : null,
-            'smsmais.com/status*' => fn () => $this->status ? Http::response([['entrega' => $this->status, 'entrega_voz' => '', 'to' => self::PHONE, 'data' => now()->tz('America/Sao_Paulo')->format('Y-m-d H:i:s')]]) : null,
-        ]);
+        Http::fake(['smsmais.com/send' => fn (HttpRequest $r) => $this->smsMaisSend ? ($this->smsMaisSend)($r) : null]);
         $this->smsReady();
-        $this->comteleReady();
         Feature::where('key', PhoneLogin::FEATURE)->update(['default_enabled' => true]);
         app(FeatureManager::class)->flush();
     }
@@ -81,7 +74,6 @@ class PhoneOtpTest extends TestCase
         $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
         $this->assertSame(["ODSign: seu código é {$code}"], $this->smsTexts());
         $this->assertSame(1, SmsText::measure($this->smsTexts()[0])['segments'], 'um SMS só, com os acentos');
-        $this->assertSame([], $this->comteleSends(), 'a Comtele é só a reserva');
         $this->assertSame(0, Http::recorded(fn ($r) => str_contains($r->url(), 'googleapis.com'))->count(), 'nada passa pelo Google');
 
         // A tela diz a validade nova e não carrega o reCAPTCHA do Google.
@@ -106,7 +98,6 @@ class PhoneOtpTest extends TestCase
         $token = $this->answerInApp($code)->assertOk()->assertJsonPath('status', 'signed_in')->assertJsonPath('data.user.email', $user->email)->json('token');
         $this->getJson(route('mobile.me'), ['Authorization' => "Bearer {$token}"])->assertOk();
         $this->answerInApp($code)->assertUnprocessable();
-        $this->assertSame([], $this->comteleSends(), 'os apps também saem pela SMS Mais');
     }
 
     public function test_the_phone_is_confirmed_by_the_code_without_the_browser_talking_to_google(): void
@@ -131,7 +122,6 @@ class PhoneOtpTest extends TestCase
         $this->post(route('password.sms'), ['email' => $user->email])->assertRedirect(route('password.code'));
         $this->get(route('password.code'))->assertInertia(fn ($p) => $p->where('ttl', 5)->missing('captcha'));
         $this->post(route('password.code.verify'), ['code' => $this->lastSmsCode()])->assertSessionHasNoErrors()->assertRedirectContains('/redefinir-senha/');
-        $this->assertSame([], $this->comteleSends());
     }
 
     public function test_the_answer_never_says_whether_the_number_has_an_account(): void
@@ -278,175 +268,61 @@ class PhoneOtpTest extends TestCase
 
     public function test_what_did_not_go_out_does_not_count(): void
     {
-        $this->onlyComtele();
         $codes = app(SmsCodes::class);
         $user = $this->person();
         $codes->send('login', $user, self::PHONE);
         $this->travel(61)->seconds();
 
-        $this->comteleSend = fn () => Http::response('', 503);
+        $this->smsMaisSend = fn () => Http::response('', 503);
         foreach (range(1, PhoneOtpService::PER_PHONE_HOUR) as $_) {
             $this->assertStringContainsString('Não foi possível enviar o SMS agora', $this->refusal(fn () => $codes->send('login', $user, self::PHONE)));
         }
         $this->assertNotNull($codes->pending('login', $user), 'o código que já chegou continua valendo');
-        $this->comteleSend = null;
+        $this->smsMaisSend = null;
         $codes->send('login', $user, self::PHONE);
-        $this->assertNotNull($codes->verify('login', $user, $this->comteleCode())->consumed_at);
+        $this->assertNotNull($codes->verify('login', $user, $this->lastSmsCode())->consumed_at);
     }
 
-    // ---------------------------------------------------------------- reserva
+    // ---------------------------------------------------------------- quando o SMS não sai
 
-    public function test_when_sms_mais_surely_refuses_the_same_code_goes_by_comtele(): void
+    /** A SMS Mais é a única: recusado, o código não sai, quem entra vê a mesma tela, e dá para pedir outro na hora. */
+    public function test_a_refused_code_does_not_go_out_and_the_next_one_can_be_asked_at_once(): void
     {
         $user = $this->person();
         $this->smsMaisSend = fn () => Http::response(['error' => 'insufficient_balance'], 402);
-        $this->ask()->assertRedirect(route('login.code'));
-        $this->assertSame($this->smsTexts(), $this->comteleTexts(), 'o mesmo texto, com o mesmo código');
-        $message = SmsMessage::sole();
-        $this->assertSame(['comtele', true], [$message->provider, $message->usedFallback()]);
+        $this->ask()->assertRedirect(route('login.code'))->assertSessionHasNoErrors();
+        $this->assertSame(['smsmais', 'rejected', 'failed'], [SmsMessage::sole()->attempts[0]['provider'], SmsMessage::sole()->attempts[0]['outcome'], SmsMessage::sole()->status]);
         $this->assertSame(402, app(SmsProviders::class)->paused('smsmais')['status'], 'sem saldo, a SMS Mais espera a recarga');
-        $this->assertSame(['comtele', 'smsmais'], array_keys(app(SmsProviders::class)->route('login_code')), 'em pausa, a reserva passa à frente');
-        Queue::assertNotPushed(FollowSmsCode::class);
+
+        // Recarregada, ela volta a enviar mesmo em pausa, e o aceite a tira dela.
+        $this->smsMaisSend = null;
+        $this->ask()->assertRedirect(route('login.code'));
+        $this->assertNull(app(SmsProviders::class)->paused('smsmais'));
         $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_without_an_answer_nothing_is_sent_twice_and_the_next_code_goes_by_the_reserve(): void
+    public function test_without_an_answer_nothing_is_sent_twice_and_the_code_still_works(): void
     {
-        $this->person();
+        $user = $this->person();
         $this->smsMaisSend = fn () => Http::response('Gateway Timeout', 504);
-        Queue::fake([SendSmsMessage::class, FollowSmsCode::class]);
-        $this->ask();
-        $this->assertSame([], $this->comteleSends());
+        Queue::fake([SendSmsMessage::class]);
+        $this->ask()->assertRedirect(route('login.code'))->assertSessionHasNoErrors();
         $this->assertSame('uncertain', SmsMessage::sole()->status);
+        $this->assertCount(1, $this->smsTexts());
         Queue::assertPushedOn(Queues::CODES, SendSmsMessage::class);
 
-        $this->travel(61)->seconds();
+        $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_a_code_the_carrier_did_not_deliver_is_marked_and_never_sent_again_by_itself(): void
+    {
+        $this->person();
         $this->ask();
+        app(SmsService::class)->handleSmsMaisWebhook([['externalid' => SmsMessage::sole()->externalId(), 'delivery' => 'Undelivered']]);
+        $this->assertSame(['failed', 'smsmais'], [SmsMessage::sole()->status, SmsMessage::sole()->provider]);
         $this->assertCount(1, $this->smsTexts());
-        $this->assertCount(1, $this->comteleSends());
-        $this->answer($this->comteleCode())->assertRedirect(route('home'));
-    }
-
-    // ---------------------------------------------------------------- aceito e não entregue
-
-    public function test_a_code_the_carrier_did_not_deliver_goes_out_again_by_the_reserve_once(): void
-    {
-        $user = $this->person();
-        $this->ask();
-        $this->statusIs('Undelivered');
-        $this->follow();
-        $this->assertSame($this->smsTexts(), $this->comteleTexts(), 'o mesmo código');
-        $message = SmsMessage::sole();
-        $this->assertSame(['comtele', 'accepted', null, true], [$message->provider, $message->status, $message->failed_at, $message->usedFallback()]);
-
-        // Um aviso atrasado da SMS Mais não muda o que já é da reserva, e nada sai uma terceira vez.
-        app(SmsService::class)->handleSmsMaisWebhook([['externalid' => $message->externalId(), 'delivery' => 'Undelivered']]);
-        $this->assertSame('accepted', $message->refresh()->status);
-        $message->update(['status' => 'failed']);
-        app()->call([new FollowSmsCode($message->id, 'texto', 5), 'handle']);
-        $this->assertSame([1, 1], [count($this->smsTexts()), count($this->comteleSends())]);
-        $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
-        $this->assertAuthenticatedAs($user);
-    }
-
-    public function test_a_failure_told_by_the_webhook_also_calls_the_reserve(): void
-    {
-        $this->person();
-        $this->ask();
-        app(SmsService::class)->handleSmsMaisWebhook([['externalid' => SmsMessage::sole()->externalId(), 'delivery' => 'Rejected']]);
-        $this->assertSame('failed', SmsMessage::sole()->status);
-        $this->follow();
-        $this->assertSame('comtele', SmsMessage::sole()->provider);
-    }
-
-    public function test_the_news_that_takes_minutes_still_calls_the_reserve(): void
-    {
-        $user = $this->person();
-        $this->ask();
-        $this->statusIs('Waiting');
-        foreach (SmsService::FOLLOW_SECONDS as $step => $wait) {
-            $this->travel($wait)->seconds();
-            if ($step === array_key_last(SmsService::FOLLOW_SECONDS)) {
-                $this->assertSame([], $this->comteleSends());
-                $this->statusIs('Undelivered');
-            }
-            $this->follow();
-        }
-        $this->assertGreaterThan(149, array_sum(SmsService::FOLLOW_SECONDS), 'a SMS Mais levou 2 min 29 s para dizer que a operadora não entregou');
-        $this->assertSame($this->smsTexts(), $this->comteleTexts());
-        $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
-        $this->assertAuthenticatedAs($user);
-    }
-
-    public function test_a_code_already_used_or_replaced_by_the_whatsapp_one_never_goes_by_the_reserve(): void
-    {
-        $user = $this->person();
-        $this->ask();
-        $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
-        $this->statusIs('Undelivered');
-        $this->follow();
-
-        $this->travel(61)->seconds();
-        app(SmsCodes::class)->send('phone', $user, self::PHONE, ['user_id' => $user->id]);
-        app(SmsCodes::class)->cancel('phone', $user);
-        $this->follow();
-        $this->assertSame([], $this->comteleSends());
-        $this->assertCount(2, Queue::pushed(FollowSmsCode::class), 'nem é conferido de novo');
-    }
-
-    public function test_a_delivered_code_ends_the_follow_up_and_silence_is_never_a_new_send(): void
-    {
-        $this->person();
-        $this->ask();
-        Queue::assertPushedOn(Queues::CODES, FollowSmsCode::class);
-        $this->statusIs('Waiting');
-        foreach (SmsService::FOLLOW_SECONDS as $_) {
-            $this->follow();
-        }
-        $this->assertCount(count(SmsService::FOLLOW_SECONDS), Queue::pushed(FollowSmsCode::class), 'a última conferência não marca outra');
-
-        $this->travel(61)->seconds();
-        $this->ask();
-        $this->statusIs('Delivered');
-        $this->follow();
-        $this->assertSame('delivered', SmsMessage::latest('id')->first()->status);
-        $this->assertCount(count(SmsService::FOLLOW_SECONDS) + 1, Queue::pushed(FollowSmsCode::class));
-        $this->assertSame([], $this->comteleSends());
-    }
-
-    public function test_an_old_or_expired_code_never_goes_by_the_reserve(): void
-    {
-        $this->person();
-        $this->ask();
-        $this->statusIs('Undelivered');
-        $first = Queue::pushed(FollowSmsCode::class)->sole();
-        $this->travel(61)->seconds();
-        $this->ask();
-        app()->call([$first, 'handle']);
-        $this->assertSame([], $this->comteleSends(), 'já há um código mais novo');
-        $this->travel(6)->minutes();
-        $this->follow();
-        $this->assertSame([], $this->comteleSends(), 'o código venceu');
-    }
-
-    public function test_the_code_of_who_signs_and_the_codes_without_reserve_are_not_followed(): void
-    {
-        app(SmsService::class)->sendNow('signing_code', self::PHONE, ['codigo' => '482915']);
-        config(['services.comtele.api_key' => null]);
-        app(SmsService::class)->forget();
-        app(SmsService::class)->sendNow('login_code', self::PHONE, ['codigo' => '482915', 'minutos' => '5']);
-        Queue::assertNotPushed(FollowSmsCode::class);
-    }
-
-    public function test_a_reserve_without_balance_says_the_code_did_not_go(): void
-    {
-        $this->comteleBalance = 0.05;
-        $this->smsMaisSend = fn () => Http::response('', 503);
-        $this->assertStringContainsString('Não foi possível enviar o SMS agora', $this->refusal(fn () => app(SmsCodes::class)->send('login', $this->person(), self::PHONE)));
-        $this->assertSame([], $this->comteleSends(), 'ela aceitaria o pedido, e o SMS não sairia');
-        $this->assertSame('failed', SmsMessage::sole()->status);
-        $this->assertSame(402, app(SmsProviders::class)->paused('comtele')['status']);
     }
 
     /** A SMS Mais ficou sem confirmação e a fila demorou: vale o prazo do código que saiu. */
@@ -478,45 +354,15 @@ class PhoneOtpTest extends TestCase
         $this->assertSame('failed', SmsMessage::sole()->status);
     }
 
-    /** Gerar o código aqui é o padrão, e ele não depende da chave da Comtele. */
-    public function test_the_own_codes_are_the_default_and_do_not_need_the_comtele_key(): void
-    {
-        config(['services.comtele.api_key' => null]);
-        app(SmsService::class)->forget();
-        $user = $this->person();
-        $this->ask()->assertRedirect(route('login.code'))->assertSessionHasNoErrors();
-        $this->get(route('login.code'))->assertInertia(fn ($p) => $p->where('ttl', 5)->missing('captcha'));
-        $this->assertSame([], $this->comteleSends());
-        $this->assertSame(["ODSign: seu código é {$this->lastSmsCode()}"], $this->smsTexts());
-        $this->assertSame(['smsmais', false], [SmsMessage::sole()->provider, SmsMessage::sole()->usedFallback()]);
-        $this->answer($this->lastSmsCode())->assertRedirect(route('home'));
-        $this->assertAuthenticatedAs($user);
-    }
-
-    public function test_comtele_alone_is_enough_for_the_codes_and_for_nothing_else(): void
-    {
-        $this->onlyComtele();
-        $sms = app(SmsService::class);
-        foreach (PhoneOtpService::PURPOSES as $action) {
-            $this->assertTrue($sms->ready($action), $action);
-        }
-        foreach (['signing_code', 'signing_invite', 'billing_reminder'] as $action) {
-            $this->assertFalse($sms->ready($action), $action);
-        }
-        $this->assertSame(['comtele'], array_keys($sms->providers()->route('login_code')));
-        $this->assertSame([], $sms->providers()->route());
-    }
-
     // ---------------------------------------------------------------- o que não muda
 
-    public function test_the_code_of_who_signs_and_the_notices_stay_with_sms_mais(): void
+    public function test_the_code_of_who_signs_has_its_own_text_and_validity(): void
     {
         $user = $this->person();
         $envelope = Envelope::forceCreate(['account_id' => $user->account_id, 'sender_id' => $user->id, 'subject' => 'Contrato', 'status' => 'sent']);
         $r = Recipient::create(['envelope_id' => $envelope->id, 'type' => 'signer', 'name' => 'Beto Lima', 'phone' => self::PHONE, 'channel' => 'sms', 'auth_method' => 'sms', 'routing_order' => 1, 'status' => 'sent']);
         $codes = app(SmsCodes::class);
         $codes->send('signing', $r, self::PHONE, ['recipient_id' => $r->id]);
-        $this->assertSame([], $this->comteleSends());
         $this->assertStringContainsString('para assinar', $this->smsTexts()[0]);
         $this->assertStringNotContainsString('@', $this->smsTexts()[0]);
         $this->assertSame([10, 5], [$codes->ttl('signing'), $codes->ttl('login')]);
@@ -557,6 +403,22 @@ class PhoneOtpTest extends TestCase
         $this->assertNull(SmsAction::find('login_code')->body, 'texto igual ao padrão é guardado vazio');
     }
 
+    public function test_the_messages_page_shows_the_text_that_goes_out(): void
+    {
+        SmsAction::where('action', 'login_code')->update(['body' => 'Entre com {{codigo}}']);
+        $this->actingAs(User::factory()->superadmin()->create());
+        $this->get(route('superadmin.sms.index', ['tab' => 'actions']))->assertInertia(fn ($p) => $p->where('actions', function ($actions) {
+            [$login, $signing] = [$actions->firstWhere('key', 'login_code'), $actions->firstWhere('key', 'signing_code')];
+
+            return $login['text'] === 'Entre com {{codigo}}' && $login['preview'] === 'Entre com 483920' && $login['ready'] === true
+                && $login['max_chars'] === 160 && $login['minutes'] === '5'
+                && $signing['max_chars'] === null;
+        }));
+
+        $this->post(route('superadmin.sms.actions.test', 'login_code'), ['phone' => '(11) 98765-4321'])->assertSessionHas('success', fn ($m) => str_contains($m, 'SMS de teste enviado pela SMS Mais'));
+        $this->assertMatchesRegularExpression('/^Entre com \d{6}$/', $this->smsTexts()[0]);
+    }
+
     // ---------------------------------------------------------------- registros
 
     public function test_no_log_and_no_history_carries_the_code_even_when_the_provider_repeats_it(): void
@@ -565,26 +427,78 @@ class PhoneOtpTest extends TestCase
         Event::listen(MessageLogged::class, function (MessageLogged $e) use (&$logs) {
             $logs[] = $e->message.' '.json_encode($e->context, JSON_UNESCAPED_UNICODE);
         });
-        $this->comteleSend = fn ($r) => Http::response(['hasError' => true, 'message' => "Conteúdo recusado: {$r['message']}", 'errors' => ["código {$this->codeIn($r['message'])} para {$r['receivers'][0]}"]], 400);
-        $this->onlyComtele();
+        $this->smsMaisSend = function (HttpRequest $r) {
+            ['msg' => $text, 'destinations' => [['to' => $to]]] = $r['messages'][0];
+
+            return Http::response(['error' => 'invalid_payload', 'message' => "Conteúdo recusado: {$text}", 'detail' => "código {$this->codeIn($text)} para {$to} (ou ".substr($to, 2).') com '.self::TOKEN], 400);
+        };
         $user = $this->person();
         $this->refusal(fn () => app(SmsCodes::class)->send('login', $user, self::PHONE));
 
-        $code = $this->comteleCode();
+        $code = $this->lastSmsCode();
         $message = SmsMessage::sole();
         $this->assertNotEmpty($logs);
         $this->assertStringContainsString('Conteúdo recusado', $message->attempts[0]['detail']);
         foreach ([...$logs, json_encode($message->getAttributes(), JSON_UNESCAPED_UNICODE)] as $text) {
             $this->assertStringNotContainsString($code, $text);
-            $this->assertStringNotContainsString(self::COMTELE_KEY, $text);
+            $this->assertStringNotContainsString(self::TOKEN, $text);
         }
-        foreach ($logs as $text) {
-            $this->assertStringNotContainsString(self::PHONE, $text);
+        foreach ([...$logs, $message->error, $message->attempts[0]['detail']] as $text) {
+            $this->assertStringNotContainsString(substr(self::PHONE, 2), $text);
         }
         $this->assertSame('failed', $message->status);
     }
 
+    // ---------------------------------------------------------------- teste com um celular de verdade
+
+    public function test_the_command_sends_a_real_code_and_tells_the_wait_inside_sms_mais_from_the_rest(): void
+    {
+        $phone = $this->whoeverTests();
+        $this->smsMaisSend = function (HttpRequest $r) use ($phone) {
+            $phone->code = $this->codeIn($r['messages'][0]['msg']);
+            $this->travel(3)->seconds();
+
+            return Http::response([['id' => 1]]);
+        };
+        Http::fake(['smsmais.com/status*' => fn () => Http::response([['entrega' => 'Sent', 'to' => self::PHONE, 'data' => now('America/Sao_Paulo')->format('Y-m-d H:i:s')]])]);
+        $question = 'Digite o código assim que ele chegar (só Enter se não chegar)';
+        $this->artisan('sms:test-code', ['celular' => '(11) 98765-4321', '--vezes' => 3])
+            ->expectsOutputToContain('Aceito pela SMS Mais em')
+            ->expectsQuestion($question, $phone)->expectsQuestion($question, $phone)->expectsQuestion($question, '')
+            ->expectsOutputToContain('(saiu da SMS Mais aos 3 s)')
+            ->expectsOutputToContain('O código não chegou ou não é este.')
+            ->expectsOutputToContain('2 de 3 chegaram')
+            ->expectsOutputToContain('saíram da SMS Mais, em média, aos 3,0 s')
+            ->assertSuccessful();
+        $this->assertCount(3, $this->smsTexts());
+        $this->assertStringNotContainsString($phone->code, json_encode(SmsMessage::all(), JSON_UNESCAPED_UNICODE));
+    }
+
+    public function test_the_command_says_why_the_code_did_not_go_out(): void
+    {
+        $this->smsMaisSend = fn () => Http::response(['error' => 'unauthorized'], 401);
+        $this->artisan('sms:test-code', ['celular' => '11987654321'])->expectsOutputToContain('token inválido ou ausente')->assertFailed();
+
+        Integration::where('type', 'smsmais')->update(['active' => false]);
+        app(SmsService::class)->forget();
+        $this->artisan('sms:test-code', ['celular' => '11987654321'])->expectsOutputToContain('Falta a chave da SMS Mais')->assertFailed();
+    }
+
     // ---------------------------------------------------------------- apoio
+
+    /** Quem testa digita o código que acabou de chegar ao celular. */
+    protected function whoeverTests(): object
+    {
+        return new class
+        {
+            public string $code = '';
+
+            public function __toString(): string
+            {
+                return $this->code;
+            }
+        };
+    }
 
     protected function person(array $extra = []): User
     {
@@ -597,13 +511,12 @@ class PhoneOtpTest extends TestCase
     }
 
     /**
-     * Um código que a SMS Mais deixou sem confirmação, com a Comtele fora do ar. Devolve a conferência que a fila faz depois: a
-     * consulta diz que ele não chegou ao provedor.
+     * Um código que a SMS Mais deixou sem confirmação. Devolve a conferência que a fila faz depois: a consulta diz que ele
+     * não chegou ao provedor.
      */
     protected function unconfirmed(\Closure $send): \Closure
     {
-        Queue::fake([SendSmsMessage::class, FollowSmsCode::class]);
-        $this->comteleSend = fn () => Http::response('', 503);
+        Queue::fake([SendSmsMessage::class]);
         $this->smsMaisSend = fn () => Http::response('Gateway Timeout', 504);
         Http::fake(['smsmais.com/status*' => Http::response('Messages not found', 404)]);
         $send();
@@ -617,18 +530,6 @@ class PhoneOtpTest extends TestCase
                 // Sem confirmação de novo: a fila tentaria outra vez.
             }
         };
-    }
-
-    /** O que a SMS Mais responde à consulta da situação daqui em diante. */
-    protected function statusIs(string $status): void
-    {
-        $this->status = $status;
-    }
-
-    /** Roda a última conferência marcada. */
-    protected function follow(): void
-    {
-        app()->call([Queue::pushed(FollowSmsCode::class)->last(), 'handle']);
     }
 
     protected function answer(string $code): TestResponse
@@ -667,13 +568,5 @@ class PhoneOtpTest extends TestCase
         }
 
         return '';
-    }
-
-    /** A SMS Mais desligada: só a Comtele envia os códigos da conta. */
-    protected function onlyComtele(): void
-    {
-        $sms = app(SmsService::class);
-        $sms->providers()->save(['smsmais'], ['smsmais']);
-        $sms->forget();
     }
 }

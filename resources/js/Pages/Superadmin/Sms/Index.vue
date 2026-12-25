@@ -20,7 +20,7 @@ import { formatTime, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 
 /**
- * Superadmin › SMS: SMS da plataforma, exclusivo do Superadmin, pela SMS Mais (com a Comtele de reserva nos códigos da conta). Contas e usuários não conectam o próprio SMS: todos os envios saem daqui. A quantidade
+ * Superadmin › SMS: SMS da plataforma, exclusivo do Superadmin, pela SMS Mais. Contas e usuários não conectam o próprio SMS: todos os envios saem daqui. A quantidade
  * de cada conta segue o plano. Tudo do canal num lugar só, com as mesmas abas do WhatsApp: Visão geral · Mensagens
  * (?tab=actions) · Histórico (?tab=messages) · Envios com falha (?tab=falhas) · Conexão (credenciais e webhook de cada
  * provedor; ?tab=conexao, e o antigo Integrações › SMS Mais leva para cá).
@@ -28,7 +28,6 @@ import type { Paginated } from '@/types';
 const props = defineProps<{
     tab: string;
     providers: SmsProvider[];
-    comtele: SmsProvider;
     stripAccents: boolean;
     actions: SmsAction[];
     messages: Paginated<SmsMessage>;
@@ -123,18 +122,18 @@ const primaryLimit = computed(() => {
         </ChannelSetup>
 
         <StatGrid :columns="3">
-            <StatCard label="Ordem de envio" :value="routeCard.value" :detail="routeCard.detail" :tone="routeCard.tone" />
+            <StatCard :label="providers.length > 1 ? 'Ordem de envio' : 'Provedor'" :value="routeCard.value" :detail="routeCard.detail" :tone="routeCard.tone" />
             <StatCard label="Saldo SMS Mais" :value="balanceCard('smsmais').value" :detail="balanceCard('smsmais').detail" />
             <StatCard label="SMS no mês" :value="kpis.month_total" :detail="monthDetail" :tone="kpis.failed || kpis.uncertain ? 'warning' : undefined" :href="route('superadmin.sms.index', { tab: 'falhas', period: 'month' })" />
         </StatGrid>
 
         <PageTabs v-model="tab" :tabs="tabs" label="SMS" />
 
-        <SmsOverview v-if="tab === 'overview'" :providers="providers" :comtele="comtele" :actions="actions" :strip-accents="stripAccents" @tab="(t) => (tab = t)" @configure="(p) => configure(p.key)" />
+        <SmsOverview v-if="tab === 'overview'" :providers="providers" :actions="actions" :strip-accents="stripAccents" @tab="(t) => (tab = t)" @configure="(p) => configure(p.key)" />
         <SmsActions v-else-if="tab === 'actions'" :actions="actions" @configure="(a) => (configuring = a)" />
-        <SmsMessages v-else-if="tab === 'messages'" :messages="messages" :filters="filters" :actions="actions" :providers="[...providers, comtele]" :kpis="kpis" />
+        <SmsMessages v-else-if="tab === 'messages'" :messages="messages" :filters="filters" :actions="actions" :providers="providers" :kpis="kpis" />
         <ChannelFailures v-else-if="tab === 'falhas'" :rows="failures" :filters="failureFilters" route-name="superadmin.sms.index" provider="provedor" />
-        <SmsConnection v-else :providers="providers" :comtele="comtele" :focus="focus" />
+        <SmsConnection v-else :providers="providers" :focus="focus" />
 
         <SmsActionDrawer v-model:open="drawerOpen" :action="configuring" :variables="variables" :examples="examples" :strip-accents="stripAccents" :limit="primaryLimit" />
     </SuperadminLayout>

@@ -17,7 +17,7 @@ está na própria linha.
 | Arquivos enviados | 25 MB por arquivo e 30 MB por requisição; 100 MB por envelope com a 1.6.0 |
 | Contêineres | `odsign-prod-app`, `-queue`, `-scheduler`, `-postgres`, `-gotenberg`, `-waf` e `-waha`. O nginx do host termina o TLS e encaminha ao WAF. Caddy (profile `caddy`) e Vite (profile `hmr`) ficam desligados |
 | Versão | 1.5.0, de 12/12/2026, com o que veio depois. A 1.6.0 junta tudo isso e a revisão |
-| Documentos legais | Versão 2.18.4, de 25/12/2026, no site (fim do Firebase Authentication; SMS Mais na frente nos códigos por SMS) |
+| Documentos legais | Versão 2.18.5, de 25/12/2026, no site (fim do Firebase Authentication; SMS só pela SMS Mais) |
 | Cadastro público | Ligado, com o Starter |
 | Cobrança em atraso | Conta suspensa depois de 7 dias. Com as decisões de 23/12/2026: só o envio para, 15 dias depois, com aviso por e-mail antes |
 | Atendimento | Chat e assistente ligados em 23/12/2026 por decisão do dono, com acesso completo à conta, também aos envelopes, antes dos textos legais (item 1) |
@@ -45,8 +45,8 @@ decidiu em 23/12/2026.
   CLI (`superadmin.cli`), ligada por pessoa.
 - **Confirmação do celular:** opcional desde 25/12/2026, com o convite no Início (`docs/modulos/cadastro-publico.md`).
 - **Integrações:** ligadas o e-mail, o WhatsApp (Cloud API), a SMS Mais, o Asaas, o S3, o Google, a Apple, a FreeTSA, a DigiCert, o
-  selo ICP-Brasil, a Anthropic, o Google Ads, o GitHub e os webhooks. Desligadas: o WhatsApp por QR Code e a Comtele, sem saldo,
-  desde 25/12/2026 (item 13), e o Google Web Risk (item 11). A linha `codex_personal_10` está desligada e
+  selo ICP-Brasil, a Anthropic, o Google Ads, o GitHub e os webhooks. Desligadas: o WhatsApp por QR Code e o Google Web Risk
+  (item 11). A linha `codex_personal_10` está desligada e
   não tem código nenhum (item 16).
 - **WhatsApp:** a conexão em uso é a Cloud API da Meta, desde 25/12/2026, e o texto comum com a conversa aberta está ligado. A
   Assinatura pelo WhatsApp depende dela: com o QR Code (WAHA) em uso, o item **Aceite via WhatsApp** some do menu, e o envelope que
@@ -120,11 +120,10 @@ no site, nas lojas e nos textos legais: o roteiro do servidor (fora do repositó
     provedores, desligados no console; o projeto fica, por causa do push do Android. Falta trocar a chave da conta de serviço e apagar
     a anterior no Google Cloud. Depois de 08/01/2027, tirar o `RetiredFirebaseSession`, o `firebase:purge` e as colunas; e, na próxima
     versão dos apps, a sessão do Firebase, as rotas `/api/app/auth/firebase/*` e as fixtures.
-13. **Códigos por SMS:** desde 25/12/2026, a SMS Mais vai na frente em todo SMS, com a Comtele de reserva nos códigos da conta. Falta,
+13. **Códigos por SMS:** desde 25/12/2026, todo SMS sai só pela SMS Mais, sem provedor de reserva. Falta,
     com o dono: perguntar à SMS Mais o que mudou na conta em 03/12/2026, quando as confirmações passaram de segundos a minutos, em
     que rota ela está e se a Rota Premium pode ser ligada nos códigos, porque isso não se faz pela API nem pelo painel
-    (`integracoes/sms.md`, Quanto o SMS demora); recarregar e religar a Comtele (saldo zerado e integração desligada em 25/12/2026; sem ela, os códigos ficam sem
-    reserva); e medir as duas com `sms:test-code` em celulares das quatro operadoras.
+    (`integracoes/sms.md`, Quanto o SMS demora); e medir com o `sms:test-code` em celulares das quatro operadoras.
 14. **WhatsApp:** rever os modelos recusados pela Meta e apagar o `confirmacao_cadastro`, sem uso desde 07/12/2026. Na mesma
     revisão, que pede nova aprovação: `odsign_convite` e `odsign_lembrete` com um texto que sirva a quem não assina; e criar e, depois
     de aprovados, escolher em Mensagens o `odsign_concluido_v2` e o `odsign_assinar_v3` (passo a passo em

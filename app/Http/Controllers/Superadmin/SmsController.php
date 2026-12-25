@@ -27,7 +27,7 @@ use RuntimeException;
  * Superadmin › SMS, com tudo do canal num lugar só (as mesmas abas do WhatsApp): Visão geral (provedores, ordem,
  * liga/desliga, pausa e saldo), Mensagens (o texto de cada ação da plataforma), Histórico, Envios com
  * falha e Conexão (credenciais e webhook de cada provedor, salvas e testadas pelas rotas de Integrações, com a mesma
- * validação, cifra e teste). A Comtele, que leva só os códigos da conta, fica fora da ordem de envio.
+ * validação, cifra e teste).
  */
 class SmsController extends Controller
 {
@@ -44,9 +44,7 @@ class SmsController extends Controller
 
         return Inertia::render('Superadmin/Sms/Index', [
             'tab' => $request->input('tab', 'overview'),
-            'providers' => $this->providerRows($this->sms->providers()->order()),
-            // Comtele, a reserva dos códigos da conta (aba Conexão): fora da ordem de envio.
-            'comtele' => $this->providerRows([SmsProviders::OTP])[0],
+            'providers' => $this->providerRows(),
             'stripAccents' => $this->sms->stripAccents(),
             'actions' => fn () => $this->actions(),
             'messages' => fn () => $this->messages($request),
@@ -70,19 +68,14 @@ class SmsController extends Controller
         ]);
     }
 
-    /**
-     * Provedores com situação, saldo, webhook e as credenciais mascaradas, na ordem pedida.
-     *
-     * @param  list<string>  $keys
-     * @return list<array<string, mixed>>
-     */
-    protected function providerRows(array $keys): array
+    /** Provedores na ordem de envio, com situação, saldo, webhook e as credenciais mascaradas. @return list<array<string, mixed>> */
+    protected function providerRows(): array
     {
         $providers = $this->sms->providers();
         $month = SmsMessage::where('created_at', '>=', Dates::monthStart())->whereNotNull('provider')->whereNotIn('status', ['failed', 'skipped', 'canceled', 'queued'])
             ->selectRaw('provider, count(*) as total')->groupBy('provider')->pluck('total', 'provider');
         $rows = [];
-        foreach ($keys as $i => $key) {
+        foreach ($providers->order() as $i => $key) {
             $client = $providers->client($key);
             $integration = SmsProviders::PROVIDERS[$key]['integration'];
             $saved = IntegrationController::presented($integration);

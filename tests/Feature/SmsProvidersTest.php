@@ -10,6 +10,7 @@ use App\Models\SmsAction;
 use App\Models\SmsCode;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsException;
 use App\Services\Sms\SmsMaisClient;
@@ -370,6 +371,32 @@ class SmsProvidersTest extends TestCase
         $this->assertSame(['delivered', 'Recebido'], [$sent->status, $sent->reply]);
         $this->assertSame(5.2, app(SmsService::class)->snapshot('smsmais')['balance']);
         $this->assertSame('7', Setting::get('sms.smsmais.replies_cursor'));
+    }
+
+    /** O saldo que não cobre um SMS põe a SMS Mais em pausa, e a equipe é avisada quando ele acaba, não a cada consulta. */
+    public function test_an_account_without_balance_is_paused_and_the_team_hears_it_once(): void
+    {
+        $this->providersReady();
+        User::factory()->superadmin()->create();
+        $balance = 0.07;
+        Http::fake([
+            'smsmais.com/saldo' => function () use (&$balance) {
+                return Http::response(['success' => true, 'data' => ['saldo' => $balance, 'preco_sms_atual' => 0.08, 'sms_equivalente' => 0]]);
+            },
+            'smsmais.com/buscar_respostas*' => Http::response(['sucesso' => true, 'ultimo_id' => 0, 'respostas' => []]),
+        ]);
+        $alerts = fn () => UserNotification::where('type', 'platform.sms_paused')->count();
+        $this->artisan('sms:sync')->assertSuccessful();
+        $this->assertSame(402, app(SmsProviders::class)->paused('smsmais')['status']);
+        $first = $alerts();
+        $this->travel(2)->hours();
+        $this->artisan('sms:sync')->assertSuccessful();
+        $this->assertSame([1, 1], [$first, $alerts()], 'não a cada hora');
+
+        app(SmsProviders::class)->pause('smsmais', SmsProviders::PAUSE_LONG, 'Sem saldo', 402);
+        $balance = 50;
+        $this->artisan('sms:sync')->assertSuccessful();
+        $this->assertNull(app(SmsProviders::class)->paused('smsmais'), 'recarregada, volta na hora');
     }
 
     // ---------------------------------------------------------------- painel

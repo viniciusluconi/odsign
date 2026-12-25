@@ -28,9 +28,9 @@ class LegalNotify extends Command
     public const SUMMARY = 'A entrada na sua conta deixa de passar pelo Google (Firebase Authentication).';
 
     public const LINES = [
-        'Publicamos a versão 2.18.4 da Política de privacidade e do Acordo de tratamento de dados do ODSign, em vigor desde 25/12/2026. Os Termos de uso não mudaram.',
+        'Publicamos a versão 2.18.5 da Política de privacidade e do Acordo de tratamento de dados do ODSign, em vigor desde 25/12/2026. Os Termos de uso não mudaram.',
         'A entrada no site e nos apps volta a ser conferida só por nós, sem o Firebase Authentication, do Google. O cadastro que ele guardava para isso não é mais usado e está sendo excluído. Continuar com o Google e com a Apple funciona como antes.',
-        'Os códigos por SMS da sua conta são enviados pela SMS Mais, com a Comtele de reserva, e o código de quem assina sai só pela SMS Mais: o Google não envia mais códigos.',
+        'Os códigos por SMS, os da sua conta e os de quem assina, são enviados só pela SMS Mais: o Google não envia mais códigos.',
         'Se tiver dúvidas, fale conosco pelo canal de privacidade indicado na Política.',
     ];
 

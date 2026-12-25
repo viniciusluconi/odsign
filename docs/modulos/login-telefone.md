@@ -23,7 +23,7 @@ desde 24/12/2026 e nos apps a partir do iPhone 1.7.0 e do Android 1.6.0 (`app-lo
 | `GET /login/codigo` → `codeForm` | A mesma tela do código por SMS (`LoginCode.vue`), com o número mascarado, a contagem do reenvio e o outro canal (**Receber por SMS** ou **Receber pelo WhatsApp**). |
 | `POST /login/codigo` → `verifyCode` | `PhoneLogin::verify` e `LoginHandoffs::complete` (com `secondFactor` para quem usa o WhatsApp nas duas etapas): a mesma sessão, o mesmo destino e o mesmo OAuth da senha. Atividades: "código pelo WhatsApp" ou "código por SMS". |
 | `App\Services\Auth\PhoneLogin` | Quem pode entrar, o envio e a conferência. Códigos de `WhatsAppCodes` e `SmsCodes` (finalidade `login`, ação `login_code` nos dois canais), sem tabela nova. |
-| `POST /api/app/auth/phone/code` e `/verify` → `Mobile\AuthController` | O mesmo nos apps, sem sessão: o app manda o número nos dois pedidos, e a entrada termina em `DeviceSessions::open`. Por SMS, pela SMS Mais, com a Comtele de reserva (`docs/integracoes/sms.md`). |
+| `POST /api/app/auth/phone/code` e `/verify` → `Mobile\AuthController` | O mesmo nos apps, sem sessão: o app manda o número nos dois pedidos, e a entrada termina em `DeviceSessions::open`. Por SMS, pela SMS Mais (`docs/integracoes/sms.md`). |
 | Configurações › Segurança | O celular na lista **Como você entra**, quando vale para a pessoa. |
 
 ## Regras
