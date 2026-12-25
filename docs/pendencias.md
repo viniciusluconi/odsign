@@ -128,10 +128,10 @@ no site, nas lojas e nos textos legais: o roteiro do servidor (fora do repositó
 ### Apps do celular
 
 17. **Apps nas lojas** (24/12/2026), com o Preencher com IA, a entrada pelo celular e os blocos sem borda. **Android 1.6.0 (versão 10):**
-    enviada à Produção do Google Play, em análise, no lugar da 1.5.0. **iPhone 1.7.0 (build 247):** na fila da revisão da Apple, no
-    lugar da 1.6.0, que foi retirada; aprovada, sai sozinha para os clientes. Quando aparecerem nas lojas, a central de ajuda passa a
-    falar da entrada pelo celular nos apps. Falta testar o Preencher com IA com um documento real em produção. O Codemagic está
-    parado, com a chave e o certificado revogados (`modulos/app-ios.md`, `modulos/app-android.md`).
+    no Google Play desde 25/12/2026. **iPhone 1.7.0 (build 247):** na fila da revisão da Apple, no lugar da 1.6.0, que foi retirada;
+    aprovada, sai sozinha para os clientes. A central de ajuda já fala da entrada pelo celular e do Preencher com IA nos apps, a partir
+    dessas versões (25/12/2026): se o número da do iPhone mudar, corrigir os artigos. Falta testar o Preencher com IA com um documento
+    real em produção. O Codemagic está parado, com a chave e o certificado revogados (`modulos/app-ios.md`, `modulos/app-android.md`).
 18. **Lojas:** levar ao App Store Connect e ao Play Console o que já está em `ios/metadata` e `android/metadata`: os passos da
     revisão, as declarações de dados (com o CPF ou CNPJ dos contatos) e, no iPhone, a URL de suporte, que passa da central de ajuda
     para o Fale conosco.
