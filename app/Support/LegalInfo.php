@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Cache;
 class LegalInfo
 {
     /** Versão e vigência dos documentos legais (mude ao publicar uma nova versão). */
-    public const VERSION = '2.18.3';
+    public const VERSION = '2.18.4';
 
     public const EFFECTIVE = '25/12/2026';
 
@@ -27,22 +27,10 @@ class LegalInfo
      */
     public const APPLE_SUBPROCESSOR_FROM = '2026-12-14';
 
-    /**
-     * Suboperador novo, com o mesmo aviso de 30 dias: o Google (Firebase Authentication e reCAPTCHA), no código por SMS
-     * de quem assina, publicado em 08/12/2026. Até essa data esse código sai só pela SMS Mais (FirebasePhoneAuth).
-     */
-    public const GOOGLE_SMS_SUBPROCESSOR_FROM = '2027-01-07';
-
     /** A Apple já vale como suboperadora (o push pode levar o assunto e os nomes)? */
     public static function appleSubprocessor(): bool
     {
         return self::reached(self::APPLE_SUBPROCESSOR_FROM);
-    }
-
-    /** O Google já vale como suboperador no código por SMS de quem assina? */
-    public static function googleSmsSubprocessor(): bool
-    {
-        return self::reached(self::GOOGLE_SMS_SUBPROCESSOR_FROM);
     }
 
     /** O dia (aaaa-mm-dd) já chegou no fuso de exibição? */

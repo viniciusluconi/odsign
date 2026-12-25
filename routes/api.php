@@ -78,7 +78,7 @@ Route::prefix('app')->name('mobile.')->middleware(EnsureAppVersion::class)->grou
     Route::post('/signup/details', [Mobile\SignupController::class, 'details'])->middleware('throttle:10,1')->name('signup.details');
     Route::post('/signup/resend', [Mobile\SignupController::class, 'resend'])->middleware('throttle:10,1')->name('signup.resend');
     Route::post('/signup/verify', [Mobile\SignupController::class, 'verify'])->middleware('throttle:10,1')->name('signup.verify');
-    // Sessão do Firebase (Fase 3, docs/integracoes/firebase-auth.md): a renovação leva o token do aparelho no Bearer.
+    // Antiga sessão do Firebase: só para as versões publicadas dos apps, que a esquecem (FirebaseSessionController).
     Route::post('/auth/firebase/refresh', [Mobile\FirebaseSessionController::class, 'refresh'])->middleware('throttle:300,1')->name('auth.firebase.refresh');
     Route::middleware(['auth.token:device', 'throttle:api'])->group(function () {
         Route::delete('/sessions/current', [Mobile\SessionController::class, 'destroy'])->name('sessions.destroy');

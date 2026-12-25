@@ -12,7 +12,6 @@ use App\Models\UserDevice;
 use App\Services\Ai\AiReadings;
 use App\Services\Billing\AccountUsage;
 use App\Services\Billing\UsageBilling;
-use App\Services\Firebase\FirebaseDeviceSessions;
 use App\Services\Mobile\MobileEnvelopes;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
@@ -40,12 +39,8 @@ class AccountController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        $token = $request->attributes->get('api_token');
-
-        // Sessão do Firebase do aparelho (Fase 3): active, available (o app liga) ou off (o app esquece).
-        return response()->json(['data' => self::payload($request->user()) + [
-            'firebase_session' => app(FirebaseDeviceSessions::class)->state($token instanceof ApiToken ? $token : null, $request->user()),
-        ]]);
+        // off: o app publicado que ainda guarda a antiga sessão do Firebase a esquece (FirebaseSessionController).
+        return response()->json(['data' => self::payload($request->user()) + ['firebase_session' => 'off']]);
     }
 
     /** @return array<string, mixed> */

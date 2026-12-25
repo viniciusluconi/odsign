@@ -78,8 +78,7 @@ class AuthController extends Controller
         $guard = Auth::guard('web');
         $credentials = ['email' => mb_strtolower(trim($data['email'])), 'password' => $data['password']];
         try {
-            // Com a entrada pelo Firebase nos apps (auth.firebase.apps), a senha é conferida no Firebase (PasswordCheck).
-            $user = app(PasswordCheck::class)->user($credentials, 'auth.firebase.apps');
+            $user = app(PasswordCheck::class)->user($credentials);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['email' => $e->getMessage()]);
         }
@@ -307,7 +306,7 @@ class AuthController extends Controller
         if (! $held) {
             return $this->refusedWith('O tempo para digitar o código acabou. Entre de novo.');
         }
-        $twoFactor->verify($held['user'], $data['code'], $held['firebase']);
+        $twoFactor->verify($held['user'], $data['code']);
         $twoFactor->forgetChallenge($data['challenge']);
 
         return $this->enter($held['user'], $held['method'], ($data['device'] ?? []) ?: $held['device'], true);

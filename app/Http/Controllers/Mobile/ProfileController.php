@@ -106,7 +106,7 @@ class ProfileController extends Controller
 
     /**
      * Troca da senha com a atual (mínimo de 6, Password::defaults): este aparelho continua, e os navegadores e os outros
-     * aparelhos entram de novo (UserSessions). Com a sessão do Firebase, a nova vai em `firebase`, que o app guarda.
+     * aparelhos entram de novo (UserSessions).
      */
     public function password(Request $request, UserSessions $sessions): JsonResponse
     {
@@ -119,9 +119,9 @@ class ProfileController extends Controller
             throw ValidationException::withMessages(['current_password' => 'Senha atual incorreta.']);
         }
         $user->update(['password' => $data['password']]);
-        $session = $sessions->endOthers($request, $user);
+        $sessions->endOthers($request, $user);
 
-        return response()->json(['message' => 'Senha alterada. Os outros navegadores e aparelhos precisam entrar de novo.'] + ($session ? ['firebase' => $session] : []));
+        return response()->json(['message' => 'Senha alterada. Os outros navegadores e aparelhos precisam entrar de novo.']);
     }
 
     /** "Não sabe a senha atual?": o link para criar uma senha nova vai ao e-mail da pessoa (como no site). */

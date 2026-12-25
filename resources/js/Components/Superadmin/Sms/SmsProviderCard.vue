@@ -17,7 +17,7 @@ import SmsProviderFields from './SmsProviderFields.vue';
 import { providerState, type SmsProvider } from './types';
 
 /**
- * Um provedor de SMS na aba Conexão de Superadmin › SMS (a SMS Mais ou a Comtele, só dos códigos da conta): credenciais,
+ * Um provedor de SMS na aba Conexão de Superadmin › SMS (a SMS Mais ou a Comtele, a reserva dos códigos da conta): credenciais,
  * teste e o webhook a cadastrar no provedor. Salvar e testar usam as rotas de Integrações (validação, cifra, máscara e
  * teste iguais). Desligar no painel pede confirmação (ConfirmDialog) com o que deixa de sair.
  */
@@ -53,8 +53,7 @@ const fallbackReady = computed(() => !!props.other && props.other.configured && 
 /** O que deixa de sair ao desligar no painel. */
 const offText = computed(() => {
     const p = props.provider;
-    if (otp.value && !p.enabled) return 'Os códigos da conta saem hoje pelo Firebase: nada muda agora.';
-    if (otp.value && !p.env_available) return 'Sem a Comtele no .env deste servidor, os códigos da conta passam a sair pela SMS Mais.';
+    if (otp.value && !p.env_available) return 'Sem a Comtele no .env deste servidor, os códigos da conta ficam sem reserva.';
     if (p.env_available) return `As credenciais desta tela deixam de valer e os SMS da ${p.label} voltam a usar as credenciais do .env deste servidor.`;
     if (fallbackReady.value) return `Sem a ${p.label} no .env deste servidor, todos os SMS (códigos de acesso e de assinatura, convites, lembretes e cobranças) passam a sair só pela ${props.other?.label}, sem reserva.`;
     return `Sem a ${p.label} no .env deste servidor e sem outro provedor pronto, nenhum SMS da plataforma sai: códigos de acesso e de assinatura, convites, lembretes e cobranças, até você ligar de novo.`;

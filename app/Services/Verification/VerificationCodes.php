@@ -119,8 +119,7 @@ abstract class VerificationCodes
     }
 
     /**
-     * Gera, guarda e entrega o código. $cooldown false: sem o intervalo de reenvio (reserva do SMS logo depois de o
-     * Firebase não ter enviado, App\Services\Sms\SmsCodes::fallback).
+     * Gera, guarda e entrega o código. $cooldown false: sem o intervalo de reenvio (sendFirst).
      *
      * @param  array<string, mixed>  $context
      * @param  array<string, string|null>  $values

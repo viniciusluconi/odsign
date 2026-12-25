@@ -3,41 +3,70 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
-use App\Services\Firebase\FirebaseAuth;
-use App\Services\Firebase\FirebaseMirror;
+use App\Services\Push\FcmClient;
 use Illuminate\Console\Command;
-use Throwable;
+use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
 
 /**
- * Desfaz a Fase 1 (docs/integracoes/firebase-auth.md): desliga o espelho, exclui do Firebase Authentication as cópias
- * dos usuários do ODSign (uids "ods-") e apaga o vínculo guardado. Só enquanto a entrada ainda é a do ODSign
- * (auth.firebase.* desligadas): depois disso, apagar a cópia tira a pessoa do Firebase.
+ * Exclui do Firebase Authentication as cópias dos usuários do ODSign (uids "ods-"), que não servem mais desde 25/12/2026
+ * (docs/integracoes/firebase-auth.md). Sem --confirm, só conta. Não toca no projeto nem no push do Android. Feito isso, o
+ * comando e as colunas do Firebase saem.
  */
 class FirebasePurge extends Command
 {
-    protected $signature = 'firebase:purge {--confirm : Confirma a exclusão das cópias no Firebase}';
+    protected const API = 'https://identitytoolkit.googleapis.com/v1/projects/';
 
-    protected $description = 'Desliga o espelho e exclui do Firebase as cópias dos usuários do ODSign';
+    protected const SCOPE = 'https://www.googleapis.com/auth/identitytoolkit';
 
-    public function handle(FirebaseAuth $firebase, FirebaseMirror $mirror): int
+    protected $signature = 'firebase:purge {--confirm : Exclui de verdade, sem volta}';
+
+    protected $description = 'Exclui do Firebase Authentication as cópias dos usuários do ODSign';
+
+    public function handle(FcmClient $fcm): int
     {
-        $uids = User::whereNotNull('firebase_uid')->where('firebase_uid', 'like', FirebaseAuth::UID_PREFIX.'%')->pluck('firebase_uid')->all();
-        if (! $this->option('confirm')) {
-            $this->warn('Seriam excluídas '.count($uids).' cópias no Firebase. Repita com --confirm.');
-
-            return self::FAILURE;
-        }
-        $mirror->turn(false);
         try {
-            $failed = $uids ? $firebase->deleteMany($uids) : 0;
-        } catch (Throwable $e) {
+            $credentials = $fcm->credentials() ?? throw new RuntimeException('Conta de serviço do Firebase não configurada.');
+            $api = Http::acceptJson()->timeout(20)->baseUrl(self::API.$credentials['project_id'])->withToken($fcm->accessToken($credentials, self::SCOPE))->throw();
+            $users = $this->copies($api);
+            if (! $this->option('confirm')) {
+                $this->info(count($users).' cópias no Firebase. Para excluir, sem volta, repita com --confirm.');
+
+                return self::SUCCESS;
+            }
+            $failed = 0;
+            foreach (array_chunk($users, 1000) as $chunk) {
+                $failed += count((array) $api->post('accounts:batchDelete', ['localIds' => $chunk, 'force' => true])->json('errors', []));
+            }
+        } catch (RuntimeException|HttpClientException $e) {
             $this->error($e->getMessage());
 
             return self::FAILURE;
         }
-        User::whereIn('firebase_uid', $uids)->update(['firebase_uid' => null, 'firebase_synced_at' => null, 'two_factor_firebase_id' => null]);
-        $this->info('Espelho desligado; '.(count($uids) - $failed).' cópias excluídas'.($failed ? ", {$failed} com falha" : '').'.');
+        if ($failed) {
+            $this->error("{$failed} de ".count($users).' cópias não foram excluídas. Repita o comando.');
 
-        return $failed ? self::FAILURE : self::SUCCESS;
+            return self::FAILURE;
+        }
+        User::query()->toBase()->update(['firebase_uid' => null, 'firebase_synced_at' => null, 'two_factor_firebase_id' => null]);
+        $this->info(count($users).' cópias excluídas do Firebase.');
+
+        return self::SUCCESS;
+    }
+
+    /** Os uids das cópias, página por página: no projeto, só elas começam com "ods-". @return list<string> */
+    protected function copies(PendingRequest $api): array
+    {
+        $uids = [];
+        $next = null;
+        do {
+            $page = $api->get('accounts:batchGet', array_filter(['maxResults' => 1000, 'nextPageToken' => $next]))->json();
+            array_push($uids, ...array_column((array) ($page['users'] ?? []), 'localId'));
+            $next = $page['nextPageToken'] ?? null;
+        } while ($next);
+
+        return array_values(array_filter($uids, fn (string $uid) => str_starts_with($uid, 'ods-')));
     }
 }

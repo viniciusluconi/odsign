@@ -7,20 +7,18 @@ import OrDivider from '@/Components/Auth/OrDivider.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
-import { smsCaptcha, type FirebaseSmsConfig } from '@/lib/firebaseSms';
 
-const props = defineProps<{ status?: string | null; whatsapp?: boolean; sms?: boolean; captcha?: FirebaseSmsConfig | null }>();
+const props = defineProps<{ status?: string | null; whatsapp?: boolean; sms?: boolean }>();
 const form = useForm({ email: '' });
 /**
  * Mesmo e-mail, outro canal: código de 6 dígitos no celular confirmado da conta (WhatsApp ou SMS da plataforma). Os
  * botões ficam sempre ativos, como o "Receber código por SMS" do login: sem o e-mail, o servidor diz no campo o que falta.
  */
 const via = ref<'whatsapp' | 'sms' | null>(null);
-async function byPhone(channel: 'whatsapp' | 'sms') {
+function byPhone(channel: 'whatsapp' | 'sms') {
     if (via.value) return;
     via.value = channel;
-    const captcha = channel === 'sms' && form.email ? await smsCaptcha(props.captcha) : {};
-    form.transform((data) => ({ ...data, ...captcha })).post(route(channel === 'sms' ? 'password.sms' : 'password.whatsapp'), { onFinish: () => (via.value = null) });
+    form.post(route(channel === 'sms' ? 'password.sms' : 'password.whatsapp'), { onFinish: () => (via.value = null) });
 }
 const phone = computed(() => !!props.whatsapp || !!props.sms);
 const subtitle = computed(() =>

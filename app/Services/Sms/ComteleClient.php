@@ -109,7 +109,8 @@ class ComteleClient implements SmsProvider
     }
 
     /**
-     * Envia pela Rota Premium. $reference é o identificador do ODSign, que volta no webhook (`custom` na v4 e, junto do
+     * Envia pela Rota Premium, com o saldo conferido antes: sem ele, a Comtele aceita o pedido e o SMS não sai (visto em
+     * 25/12/2026). $reference é o identificador do ODSign, que volta no webhook (`custom` na v4 e, junto do
      * remetente, `Sender` na v2). $tag, a ação, só identifica o envio quando não há remetente configurado.
      *
      * @return array{request_id: string|null}
@@ -121,6 +122,8 @@ class ComteleClient implements SmsProvider
         if (! preg_match('/^55[1-9][1-9]9\d{8}$/', $digits)) {
             throw new SmsException(self::NAME.': só envia para celular do Brasil, com DDD.', reason: 'invalid_number');
         }
+        $route = $this->api === 'v4' ? $this->premiumRoute() : null;
+        $this->assertBalance();
         if ($this->api === 'v2') {
             // Os destinatários vão num texto só, com DDD e número, sem o 55.
             $object = $this->call('post', '/send', ['Sender' => trim($this->sender.' '.$reference), 'Receivers' => substr($digits, 2), 'Content' => $text]);
@@ -131,7 +134,7 @@ class ComteleClient implements SmsProvider
             'receivers' => [$digits],
             'contactGroups' => [],
             'message' => $text,
-            'route' => $this->premiumRoute(),
+            'route' => $route,
             'tag' => $this->sender ?: $tag,
             'custom' => $reference,
             'scheduleDate' => null,
@@ -147,18 +150,39 @@ class ComteleClient implements SmsProvider
      */
     public function account(): array
     {
-        $data = $this->read($this->api === 'v4' ? '/balance' : '/credits');
-        $balance = is_array($data) ? ($data['balance'] ?? null) : $data;
-        $balance = is_numeric($balance) ? (float) $balance : null;
+        $balance = $this->balance();
         $routes = $this->routes();
         $route = $this->pickRoute($routes);
-        $this->rememberRoute($route);
         $price = collect($routes)->firstWhere('id', $route)['price'] ?? null;
+        $this->rememberRoute($route, $price);
 
         return [
             'balance' => $balance, 'price' => $price, 'sms' => $balance !== null && $price ? (int) floor($balance / $price) : null,
             'api' => $this->api, 'route' => $route, 'routes' => $routes,
         ];
+    }
+
+    /** Saldo em R$ (Painel Novo) ou em créditos (Antigo); null quando a resposta não o traz. */
+    protected function balance(): ?float
+    {
+        $data = $this->read($this->api === 'v4' ? '/balance' : '/credits');
+        $balance = is_array($data) ? ($data['balance'] ?? null) : $data;
+
+        return is_numeric($balance) ? (float) $balance : null;
+    }
+
+    /** O saldo cobre um SMS? Sem resposta à consulta, o envio segue: quem decide é a Comtele. */
+    protected function assertBalance(): void
+    {
+        try {
+            $balance = $this->balance();
+        } catch (SmsException) {
+            return;
+        }
+        $price = rescue(fn () => Cache::get($this->routeKey().'.price'), report: false);
+        if ($balance !== null && ($balance <= 0 || (is_numeric($price) && $balance < (float) $price))) {
+            throw new SmsException(self::NAME.': sem saldo para um SMS. Recarregue a conta.', 402, pause: SmsProviders::PAUSE_LONG);
+        }
     }
 
     /**
@@ -205,9 +229,10 @@ class ComteleClient implements SmsProvider
         if (is_int($known)) {
             return $known;
         }
-        $route = $this->pickRoute($this->routes())
+        $routes = $this->routes();
+        $route = $this->pickRoute($routes)
             ?? throw new SmsException(self::NAME.': nenhuma rota da conta se chama Premium. Contrate a Rota Premium ou informe o ID dela em Superadmin › SMS › Conexão.', pause: SmsProviders::PAUSE_LONG);
-        $this->rememberRoute($route);
+        $this->rememberRoute($route, collect($routes)->firstWhere('id', $route)['price'] ?? null);
 
         return $route;
     }
@@ -218,9 +243,14 @@ class ComteleClient implements SmsProvider
         return $this->route ?? collect($routes)->firstWhere('premium', true)['id'] ?? null;
     }
 
-    protected function rememberRoute(?int $route): void
+    /** @param  float|null  $price  preço de um SMS nela, para saber se o saldo o cobre */
+    protected function rememberRoute(?int $route, ?float $price): void
     {
-        if ($this->api !== 'v4' || $this->route) {
+        if ($this->api !== 'v4') {
+            return;
+        }
+        rescue(fn () => $price ? Cache::put($this->routeKey().'.price', $price, now()->addHours(self::ROUTE_HOURS)) : Cache::forget($this->routeKey().'.price'), report: false);
+        if ($this->route) {
             return;
         }
         rescue(fn () => $route ? Cache::put($this->routeKey(), $route, now()->addHours(self::ROUTE_HOURS)) : Cache::forget($this->routeKey()), report: false);

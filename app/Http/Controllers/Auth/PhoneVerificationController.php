@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Services\PhoneVerification;
-use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Verification\VerificationCodes;
 use App\Support\Phone;
 use App\Support\RecentPassword;
@@ -51,8 +50,6 @@ class PhoneVerificationController extends Controller
             'passwordRequired' => $user->phone_verified_at && ! RecentPassword::fresh($request),
             'impersonating' => $request->session()->has('impersonator_id'),
             'ttl' => $codes?->ttl('phone') ?? VerificationCodes::TTL_MINUTES,
-            // O navegador pede o SMS ao Firebase: a tela já baixa o SDK e abre as conexões com o Google.
-            'firebase' => app(FirebasePhoneAuth::class)->available('phone'),
         ]);
     }
 
@@ -90,7 +87,7 @@ class PhoneVerificationController extends Controller
     public function verify(Request $request)
     {
         abort_if($request->session()->has('impersonator_id'), 403, 'O celular é da própria pessoa: não pode ser alterado no "acessar como".');
-        $request->validate(['code' => ['required', 'string', 'max:8192']], [], ['code' => 'código']);
+        $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
         $user = $request->user();
         $changing = (bool) $user->phone_verified_at;
         $channel = $this->channel($request);

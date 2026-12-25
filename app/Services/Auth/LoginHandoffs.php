@@ -3,7 +3,6 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
-use App\Services\Firebase\FirebaseSessions;
 use App\Services\OAuth\OAuthServer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
 class LoginHandoffs
 {
     /** Formas de entrar, como aparecem no log de atividades. */
-    public const METHODS = ['password' => 'senha', 'google' => 'Google', 'sms' => 'código por SMS', 'whatsapp' => 'código pelo WhatsApp', 'signup' => 'cadastro', 'resume' => 'sessão do Firebase retomada'];
+    public const METHODS = ['password' => 'senha', 'google' => 'Google', 'sms' => 'código por SMS', 'whatsapp' => 'código pelo WhatsApp', 'signup' => 'cadastro', 'resume' => 'sessão retomada'];
 
     /**
      * Conclui a entrada: abre a sessão do app e leva à página pedida.
@@ -55,10 +54,7 @@ class LoginHandoffs
             return $apps->complete($request, $app, $user, $method);
         }
         $request->attributes->set('login_method', $method);
-        // Sessão pelo Firebase (auth.firebase.web): o cookie do Firebase faz o papel do "Manter conectado" e decide se a
-        // sessão vale (FirebaseSession). Sem ele (funcionalidade desligada ou falha do Firebase), a sessão de antes.
-        $viaFirebase = app(FirebaseSessions::class)->open($request, $user, $remember);
-        Auth::guard('web')->login($user, $remember && ! $viaFirebase);
+        Auth::guard('web')->login($user, $remember);
         $request->session()->regenerate();
         foreach ($flash as $key => $message) {
             $request->session()->flash($key, $message);
@@ -79,16 +75,14 @@ class LoginHandoffs
     }
 
     /**
-     * Reabre a sessão do site a partir do cookie do Firebase ainda válido, quando a sessão do Laravel expirou antes dele
-     * (middleware FirebaseSession). A pessoa já passou por todas as conferências, inclusive a verificação em duas etapas,
-     * quando o cookie foi criado.
+     * Reabre a sessão do site a partir do cookie antigo do Firebase ainda válido (RetiredFirebaseSession, só na transição).
+     * A pessoa já passou por todas as conferências, inclusive a verificação em duas etapas, quando o cookie foi criado.
      */
     public function resume(Request $request, User $user): void
     {
         $request->attributes->set('login_method', 'resume');
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
-        $request->session()->put(FirebaseSessions::SESSION_KEY, $user->firebase_uid);
     }
 
     /**

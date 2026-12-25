@@ -4,7 +4,6 @@ import { createInertiaApp, router } from '@inertiajs/vue3';
 import type { SharedProps } from '@/types';
 import { vTooltip } from '@/lib/tooltip';
 import { titleWithCount } from '@/lib/notifications';
-import { FIREBASE_SMS_HEADER, startFirebaseSms, type FirebaseSmsChallenge } from '@/lib/firebaseSms';
 import { httpProblem } from '@/lib/http';
 import { toast } from '@/lib/toast';
 
@@ -34,16 +33,6 @@ createInertiaApp({
         app.use(plugin).mount(el);
     },
     progress: { color: '#2F4BE3' },
-});
-
-// Códigos por SMS pelo Firebase (lib/firebaseSms.ts): todo pedido do app avisa que o navegador sabe pedir o SMS ao
-// Firebase, e o desafio que o servidor devolve (flash `firebaseSms`) dispara o pedido.
-router.on('before', (event) => {
-    event.detail.visit.headers = { ...event.detail.visit.headers, [FIREBASE_SMS_HEADER]: '1' };
-});
-router.on('flash', (event) => {
-    const challenge = (event.detail.flash as { firebaseSms?: FirebaseSmsChallenge } | undefined)?.firebaseSms;
-    if (challenge) void startFirebaseSms(challenge);
 });
 
 // As listas se atualizam trocando a própria página (`replace`), e a pesquisa delas espera 350 ms sem digitar. Quem já saiu para

@@ -70,7 +70,7 @@ class ServerHealthTest extends TestCase
         $this->artisan('system:check')->assertExitCode(0);
 
         // Em qualquer fila: a dos webhooks é a última da vez, e parada também aparece.
-        foreach (['default', Queues::SLOW, Queues::WEBHOOKS] as $queue) {
+        foreach ([Queues::CODES, 'default', Queues::SLOW, Queues::WEBHOOKS] as $queue) {
             $job(11, null, $queue);
             $this->assertFalse($info->health()['queue']['ok']);
             $this->assertSame(4, $info->health()['queue']['pending']);

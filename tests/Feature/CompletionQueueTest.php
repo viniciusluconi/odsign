@@ -265,9 +265,10 @@ class CompletionQueueTest extends TestCase
         $this->assertGreaterThan($longest, (int) ($grace[1] ?? 0), 'parar o contêiner espera o trabalho em andamento');
         preg_match_all('/queue:work --queue=(\S+)/', $compose, $workers);
         // Um dos processos nunca pega trabalho demorado: códigos e convites não esperam por ele. O outro atende todas as filas, na
-        // ordem em que App\Support\Queues as traz: os webhooks são os últimos.
-        $this->assertContains(implode(',', ['default', ...array_values((new ReflectionClass(Queues::class))->getConstants())]), $workers[1]);
-        $this->assertContains('default,slow,webhooks', $workers[1]);
-        $this->assertContains('default', $workers[1]);
+        // ordem em que App\Support\Queues as traz: os códigos por SMS na frente, nos dois, e os webhooks por último.
+        $rest = array_diff(array_values((new ReflectionClass(Queues::class))->getConstants()), [Queues::CODES]);
+        $this->assertContains(implode(',', [Queues::CODES, 'default', ...$rest]), $workers[1]);
+        $this->assertContains('codes,default,slow,webhooks', $workers[1]);
+        $this->assertContains('codes,default', $workers[1]);
     }
 }

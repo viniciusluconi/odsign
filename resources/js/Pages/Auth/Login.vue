@@ -11,7 +11,6 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
-import { smsCaptcha, type FirebaseSmsConfig } from '@/lib/firebaseSms';
 import { loginError, loginKind, maskLoginId } from '@/lib/loginId';
 
 /**
@@ -20,7 +19,7 @@ import { loginError, loginKind, maskLoginId } from '@/lib/loginId';
  * `phone`: o campo aceita o telefone, com o código por este canal. `sms`: Receber código por SMS no celular da conta do e-mail digitado. `notice`: aviso
  * fixo no cartão (tentativa expirada, conta suspensa ou bloqueada, recusa do Google).
  */
-const props = defineProps<{ status?: string | null; notice?: { text: string; tone: 'info' | 'warning' } | null; email?: string | null; signup?: boolean; google?: boolean; sms?: boolean; phone?: 'whatsapp' | 'sms' | null; captcha?: FirebaseSmsConfig | null }>();
+const props = defineProps<{ status?: string | null; notice?: { text: string; tone: 'info' | 'warning' } | null; email?: string | null; signup?: boolean; google?: boolean; sms?: boolean; phone?: 'whatsapp' | 'sms' | null }>();
 const form = useForm({ email: props.email ?? '', password: '', remember: true });
 const isPhone = computed(() => !!props.phone && loginKind(form.email) === 'phone');
 const valid = computed(() => !loginError(form.email, !!props.phone));
@@ -46,9 +45,7 @@ watch([isPhone, valid], () => {
 
 const phoneForm = useForm({ phone: '', remember: true });
 const smsForm = useForm({ email: '', remember: true });
-/** Conferindo o reCAPTCHA, antes do pedido. */
-const checking = ref(false);
-const busy = computed(() => checking.value || form.processing || phoneForm.processing || smsForm.processing);
+const busy = computed(() => form.processing || phoneForm.processing || smsForm.processing);
 
 function submit() {
     if (busy.value) return;
@@ -59,7 +56,7 @@ function submit() {
         document.getElementById('email')?.focus();
         return;
     }
-    if (isPhone.value) return void byPhone();
+    if (isPhone.value) return byPhone();
     if (!form.password) {
         // Quem acabou de digitar o e-mail segue para a senha; quem já estava nela vê o que falta.
         const field = document.getElementById('password');
@@ -73,25 +70,19 @@ function submit() {
 }
 
 /** Código no celular digitado: pelo WhatsApp ou, sem ele (ou em Receber código por SMS), por SMS. */
-async function byPhone(channel?: 'sms') {
+function byPhone(channel?: 'sms') {
     phoneForm.phone = form.email;
     phoneForm.remember = form.remember;
-    checking.value = true;
-    const captcha = (channel ?? props.phone) === 'sms' ? await smsCaptcha(props.captcha) : {};
-    checking.value = false;
-    phoneForm.transform((data) => ({ ...data, ...(channel ? { channel } : {}), ...captcha })).post(route('login.phone'), { onError: (errors) => errors.phone && form.setError('email', errors.phone) });
+    phoneForm.transform((data) => ({ ...data, ...(channel ? { channel } : {}) })).post(route('login.phone'), { onError: (errors) => errors.phone && form.setError('email', errors.phone) });
 }
 
-async function bySms() {
+function bySms() {
     if (busy.value) return;
     form.clearErrors();
     if (isPhone.value) return valid.value ? byPhone('sms') : submit();
     smsForm.email = form.email;
     smsForm.remember = form.remember;
-    checking.value = true;
-    const captcha = form.email ? await smsCaptcha(props.captcha) : {};
-    checking.value = false;
-    smsForm.transform((data) => ({ ...data, ...captcha })).post(route('login.sms'), { onError: (errors) => errors.email && form.setError('email', errors.email) });
+    smsForm.post(route('login.sms'), { onError: (errors) => errors.email && form.setError('email', errors.email) });
 }
 </script>
 
@@ -131,10 +122,10 @@ async function bySms() {
             <UiCheckbox v-model="form.remember" label="Manter conectado" />
             <div class="ods-auth-actions">
                 <UiButton variant="ghost" :href="route('password.request')">Esqueci minha senha</UiButton>
-                <UiButton type="submit" variant="primary" :loading="form.processing || phoneForm.processing || (checking && isPhone)">{{ passwordOpen ? 'Entrar' : 'Continuar' }}</UiButton>
+                <UiButton type="submit" variant="primary" :loading="form.processing || phoneForm.processing">{{ passwordOpen ? 'Entrar' : 'Continuar' }}</UiButton>
             </div>
         </form>
-        <LoginAlternatives class="mt-5" :sms="sms" :sms-loading="(checking && !isPhone) || smsForm.processing" @sms="bySms" />
+        <LoginAlternatives class="mt-5" :sms="sms" :sms-loading="smsForm.processing" @sms="bySms" />
         <template v-if="signup" #below>
             Não tem uma conta? <UiButton variant="ghost" :href="route('signup')">Experimente grátis</UiButton>
         </template>

@@ -237,7 +237,7 @@ def pedidos():
             yield 'foto do documento e selfie', f'{lado}, {camera}', multi(f'{a}/documento-pessoal', [('side', lado), ('document_type', 'rg'), ('meta', json.dumps(meta, ensure_ascii=False))], [('image', f'{lado}.jpg', 'image/jpeg', JPG)])
     for n in ['(11) 98765-4321', '+55 11 98765-4321', '5511987654321', '11 98765 4321']:
         yield 'entrar com o celular', n, js('POST', '/login/telefone', {'phone': n, 'remember': True, 'channel': 'whatsapp'})
-        yield 'entrar com o celular', f'{n}, por SMS', js('POST', '/login/telefone', {'phone': n, 'channel': 'sms', 'recaptcha': '03AFcWeA' + 'Zx9_-k' * 300})
+        yield 'entrar com o celular', f'{n}, por SMS', js('POST', '/login/telefone', {'phone': n, 'channel': 'sms'})
         yield 'entrar com o celular pelo app', n, js('POST', '/api/app/auth/phone/code', {'phone': n, 'channel': 'whatsapp'}, **app)
         yield 'entrar com o celular pelo app', f'{n}, o código', js('POST', '/api/app/auth/phone/verify', {'phone': n, 'code': '123456', 'device': {'platform': 'ios', 'name': 'iPhone de Ana'}}, **app)
     # Senhas: a que o gerenciador inventa tem de tudo, e a pessoa não tem como saber qual sinal foi barrado.
@@ -256,7 +256,7 @@ def pedidos():
         yield 'senha', f'trocar o e-mail pelo app, {s}', js('POST', '/api/app/profile/email', {'email': 'nova@exemplo.com.br', 'current_password': s}, **app)
         yield 'senha', f'trocar o celular, {s}', js('PUT', '/configuracoes/celular', {'phone': '+55 11 98765-4321', 'current_password': s})
         yield 'senha', f'confirmar o celular, {s}', js('POST', '/confirmar-celular/enviar', {'phone': '+55 11 98765-4321', 'channel': 'whatsapp', 'current_password': s})
-        yield 'senha', f'duas etapas, {s}', js('POST', '/configuracoes/seguranca/duas-etapas', {'method': 'totp', 'password': s, 'code': ''})
+        yield 'senha', f'duas etapas, {s}', js('POST', '/configuracoes/seguranca/duas-etapas', {'code': s[:20]})
         yield 'senha', f'vincular o Google, {s}', js('POST', '/google/vincular/senha', {'password': s})
         yield 'código de acesso ao documento', s, js('POST', f'{a}/codigo', {'code': s[:12]})
         yield 'código de acesso em Preparar', s, js('PUT', f'/envelopes/{E}', {'recipients': [{'name': 'Ana', 'access_code': s[:12]}]})
@@ -266,7 +266,6 @@ def pedidos():
     yield 'assinatura', 'CPF', js('POST', f'{a}/cpf', {'tax_id': '529.982.247-25'})
     yield 'assinatura', 'concluir com o código', js('POST', f'{a}/concluir', {'code': '123456', 'initials': True})
     for i in range(20):
-        yield 'assinatura', f'concluir com o token do Firebase, {i + 1}', js('POST', f'{a}/concluir', {'code': jwt(i, 60, 700, 256)})
         yield 'sessão', f'cookies do app, {i + 1}', ('GET', '/envelopes', {'Cookie': '; '.join(f'{n}={urllib.parse.quote(base64.b64encode(json.dumps({"iv": base64.b64encode(random.Random(i * 7 + k).randbytes(16)).decode(), "value": base64.b64encode(random.Random(i * 9 + k).randbytes(300)).decode(), "mac": "a1" * 32, "tag": ""}).encode()).decode())}' for k, n in enumerate(('XSRF-TOKEN', 'odsign-session', 'ods_fb')))}, None)
         yield 'sessão', f'aparelho com o Firebase, {i + 1}', js('POST', '/api/app/auth/firebase/refresh', {'refresh_token': jwt(i + 50, 200)}, **app)
     # Muita gente e texto no limite.

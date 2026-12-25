@@ -9,7 +9,6 @@ use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\GoogleProfile;
 use App\Services\Auth\LoginHandoffs;
-use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Support\Phone;
@@ -111,7 +110,6 @@ class GoogleController extends Controller
             'sms' => $this->smsAvailable($user, $sms) ? Phone::mask($user->phone) : null,
             'ttl' => app(SmsCodes::class)->ttl('login'),
             'resendIn' => $this->smsAvailable($user, $sms) ? app(SmsCodes::class)->cooldown('login', $user) : 0,
-            'captcha' => $this->smsAvailable($user, $sms) ? app(FirebasePhoneAuth::class)->captchaConfig('login') : null,
         ]);
     }
 

@@ -35,10 +35,6 @@ const props = defineProps<{
         phone: string | null;
         /** O WhatsApp pode ser escolhido (funcionalidade ligada, celular confirmado e o envio pronto). */
         whatsapp_available: boolean;
-        /** O app autenticador vai também para o Firebase: a ativação pede a senha (em branco, só no ODSign). */
-        firebase: boolean;
-        /** O app autenticador em uso já está no Firebase. */
-        in_firebase: boolean;
         /** Obrigatória (Superadmin): não pode ser desativada. */
         required: boolean;
         confirmed_at: string | null;
@@ -74,9 +70,7 @@ watch(
 );
 // Escolha da forma: ao ativar (com o WhatsApp disponível) e ao trocar a forma (com o código atual).
 const chooseOpen = ref(false);
-const chooseForm = useForm<{ method: Method; code: string; password: string }>({ method: 'totp', code: '', password: '' });
-// Com o Firebase, o app autenticador pede a senha na ativação (o Firebase só cadastra o fator logo depois dela).
-const askPassword = computed(() => props.twoFactor.firebase && chooseForm.method === 'totp');
+const chooseForm = useForm<{ method: Method; code: string }>({ method: 'totp', code: '' });
 const canChange = computed(() => props.twoFactor.enabled && (props.twoFactor.whatsapp_available || whatsapp.value));
 const methodOptions = computed(() => [
     {
@@ -91,7 +85,7 @@ const methodOptions = computed(() => [
 function activate() {
     setupForm.reset();
     setupForm.clearErrors();
-    if (props.twoFactor.whatsapp_available || props.twoFactor.firebase) {
+    if (props.twoFactor.whatsapp_available) {
         openChoose();
     } else {
         start('totp');
@@ -106,10 +100,7 @@ function openChoose() {
 function start(method: Method) {
     chooseForm.method = method;
     chooseForm
-        .transform((data) => ({
-            ...(props.twoFactor.enabled ? { code: data.code } : {}),
-            ...(method === 'totp' && props.twoFactor.firebase && data.password ? { password: data.password } : {}),
-        }))
+        .transform((data) => (props.twoFactor.enabled ? { code: data.code } : {}))
         .post(route(method === 'whatsapp' ? 'settings.two-factor.whatsapp' : 'settings.two-factor.start'), {
             preserveScroll: true,
             onSuccess: () => {
@@ -280,16 +271,6 @@ function sendPasswordLink() {
                 <p v-if="methodOptions.length > 1">Depois da senha ou do Google, o login vai pedir um código de 6 dígitos. Como você quer receber?</p>
                 <p v-else>Depois da senha ou do Google, o login vai pedir o código de 6 dígitos do app autenticador (Google Authenticator, Microsoft Authenticator ou 1Password).</p>
                 <UiRadio v-if="methodOptions.length > 1" v-model="chooseForm.method" name="two-factor-method" aria-label="Forma da verificação em duas etapas" :options="methodOptions" />
-                <UiInput
-                    v-if="askPassword"
-                    id="two-factor-choose-password"
-                    v-model="chooseForm.password"
-                    label="Sua senha"
-                    type="password"
-                    autocomplete="current-password"
-                    help="Para guardar o app autenticador na sua conta. Se você entra só com o Google ou a Apple, deixe em branco."
-                    :error="chooseForm.errors.password"
-                />
                 <template v-if="twoFactor.enabled">
                     <p>Os códigos de recuperação continuam os mesmos. Para confirmar, {{ checkHint }}.</p>
                     <div>

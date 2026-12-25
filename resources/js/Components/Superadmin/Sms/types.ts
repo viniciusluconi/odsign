@@ -15,7 +15,7 @@ export interface SmsSnapshot {
     routes?: { id: number; name: string; product: string; price: number | null; premium: boolean }[];
 }
 
-/** Provedor de SMS da plataforma: a SMS Mais, na ordem de envio, ou a Comtele, só dos códigos da conta. */
+/** Provedor de SMS da plataforma: a SMS Mais, na ordem de envio, ou a Comtele, a reserva dos códigos da conta. */
 export interface SmsProvider {
     key: 'smsmais' | 'comtele';
     label: string;
@@ -60,7 +60,7 @@ export interface SmsAction {
     body: string | null;
     default: string;
     text: string;
-    /** Código da conta pela Comtele: sai com um texto só dele (a prévia), e o da ação espera a volta ao Firebase. */
+    /** Código da conta: sai com um texto só dele (a prévia). */
     fixed: boolean;
     preview: string;
     measure: SmsMeasure;
@@ -154,12 +154,11 @@ export const ATTEMPT_LABELS: Record<string, string> = {
 export function providerState(p: SmsProvider): { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral'; detail: string } {
     const otp = p.key === 'comtele';
     if (!p.has_key) return { label: 'Não conectado', tone: 'neutral', detail: 'Informe as credenciais para usar.' };
-    if (!p.enabled && otp) return { label: 'Fora de uso', tone: 'neutral', detail: 'Os códigos da conta saem pelo Firebase. Para usar a Comtele, PHONE_OTP_PROVIDER=comtele no .env deste servidor.' };
     if (!p.enabled) return { label: 'Desligado', tone: 'neutral', detail: 'Fora da ordem de envio.' };
     if (!p.configured) return { label: 'Incompleto', tone: 'warning', detail: 'Complete a configuração na aba Conexão.' };
     if (p.paused) return { label: 'Em pausa', tone: 'warning', detail: p.paused.reason };
     if (p.last_test_ok === false || p.snapshot.error) return { label: 'Com erro', tone: 'danger', detail: p.snapshot.error || p.last_error || 'Falha no último teste.' };
-    return { label: otp ? 'Em uso' : 'Pronto', tone: 'success', detail: otp ? 'Códigos da conta' : p.position === 1 ? 'Principal' : 'Reserva' };
+    return { label: 'Pronto', tone: 'success', detail: otp ? 'Reserva dos códigos da conta' : p.position === 1 ? 'Principal' : 'Reserva' };
 }
 
 /** Saldo como o provedor informa: em R$ ou, no Painel Antigo da Comtele, em créditos. */
@@ -168,16 +167,4 @@ export function providerBalance(p: SmsProvider): string {
     if (b === null || b === undefined) return '—';
     if (p.snapshot.api === 'v2') return `${b.toLocaleString('pt-BR')} créditos`;
     return b.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-}
-
-/** Firebase nos códigos por SMS do site (integração firebase_sms, aba Conexão). */
-export interface FirebaseSms {
-    type: 'firebase_sms';
-    active: boolean;
-    /** Configuração completa e ligada. */
-    ready: boolean;
-    credentials: { api_key?: string | null; project_id?: string | null; app_id?: string | null };
-    last_tested_at: string | null;
-    last_test_ok: boolean | null;
-    last_error: string | null;
 }

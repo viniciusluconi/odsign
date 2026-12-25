@@ -13,11 +13,11 @@ está na própria linha.
 |---|---|
 | Aplicativo | PHP 8.5 no servidor embutido do PHP (`php -S`), com 4 processos, 30 s por pedido e 512 MB de memória |
 | Banco | PostgreSQL 19 |
-| Fila | Um processo só, para as filas `default` e `slow`. Com a 1.6.0, dois: `queue` e `queue-fast` (só a `default`) |
+| Fila | Um processo só, para as filas `default` e `slow`. Com a 1.6.0, dois: `queue` e `queue-fast` (só a `default`), os dois com a `codes` na frente desde 25/12/2026 |
 | Arquivos enviados | 25 MB por arquivo e 30 MB por requisição; 100 MB por envelope com a 1.6.0 |
 | Contêineres | `odsign-prod-app`, `-queue`, `-scheduler`, `-postgres`, `-gotenberg`, `-waf` e `-waha`. O nginx do host termina o TLS e encaminha ao WAF. Caddy (profile `caddy`) e Vite (profile `hmr`) ficam desligados |
 | Versão | 1.5.0, de 12/12/2026, com o que veio depois. A 1.6.0 junta tudo isso e a revisão |
-| Documentos legais | Versão 2.18.3, de 25/12/2026, no site (a Comtele nos códigos por SMS da conta) |
+| Documentos legais | Versão 2.18.4, de 25/12/2026, no site (fim do Firebase Authentication; SMS Mais na frente nos códigos por SMS) |
 | Cadastro público | Ligado, com o Starter |
 | Cobrança em atraso | Conta suspensa depois de 7 dias. Com as decisões de 23/12/2026: só o envio para, 15 dias depois, com aviso por e-mail antes |
 | Atendimento | Chat e assistente ligados em 23/12/2026 por decisão do dono, com acesso completo à conta, também aos envelopes, antes dos textos legais (item 1) |
@@ -38,11 +38,12 @@ decidiu em 23/12/2026.
 ### Funcionalidades e integrações
 
 - **Funcionalidades:** todas ligadas, inclusive Indique e ganhe (`referral`), duas etapas pelo WhatsApp
-  (`two_factor.whatsapp`), Assinatura pelo WhatsApp (`whatsapp_signing`), Preencher com IA (`envelopes.ai_recipients`) e a
-  sessão pelo Firebase no site e nos apps (`auth.firebase.web`, `auth.firebase.apps`). Entrar com o celular
-  (`login.phone`, `docs/modulos/login-telefone.md`) ligada em 24/12/2026. Desligadas: `login.sms` e `auth.firebase.mfa`.
-- **Integrações:** todas ligadas (e-mail, WhatsApp, WhatsApp por QR Code, SMS Mais, Firebase, Asaas, S3, Google, Apple,
-  FreeTSA, DigiCert, selo ICP-Brasil, Anthropic, Google Ads, GitHub e webhooks), menos a Comtele, que espera a chave (item 11). A linha `codex_personal_10` está desligada e
+  (`two_factor.whatsapp`) e Preencher com IA (`envelopes.ai_recipients`).
+  Entrar com o celular (`login.phone`, `docs/modulos/login-telefone.md`) ligada em 24/12/2026 e Receber código por SMS
+  (`login.sms`), em 25/12/2026. Desligadas: Assinatura pelo WhatsApp (`whatsapp_signing`) e documentos pedidos a quem
+  assina (`signer_attachments`), desde 24/12/2026, e a CLI (`superadmin.cli`), ligada por pessoa.
+- **Integrações:** todas ligadas (e-mail, WhatsApp, WhatsApp por QR Code, SMS Mais, Asaas, S3, Google, Apple,
+  FreeTSA, DigiCert, selo ICP-Brasil, Anthropic, Google Ads, GitHub e webhooks), com a Comtele ligada e sem saldo (item 11). A linha `codex_personal_10` está desligada e
   não tem código nenhum (item 14).
 - **WhatsApp:** a conexão em uso é a do QR Code (WAHA), e o texto comum com a conversa aberta está ligado. A Assinatura pelo
   WhatsApp depende da Cloud API: com o QR Code em uso, o item **Aceite via WhatsApp** some do menu, e o envelope que já estava
@@ -108,13 +109,14 @@ no site, nas lojas e nos textos legais: o roteiro do servidor (fora do repositó
 
 ### No servidor e nos painéis
 
-10. **Firebase** (`integracoes/firebase-auth.md`): trocar a chave da conta de serviço por uma nova e apagar a anterior no Google
-    Cloud; exigir a versão mínima dos apps (Fase 4) quando a maioria tiver atualizado, depois encerrar os tokens antigos (Fase 5) e
-    decidir a `auth.firebase.mfa` (Fase 6).
-11. **Códigos por SMS:** a Comtele nos códigos da conta foi ligada no código em 25/12/2026, com a Política 2.18.3 publicada. Falta, pelo
-    roteiro de `integracoes/sms.md`, Pôr no ar: publicar essa versão no servidor, a chave da Comtele e o `sms:test-code` com celulares de
-    verdade. Decisão do dono, até 07/01/2027: por onde sai o código de quem assina, que nessa data volta ao Firebase, com a demora de cerca
-    de 30 s. Falta também conferir com um celular esse código, a partir dessa data, e o webhook de entrega da SMS Mais.
+10. **Fim do Firebase Authentication** (25/12/2026, `integracoes/firebase-auth.md`): as cópias dos usuários foram apagadas e os
+    provedores, desligados no console; o projeto fica, por causa do push do Android. Falta trocar a chave da conta de serviço e apagar
+    a anterior no Google Cloud. Depois de 08/01/2027, tirar o `RetiredFirebaseSession`, o `firebase:purge` e as colunas; e, na próxima
+    versão dos apps, a sessão do Firebase, as rotas `/api/app/auth/firebase/*` e as fixtures.
+11. **Códigos por SMS:** desde 25/12/2026, a SMS Mais vai na frente em todo SMS, com a Comtele de reserva nos códigos da conta. Falta,
+    com o dono: recarregar a Comtele (saldo zerado em 25/12/2026; sem ele, os códigos ficam sem reserva); perguntar à SMS Mais em que
+    rota está a conta e se a Rota Premium dela pode ser ligada (a API não tem parâmetro de rota); cadastrar de novo no painel dela o
+    webhook de entrega (o último aviso chegou em 12/11/2026); medir com `sms:test-code` em celulares das quatro operadoras.
 12. **WhatsApp:** rever os modelos recusados pela Meta e apagar o `confirmacao_cadastro`, sem uso desde 07/12/2026. Na mesma
     revisão, que pede nova aprovação: `odsign_convite` e `odsign_lembrete` com um texto que sirva a quem não assina; e criar e, depois
     de aprovados, escolher em Mensagens o `odsign_concluido_v2` e o `odsign_assinar_v3` (passo a passo em

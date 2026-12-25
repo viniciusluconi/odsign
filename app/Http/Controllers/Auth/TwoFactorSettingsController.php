@@ -20,16 +20,12 @@ class TwoFactorSettingsController extends Controller
 {
     public function __construct(protected TwoFactor $twoFactor) {}
 
-    /**
-     * Ativar (ou trocar para) o app autenticador: o QR Code novo fica na sessão até o primeiro código. Com a senha, o app
-     * autenticador é cadastrado também no Firebase (TwoFactor::startSetup).
-     */
+    /** Ativar (ou trocar para) o app autenticador: o QR Code novo fica na sessão até o primeiro código. */
     public function start(Request $request): RedirectResponse
     {
         $this->own($request);
-        $request->validate(['password' => ['nullable', 'string', 'max:200']], [], ['password' => 'senha']);
         $this->switching($request);
-        $this->twoFactor->startSetup($request, $request->user(), $request->filled('password') ? (string) $request->input('password') : null);
+        $this->twoFactor->startSetup($request);
 
         return back();
     }

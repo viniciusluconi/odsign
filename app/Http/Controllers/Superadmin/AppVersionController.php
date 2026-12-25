@@ -12,7 +12,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Superadmin › Configurações › Apps do celular (Fase 4, docs/integracoes/firebase-auth.md): a versão mínima de cada
+ * Superadmin › Configurações › Apps do celular (docs/modulos/app-login.md): a versão mínima de cada
  * plataforma (vazia: sem exigência) e as versões em uso. Uma versão mínima que ninguém em uso ainda tem é recusada, para
  * não tirar todos do app por engano.
  */

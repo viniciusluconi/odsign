@@ -19,9 +19,9 @@ use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
 use App\Services\Mail\HostingerMailClient;
 use App\Services\Mail\HostingerTransport;
-use App\Services\Sms\SmsCodes;
 use App\Support\Phone;
 use Illuminate\Auth\Access\Response as Access;
+use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\PasswordReset;
@@ -41,8 +41,6 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(FeatureManager::class);
-        // Uma instância por requisição ou job: o desafio do Firebase criado no envio chega à resposta JSON (SmsCodes::challenge).
-        $this->app->scoped(SmsCodes::class);
         $this->app->bind(GitRepository::class, fn () => GitRepository::fromIntegration());
         // Sem este binding o container montaria AsaasClient sem chave (BillingService injetado nunca falaria com o Asaas).
         $this->app->bind(AsaasClient::class, fn () => AsaasClient::fromConfig());
@@ -112,6 +110,6 @@ class AppServiceProvider extends ServiceProvider
             ActivityLog::record('login', $e->user, [], is_string($method) && $method !== 'password' && isset(LoginHandoffs::METHODS[$method]) ? $e->user->activityLabel().' ('.LoginHandoffs::METHODS[$method].')' : null);
         });
         Event::listen(PasswordReset::class, fn (PasswordReset $e) => app(LoginAttempts::class)->passwordCreated((string) $e->user->email, request()->ip()));
-        Event::listen(Logout::class, fn (Logout $e) => $e->user ? ActivityLog::record('logout', $e->user) : null);
+        Event::listen([Logout::class, CurrentDeviceLogout::class], fn (Logout|CurrentDeviceLogout $e) => $e->user ? ActivityLog::record('logout', $e->user) : null);
     }
 }

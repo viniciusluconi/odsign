@@ -191,20 +191,17 @@ class SmsLoginTest extends TestCase
         $this->assertStringEndsWith("\n@app.odsign.com.br #{$this->lastSmsCode()}", (string) collect($this->smsTexts())->last());
     }
 
-    /** A linha com o domínio vai só nos códigos da conta: o de quem assina e os da contingência seguem sem endereço. */
+    /** A linha com o domínio vai só nos códigos da conta: o de quem assina segue sem endereço. */
     public function test_only_the_account_codes_carry_the_line_with_the_domain(): void
     {
-        foreach (['comtele', 'firebase'] as $provider) {
-            config(['services.phone_otp.provider' => $provider]);
-            foreach (SmsCodes::PURPOSES as $purpose => $action) {
-                [$text, $stored] = app(SmsService::class)->compose($action, ['codigo' => '123456']);
-                $this->assertStringNotContainsString('123456', $stored, $action);
-                if ($provider === 'comtele' && $purpose !== 'signing') {
-                    $this->assertStringEndsWith("\n@app.odsign.com.br #123456", $text, $action);
-                } else {
-                    $this->assertSame(1, substr_count($text, '123456'), $action);
-                    $this->assertDoesNotMatchRegularExpression('/[@#\n]/', $text, $action);
-                }
+        foreach (SmsCodes::PURPOSES as $purpose => $action) {
+            [$text, $stored] = app(SmsService::class)->compose($action, ['codigo' => '123456']);
+            $this->assertStringNotContainsString('123456', $stored, $action);
+            if ($purpose !== 'signing') {
+                $this->assertStringEndsWith("\n@app.odsign.com.br #123456", $text, $action);
+            } else {
+                $this->assertSame(1, substr_count($text, '123456'), $action);
+                $this->assertDoesNotMatchRegularExpression('/[@#\n]/', $text, $action);
             }
         }
     }

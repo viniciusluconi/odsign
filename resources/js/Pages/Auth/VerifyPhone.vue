@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { PhoneIphone, Sms, WhatsApp as WhatsAppIcon } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
@@ -13,7 +13,6 @@ import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { phoneError, phoneFieldValue } from '@/lib/phone';
-import { preloadFirebaseSms, submitSmsCode } from '@/lib/firebaseSms';
 
 /**
  * Confirmação do celular pelo WhatsApp ou por SMS: obrigatória antes de liberar o app (quando o Superadmin exige)
@@ -33,8 +32,6 @@ const props = defineProps<{
     changing: boolean;
     current: string | null;
     ttl: number;
-    /** O código por SMS sai pelo Firebase, pedido por esta tela. */
-    firebase: boolean;
     /** Trocar o número confirmado pede a senha atual (a não ser que tenha sido confirmada há pouco). */
     passwordRequired: boolean;
     impersonating: boolean;
@@ -70,15 +67,12 @@ function resend() {
     send();
 }
 function verify() {
-    void submitSmsCode(codeForm, 'phone', () => codeForm.post(route('phone.verify'), { preserveScroll: true }));
+    codeForm.post(route('phone.verify'), { preserveScroll: true });
 }
 const title = computed(() => (props.changing ? 'Alterar celular' : 'Confirme seu celular'));
 const subtitle = computed(() =>
     props.changing ? `Número atual: ${props.current}. O novo número só vale depois do código enviado a ele.` : 'Para liberar o acesso, confirme o seu celular com um código de 6 dígitos.',
 );
-
-// Pelo Firebase, o SDK e as conexões com o Google ficam prontos antes do pedido; pelo servidor, a tela não fala com o Google.
-onMounted(() => props.firebase && preloadFirebaseSms());
 </script>
 
 <template>

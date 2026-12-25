@@ -7,7 +7,6 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import { useCountdown } from '@/composables/useCountdown';
-import { smsCaptcha, type FirebaseSmsConfig } from '@/lib/firebaseSms';
 
 /** Recuperação de senha pelo WhatsApp ou SMS: o código certo leva à tela de nova senha (mesma do link por e-mail). */
 const props = defineProps<{
@@ -15,8 +14,6 @@ const props = defineProps<{
     channel?: 'whatsapp' | 'sms';
     /** Com o WhatsApp fora, o código pedido por ele sai por SMS. */
     smsReserve?: boolean;
-    /** reCAPTCHA do código por SMS (Firebase). */
-    captcha?: FirebaseSmsConfig | null;
     ttl: number;
     resendIn: number;
 }>();
@@ -25,11 +22,10 @@ const by = sms ? 'por SMS' : props.smsReserve ? 'pelo WhatsApp ou, se ele estive
 const form = useForm({ code: '' });
 const { wait, restart } = useCountdown(() => props.resendIn);
 const resending = ref(false);
-async function resend() {
+function resend() {
     if (resending.value) return;
     resending.value = true;
-    const captcha = sms ? await smsCaptcha(props.captcha) : {};
-    router.post(route(sms ? 'password.sms' : 'password.whatsapp'), { email: props.email, ...captcha }, { onFinish: () => ((resending.value = false), restart()) });
+    router.post(route(sms ? 'password.sms' : 'password.whatsapp'), { email: props.email }, { onFinish: () => ((resending.value = false), restart()) });
 }
 </script>
 

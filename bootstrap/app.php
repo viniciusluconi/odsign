@@ -13,10 +13,10 @@ use App\Http\Middleware\EnsurePhoneVerified;
 use App\Http\Middleware\EnsureSuperadmin;
 use App\Http\Middleware\EnsureTokenScope;
 use App\Http\Middleware\ExpireImpersonation;
-use App\Http\Middleware\FirebaseSession;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ReadOnlyImpersonation;
 use App\Http\Middleware\RecordAccess;
+use App\Http\Middleware\RetiredFirebaseSession;
 use App\Http\Middleware\ScanUploads;
 use App\Http\Middleware\SetTenant;
 use App\Http\Middleware\SuperadminViteDevServer;
@@ -103,8 +103,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // quem não entrou saía sem os cabeçalhos (nem o X-Robots-Tag).
         $middleware->web(prepend: [AppHeaders::class], append: [
             EnsureInstalled::class,
-            // Sessão pelo Firebase (auth.firebase.web): confere o cookie do Firebase e reabre a sessão expirada.
-            FirebaseSession::class,
+            // Quem ainda traz o cookie da sessão do Firebase passa à do ODSign (transição, até janeiro de 2027).
+            RetiredFirebaseSession::class,
             ExpireImpersonation::class,
             ReadOnlyImpersonation::class,
             SuperadminViteDevServer::class,
@@ -129,8 +129,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: AuthenticateToken::class);
         // A versão mínima dos apps (Fase 4) vem antes do token: a versão antiga sempre recebe a mensagem para atualizar.
         $middleware->prependToPriorityList(before: AuthenticateToken::class, prepend: EnsureAppVersion::class);
-        // Antes do Authenticate: a sessão encerrada pelo cookie do Firebase já chega a ele sem usuário.
-        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: FirebaseSession::class);
+        // Antes do Authenticate: a sessão reaberta pelo cookie antigo do Firebase já chega a ele com a pessoa.
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: RetiredFirebaseSession::class);
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('home'));
     })
@@ -192,7 +192,7 @@ return Application::configure(basePath: dirname(__DIR__))
         if (Hosting::shared()) {
             $max = '--max-time='.max(10, (int) config('hosting.queue_max_time', 55));
             foreach (['default-1', 'default-2'] as $name) {
-                $schedule->command('queue:work', ['--queue=default', '--name='.$name, '--tries=3', '--sleep=1', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
+                $schedule->command('queue:work', ['--queue='.Queues::CODES.',default', '--name='.$name, '--tries=3', '--sleep=1', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
             }
             $schedule->command('queue:work', ['--queue='.Queues::SLOW.','.Queues::WEBHOOKS, '--tries=3', '--timeout=200', '--sleep=2', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
             $schedule->exec('bash '.escapeshellarg(base_path('scripts/hostinger/agent.sh')))->everyMinute()->withoutOverlapping(60)->runInBackground();

@@ -11,7 +11,6 @@ use App\Services\Identity\IdDocumentService;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Pdf\PdfFont;
 use App\Services\Pdf\PdfService;
-use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
@@ -555,8 +554,7 @@ class SigningService
             case 'email':
             case 'sms':
             case 'whatsapp':
-                // Token por SMS pelo Firebase: o código digitado chega como o token do Firebase (SmsCodes::verify).
-                $digits = $method === 'sms' && FirebasePhoneAuth::looksLikeToken($code) ? trim((string) $code) : (string) preg_replace('/\D+/', '', (string) $code);
+                $digits = (string) preg_replace('/\D+/', '', (string) $code);
                 if ($digits === '') {
                     throw ValidationException::withMessages(['code' => $method === 'email' ? 'Informe o código de 6 dígitos enviado ao seu e-mail.' : 'Informe o código de 6 dígitos enviado ao seu celular.']);
                 }

@@ -12,7 +12,7 @@ import { settingsTabs } from '@/Components/Superadmin/settingsTabs';
 import { useFeature } from '@/composables/useFeature';
 
 /**
- * Superadmin › Configurações › Apps do celular (Fase 4 da entrada pelo Firebase, docs/integracoes/firebase-auth.md):
+ * Superadmin › Configurações › Apps do celular (docs/modulos/app-login.md):
  * a versão mínima de cada plataforma e as versões em uso. Abaixo da mínima, o app mostra "Atualize o app" e não entra.
  */
 type Platform = 'ios' | 'android';

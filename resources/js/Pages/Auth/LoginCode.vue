@@ -7,7 +7,6 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import { useCountdown } from '@/composables/useCountdown';
-import { smsCaptcha, type FirebaseSmsConfig } from '@/lib/firebaseSms';
 
 /**
  * O código para entrar: no celular digitado no login (`phone`, mascarado, pelo WhatsApp ou por SMS) ou, por SMS, no celular
@@ -24,7 +23,6 @@ const props = defineProps<{
     smsReserve?: boolean;
     ttl: number;
     resendIn: number;
-    captcha?: FirebaseSmsConfig | null;
 }>();
 const form = useForm({ code: '' });
 const { wait, restart } = useCountdown(() => props.resendIn);
@@ -36,14 +34,13 @@ const other = computed(() => (props.phone ? props.channels?.find((c) => c !== cu
 const by = computed(() => (current.value === 'sms' ? 'por SMS' : props.smsReserve ? 'pelo WhatsApp ou, se ele estiver fora do ar, por SMS' : 'pelo WhatsApp'));
 
 // O celular e o "Manter conectado" escolhidos no login ficam no servidor; o limite volta como erro e aparece no código.
-async function resend(channel: Channel = current.value) {
+function resend(channel: Channel = current.value) {
     if (sending.value) return;
     form.clearErrors();
     sending.value = channel;
     const changed = channel !== current.value;
     const left = wait.value;
-    const captcha = channel === 'sms' ? await smsCaptcha(props.captcha) : {};
-    router.post(props.phone ? route('login.phone') : route('login.sms'), props.phone ? { channel, ...captcha } : { email: props.email, ...captcha }, {
+    router.post(props.phone ? route('login.phone') : route('login.sms'), props.phone ? { channel } : { email: props.email }, {
         preserveState: true,
         onSuccess: () => {
             if (changed) {

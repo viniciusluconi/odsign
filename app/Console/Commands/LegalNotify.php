@@ -25,12 +25,12 @@ class LegalNotify extends Command
     protected $description = 'Avisa os administradores da versão nova da Política de privacidade e do Acordo de tratamento de dados';
 
     /** Texto da versão atual (LegalInfo::VERSION). */
-    public const SUMMARY = 'Os códigos por SMS da sua conta passam a ser enviados pela Comtele.';
+    public const SUMMARY = 'A entrada na sua conta deixa de passar pelo Google (Firebase Authentication).';
 
     public const LINES = [
-        'Publicamos a versão 2.18.3 da Política de privacidade do ODSign, em vigor desde 25/12/2026. Nesta versão, o Acordo de tratamento de dados e os Termos de uso não mudaram.',
-        'Os códigos por SMS da sua conta (para entrar, confirmar o celular e criar uma nova senha) passam a ser gerados e conferidos por nós e enviados pela Comtele, que recebe só o número do celular e o texto do SMS. Se ela não conseguir enviar, o código sai pela SMS Mais.',
-        'Os códigos de quem assina os envelopes continuam como antes.',
+        'Publicamos a versão 2.18.4 da Política de privacidade e do Acordo de tratamento de dados do ODSign, em vigor desde 25/12/2026. Os Termos de uso não mudaram.',
+        'A entrada no site e nos apps volta a ser conferida só por nós, sem o Firebase Authentication, do Google. O cadastro que ele guardava para isso não é mais usado e está sendo excluído. Continuar com o Google e com a Apple funciona como antes.',
+        'Os códigos por SMS da sua conta são enviados pela SMS Mais, com a Comtele de reserva, e o código de quem assina sai só pela SMS Mais: o Google não envia mais códigos.',
         'Se tiver dúvidas, fale conosco pelo canal de privacidade indicado na Política.',
     ];
 

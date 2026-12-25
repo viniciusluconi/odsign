@@ -8,7 +8,6 @@ use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Services\FeatureManager;
-use App\Services\Firebase\FirebaseMirror;
 use App\Services\SignupService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -219,8 +218,7 @@ class GoogleLogin
                 $changes += ['password' => Str::random(40)];
             }
             $user->forceFill($changes)->saveQuietly();
-            // Senha trocada sem eventos: a cópia no Firebase é regravada e, no vínculo do convite, as sessões caem.
-            app(FirebaseMirror::class)->queue($user);
+            // No vínculo do convite, a senha muda e as sessões caem.
             if ($fresh) {
                 app(UserSessions::class)->end($user);
             }

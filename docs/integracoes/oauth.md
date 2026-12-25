@@ -31,7 +31,7 @@ consentimento genéricos, para servir também ao MCP remoto e a Zapier, Make, n8
 |---|---|
 | `GET /oauth/authorize` (`OAuth\AuthorizeController::show`, `phone.verified`, 30/min) | valida cliente e `redirect_uri` antes de tudo (inválidos: página `OAuth/Error`, 400, nunca redireciona, RFC 6749 §4.1.2.1); depois PKCE S256, `state` (até 255), escopos e `prompt`, com os erros voltando ao aplicativo |
 | `POST /oauth/authorize` (`decide`, `auth`, CSRF) | Permitir (código de 48 caracteres, só o SHA-256, 60 s) ou Cancelar; o pedido é da própria pessoa, sem código e dentro de 15 min |
-| `POST /oauth/authorize/outra-conta` (`switchAccount`) | sai do app (também da sessão do Firebase) guardando o pedido e volta ao login; depois de entrar, a pessoa volta ao consentimento do mesmo pedido |
+| `POST /oauth/authorize/outra-conta` (`switchAccount`) | sai do app guardando o pedido e volta ao login; depois de entrar, a pessoa volta ao consentimento do mesmo pedido |
 | `POST /oauth/token` (`OAuth\TokenController`, sem sessão nem CSRF, `throttle:oauth-token` 60/min por aplicativo e IP, `no-store`) | `authorization_code` e `refresh_token`; autenticação do cliente por HTTP Basic (`client_secret_basic`, form-urlencoded, RFC 6749 §2.3.1) ou no corpo (`client_secret_post`), nunca os dois |
 | `POST /oauth/provision` (`OAuth\TokenController::provision`, `App\Services\OAuth\OAuthProvisioning`, sem sessão nem CSRF, `throttle:oauth-token`, `no-store`) | só o aplicativo com `can_provision`: cria a conta com os dados do cadastro dele e devolve os tokens da conexão, sem consentimento (ver "Provisão pelo aplicativo") |
 | `POST /oauth/revoke` (RFC 7009) | access ou refresh token da conexão desfaz a conexão inteira; token desconhecido responde 200; token de outro aplicativo, 400 |

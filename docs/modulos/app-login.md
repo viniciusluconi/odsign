@@ -187,39 +187,19 @@ Respostas (sempre 200, com `status`):
 
 Cadastro vencido ou `signup` inválido: `422` com `code: "expired"`, e o app volta ao início do cadastro.
 
-### Sessão do Firebase (16/12/2026, Fase 3 de `docs/integracoes/firebase-auth.md`)
+### Antiga sessão do Firebase (16/12 a 25/12/2026)
 
-Vale para os apps que mandam `X-ODSign-Session: firebase` (iOS 1.4.0 e Android 1.3.0) e para quem tem a funcionalidade
-`auth.firebase.apps`. As versões publicadas não mandam o cabeçalho e seguem com o token sozinho.
+Desde 25/12/2026, o aparelho usa só o token dele (`docs/integracoes/firebase-auth.md`). As versões publicadas ainda mandam
+`X-ODSign-Session: firebase` e, as que tinham sessão, `X-Firebase-Token`: o servidor ignora os dois. Para elas esquecerem a
+sessão guardada, `FirebaseSessionController` e o `/me` respondem:
 
-- **Entrada:** o `signed_in` (senha, Google, Apple, nova senha, duas etapas, cadastro) traz, além do `token`, o objeto
-  `firebase: {id_token, refresh_token, expires_in}`.
-  - O token do aparelho fica ligado ao Firebase (`api_tokens.firebase_uid`, `FirebaseDeviceSessions`).
-  - A partir daí, toda chamada precisa também de `X-Firebase-Token: <id_token>`.
-  - Sem ele, vencido, de outra pessoa ou de antes de um corte das sessões, a resposta é
-    `401 {code: "firebase_session"}`.
-- **Senha:** conferida no Firebase (`PasswordCheck`), com a do ODSign de reserva.
-- **Renovação:** `POST /api/app/auth/firebase/refresh {refresh_token}`, com o token do aparelho no Bearer.
-  - `{status: "refreshed", firebase}`: o app guarda a sessão nova.
-  - `{status: "legacy"}`: a funcionalidade foi desligada, o vínculo é desfeito e o app esquece a sessão e segue com o token.
-  - `401`: a sessão acabou, e o app volta ao login. Só ele a termina: com o limite de pedidos (429), o servidor fora ou uma
-    resposta que não se entende, o app mostra o erro, guarda a sessão e tenta de novo no pedido seguinte.
-  - Os apps renovam um minuto antes de vencer e quando recebem o `firebase_session`, uma vez, repetindo o pedido.
-- **Troca da senha** (`PUT /api/app/profile/password`, 22/12/2026): os outros aparelhos e os navegadores saem, e a resposta
-  traz `firebase` com a sessão nova deste aparelho, que o app guarda como em qualquer resposta. Sem resposta do Firebase, o
-  objeto não vem, o token volta a valer sozinho e a renovação seguinte responde `legacy`.
-- **Aparelho já conectado:** o `GET /me` traz `firebase_session`, que pode ser:
-  - `active`;
-  - `available`: o app chama `POST /api/app/auth/firebase/session`, sem a senha, e recebe `{status: "active", firebase}`;
-  - `off`: o app esquece a sessão guardada.
-- **Onde fica:** no `ODSignCore` (`APIClient`, `FirebaseSession.swift`) e no `core` do Android (`ApiClient`,
-  `FirebaseSession.kt`), sem o SDK do Firebase. A sessão fica cifrada ao lado do token: no Keychain
-  (`FirebaseKeychainStore`) e no Android Keystore (`KeystoreTokenStore`). Sair ou perder a sessão apaga as duas;
-  ao sair, uma cópia cifrada espera só até o servidor confirmar o encerramento (`EndedSession`, `docs/modulos/app-ios.md`).
-- **Fixtures:** `auth-signed-in-firebase`, `firebase-session-required`, `me-firebase`, `firebase-refreshed`,
-  `firebase-session-active` e `firebase-legacy`.
+- `GET /me`: `firebase_session: "off"`;
+- `POST /api/app/auth/firebase/refresh`, com o token do aparelho no Bearer: `{status: "legacy"}`; sem um token válido, `401`;
+- `POST /api/app/auth/firebase/session`: `409 {code: "unavailable"}`.
 
-### Versão mínima (16/12/2026, Fase 4 de `docs/integracoes/firebase-auth.md`)
+O código da sessão nos apps (`FirebaseSession.swift`, `FirebaseSession.kt`) e as fixtures dela saem numa próxima versão.
+
+### Versão mínima (16/12/2026)
 
 Definida em Superadmin › Configurações › Apps do celular. Abaixo dela, toda rota `/api/app/*` responde
 `403 {code: "inactive", update: true, minimum, message}`, com a mensagem para atualizar na loja (`EnsureAppVersion`,

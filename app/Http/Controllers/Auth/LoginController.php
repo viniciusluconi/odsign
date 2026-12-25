@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RetiredFirebaseSession;
 use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Services\Auth\AppLogins;
@@ -12,12 +13,10 @@ use App\Services\Auth\PasswordCheck;
 use App\Services\Auth\PhoneLogin;
 use App\Services\Auth\TwoFactor;
 use App\Services\FeatureManager;
-use App\Services\Firebase\FirebaseSessions;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\PhoneVerification;
 use App\Services\SignupService;
-use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Verification\VerificationCodes;
@@ -82,8 +81,6 @@ class LoginController extends Controller
             'sms' => $bySms,
             // O campo aceita também o celular (PhoneLogin): o canal do código, WhatsApp ou, sem ele, SMS; null: só o e-mail.
             'phone' => $byPhone,
-            // reCAPTCHA do código por SMS pelo Firebase (FirebasePhoneAuth::SERVER_PURPOSES); null: sai do servidor.
-            'captcha' => $bySms || $byPhone === 'sms' ? app(FirebasePhoneAuth::class)->captchaConfig(PhoneLogin::PURPOSE) : null,
         ]);
     }
 
@@ -93,7 +90,7 @@ class LoginController extends Controller
         $guard = Auth::guard('web');
         // Só confere a senha: a sessão é aberta pelo LoginHandoffs.
         try {
-            $user = app(PasswordCheck::class)->user($credentials, 'auth.firebase.web');
+            $user = app(PasswordCheck::class)->user($credentials);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['email' => $e->getMessage()]);
         }
@@ -201,13 +198,11 @@ class LoginController extends Controller
                 // O canal de verdade diria se a conta existe: o texto cita a reserva sempre que ela pode entrar.
                 'smsReserve' => $pending['channel'] === 'whatsapp' && app(PhoneVerification::class)->smsReserve(PhoneLogin::ACTION),
                 'ttl' => app(PhoneVerification::class)->codes($pending['channel'])->ttl(PhoneLogin::PURPOSE), 'resendIn' => VerificationCodes::RESEND_SECONDS,
-                'captcha' => in_array('sms', $channels, true) ? app(FirebasePhoneAuth::class)->captchaConfig(PhoneLogin::PURPOSE) : null,
             ]);
         }
 
         return Inertia::render('Auth/LoginCode', [
             'email' => $pending['email'], 'ttl' => app(SmsCodes::class)->ttl(PhoneLogin::PURPOSE), 'resendIn' => VerificationCodes::RESEND_SECONDS,
-            'captcha' => app(FirebasePhoneAuth::class)->captchaConfig(PhoneLogin::PURPOSE),
         ]);
     }
 
@@ -277,8 +272,9 @@ class LoginController extends Controller
 
     public function destroy(Request $request): HttpResponse
     {
-        app(FirebaseSessions::class)->close($request);
-        Auth::guard('web')->logout();
+        RetiredFirebaseSession::forget($request);
+        // Só este navegador: o logout() comum trocaria a marca do "Manter conectado" e encerraria também os outros.
+        Auth::guard('web')->logoutCurrentDevice();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 

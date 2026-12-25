@@ -8,7 +8,6 @@ use App\Models\ActivityLog;
 use App\Models\Setting;
 use App\Models\SmsAction;
 use App\Models\SmsMessage;
-use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\PhoneOtpService;
 use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsMaisClient;
@@ -46,10 +45,8 @@ class SmsController extends Controller
         return Inertia::render('Superadmin/Sms/Index', [
             'tab' => $request->input('tab', 'overview'),
             'providers' => $this->providerRows($this->sms->providers()->order()),
-            // Comtele nos códigos da conta (aba Conexão): fora da ordem de envio; ligada pelo PHONE_OTP_PROVIDER do .env.
+            // Comtele, a reserva dos códigos da conta (aba Conexão): fora da ordem de envio.
             'comtele' => $this->providerRows([SmsProviders::OTP])[0],
-            // Firebase nos códigos do site (aba Conexão): a integração como as outras, mascarada, e se está pronto.
-            'firebase' => IntegrationController::presented(FirebasePhoneAuth::INTEGRATION) + ['ready' => app(FirebasePhoneAuth::class)->ready()],
             'stripAccents' => $this->sms->stripAccents(),
             'actions' => fn () => $this->actions(),
             'messages' => fn () => $this->messages($request),
@@ -162,7 +159,7 @@ class SmsController extends Controller
             'body' => $a?->body,
             'default' => $def['default'],
             'text' => $a?->text() ?? $def['default'],
-            // Código da conta pela rota nova: sai com o texto do PhoneOtpService (a prévia), e o daqui fica para a volta.
+            // Código da conta: sai sempre com o texto do PhoneOtpService (a prévia).
             'fixed' => PhoneOtpService::sends($key),
             'preview' => $preview,
             'measure' => SmsText::measure($preview),
@@ -188,7 +185,7 @@ class SmsController extends Controller
             $q->where('action', $action);
         }
         $provider = (string) $request->input('provider');
-        if (isset(SmsProviders::PROVIDERS[$provider]) || $provider === FirebasePhoneAuth::PROVIDER) {
+        if (isset(SmsProviders::PROVIDERS[$provider]) || $provider === 'firebase') {
             $q->where('provider', $provider);
         }
         if (($search = trim((string) $request->input('q', ''))) !== '') {

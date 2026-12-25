@@ -8,7 +8,6 @@ use App\Models\ApiToken;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Services\Auth\LoginHandoffs;
-use App\Services\Firebase\FirebaseDeviceSessions;
 use App\Support\Tenant;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -37,7 +36,7 @@ class DeviceSessions
      * Abre a sessão do aparelho para quem já foi conferido (e passou por AppLogins::refusal).
      *
      * @param  array<string, mixed>  $device
-     * @return array{token: string, data: array<string, mixed>, firebase?: array{id_token: string, refresh_token: string, expires_in: int}}
+     * @return array{token: string, data: array<string, mixed>}
      */
     public function open(User $user, string $method, array $device, ?string $fallbackName = null): array
     {
@@ -60,9 +59,7 @@ class DeviceSessions
         $user->forceFill(['last_login_at' => now()])->saveQuietly();
         $label = $method !== 'password' ? (LoginHandoffs::METHODS[$method] ?? null) : null;
         ActivityLog::record('login', $user, [], $user->activityLabel().' (app do celular'.($label ? ", {$label}" : '').')');
-        // App que sabe usar a sessão do Firebase (Fase 3), com a funcionalidade ligada: o token fica ligado ao Firebase.
-        $firebase = FirebaseDeviceSessions::capable(request()) ? app(FirebaseDeviceSessions::class)->bind($token, $user) : null;
 
-        return ['token' => $plain, 'data' => AccountController::payload($user)] + ($firebase ? ['firebase' => $firebase] : []);
+        return ['token' => $plain, 'data' => AccountController::payload($user)];
     }
 }

@@ -13,14 +13,14 @@ import SmsActions from '@/Components/Superadmin/Sms/SmsActions.vue';
 import SmsConnection from '@/Components/Superadmin/Sms/SmsConnection.vue';
 import SmsMessages from '@/Components/Superadmin/Sms/SmsMessages.vue';
 import SmsOverview from '@/Components/Superadmin/Sms/SmsOverview.vue';
-import { providerBalance, providerState, type FirebaseSms, type SmsAction, type SmsFilters, type SmsKpis, type SmsMessage, type SmsProvider, type SmsVariable } from '@/Components/Superadmin/Sms/types';
+import { providerBalance, providerState, type SmsAction, type SmsFilters, type SmsKpis, type SmsMessage, type SmsProvider, type SmsVariable } from '@/Components/Superadmin/Sms/types';
 import UiButton from '@/Components/ui/UiButton.vue';
 import ChannelSetup from '@/Components/Superadmin/ChannelSetup.vue';
 import { formatTime, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 
 /**
- * Superadmin › SMS: SMS da plataforma, exclusivo do Superadmin, pela SMS Mais (e, nos códigos da conta, pela Comtele ou pelo Firebase). Contas e usuários não conectam o próprio SMS: todos os envios saem daqui. A quantidade
+ * Superadmin › SMS: SMS da plataforma, exclusivo do Superadmin, pela SMS Mais (com a Comtele de reserva nos códigos da conta). Contas e usuários não conectam o próprio SMS: todos os envios saem daqui. A quantidade
  * de cada conta segue o plano. Tudo do canal num lugar só, com as mesmas abas do WhatsApp: Visão geral · Mensagens
  * (?tab=actions) · Histórico (?tab=messages) · Envios com falha (?tab=falhas) · Conexão (credenciais e webhook de cada
  * provedor; ?tab=conexao, e o antigo Integrações › SMS Mais leva para cá).
@@ -29,7 +29,6 @@ const props = defineProps<{
     tab: string;
     providers: SmsProvider[];
     comtele: SmsProvider;
-    firebase: FirebaseSms;
     stripAccents: boolean;
     actions: SmsAction[];
     messages: Paginated<SmsMessage>;
@@ -135,7 +134,7 @@ const primaryLimit = computed(() => {
         <SmsActions v-else-if="tab === 'actions'" :actions="actions" @configure="(a) => (configuring = a)" />
         <SmsMessages v-else-if="tab === 'messages'" :messages="messages" :filters="filters" :actions="actions" :providers="[...providers, comtele]" :kpis="kpis" />
         <ChannelFailures v-else-if="tab === 'falhas'" :rows="failures" :filters="failureFilters" route-name="superadmin.sms.index" provider="provedor" />
-        <SmsConnection v-else :providers="providers" :comtele="comtele" :firebase="firebase" :focus="focus" />
+        <SmsConnection v-else :providers="providers" :comtele="comtele" :focus="focus" />
 
         <SmsActionDrawer v-model:open="drawerOpen" :action="configuring" :variables="variables" :examples="examples" :strip-accents="stripAccents" :limit="primaryLimit" />
     </SuperadminLayout>

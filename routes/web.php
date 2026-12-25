@@ -28,7 +28,6 @@ use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SigningController;
-use App\Http\Controllers\SmsFallbackController;
 use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Superadmin;
 use App\Http\Controllers\TemplateController;
@@ -125,8 +124,6 @@ Route::post('/email/descadastrar/{user}/{type}', [MailPublicController::class, '
 // SMS: situação de entrega; o token secreto da URL substitui a assinatura que o provedor não tem.
 Route::post('/webhooks/smsmais/{token}', [SmsWebhookController::class, 'smsMais'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.smsmais');
 Route::post('/webhooks/comtele/{token}', [SmsWebhookController::class, 'comtele'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.comtele');
-// Código por SMS pelo Firebase que o navegador não conseguiu pedir: sai pela SMS Mais (celular e signatário).
-Route::post('/codigo/sms/reserva', SmsFallbackController::class)->middleware('throttle:10,1')->name('sms.firebase.fallback');
 
 // Link de confirmação do e-mail novo (Configurações › Usuários): vale sem estar logado; assinado, 24 h e de uso único.
 Route::middleware('throttle:20,1')->group(function () {
@@ -471,7 +468,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/configuracoes/gerais', [Superadmin\SettingsController::class, 'general'])->name('settings.general');
             Route::get('/configuracoes/cadastro/previa', [Superadmin\SettingsController::class, 'signupPreview'])->name('settings.signup.preview');
             Route::get('/configuracoes/vps', [Superadmin\SettingsController::class, 'vps'])->name('settings.vps');
-            // Versão mínima dos apps do celular (Fase 4 da entrada pelo Firebase, docs/integracoes/firebase-auth.md).
+            // Versão mínima dos apps do celular (docs/modulos/app-login.md).
             Route::get('/configuracoes/apps', [Superadmin\AppVersionController::class, 'show'])->name('settings.apps');
             Route::put('/configuracoes/apps', [Superadmin\AppVersionController::class, 'update'])->name('settings.apps.update');
             Route::get('/configuracoes/vps/status', [Superadmin\SettingsController::class, 'status'])->name('settings.vps.status');

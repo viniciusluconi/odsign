@@ -2,7 +2,6 @@
 
 namespace App\Services\Auth;
 
-use App\Services\Firebase\FirebaseUnavailable;
 use Firebase\JWT\JWK;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
@@ -24,10 +23,7 @@ class IdTokens
 
     public const APPLE_KEYS = 'https://appleid.apple.com/auth/keys';
 
-    /** Chaves dos tokens de identidade do Firebase (Authentication). */
-    public const FIREBASE_KEYS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-
-    /** Certificados (PEM por kid) dos cookies de sessão do Firebase. */
+    /** Certificados (PEM por kid) dos antigos cookies de sessão do Firebase (RetiredFirebaseSession). */
     public const FIREBASE_SESSION_KEYS = 'https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys';
 
     public const APPLE_ISSUER = 'https://appleid.apple.com';
@@ -69,42 +65,7 @@ class IdTokens
     }
 
     /**
-     * Token de identidade do Firebase depois do código por SMS digitado no navegador (App\Services\Sms\FirebasePhoneAuth):
-     * emissor e destinatário do projeto e entrada pelo telefone, com o número em E.164.
-     *
-     * @return array<string, mixed>
-     */
-    public function firebasePhone(string $token, string $projectId): array
-    {
-        $claims = $this->decode($token, self::FIREBASE_KEYS, 'Google');
-        $firebase = (array) ($claims['firebase'] ?? []);
-        if ($projectId === '' || ($claims['iss'] ?? null) !== 'https://securetoken.google.com/'.$projectId || ($claims['aud'] ?? null) !== $projectId
-            || empty($claims['sub']) || ($firebase['sign_in_provider'] ?? null) !== 'phone' || empty($claims['phone_number'])) {
-            throw new RuntimeException('O Google não confirmou o código. Tente de novo.');
-        }
-
-        return $claims;
-    }
-
-    /**
-     * Token de identidade do Firebase de qualquer provedor (e-mail e senha, Google, Apple, custom token), na entrada pelo
-     * Firebase Authentication (docs/integracoes/firebase-auth.md): emissor e destinatário do projeto, uid presente.
-     *
-     * @return array<string, mixed>
-     */
-    public function firebase(string $token, string $projectId): array
-    {
-        $claims = $this->decode($token, self::FIREBASE_KEYS, 'Google');
-        if ($projectId === '' || ($claims['iss'] ?? null) !== 'https://securetoken.google.com/'.$projectId || ($claims['aud'] ?? null) !== $projectId
-            || empty($claims['sub']) || ! is_string($claims['sub']) || strlen($claims['sub']) > 128) {
-            throw new RuntimeException('O Google não confirmou a entrada. Tente de novo.');
-        }
-
-        return $claims;
-    }
-
-    /**
-     * Cookie de sessão do Firebase (createSessionCookie): assinado com os certificados do Identity Toolkit, emissor
+     * Cookie de sessão do Firebase, só na transição (RetiredFirebaseSession): assinado com os certificados do Identity Toolkit, emissor
      * session.firebase.google.com do projeto.
      *
      * @return array<string, mixed>
@@ -181,7 +142,7 @@ class IdTokens
      *
      * @return array<string, mixed>
      *
-     * @throws FirebaseUnavailable o provedor não respondeu e não há nenhuma guardada: não dá para conferir o token
+     * @throws ProviderUnavailable o provedor não respondeu e não há nenhuma guardada: não dá para conferir o token
      */
     protected function keys(string $url, string $provider, bool $refresh): array
     {
@@ -210,6 +171,6 @@ class IdTokens
             return $kept;
         }
 
-        throw new FirebaseUnavailable($provider === 'Apple' ? 'Não conseguimos falar com a Apple agora. Tente de novo em instantes.' : 'Não conseguimos falar com o Google agora. Tente de novo em instantes.');
+        throw new ProviderUnavailable($provider === 'Apple' ? 'Não conseguimos falar com a Apple agora. Tente de novo em instantes.' : 'Não conseguimos falar com o Google agora. Tente de novo em instantes.');
     }
 }

@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Jobs\RevokeAppleSignIn;
 use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
-use App\Services\Firebase\FirebaseMirror;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
@@ -70,14 +69,6 @@ class User extends Authenticatable
             }
         };
         static::created($alertAdmin);
-        // Espelho no Firebase Authentication (Fase 1, docs/integracoes/firebase-auth.md): pela fila, só se ligado.
-        static::created(fn (User $user) => app(FirebaseMirror::class)->queue($user));
-        static::updated(function (User $user) {
-            if ($user->wasChanged(FirebaseMirror::FIELDS)) {
-                app(FirebaseMirror::class)->queue($user);
-            }
-        });
-        static::deleting(fn (User $user) => app(FirebaseMirror::class)->forget($user));
         static::updated(static function (User $user) use ($alertAdmin) {
             if (($user->wasChanged('role') && $user->role === 'admin') || ($user->wasChanged('is_superadmin') && $user->is_superadmin)) {
                 $alertAdmin($user);

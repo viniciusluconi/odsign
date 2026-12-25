@@ -28,7 +28,7 @@ Funcionamento e fluxos especificados a partir de engenharia reversa observaciona
 ## Serviços (docker-compose.yml)
 
 `app` (PHP 8.5 com qpdf, Ghostscript e Tesseract), `queue` (todas as filas: conclusão, e-mails, envios, webhooks e provas),
-`queue-fast` (só a `default`, para códigos e convites não esperarem), `scheduler`, `postgres`, `gotenberg` (Word → PDF) e, com o
+`queue-fast` (só a `codes` e a `default`, para códigos e convites não esperarem), `scheduler`, `postgres`, `gotenberg` (Word → PDF) e, com o
 WhatsApp por QR Code, `waha` (profile `waha`). Na produção (`docker-compose.override.yml`), o nginx do servidor termina o TLS e
 encaminha ao `waf`; `caddy` (profile `caddy`, para um servidor só do ODSign) e `vite` (profile `hmr`) ficam desligados.
 `mailpit` e `s3` são de desenvolvimento (`docker-compose.dev.yml`). Os agentes do host (redeploy, host e backup) ficam em
@@ -37,7 +37,7 @@ encaminha ao `waf`; `caddy` (profile `caddy`, para um servidor só do ODSign) e 
 ## Estrutura
 
 ```text
-app/Services        EnvelopeService, SigningService, CompletionService, Pdf/, Proofs/, Billing/ (Asaas), Auth/, Firebase/,
+app/Services        EnvelopeService, SigningService, CompletionService, Pdf/, Proofs/, Billing/ (Asaas), Auth/, Push/,
                     OAuth/, WhatsApp/, Sms/, Mail/, Notifications/, Ai/, Docs/ (contrato da API)
 app/Http/Controllers  app, assinatura pública, Superadmin/, Api/ (v1 e API pública do site), Mobile/ (apps do celular), OAuth/
 resources/js        Pages/ (Inertia), Components/ui (design system), Layouts/, icons/, lib/

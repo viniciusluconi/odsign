@@ -29,7 +29,6 @@ import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { useSigningVersion } from '@/composables/useSigningVersion';
-import { preloadFirebaseSms, resolveSmsCode, startFirebaseSms, submitSmsCode, type FirebaseSmsChallenge } from '@/lib/firebaseSms';
 import { formatDate } from '@/lib/format';
 import { scrollToElement } from '@/lib/scroll';
 import { signingHttp } from '@/lib/signing';
@@ -51,8 +50,6 @@ const props = defineProps<{
     whatsapp?: { via: 'sms' | 'whatsapp'; masked: string; sent: boolean; resend_in: number; ttl: number } | null;
     /** Remetente exigiu código por SMS (forma de envio SMS). */
     needsSms?: boolean;
-    /** O código por SMS pode sair pelo Firebase (Google): só então a tela prepara as conexões com ele. */
-    smsFirebase?: boolean;
     sms?: { masked: string; sent: boolean; resend_in: number; ttl: number } | null;
     needsConsent: boolean;
     /** O que esta tela mostra (documentos, papel e pedidos), devolvido em cada ação; null com o documento fechado. */
@@ -225,10 +222,6 @@ function pollFinalizing() {
     }, 3000);
 }
 onMounted(pollFinalizing);
-// Código por SMS (pedido pelo Firebase): o SDK e as conexões com o Google ficam prontos antes do pedido.
-onMounted(() => {
-    if (props.smsFirebase && (props.needsSms || props.auth?.token?.channel === 'sms')) preloadFirebaseSms();
-});
 watch(() => props.state, pollFinalizing);
 onBeforeUnmount(() => clearTimeout(finalizeTimer));
 function sendWhatsAppCode() {
@@ -258,7 +251,7 @@ const phoneGate = computed(() => {
     if (props.needsWhatsApp && props.whatsapp)
         return { info: props.whatsapp, ...(props.whatsapp.via === 'sms' ? { via: 'por SMS', icon: MessageSquareText } : { via: 'pelo WhatsApp', icon: WhatsAppIcon }), inputId: 'wa-code', form: waForm, wait: waWait.value, sending: waSending.value, error: waError.value, send: sendWhatsAppCode, verify: () => waForm.post(route('signing.whatsapp.verify', props.token), { onSuccess: () => waForm.reset() }) };
     if (props.needsSms && props.sms)
-        return { info: props.sms, via: 'por SMS', icon: MessageSquareText, inputId: 'sms-code', form: smsForm, wait: smsWait.value, sending: smsSending.value, error: smsError.value, send: sendSmsCode, verify: () => submitSmsCode(smsForm, 'signing', () => smsForm.post(route('signing.sms.verify', props.token), { onSuccess: () => smsForm.reset() })) };
+        return { info: props.sms, via: 'por SMS', icon: MessageSquareText, inputId: 'sms-code', form: smsForm, wait: smsWait.value, sending: smsSending.value, error: smsError.value, send: sendSmsCode, verify: () => smsForm.post(route('signing.sms.verify', props.token), { onSuccess: () => smsForm.reset() }) };
     return null;
 });
 const sendPhoneCode = () => phoneGate.value?.send();
@@ -347,9 +340,7 @@ async function sendToken() {
     tokenSending.value = true;
     tokenError.value = null;
     try {
-        const res = await signingHttp<{ via: TokenChannel; resend_in: number; firebase?: FirebaseSmsChallenge }>(route('signing.token.send', props.token), 'POST');
-        // Token por SMS pelo Firebase: o navegador pede o SMS (com a SMS Mais de reserva).
-        if (res.firebase) void startFirebaseSms(res.firebase);
+        const res = await signingHttp<{ via: TokenChannel; resend_in: number }>(route('signing.token.send', props.token), 'POST');
         tokenSent.value = true;
         tokenSentVia.value = res.via;
         restartTokenWait(res.resend_in);
@@ -707,20 +698,10 @@ function finish() {
     }
     submitFinish();
 }
-async function submitFinish(code?: string) {
+function submitFinish(code?: string) {
     // Um envio por vez: o Enter repetido no código ou o toque duplo no botão final não mandam a assinatura duas vezes.
     if (finishing.value) return;
     finishing.value = true;
-    // Token por SMS pelo Firebase: vai o token do Firebase no lugar dos 6 dígitos.
-    if (code && props.auth?.token?.channel === 'sms') {
-        try {
-            code = await resolveSmsCode(code, 'signing');
-        } catch (e) {
-            tokenError.value = (e as Error).message;
-            finishing.value = false;
-            return;
-        }
-    }
     // A rubrica (quando pedida) vai na mesma confirmação: a janela final mostrou a rubrica.
     router.post(route('signing.finish', props.token), { ...(code ? { code } : {}), ...(initialsPending.value ? { initials: true } : {}) }, {
         ...outcome('assinatura', () => (finishing.value = false)),

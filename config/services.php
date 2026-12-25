@@ -58,16 +58,15 @@ return [
         'webhook_token' => env('SMSMAIS_WEBHOOK_TOKEN'),
     ],
 
-    // Códigos da conta por SMS (entrar, confirmar o celular e nova senha; App\Services\Sms\PhoneOtpService). provider:
-    // comtele = gerados e conferidos aqui e enviados pela Comtele (sem a chave dela, pela SMS Mais); firebase = a
-    // contingência. domain: o da última linha do SMS ("@dominio #codigo"), que prende a sugestão do código ao site e aos
-    // aplicativos associados a ele (o do iPhone só a app.odsign.com.br).
+    // Códigos da conta por SMS (entrar, confirmar o celular e nova senha; App\Services\Sms\PhoneOtpService), gerados e
+    // conferidos aqui e enviados pela SMS Mais, com a Comtele de reserva. domain: o da última linha do SMS
+    // ("@dominio #codigo"), que prende a sugestão do código ao site e aos aplicativos associados a ele (o do iPhone só a
+    // app.odsign.com.br).
     'phone_otp' => [
-        'provider' => env('PHONE_OTP_PROVIDER', 'comtele'),
         'domain' => env('PHONE_OTP_DOMAIN', 'app.odsign.com.br'),
     ],
 
-    // Comtele, o transporte desses códigos, pela Rota Premium. api: v4 (Painel Novo) ou v2 (Painel Antigo). route: o ID da
+    // Comtele, a reserva desses códigos, pela Rota Premium. api: v4 (Painel Novo) ou v2 (Painel Antigo). route: o ID da
     // Rota Premium no Painel Novo (vazio, ela é achada pelo nome). sender: identifica o envio nos relatórios da Comtele.
     'comtele' => [
         'api_key' => env('COMTELE_API_KEY'),

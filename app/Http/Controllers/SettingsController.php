@@ -95,9 +95,6 @@ class SettingsController extends Controller
                 'method' => TwoFactor::method($u),
                 'phone' => TwoFactor::destination($u) ?? ($u->phone && $u->phone_verified_at ? Phone::mask((string) $u->phone) : null),
                 'whatsapp_available' => app(TwoFactor::class)->whatsappAvailable($u),
-                // O app autenticador vai também para o Firebase (pede a senha na ativação) e se já está nele.
-                'firebase' => app(TwoFactor::class)->firebaseWanted($u),
-                'in_firebase' => TwoFactor::inFirebase($u),
                 'required' => TwoFactor::required($u),
                 'confirmed_at' => $u->two_factor_confirmed_at?->toIso8601String(),
                 'codes_left' => app(TwoFactor::class)->recoveryCodesLeft($u),

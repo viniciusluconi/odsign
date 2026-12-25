@@ -29,6 +29,11 @@ class SmsMaisClient implements SmsProvider
 
     public const MAX_CHARS = 160;
 
+    /** Segundos para conectar e para responder. Num código, a pessoa espera na tela: a reserva entra logo. */
+    protected const TIMEOUTS = [5, 20];
+
+    protected const CODE_TIMEOUTS = [3, 8];
+
     /** Situação de entrega (webhook "delivery", consulta "entrega") → situação local. */
     public const STATUS_MAP = ['Waiting' => 'accepted', 'Releasing' => 'accepted', 'Sent' => 'sent', 'Delivered' => 'delivered'];
 
@@ -111,13 +116,13 @@ class SmsMaisClient implements SmsProvider
      * Chama a API e devolve o JSON da resposta (null quando não é JSON). Toda falha vira SmsException com mensagem
      * clara, sem o token, e com o desfecho certo para a reserva e a fila.
      */
-    protected function call(string $method, string $uri, array $data = [], array $headers = []): mixed
+    protected function call(string $method, string $uri, array $data = [], array $headers = [], array $timeouts = self::TIMEOUTS): mixed
     {
         if (! $this->token) {
             throw new SmsException('Informe o token da SMS Mais em Superadmin › SMS › Conexão.');
         }
         try {
-            $res = Http::baseUrl(self::BASE_URL)->acceptJson()->asJson()->connectTimeout(5)->timeout(20)
+            $res = Http::baseUrl(self::BASE_URL)->acceptJson()->asJson()->connectTimeout($timeouts[0])->timeout($timeouts[1])
                 ->withToken($this->token)->withHeaders($headers + ['User-Agent' => 'ODSign'])
                 ->{$method}($uri, $data);
         } catch (ConnectionException $e) {
@@ -192,7 +197,7 @@ class SmsMaisClient implements SmsProvider
     /**
      * Envia um SMS pelo lote (POST /send) com o identificador do ODSign como ext_id: repetido, a SMS Mais não
      * duplica (o mesmo identificador vai em Idempotency-Key). Situação "não enviado" na resposta vira recusa; uma
-     * resposta que não dá para interpretar fica em dúvida (pode ter sido aceita).
+     * resposta que não dá para interpretar fica em dúvida (pode ter sido aceita). $tag, a ação, diz se é um código.
      */
     public function send(string $to, string $text, string $tag, string $reference): array
     {
@@ -200,7 +205,7 @@ class SmsMaisClient implements SmsProvider
             'id' => $reference,
             'destinations' => [['to' => (string) preg_replace('/\D+/', '', $to)]],
             'msg' => $text,
-        ]]], ['Idempotency-Key' => $reference]);
+        ]]], ['Idempotency-Key' => $reference], in_array($tag, SmsCodes::PURPOSES, true) ? self::CODE_TIMEOUTS : self::TIMEOUTS);
         if (is_array($json) && $json === []) {
             throw new SmsException(self::NAME.': a mensagem não foi registrada (resposta vazia).', 200);
         }

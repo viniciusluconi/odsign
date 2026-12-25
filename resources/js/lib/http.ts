@@ -54,8 +54,6 @@ export async function http<T = unknown>(url: string, method = 'GET', body?: unkn
             Accept: 'application/json',
             ...csrfHeader(),
             'X-Requested-With': 'XMLHttpRequest',
-            // Códigos por SMS pelo Firebase (lib/firebaseSms.ts): o servidor devolve o desafio em vez de enviar o SMS.
-            'X-Sms-Firebase': '1',
             ...pageRequests.headers?.(),
             ...(isForm || body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },

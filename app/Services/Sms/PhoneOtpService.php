@@ -11,10 +11,9 @@ use RuntimeException;
 
 /**
  * Códigos da conta por SMS gerados, guardados e conferidos aqui (25/12/2026, docs/integracoes/sms.md): entrar, confirmar o
- * celular e nova senha. O provedor só leva o texto (SmsProviders::route: a Comtele na Rota Premium e, se ela recusar, estiver
- * fora do ar ou sem a chave, a SMS Mais, com o mesmo código), e trocá-lo não muda nada daqui. Com
- * PHONE_OTP_PROVIDER=firebase, a contingência, os códigos voltam ao Firebase; os que já saíram continuam valendo nos dois sentidos
- * (SmsCodes, a porta de entrada dos dois caminhos).
+ * celular e nova senha. O provedor só leva o texto (SmsProviders::route: a SMS Mais e, se ela recusar, estiver fora do ar ou
+ * não entregar, a Comtele na Rota Premium, com o mesmo código), e trocá-lo não muda nada daqui. A porta de entrada é o
+ * SmsCodes, que leva também o código de quem assina.
  *
  * 6 dígitos sorteados (random_int), só o HMAC-SHA-256 guardado, 5 tentativas e uso único, como nos outros canais
  * (VerificationCodes). Daqui: valem 5 minutos; cada número recebe um a cada 60 s e no máximo PER_PHONE_HOUR por hora; cada
@@ -40,22 +39,16 @@ class PhoneOtpService extends VerificationCodes
 
     public function __construct(protected SmsService $sms) {}
 
-    /** A rota nova está ligada (PHONE_OTP_PROVIDER=comtele, lido a cada pedido). */
-    public static function on(): bool
-    {
-        return strtolower(trim((string) config('services.phone_otp.provider'))) === SmsProviders::OTP;
-    }
-
     /** O código desta finalidade sai daqui. */
     public static function handles(string $purpose): bool
     {
-        return isset(self::PURPOSES[$purpose]) && self::on();
+        return isset(self::PURPOSES[$purpose]);
     }
 
     /** O SMS desta ação leva um código da conta (também na reserva do WhatsApp por QR Code, WhatsAppCodes). */
     public static function sends(string $action): bool
     {
-        return in_array($action, self::PURPOSES, true) && self::on();
+        return in_array($action, self::PURPOSES, true);
     }
 
     /**

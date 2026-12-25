@@ -7,7 +7,7 @@ use App\Models\UserDevice;
 use Illuminate\Http\Request;
 
 /**
- * Versão mínima dos apps do celular, Fase 4 da entrada pelo Firebase (16/12/2026, docs/integracoes/firebase-auth.md):
+ * Versão mínima dos apps do celular (16/12/2026, docs/modulos/app-login.md):
  * por plataforma, em Superadmin › Configurações › Apps do celular. O app se identifica no User-Agent
  * (`ODSign-iOS/1.4.0 (…)`, `ODSign-Android/1.3.0 (…)`); abaixo da mínima, toda rota do app responde 403 com
  * `code: inactive` (a tela cheia que todas as versões publicadas já mostram) e a mensagem para atualizar. Sem versão

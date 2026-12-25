@@ -11,7 +11,7 @@ use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 /**
- * Versão mínima dos apps, Fase 4 da entrada pelo Firebase (docs/integracoes/firebase-auth.md): abaixo dela, toda rota do
+ * Versão mínima dos apps (docs/modulos/app-login.md): abaixo dela, toda rota do
  * app responde 403 com `code: inactive` (a tela cheia que as versões publicadas já mostram) e a mensagem para atualizar;
  * o Superadmin define por plataforma e não pode exigir uma versão que nenhum aparelho em uso tem.
  */

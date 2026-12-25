@@ -16,7 +16,6 @@ use App\Services\SignerAttachments;
 use App\Services\SigningService;
 use App\Services\SigningTestLinks;
 use App\Services\SignupService;
-use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
@@ -91,8 +90,6 @@ class SigningController extends Controller
                 'resend_in' => $smsCodes->cooldown('signing', $r),
                 'ttl' => SmsCodes::TTL_MINUTES,
             ] : null,
-            // A tela só abre conexões com o Google antes do código quando o Firebase pode enviá-lo (FirebasePhoneAuth).
-            'smsFirebase' => app(FirebasePhoneAuth::class)->available('signing'),
             'needsConsent' => ! $r->consent_at,
             // O que a tela mostra, devolvido em cada ação: se o remetente corrigir depois, a página abre de novo (assertShown).
             'version' => $state === 'sign' && ! $locked ? $this->signing->version($r) : null,
@@ -350,10 +347,7 @@ class SigningController extends Controller
         }
         $codes = $this->signing->tokenCodes($r);
 
-        // Token por SMS pelo Firebase: o navegador pede o SMS (SmsCodes::challenge).
-        $firebase = $codes instanceof SmsCodes ? $codes->challenge() : null;
-
-        return response()->json(['sent' => true, 'via' => $codes->sentVia('signing', $r), 'masked' => $r->tokenDestinationMasked(), 'resend_in' => $codes->cooldown('signing', $r), 'ttl' => SmsCodes::TTL_MINUTES] + ($firebase ? ['firebase' => $firebase] : []));
+        return response()->json(['sent' => true, 'via' => $codes->sentVia('signing', $r), 'masked' => $r->tokenDestinationMasked(), 'resend_in' => $codes->cooldown('signing', $r), 'ttl' => SmsCodes::TTL_MINUTES]);
     }
 
     /** CPF ou CNPJ digitado antes de assinar (com a pontuação ou sem): confere os dígitos e guarda. */

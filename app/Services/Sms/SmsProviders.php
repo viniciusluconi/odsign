@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Cache;
  * credenciais vêm do painel (integração ativa em Integrações) ou do .env e são lidas na hora: a fila, que roda sem
  * parar, usa na hora o que o Superadmin muda.
  *
- * A Comtele fica fora da ordem: leva só os códigos da conta (PhoneOtpService, PHONE_OTP_PROVIDER=comtele), na frente da
- * SMS Mais, que é a reserva deles. Todo o resto, com o código de quem assina, não passa por ela.
+ * A SMS Mais vai na frente em todo SMS (decisão do dono de 25/12/2026). A Comtele fica fora da ordem: é só a reserva dos
+ * códigos da conta (PhoneOtpService). O resto, com o código de quem assina, não passa por ela.
  *
  * Pausa: um provedor fora do ar, sem saldo ou com a credencial recusada vai para o fim da ordem por alguns
  * minutos (com outro provedor, os próximos SMS saem por ele sem esperar o mesmo erro). Ele continua como último
@@ -31,7 +31,7 @@ class SmsProviders
         self::OTP => ['label' => ComteleClient::NAME, 'integration' => 'comtele', 'config' => 'services.comtele'],
     ];
 
-    /** Provedor só dos códigos da conta. */
+    /** Provedor só dos códigos da conta, de reserva. */
     public const OTP = 'comtele';
 
     /** Provedores de todos os SMS (os que entram na ordem e no liga/desliga do Superadmin). */
@@ -45,8 +45,8 @@ class SmsProviders
 
     public static function label(?string $key): string
     {
-        // Códigos pedidos ao Firebase pelo navegador (FirebasePhoneAuth): não é um provedor da ordem de envio.
-        return $key === FirebasePhoneAuth::PROVIDER ? FirebasePhoneAuth::NAME : (self::PROVIDERS[$key]['label'] ?? (string) $key);
+        // O Firebase levou os códigos até 25/12/2026 e só aparece no histórico.
+        return $key === 'firebase' ? 'Firebase' : (self::PROVIDERS[$key]['label'] ?? (string) $key);
     }
 
     /** Provedor de uma integração de Superadmin › Integrações. */
@@ -72,7 +72,7 @@ class SmsProviders
 
     public function enabled(string $key): bool
     {
-        return $key === self::OTP ? PhoneOtpService::on() : ! in_array($key, $this->disabled(), true);
+        return $key === self::OTP || ! in_array($key, $this->disabled(), true);
     }
 
     /** @return list<string> provedores desligados em Superadmin › SMS */
@@ -144,14 +144,14 @@ class SmsProviders
      */
     public function route(?string $action = null): array
     {
-        $first = $action !== null && PhoneOtpService::sends($action) ? [self::OTP] : [];
-        $memo = implode(',', $first);
+        $last = $action !== null && PhoneOtpService::sends($action) ? [self::OTP] : [];
+        $memo = implode(',', $last);
         if (isset($this->routes[$memo])) {
             return $this->routes[$memo];
         }
         $ready = [];
         $paused = [];
-        foreach ([...$first, ...$this->order()] as $key) {
+        foreach ([...$this->order(), ...$last] as $key) {
             $client = $this->client($key);
             if (! $this->enabled($key) || ! $client->configured()) {
                 continue;

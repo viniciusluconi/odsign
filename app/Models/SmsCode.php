@@ -6,7 +6,7 @@ use App\Models\Concerns\PrunesCodes;
 use App\Services\Verification\VerificationCodes;
 use Illuminate\Database\Eloquent\Model;
 
-/** Código de verificação enviado por SMS (guardado só como hash); `via` = firebase quando o navegador pediu o SMS ao Firebase. */
+/** Código de verificação enviado por SMS (guardado só como hash); `via` = firebase nos que o Firebase enviou, até 25/12/2026. */
 class SmsCode extends Model
 {
     use PrunesCodes;

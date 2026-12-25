@@ -41,7 +41,7 @@ class PhoneLogin
     /** Pedidos de código para entrar por conexão (IP) e hora, no site e nos apps, existindo ou não a conta. */
     public const PER_CONNECTION_HOUR = 10;
 
-    /** Tempo mínimo de um código recusado: a conferência no Firebase, só feita quando há conta, não aparece na espera. */
+    /** Tempo mínimo de um código recusado: a conferência, só feita quando há conta, não aparece na espera. */
     protected const REFUSAL_MICROSECONDS = 700_000;
 
     public function __construct(protected PhoneVerification $verification, protected FeatureManager $features) {}
@@ -168,9 +168,6 @@ class PhoneLogin
 
             // Pelo WhatsApp, o código pode ter saído por SMS (reserva do QR Code, WhatsAppCodes).
             $method = $channel === 'whatsapp' && $row->getAttribute('via') !== 'sms' ? 'whatsapp' : 'sms';
-            if (self::coversSecondStep($user)) {
-                request()->attributes->set(TwoFactor::VERIFIED_ATTRIBUTE, $method);
-            }
 
             return [$user, $method];
         }, self::REFUSAL_MICROSECONDS);

@@ -56,7 +56,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
     <!-- Duas colunas só do xl: no lg, com o menu lateral aberto, a tabela de provedores ficaria espremida. -->
     <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
         <div class="space-y-6 xl:col-span-2">
-            <UiCard title="Provedores de envio" :description="`Todos os SMS da plataforma saem pelo primeiro provedor ligado e pronto${comtele.enabled ? ', menos os códigos da conta, que vão antes pela Comtele' : ''}.`" :padded="false">
+            <UiCard title="Provedores de envio" :description="`Todos os SMS da plataforma saem pelo primeiro provedor ligado e pronto${comtele.enabled ? '. A Comtele é a reserva dos códigos da conta' : ''}.`" :padded="false">
                 <UiDataTable class="!mt-0">
                     <table class="ods-table">
                         <thead>

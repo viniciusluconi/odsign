@@ -7,6 +7,7 @@ use App\Models\Setting;
 use App\Models\SmsAction;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\Sms\ComteleClient;
 use App\Services\Sms\PhoneOtpService;
 use App\Services\Sms\SmsException;
@@ -21,7 +22,7 @@ use Tests\Concerns\FakesComtele;
 use Tests\TestCase;
 
 /**
- * Comtele, o transporte dos códigos da conta: o cliente dos dois painéis (corpo do pedido, Rota Premium, erros e tempo
+ * Comtele, a reserva dos códigos da conta: o cliente dos dois painéis (corpo do pedido, Rota Premium, erros e tempo
  * esgotado), o webhook de situação e a conexão no Superadmin. O fluxo dos códigos fica no PhoneOtpTest. Nunca chama a
  * Comtele de verdade (Http::fake + preventStrayRequests).
  */
@@ -207,7 +208,7 @@ class ComteleTest extends TestCase
 
     public function test_the_superadmin_connects_comtele_and_the_panel_replaces_the_env(): void
     {
-        $this->comteleReady(['api_key' => null], on: false);
+        $this->comteleReady(['api_key' => null]);
         $this->actingAs(User::factory()->superadmin()->create());
         $this->post(route('superadmin.integrations.test', 'comtele'))->assertSessionHas('error', fn ($m) => str_contains($m, 'Informe a chave da API da Comtele'));
         $this->put(route('superadmin.integrations.update', 'comtele'), ['active' => true, 'credentials' => ['api' => 'v3', 'route' => 'premium', 'webhook_token' => 'curto']])
@@ -217,8 +218,6 @@ class ComteleTest extends TestCase
         $this->assertSame([self::COMTELE_KEY, 'v4', 40], [$i->credential('api_key'), $i->credential('api'), strlen((string) $i->credential('webhook_token'))]);
         $this->assertStringNotContainsString(self::COMTELE_KEY, (string) $i->getRawOriginal('credentials'), 'cifrada no banco');
 
-        $this->post(route('superadmin.integrations.test', 'comtele'))->assertSessionHas('success', 'Conectado à Comtele · saldo R$ 50,40 · rota Premium. Os códigos ainda saem pelo Firebase: para usar a Comtele, PHONE_OTP_PROVIDER=comtele no .env.');
-        config(['services.phone_otp.provider' => 'comtele']);
         $this->post(route('superadmin.integrations.test', 'comtele'))->assertSessionHas('success', 'Conectado à Comtele · saldo R$ 50,40 · rota Premium.');
         $this->assertSame([], $this->comteleSends(), 'o teste da conexão não envia nada');
 
@@ -246,7 +245,7 @@ class ComteleTest extends TestCase
         $this->post(route('superadmin.integrations.test', 'comtele'))->assertSessionHas('error', fn ($m) => str_contains($m, 'Nenhuma rota da conta se chama Premium') && str_contains($m, 'Marketing (ID 17)'));
     }
 
-    public function test_the_messages_page_shows_the_text_that_goes_out_and_keeps_the_own_text_for_later(): void
+    public function test_the_messages_page_shows_the_text_that_goes_out(): void
     {
         $this->comteleReady();
         SmsAction::where('action', 'login_code')->update(['body' => 'Entre com {{codigo}}']);
@@ -263,9 +262,6 @@ class ComteleTest extends TestCase
         // O envio de teste sai pela Comtele, com o texto dos códigos.
         $this->post(route('superadmin.sms.actions.test', 'login_code'), ['phone' => '(11) 98765-4321'])->assertSessionHas('success', fn ($m) => str_contains($m, 'SMS de teste enviado pela Comtele'));
         $this->assertStringEndsWith('@app.odsign.com.br #'.$this->comteleCode(), $this->comteleTexts()[0]);
-        config(['services.phone_otp.provider' => 'firebase']);
-        app(SmsService::class)->forget();
-        $this->assertSame('Entre com {{codigo}}', app(SmsService::class)->template('login_code'));
     }
 
     public function test_the_general_order_never_takes_comtele(): void
@@ -276,13 +272,37 @@ class ComteleTest extends TestCase
         Setting::put('sms.providers.order', json_encode(['comtele', 'smsmais']));
         $this->assertSame(['smsmais'], app(SmsProviders::class)->order());
         foreach (PhoneOtpService::PURPOSES as $action) {
-            $this->assertSame('comtele', array_key_first(app(SmsProviders::class)->route($action)));
+            $this->assertSame(['comtele'], array_keys(app(SmsProviders::class)->route($action)), 'sozinha, só nos códigos da conta');
         }
         $this->assertSame([], app(SmsProviders::class)->route('signing_code'));
 
         app(SmsProviders::class)->pause('comtele', SmsProviders::PAUSE_LONG, 'Sem saldo', 402);
         $this->post(route('superadmin.sms.providers.resume', 'comtele'))->assertSessionHas('success');
         $this->assertNull(app(SmsProviders::class)->paused('comtele'));
+    }
+
+    public function test_an_account_without_balance_sends_nothing_and_the_team_hears_it_once(): void
+    {
+        $this->comteleReady();
+        $this->comteleBalance = 0.11; // a rota custa R$ 0,12
+        $e = $this->failure(fn () => $this->client()->send('5511987654321', self::TEXT, 'login_code', 'odsign-7-abcdef12'));
+        $this->assertSame([402, SmsException::REJECTED, SmsProviders::PAUSE_LONG], [$e->status, $e->outcome, $e->pause]);
+        $this->assertSame([], $this->comteleSends());
+
+        User::factory()->superadmin()->create();
+        $alerts = fn () => UserNotification::where('type', 'platform.sms_paused')->count();
+        $this->artisan('sms:sync')->assertSuccessful();
+        $this->assertSame(402, app(SmsProviders::class)->paused('comtele')['status']);
+        $first = $alerts();
+        $this->travel(2)->hours();
+        $this->artisan('sms:sync')->assertSuccessful();
+        $this->assertSame([1, 1], [$first, $alerts()], 'não a cada hora');
+
+        $this->comteleBalance = 50;
+        $this->artisan('sms:sync')->assertSuccessful();
+        $this->assertNull(app(SmsProviders::class)->paused('comtele'));
+        $this->client()->send('5511987654321', self::TEXT, 'login_code', 'odsign-7-abcdef12');
+        $this->assertCount(1, $this->comteleSends());
     }
 
     public function test_the_hourly_sync_reads_the_balance_and_refreshes_the_route(): void
@@ -297,9 +317,9 @@ class ComteleTest extends TestCase
 
     // ---------------------------------------------------------------- teste com um celular de verdade
 
-    public function test_the_command_sends_a_real_code_without_turning_the_flag_on_for_anyone(): void
+    public function test_the_command_sends_a_real_code_and_measures_it(): void
     {
-        $this->comteleReady(on: false);
+        $this->comteleReady();
         // Quem testa digita o código que acabou de chegar ao celular.
         $phone = new class
         {
@@ -316,7 +336,7 @@ class ComteleTest extends TestCase
             return Http::response(['hasError' => false, 'message' => null, 'object' => ['requestId' => 'req-1', 'status' => 'queued']]);
         };
         $question = 'Digite o código assim que ele chegar (só Enter se não chegar)';
-        $this->artisan('sms:test-code', ['celular' => '(11) 98765-4321', '--vezes' => 2])
+        $this->artisan('sms:test-code', ['celular' => '(11) 98765-4321', '--provedor' => 'comtele', '--vezes' => 2])
             ->expectsOutputToContain('Aceito pela Comtele em')
             ->expectsQuestion($question, $phone)->expectsQuestion($question, '')
             ->expectsOutputToContain('Chegou e foi digitado em')
@@ -329,19 +349,21 @@ class ComteleTest extends TestCase
 
     public function test_the_command_says_why_when_comtele_refuses_or_has_no_key(): void
     {
-        $this->comteleReady(['api_key' => null], on: false);
-        $this->artisan('sms:test-code', ['celular' => '11987654321'])->expectsOutputToContain('Falta a chave da Comtele')->assertFailed();
+        $this->comteleReady(['api_key' => null]);
+        $this->artisan('sms:test-code', ['celular' => '11987654321', '--provedor' => 'twilio'])->expectsOutputToContain('Provedor desconhecido')->assertFailed();
+        $this->artisan('sms:test-code', ['celular' => '11987654321'])->expectsOutputToContain('Falta a chave da SMS Mais')->assertFailed();
+        $this->artisan('sms:test-code', ['celular' => '11987654321', '--provedor' => 'comtele'])->expectsOutputToContain('Falta a chave da Comtele')->assertFailed();
 
-        $this->comteleReady(on: false);
-        $this->artisan('sms:test-code', ['celular' => '123'])->expectsOutputToContain('só envia para celular do Brasil')->assertFailed();
+        $this->comteleReady();
+        $this->artisan('sms:test-code', ['celular' => '123', '--provedor' => 'comtele'])->expectsOutputToContain('só envia para celular do Brasil')->assertFailed();
         $this->comteleSend = fn () => Http::response(['hasError' => true, 'message' => 'Unauthorized'], 401);
-        $this->artisan('sms:test-code', ['celular' => '11987654321'])->expectsOutputToContain('chave da API recusada')->assertFailed();
+        $this->artisan('sms:test-code', ['celular' => '11987654321', '--provedor' => 'comtele'])->expectsOutputToContain('chave da API recusada')->assertFailed();
 
         // Com a reserva pronta, o código sai por ela: o teste diz que não foi a Comtele.
         Integration::create(['type' => 'smsmais', 'active' => true, 'credentials' => ['token' => 'token-da-sms-mais']]);
         app(SmsService::class)->forget();
         Http::fake(['smsmais.com/send' => Http::response([['id' => 1]])]);
-        $this->artisan('sms:test-code', ['celular' => '11987654321'])->expectsOutputToContain('foi pela reserva (SMS Mais)')->assertFailed();
+        $this->artisan('sms:test-code', ['celular' => '11987654321', '--provedor' => 'comtele'])->expectsOutputToContain('foi pela reserva (SMS Mais)')->assertFailed();
     }
 
     // ---------------------------------------------------------------- apoio

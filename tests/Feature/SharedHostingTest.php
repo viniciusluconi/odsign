@@ -58,7 +58,7 @@ class SharedHostingTest extends TestCase
         config(['hosting.mode' => 'shared', 'hosting.queue_max_time' => 50]);
         $commands = $this->scheduledCommands();
 
-        $default = array_filter($commands, fn ($c) => str_contains($c, 'queue:work') && str_contains($c, '--queue=default'));
+        $default = array_filter($commands, fn ($c) => str_contains($c, 'queue:work') && str_contains($c, '--queue=codes,default'));
         $this->assertNotEmpty($default);
         $this->assertNotEmpty(array_filter($commands, fn ($c) => str_contains($c, 'queue:work') && str_contains($c, '--queue=slow,webhooks')));
         $this->assertStringContainsString('--max-time=50', reset($default));

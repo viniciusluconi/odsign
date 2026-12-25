@@ -35,7 +35,7 @@ Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única v
 Serviços: app :8000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
 :8025 e S3 de teste (s3mock) :9090. Sem porta:
 `queue` (filas `default`, `slow` e `webhooks`, nessa prioridade: conclusão, e-mails e envios; provas e lotes; webhooks),
-`queue-fast` (só a `default`, 22/12/2026), `scheduler` (agendador) e `gotenberg` (Word para PDF, numa rede só com o app, as filas e o agendador e sem saída para a internet,
+`queue-fast` (só a `codes`, dos códigos por SMS, e a `default`, 22/12/2026), `scheduler` (agendador) e `gotenberg` (Word para PDF, numa rede só com o app, as filas e o agendador e sem saída para a internet,
 22/12/2026; para falar com ele fora do Compose: `docker compose exec app curl http://gotenberg:3000/health`). Com os dois processos, a conclusão de um envelope grande ou
 um selo não seguram códigos, convites e avisos; com os webhooks por último, na própria fila (23/12/2026), o sistema de um
 cliente que não responde não segura as provas nem os lotes das outras contas (`docs/integracoes/webhooks.md`).
@@ -212,8 +212,8 @@ reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer,
 2. `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://seu-dominio`, `DB_CONNECTION=pgsql` (+ credenciais), `QUEUE_CONNECTION=database` (ou redis), `DOCUMENTS_DISK=s3` (+ `AWS_*`), SMTP real.
 3. `php artisan key:generate && php artisan migrate --force --seed && php artisan optimize`
 4. Nginx apontando para `public/`; HTTPS (certbot).
-5. Workers de fila (systemd/supervisor), dois processos: `php artisan queue:work --queue=default,slow,webhooks --tries=3` e
-   `php artisan queue:work --queue=default --tries=3`. Sem eles, nenhum envelope conclui, nenhum aviso sai e nenhum webhook é
+5. Workers de fila (systemd/supervisor), dois processos: `php artisan queue:work --queue=codes,default,slow,webhooks --tries=3` e
+   `php artisan queue:work --queue=codes,default --tries=3`. Sem eles, nenhum envelope conclui, nenhum aviso sai e nenhum webhook é
    entregue. No supervisor, `stopwaitsecs` acima do job mais longo (300 s).
    Depois de atualizar o código: `php artisan queue:restart`.
 6. Cron: `* * * * * cd /caminho && php artisan schedule:run >> /dev/null 2>&1` (lembretes/expiração de hora em hora; suspensão por inadimplência diária).

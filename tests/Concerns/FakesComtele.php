@@ -23,6 +23,9 @@ trait FakesComtele
     /** Resposta ao envio, trocada pelo teste; null: aceita. @var \Closure(HttpRequest): mixed|null */
     protected ?\Closure $comteleSend = null;
 
+    /** Saldo da conta falsa, em R$ (Painel Novo) ou em créditos (Antigo). */
+    protected float $comteleBalance = 50.4;
+
     /** @var list<array<string, mixed>> rotas que a conta falsa tem */
     protected array $comteleRoutes = [
         ['id' => 17, 'displayName' => 'Marketing', 'farePrice' => 0.10, 'productName' => 'SMS', 'productId' => 1, 'replyFarePrice' => 0],
@@ -31,14 +34,13 @@ trait FakesComtele
     ];
 
     /**
-     * PHONE_OTP_PROVIDER=comtele com a chave no .env e as ações da conta ligadas.
+     * A Comtele com a chave no .env e as ações da conta ligadas.
      *
      * @param  array<string, mixed>  $config  o que muda em config('services.comtele')
      */
-    protected function comteleReady(array $config = [], bool $on = true): void
+    protected function comteleReady(array $config = []): void
     {
         config([
-            'services.phone_otp.provider' => $on ? 'comtele' : 'firebase',
             'services.comtele' => $config + ['api_key' => self::COMTELE_KEY, 'api' => 'v4', 'sender' => 'ODSign', 'route' => null, 'webhook_token' => self::COMTELE_HOOK],
         ]);
         foreach (PhoneOtpService::PURPOSES as $action) {
@@ -54,7 +56,7 @@ trait FakesComtele
         Http::fake([
             'api.comtele.com.br/messages/sms/send' => fn (HttpRequest $r) => $this->comteleSend ? ($this->comteleSend)($r) : Http::response(['hasError' => false, 'message' => null, 'totalRecords' => 1, 'errors' => null, 'object' => ['requestId' => $id, 'status' => 'queued']]),
             'api.comtele.com.br/routes' => fn () => Http::response(['hasError' => false, 'message' => null, 'totalRecords' => count($this->comteleRoutes), 'object' => $this->comteleRoutes]),
-            'api.comtele.com.br/balance' => Http::response(['hasError' => false, 'message' => null, 'totalRecords' => 1, 'object' => ['balance' => 50.4]]),
+            'api.comtele.com.br/balance' => fn () => Http::response(['hasError' => false, 'message' => null, 'totalRecords' => 1, 'object' => ['balance' => $this->comteleBalance]]),
             'sms.comtele.com.br/api/v2/send' => fn (HttpRequest $r) => $this->comteleSend ? ($this->comteleSend)($r) : Http::response(['Success' => true, 'Object' => ['requestUniqueId' => $id], 'Message' => 'A requisicao de envio foi encaminhada para processamento com sucesso.']),
             'sms.comtele.com.br/api/v2/credits' => Http::response(['Success' => true, 'Object' => 420, 'Message' => null]),
         ]);

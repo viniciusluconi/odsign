@@ -3,6 +3,7 @@
 namespace Tests\Concerns;
 
 use App\Models\User;
+use Illuminate\Cookie\CookieValuePrefix;
 use Illuminate\Testing\TestResponse;
 
 /**
@@ -53,5 +54,17 @@ trait OpensBrowsers
     protected function assertSignedOut(string $browser, string $message = ''): void
     {
         $this->assertStringStartsWith(route('login'), (string) $this->browser($browser, 'GET', route('home'))->headers->get('Location'), $message ?: "{$browser} volta ao login");
+    }
+
+    /** Um cookie que já estava no navegador, cifrado como o app o grava. */
+    protected function putCookie(string $browser, string $name, string $value): void
+    {
+        $encrypter = $this->app['encrypter'];
+        $this->jars[$browser][$name] = $encrypter->encrypt(CookieValuePrefix::create($name, $encrypter->getKey()).$value, false);
+    }
+
+    protected function hasCookie(string $browser, string $name): bool
+    {
+        return isset($this->jars[$browser][$name]);
     }
 }

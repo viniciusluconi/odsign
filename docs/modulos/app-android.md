@@ -34,7 +34,7 @@ Comandos: [`android/README.md`](../../android/README.md).
 ### 1.1 Design (layout do app web, desde 16/12/2026)
 
 Camada de telas nova em `app/src/main/kotlin/.../app/ui` (a do Material 3 próprio de 04/12/2026 saiu inteira), sobre o
-mesmo `AppModel`, o mesmo núcleo e a mesma sessão do Firebase:
+mesmo `AppModel`, e o mesmo núcleo:
 
 - **Tema** (`ui/theme/Theme.kt`): `OdsColors` com os papéis de `palette.css` (claro e escuro, pelo tema do aparelho),
   lidos nas telas por `Ods.colors`; o `ColorScheme` do material3 é montado com os mesmos papéis (o `primary` do esquema é
