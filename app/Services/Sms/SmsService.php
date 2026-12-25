@@ -28,7 +28,7 @@ use RuntimeException;
  * SMS da plataforma (exclusivo do Superadmin): provedores na ordem de envio (hoje só a SMS Mais; liga/desliga em
  * Superadmin › SMS), o texto de cada ação e o histórico. Contas e usuários nunca conectam
  * o próprio SMS. Todos os módulos enviam por aqui, qualquer que seja o provedor. Os códigos da conta (PhoneOtpService)
- * levam uma última linha própria e têm a Comtele de reserva, também quando a SMS Mais aceita e não entrega.
+ * têm a Comtele de reserva, também quando a SMS Mais aceita e não entrega.
  *
  * - sendNow(): códigos (cadastro público, celular, senha, signatário); a pessoa espera o resultado.
  * - follow(): depois do aceite, confere por até 3 minutos se o código chegou; se não, o mesmo sai pela reserva (FollowSmsCode).
@@ -117,16 +117,10 @@ class SmsService
         $this->providers->forget();
     }
 
-    /** Texto da ação, como se edita no Superadmin: o próprio ou o padrão. */
-    protected function body(string $key): string
-    {
-        return $this->action($key)?->text() ?? (string) (SmsActions::get($key)['default'] ?? '');
-    }
-
-    /** Texto que sai pela ação: nos códigos da conta, com a última linha do PhoneOtpService. */
+    /** Texto em uso pela ação, como se edita no Superadmin: o próprio ou o padrão. */
     public function template(string $key): string
     {
-        return PhoneOtpService::sends($key) ? PhoneOtpService::text($this->body($key)) : $this->body($key);
+        return $this->action($key)?->text() ?? (string) (SmsActions::get($key)['default'] ?? '');
     }
 
     /**
@@ -144,7 +138,7 @@ class SmsService
         if (! $this->providers->ready($key)) {
             $issues[] = $this->providerIssue();
         }
-        $text = $this->body($key);
+        $text = $this->template($key);
         if (trim($text) === '') {
             $issues[] = 'Escreva o texto da mensagem.';
         } else {

@@ -60,11 +60,9 @@ export interface SmsAction {
     body: string | null;
     default: string;
     text: string;
-    /** Código da conta: a linha "@dominio #{{codigo}}" que entra sozinha no fim (vazia nas demais ações). */
-    last_line: string;
     /** Código da conta: "Remover acentos" não vale. */
     keeps_accents: boolean;
-    /** Código da conta: o máximo de caracteres, com a última linha (null: só o aviso do limite do provedor). */
+    /** Código da conta: o máximo de caracteres (null: só o aviso do limite do provedor). */
     max_chars: number | null;
     /** Minutos que o código vale ({{minutos}}). */
     minutes: string;

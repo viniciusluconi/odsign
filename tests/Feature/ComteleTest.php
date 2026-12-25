@@ -30,7 +30,7 @@ class ComteleTest extends TestCase
 {
     use FakesComtele;
 
-    protected const TEXT = "ODSign: seu código é 482913\n@app.odsign.com.br #482913";
+    protected const TEXT = 'ODSign: seu código é 482913';
 
     protected function setUp(): void
     {
@@ -255,14 +255,14 @@ class ComteleTest extends TestCase
             $login = $row($actions->all(), 'login_code');
             $signing = $row($actions->all(), 'signing_code');
 
-            return $login['text'] === 'Entre com {{codigo}}' && $login['preview'] === "Entre com 483920\n@app.odsign.com.br #483920" && $login['ready'] === true
-                && $login['last_line'] === '@app.odsign.com.br #{{codigo}}' && $login['max_chars'] === 160 && $login['minutes'] === '5'
-                && $signing['last_line'] === '' && $signing['max_chars'] === null && ! str_contains($signing['preview'], '@');
+            return $login['text'] === 'Entre com {{codigo}}' && $login['preview'] === 'Entre com 483920' && $login['ready'] === true
+                && $login['max_chars'] === 160 && $login['minutes'] === '5'
+                && $signing['max_chars'] === null;
         }));
 
         // O envio de teste sai pela Comtele, com o texto dos códigos.
         $this->post(route('superadmin.sms.actions.test', 'login_code'), ['phone' => '(11) 98765-4321'])->assertSessionHas('success', fn ($m) => str_contains($m, 'SMS de teste enviado pela Comtele'));
-        $this->assertMatchesRegularExpression('/^Entre com (\d{6})\n@app\.odsign\.com\.br #\1$/', $this->comteleTexts()[0]);
+        $this->assertMatchesRegularExpression('/^Entre com \d{6}$/', $this->comteleTexts()[0]);
     }
 
     public function test_the_general_order_never_takes_comtele(): void

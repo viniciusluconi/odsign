@@ -51,24 +51,6 @@ class PhoneOtpService extends VerificationCodes
         return in_array($action, self::PURPOSES, true);
     }
 
-    /**
-     * A última linha, "@dominio #codigo", que vai sempre no fim do texto (vazia sem o domínio): o iPhone só sugere o código
-     * no site do domínio, nos subdomínios e nos aplicativos associados a ele (developer.apple.com, "Enabling AutoFill for
-     * domain-bound SMS codes").
-     */
-    public static function lastLine(): string
-    {
-        $domain = trim((string) config('services.phone_otp.domain'));
-
-        return preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i', $domain) ? "@{$domain} #{{codigo}}" : '';
-    }
-
-    /** O texto (o padrão ou o escrito no Superadmin) com a última linha. */
-    public static function text(string $body = self::TEXT): string
-    {
-        return rtrim($body."\n".self::lastLine());
-    }
-
     protected function purposes(): array
     {
         return self::PURPOSES;

@@ -16,7 +16,7 @@ import type { SmsAction, SmsVariable } from './types';
 /**
  * Configuração de uma ação de SMS: liga/desliga, texto com variáveis (clique para inserir), prévia com os valores
  * de exemplo, tamanho e partes (como os provedores cobram), aviso do limite do provedor principal (SMS Mais sem
- * SMS longo: 160 caracteres) e envio de teste para um celular. Nos códigos da conta, a última linha entra sozinha.
+ * SMS longo: 160 caracteres) e envio de teste para um celular.
  */
 const props = defineProps<{ action: SmsAction | null; variables: SmsVariable[]; examples: Record<string, string>; stripAccents: boolean; limit?: { label: string; max: number; fallback: string | null } | null }>();
 const open = defineModel<boolean>('open', { default: false });
@@ -43,7 +43,7 @@ const offered = computed(() => props.variables.filter((v) => props.action?.varia
 const preview = computed(() => {
     const a = props.action;
     if (!a) return '';
-    const text = renderSms(`${form.body.trim() || a.default}\n${a.last_line}`, { ...props.examples, minutos: a.minutes });
+    const text = renderSms(form.body.trim() || a.default, { ...props.examples, minutos: a.minutes });
     return props.stripAccents && !a.keeps_accents ? asciiSms(text) : text;
 });
 const size = computed(() => measureSms(preview.value));
@@ -111,8 +111,7 @@ function sendTest() {
                 </div>
                 <p v-if="missing.length" class="ods-error">O texto precisa ter {{ missing.map(tag).join(', ') }}.</p>
                 <p v-if="unknown.length" class="ods-error">Variável que esta ação não oferece: {{ unknown.map(tag).join(', ') }}.</p>
-                <p v-if="excess && action.max_chars" class="ods-error">O código precisa caber num SMS de {{ action.max_chars }} caracteres, com a última linha: tire {{ excess }} do texto.</p>
-                <p v-if="action.last_line" class="mt-2 text-xs text-on-surface-variant">A última linha da prévia, com o endereço e o código, entra sozinha: é por ela que o celular sugere o código na hora de digitar.</p>
+                <p v-if="excess && action.max_chars" class="ods-error">O código precisa caber num SMS de {{ action.max_chars }} caracteres: tire {{ excess }} do texto.</p>
                 <UiButton v-if="!isDefault" variant="ghost" size="sm" class="mt-2 -ml-3" @click="form.body = action.default"><RotateCcw :size="18" />Restaurar o texto padrão</UiButton>
             </div>
 

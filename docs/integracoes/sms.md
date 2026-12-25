@@ -17,13 +17,13 @@ O SMS do Firebase levava cerca de 30 s para chegar. O ODSign passou a gerar, gua
 | Onde | Entrar com o celular, **Receber código por SMS** e a confirmação do vínculo com o Google (finalidade `login`), confirmar ou trocar o celular (`phone`) e nova senha (`password`), no site e nos apps. O **código do signatário** e todo o resto não mudam. |
 | Código | `PhoneOtpService`: 6 dígitos (`random_int`), só o HMAC-SHA-256 com a chave do app no banco, **5 minutos**, 5 tentativas (a quinta errada encerra o código) e uso único. Só o último código do número vale, seja qual for a finalidade. |
 | Limites | Por número: 60 s entre um e outro e 5 por hora. Por conexão (IP): 20 por hora. Só conta o que saiu. Somam-se aos da pessoa (`VerificationCodes`) e aos do login (`PhoneLogin`). |
-| Texto | `ODSign: seu código é 123456` e, na última linha, `@app.odsign.com.br #123456`: 54 caracteres, um SMS só, com os acentos ("Remover acentos" não vale aqui). É o padrão das três ações, e cada uma tem o texto dela em Superadmin › SMS › Mensagens (decisão do dono de 25/12/2026, no lugar do texto único). A última linha entra sozinha, e o texto só é salvo com `{{codigo}}` e se couber, com ela, em 160 caracteres: maior, a SMS Mais recusaria e ninguém entraria por ele. |
+| Texto | `ODSign: seu código é 123456`: 27 caracteres, um SMS só, com os acentos ("Remover acentos" não vale aqui). É o padrão das três ações, e cada uma tem o texto dela em Superadmin › SMS › Mensagens (decisão do dono de 25/12/2026, no lugar do texto único). Sai como foi escrito, sem a última linha `@app.odsign.com.br #123456`, que saiu no mesmo dia. O texto só é salvo com `{{codigo}}` e se couber em 160 caracteres: maior, a SMS Mais recusaria e ninguém entraria por ele. |
 | Reserva | Recusa certa da SMS Mais (token, saldo, número, fora do ar): o **mesmo código** sai pela Comtele no mesmo pedido, e a SMS Mais fica em pausa quando o problema é dela. **Aceito e não entregue** (`FollowSmsCode`): aos 5, 10, 20, 40, 60, 90, 120, 150 e 180 s do envio, a situação é consultada; se a operadora não entregou, o mesmo código sai pela Comtele, uma vez, desde que ainda valha, não tenha sido usado e não haja um mais novo. Sem notícia, nada é reenviado. Sem resposta ao envio (8 s), a consulta sai 10 s depois, e quem pedir outro código nos 2 minutos seguintes o recebe pela Comtele. |
 | Prioridade | O código sai no próprio pedido da pessoa, sem fila. As conferências dele vão na fila `codes`, à frente de todas nos dois workers. A API da SMS Mais não tem parâmetro de rota: a Rota Premium que ela anuncia, se valer para esta conta, é ligada por ela. |
 | Telas | Sem o reCAPTCHA nem conexão com o Google. As respostas e os endereços são os mesmos (`LoginHandoffs::complete` e `DeviceSessions::open`); muda só o `ttl`, de 10 para 5, que as telas e os apps já leem da resposta. |
 | Registros | O histórico guarda o provedor, o identificador do envio, a situação, a hora em que o SMS saiu do provedor e a da entrega, quando ele a diz, com o código mascarado. A mensagem de erro da Comtele é limpa antes de ir ao histórico e ao log: sem a chave, o texto, o código nem o número inteiro (`ComteleClient::hide`). |
 
-**A última linha e a sugestão do código.** O iPhone só sugere um código com `@dominio` no site desse domínio, nos subdomínios e nos aplicativos **associados a ele** ([Apple](https://developer.apple.com/documentation/security/enabling-autofill-for-domain-bound-sms-codes)). O app do iPhone é associado só a `app.odsign.com.br` (`ios/ODSign/Supporting/*.entitlements`), e no Chrome do Android o preenchimento pela WebOTP pede o domínio exato da página: por isso o padrão é `app.odsign.com.br` (decisão do dono de 25/12/2026). Com `odsign.com.br`, a sugestão só funcionaria no Safari. `PHONE_OTP_DOMAIN` troca o domínio; vazio, a linha não vai, e o celular sugere só pelo texto.
+**A sugestão do código.** Sem a linha `@dominio #codigo` (decisão do dono de 25/12/2026), o iPhone e o teclado do Android sugerem o código só pelo texto do SMS: mantenha a palavra "código" perto de `{{codigo}}`. A sugestão deixa de ficar presa ao endereço do ODSign.
 
 ### Quanto o SMS demora, e a rota da SMS Mais
 
@@ -61,7 +61,6 @@ O remetente só identifica o envio nos relatórios da Comtele: quem recebe não 
 | `COMTELE_API` | `v4` (padrão) ou `v2` |
 | `COMTELE_ROUTE` | ID da Rota Premium, só se ela não tiver "Premium" no nome |
 | `COMTELE_WEBHOOK_TOKEN` | token da URL do webhook |
-| `PHONE_OTP_DOMAIN` | domínio da última linha (padrão `app.odsign.com.br`) |
 
 ### Testar com um número real
 
@@ -144,7 +143,7 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 | Onde | O quê |
 |---|---|
 | `App\Services\Sms\SmsCodes` | códigos por SMS: `send` e `verify` (os da conta, por `PhoneOtpService`; o do signatário, pela SMS Mais) e `ttl` (minutos por finalidade). |
-| `App\Services\Sms\PhoneOtpService` | códigos da conta gerados e conferidos aqui (25/12/2026): `on` (a flag), `handles` (finalidade) e `sends` (ação), `text` (o texto da ação com a `lastLine`), `send` (intervalo e limites do número e da conexão, e o anterior deixa de valer) e as regras do `VerificationCodes` com 5 minutos. Quem chama continua no `SmsCodes`. |
+| `App\Services\Sms\PhoneOtpService` | códigos da conta gerados e conferidos aqui (25/12/2026): `on` (a flag), `handles` (finalidade) e `sends` (ação), `send` (intervalo e limites do número e da conexão, e o anterior deixa de valer) e as regras do `VerificationCodes` com 5 minutos. Quem chama continua no `SmsCodes`. |
 | `App\Jobs\FollowSmsCode` | conferência de um código aceito, na fila `codes` (`SmsService::follow`, `followUp`, `FOLLOW_SECONDS`): não entregue, sai pela reserva, uma vez; o texto vai cifrado. |
 | `App\Services\Sms\ComteleClient` | a reserva dos códigos da conta, nos dois painéis, com o saldo conferido antes do envio: `send` (só celular do Brasil), `account` (saldo, rotas e a em uso), `routes`; 3 s para conectar e 8 s de resposta; `STATUS_MAP`/`FAILURES` da situação. |
 | `App\Services\Sms\SmsProvider` | contrato dos provedores: `configured`, `hasKey`, `maxChars` (null = SMS longo), `supportsLookup`, `send` (`request_id`, `note`, `pause`), `account` (saldo), `lookup` (situação pelo identificador; null = não recebeu). |
@@ -160,7 +159,7 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 | `php artisan sms:test-code {celular} [--provedor=] [--vezes=]` | manda um código de verdade pela SMS Mais (ou pela Comtele, `--provedor=comtele`), sem mexer na flag, e mede quanto leva (`App\Console\Commands\SmsTestCode`). |
 | Agendador | `billing:sms-reminders` (12:00 UTC), `sms:sync` de hora em hora (saldo, com as rotas da Comtele; situações sem webhook das últimas 48 h e as respostas), `signup:prune` (04:00 UTC). |
 | Tabelas | `sms_actions`, `sms_messages` (histórico, cota, etapas dos lembretes, `provider` e `attempts`), `sms_codes`, `signups`; `recipients.channel/auth_method/sms_auth`, `plans.max_sms_month`. |
-| Configuração | `services.smsmais` (`SMSMAIS_TOKEN`, `SMSMAIS_LONG_SMS`, `SMSMAIS_WEBHOOK_TOKEN`), `services.comtele` e `services.phone_otp` (tabela na seção da Comtele); com a integração ativa no painel, ela vale no lugar do `.env`, menos o domínio, só no `.env`. |
+| Configuração | `services.smsmais` (`SMSMAIS_TOKEN`, `SMSMAIS_LONG_SMS`, `SMSMAIS_WEBHOOK_TOKEN`), `services.comtele` (tabela na seção da Comtele); com a integração ativa no painel, ela vale no lugar do `.env`. |
 
 ## Regras importantes
 
@@ -180,7 +179,7 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 - **Lembretes de cobrança**: antes do vencimento só para faturas pendentes que não sejam de assinatura no cartão de crédito; em atraso para vencidas ou pendentes com vencimento passado. A paga ou cancelada enquanto a fila estava parada não é cobrada. Cada etapa sai uma vez por fatura; sem administrador com celular, fica um registro "Não enviado".
 - **Código para entrar** (`login_code`, finalidade `login`, 13/11/2026): **Receber código por SMS** no login e a confirmação única do primeiro Continuar com o Google numa conta já usada. Só sai para o celular confirmado de um usuário ativo, com a funcionalidade `login.sms` ligada e que não seja Superadmin; a resposta é sempre a mesma e há um limite de 10 pedidos por conexão e hora. Registro do módulo: `docs/modulos/login-sms.md`. Desde 24/12/2026, a mesma ação leva o código de quem entra com o celular confirmado e pede o SMS (`login.phone`, também para o Superadmin; `docs/modulos/login-telefone.md`).
 - **Verificação em duas etapas**: sem SMS desde 07/12/2026, pelo app autenticador ou, desde 11/12/2026, pelo WhatsApp (`docs/estrategia-login.md`, seção 11). A ação `two_factor_code` e a finalidade `two_factor` saíram; os SMS antigos ficam no histórico.
-- **Sem o endereço no SMS de código** (08/12/2026): o código aparece uma vez só, no texto da ação. A linha final `@host #código` (13/11/2026), para o preenchimento automático só no endereço certo, saiu, porque a pessoa via o código junto do endereço. O celular ainda pode sugerir o código pelo texto. Exceção desde 25/12/2026, por nova decisão do dono: os códigos da conta gerados aqui levam a linha com `@app.odsign.com.br`.
+- **Sem o endereço no SMS de código** (08/12/2026): o código aparece uma vez só, no texto da ação. A linha final `@host #código` (13/11/2026), para o preenchimento automático só no endereço certo, saiu, porque a pessoa via o código junto do endereço. O celular ainda pode sugerir o código pelo texto. Em 25/12/2026, os códigos da conta voltaram a levá-la por algumas horas, e o dono a tirou no mesmo dia: vale para todos os códigos.
 - **Remover acentos** (Superadmin › SMS › Visão geral): ligado por padrão; sem acentos cada parte tem 160 caracteres, com acentos 70. O texto dos códigos da conta sai com os acentos, por qualquer provedor, e passar de 70 caracteres com eles custa duas partes (a prévia diz).
 
 ## Testes

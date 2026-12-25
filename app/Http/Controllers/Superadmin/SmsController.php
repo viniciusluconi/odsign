@@ -160,8 +160,7 @@ class SmsController extends Controller
             'body' => $a?->body,
             'default' => $def['default'],
             'text' => $a?->text() ?? $def['default'],
-            // Código da conta: a última linha entra sozinha, os acentos ficam e o texto precisa caber num SMS (updateAction).
-            'last_line' => $own ? PhoneOtpService::lastLine() : '',
+            // Código da conta: os acentos ficam e o texto precisa caber num SMS (updateAction).
             'keeps_accents' => $own,
             'max_chars' => $own ? SmsMaisClient::MAX_CHARS : null,
             'minutes' => SmsActions::minutes($key),
@@ -349,9 +348,9 @@ class SmsController extends Controller
         }
         // Código da conta que não coubesse num SMS seria recusado pela SMS Mais, e ninguém entraria por ele: confere com o maior nome.
         if (PhoneOtpService::sends($action)) {
-            [$longest] = $this->sms->compose($action, ['nome' => str_repeat('N', 30)] + SmsActions::examples($action), PhoneOtpService::text($text));
+            [$longest] = $this->sms->compose($action, ['nome' => str_repeat('N', 30)] + SmsActions::examples($action), $text);
             if (($over = mb_strlen($longest) - SmsMaisClient::MAX_CHARS) > 0) {
-                return back()->withErrors(['body' => 'O código precisa caber num SMS de '.SmsMaisClient::MAX_CHARS." caracteres, com a última linha: tire {$over} do texto."]);
+                return back()->withErrors(['body' => 'O código precisa caber num SMS de '.SmsMaisClient::MAX_CHARS." caracteres: tire {$over} do texto."]);
             }
         }
         $row = SmsAction::firstOrNew(['action' => $action]);
