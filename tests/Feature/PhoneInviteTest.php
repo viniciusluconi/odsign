@@ -47,7 +47,7 @@ class PhoneInviteTest extends TestCase
         $this->post(route('home.phone.dismiss'))->assertRedirect(route('home'));
         $this->get(route('home'))->assertInertia(fn ($p) => $p->where('phoneInvite', false));
         $this->assertNotNull($user->fresh()->phone_invite_dismissed_at);
-        $this->assertSame(0, ActivityLog::where('action', 'updated')->where('subject_type', $user->getMorphClass())->where('subject_id', $user->id)->count());
+        $this->assertSame(0, ActivityLog::where('action', 'updated')->where('target_type', class_basename($user))->where('target_id', (string) $user->id)->count(), 'dispensar o convite não é atividade');
         // Dispensado, Meu perfil continua confirmando o número, e volta para lá.
         $this->get(route('phone.show', ['voltar' => 'perfil']))->assertInertia(fn ($p) => $p->where('optional', true)->where('fromProfile', true));
         $this->confirm('(11) 98765-4321')->assertRedirect(route('settings.profile'));

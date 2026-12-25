@@ -128,6 +128,7 @@ class OAuthServerTest extends TestCase
 
     public function test_allow_returns_a_single_use_code_with_state_and_iss_and_cancel_returns_access_denied(): void
     {
+        $this->freezeSecond(); // o código vale 60 s e é conferido com 1 s de margem: com o relógio andando, a virada do segundo a estoura
         $user = $this->admin();
         $verifier = Str::random(64);
         $this->actingAs($user)->get($this->authorizeUrl($verifier))->assertOk();
