@@ -195,15 +195,15 @@ class ShortUrls
     protected function insert(array $data, ?string $code): ShortUrl
     {
         for ($try = 0; $try < 5; $try++) {
-            $drawn = $code ?? self::random();
+            $drawn = $code ?? static::random();
             try {
                 // Transação própria: no PostgreSQL, o código repetido desfaria tudo.
-                return DB::transaction(function () use ($data, $drawn) {
+                return DB::transaction(function () use ($data, $code, $drawn) {
                     $link = ShortUrl::create($data + ['code' => $drawn]);
-                    // Só a conta que o tinha retoma um código excluído. Conferido depois de gravar: como o código é único, quem o estava excluindo
-                    // neste instante já terminou, e o registro dele já aparece aqui.
+                    // Um código excluído só volta para a conta que o tinha, e só quando ela o escolhe; o sorteio tira outro. Conferido depois de
+                    // gravar: como o código é único, quem o estava excluindo neste instante já terminou, e o registro dele já aparece aqui.
                     $retired = DB::table('retired_short_codes')->where('hash', self::hash($drawn));
-                    if ($retired->exists() && (int) $retired->value('account_id') !== (int) $data['account_id']) {
+                    if ($retired->exists() && ($code === null || (int) $retired->value('account_id') !== (int) $data['account_id'])) {
                         throw ValidationException::withMessages(['ending' => self::TAKEN]);
                     }
                     $retired->delete();
