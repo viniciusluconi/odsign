@@ -56,6 +56,14 @@ case "${1:-monitor}" in
         else
             rm -f "$state/alert-protection"
         fi
+        # O domínio curto, quando há um (SHORT_DOMAIN no .env): parado, os convites e os links que já saíram por ele não abrem. O
+        # robots.txt vem do próprio app: confere o DNS, o certificado, o nginx, o WAF e a rota.
+        short=$(sed -n 's/^SHORT_DOMAIN=//p' .env 2> /dev/null | tail -n 1 | tr -d "\"' \r" || true)
+        if [[ -n $short ]] && ! curl -fsS -o /dev/null --max-time 8 "https://$short/robots.txt"; then
+            report short_domain
+        else
+            rm -f "$state/alert-short_domain"
+        fi
         # A fila e o agendador do app: conferidos aqui porque um agendador parado não avisa que parou.
         if "${compose[@]}" exec -T app php artisan system:check > /dev/null; then rm -f "$state/alert-queue"; else report queue; fi
         if systemctl is-failed --quiet odsign-backup-db.service ||

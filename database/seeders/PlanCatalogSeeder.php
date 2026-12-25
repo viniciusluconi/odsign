@@ -54,18 +54,19 @@ class PlanCatalogSeeder extends Seeder
     {
         $tiers = [
             // nome, preço de tabela, desconto %, dias grátis, envelopes/mês, WhatsApp/mês e SMS/mês (null = ilimitado;
-            // usuários: ilimitados)
-            ['Starter', 0.00, 0, 365, 5, null, null],
-            ['Team', 23.80, 16, 0, 20, null, null],
-            ['Business', 59.51, 16, 0, 60, null, null],
-            ['Corporate', 141.67, 16, 0, 120, null, null],
-            ['Enterprise', 226.19, 16, 0, 300, null, null],
+            // usuários: ilimitados) e links curtos/mês; em todos, um final personalizado
+            ['Starter', 0.00, 0, 365, 5, null, null, 2],
+            ['Team', 23.80, 16, 0, 20, null, null, 5],
+            ['Business', 59.51, 16, 0, 60, null, null, 10],
+            ['Corporate', 141.67, 16, 0, 120, null, null, 15],
+            ['Enterprise', 226.19, 16, 0, 300, null, null, 20],
         ];
         $plans = [];
-        foreach ($tiers as [$name, $price, $discount, $days, $envelopes, $whatsapp, $sms]) {
+        foreach ($tiers as [$name, $price, $discount, $days, $envelopes, $whatsapp, $sms, $links]) {
             $plans[] = [
                 'name' => $name, 'price' => $price, 'discount_pct' => $discount, 'trial_days' => $days, 'cycle' => 'monthly',
                 'max_users' => null, 'max_envelopes_month' => $envelopes, 'max_whatsapp_month' => $whatsapp, 'max_sms_month' => $sms,
+                'max_short_links_month' => $links, 'max_custom_links' => 1,
                 'active' => true, 'is_public' => true, 'purchasable' => true, 'off' => self::OFF[$name] ?? [],
             ] + (self::SITE[$name] ?? []);
         }

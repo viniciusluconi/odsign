@@ -1,3 +1,17 @@
+# Domínio curto dos links (routes/short.php, docs/modulos/links-curtos.md), no mesmo app: só redireciona.
+www.ods.li {
+    redir https://ods.li{uri} permanent
+}
+ods.li {
+    encode zstd gzip
+    header Strict-Transport-Security "max-age=31536000"
+    @envio not method GET HEAD
+    respond @envio 405
+    reverse_proxy waf:8080 {
+        header_up X-ODSign-Client {remote_host}
+        header_up X-ODSign-Client-Port {remote_port}
+    }
+}
 # verificar.odsign.com.br: a verificação pública (routes/verify.php), no mesmo app.
 app.odsign.com.br, verificar.odsign.com.br {
     encode zstd gzip

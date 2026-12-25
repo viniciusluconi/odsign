@@ -23,7 +23,7 @@ class ProxyHeadersTest extends TestCase
 
     public function test_the_edge_replaces_what_the_visitor_sends_in_those_headers(): void
     {
-        foreach (['docker/nginx/odsign-app.conf', 'docker/waf/site.conf.template'] as $file) {
+        foreach (['docker/nginx/odsign-app.conf', 'docker/nginx/odsign-curto.conf', 'docker/waf/site.conf.template'] as $file) {
             $conf = (string) file_get_contents(base_path($file));
             foreach ([...array_keys(self::OURS), 'X-Forwarded-Prefix', 'Forwarded', 'X-ODSign-Client-Port'] as $header) {
                 $this->assertMatchesRegularExpression('/^\s*proxy_set_header '.$header.' /m', $conf, "{$file}: {$header}");

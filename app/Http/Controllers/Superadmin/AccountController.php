@@ -20,12 +20,14 @@ use App\Models\WhatsappMessage;
 use App\Services\Billing\AccountUsage;
 use App\Services\Erasure;
 use App\Services\FeatureManager;
+use App\Services\Links\ShortUrls;
 use App\Services\PhoneVerification;
 use App\Services\Superadmin\AccountSignals;
 use App\Services\Superadmin\UsageOverview;
 use App\Support\Dates;
 use App\Support\ListPage;
 use App\Support\Phone;
+use App\Support\ShortLink;
 use App\Support\SignupOrigin;
 use App\Support\TaxId;
 use Illuminate\Http\Request;
@@ -152,6 +154,8 @@ class AccountController extends Controller
                 'max_whatsapp_month' => $account->limit('max_whatsapp_month'),
                 'sms_month' => SmsMessage::countingQuota($account->id)->count(),
                 'max_sms_month' => $account->limit('max_sms_month'),
+                // Links curtos: só com o domínio curto no ar.
+                'links' => ShortLink::domain() !== null ? app(ShortUrls::class)->standing($account) : null,
             ],
             'users' => $users->map(fn (User $u) => [
                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'phone_verified' => (bool) $u->phone_verified_at, 'avatar_url' => $u->avatarUrl(), 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,

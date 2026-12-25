@@ -51,7 +51,7 @@ class DashboardController extends Controller
             'trial_started', 'trial_ended', 'trial_extended', 'free_ended', 'free_extended', 'suspended_overdue', 'reactivated_paid', 'reactivated_plan', 'coupon_redeemed', 'referral_*', 'marketing_spend_updated', 'marketing_click_ids', 'ad_tracking_changed', 'site_page_published',
         ],
         'system' => [
-            'system_*', 'setting_changed', 'channel_resumed', 'channel_disconnected', 'git_commit', 'git_push', 'git_pull', 'module_review_started', 'module_review_queued', 'module_review_canceled', 'module_review_dequeued', 'module_review_queue_cleared', 'host_hostname', 'host_dns',
+            'system_*', 'setting_changed', 'channel_resumed', 'channel_disconnected', 'git_commit', 'git_push', 'git_pull', 'module_review_started', 'module_review_queued', 'module_review_canceled', 'module_review_dequeued', 'module_review_queue_cleared', 'host_hostname', 'host_dns', 'short_link_blocked', 'short_link_unblocked',
             'seal_certificate_installed', 'seal_certificate_replaced', 'seal_certificate_removed', 'job_retried', 'job_discarded', 'proof_reissued', 'app_min_version',
         ],
     ];

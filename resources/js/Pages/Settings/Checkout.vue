@@ -69,6 +69,8 @@ const props = defineProps<{
     currentPlan: { name: string; free: boolean } | null;
     // Até quando vai o período já pago do plano atual: esses dias não são descontados do novo.
     paidUntil: string | null;
+    /** Os finais personalizados de link curto que pausam neste plano. */
+    linksAfter: string | null;
     order: Order | null;
     otherPending: { plan: string | null; cycle: Cycle | null } | null;
     trial: { plan_id: number; plan: string | null; until: string | null } | null;
@@ -473,6 +475,7 @@ const appName = computed(() => usePage().props.app.name);
                         <UiAlert v-if="paidUntil && currentPlan && order?.state !== 'paid'" tone="warning">
                             O plano {{ order ? orderPlan : offer.name }} começa assim que você pagar. Os dias já pagos do {{ currentPlan.name }}, até {{ formatDate(paidUntil) }}, não são descontados.
                         </UiAlert>
+                        <UiAlert v-if="linksAfter && order?.state !== 'paid'" tone="warning">{{ linksAfter }}</UiAlert>
                         <p v-if="trial && !order" class="text-xs text-on-surface-variant">
                             Você está no teste grátis do plano {{ trial.plan }} até {{ formatDate(trial.until) }}. Ao pagar, a assinatura começa hoje e o teste termina.
                         </p>

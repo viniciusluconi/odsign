@@ -21,7 +21,7 @@ class FeatureManager
      * valendo o padrão global e os ajustes de conta e de usuário (casos especiais). Documento pessoal e selfie saíram da
      * base em 30/11/2026: o plano gratuito assina só com link pessoal, assinatura na tela e código por e-mail.
      */
-    public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.apple', 'login.sms', 'login.phone', 'envelopes.ai_recipients', 'two_factor.whatsapp', 'billing.usage', 'billing.overage'];
+    public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.apple', 'login.sms', 'login.phone', 'envelopes.ai_recipients', 'two_factor.whatsapp', 'billing.usage', 'billing.overage', 'short_links'];
 
     /**
      * Funcionalidades que dependem de outra: só valem com ela ligada (no app, no site e em Plano e cobrança). O envio em
@@ -34,6 +34,9 @@ class FeatureManager
         ['key' => 'envelopes.send', 'name' => 'Enviar envelopes', 'area' => 'app'],
         ['key' => 'templates', 'name' => 'Modelos', 'area' => 'app'],
         ['key' => 'contacts', 'name' => 'Contatos', 'area' => 'app'],
+        // Links curtos no ods.li (25/12/2026, docs/modulos/links-curtos.md): nasce desligada. O plano muda só o limite. Confira só por
+        // ShortUrls::available, que não aceita a chave que o banco ainda não tem nem o app sem o domínio curto.
+        ['key' => 'short_links', 'name' => 'Links curtos', 'area' => 'app', 'default_enabled' => false],
         ['key' => 'reports', 'name' => 'Relatórios', 'area' => 'app'],
         ['key' => 'webhooks', 'name' => 'Webhooks de saída', 'area' => 'app'],
         ['key' => 'bulk_actions', 'name' => 'Ações em lote', 'area' => 'app'],

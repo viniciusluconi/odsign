@@ -22,7 +22,8 @@ Funcionamento e fluxos especificados a partir de engenharia reversa observaciona
 |---|---|
 | `odsign.com.br` | site público e referência da API (`/ajuda/api`), hospedados separadamente |
 | `ajuda.odsign.com.br` | central de ajuda, desligada por decisão de 22/12/2026 (era a central "odsign" do Libredesk, pelo nginx do host; `docs/integracoes/atendimento.md`) |
-| `app.odsign.com.br` | app, login, assinatura, links curtos e API |
+| `app.odsign.com.br` | app, login, assinatura e API |
+| `ods.li` | links curtos: os que o app manda e os que os clientes criam (`routes/short.php`; desligado até a configuração, `docs/modulos/links-curtos.md`) |
 | `verificar.odsign.com.br` | verificação pública dos documentos (`routes/verify.php`) |
 
 ## Serviços (docker-compose.yml)

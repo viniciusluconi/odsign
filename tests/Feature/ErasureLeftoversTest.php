@@ -48,6 +48,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Concerns\MakesShortLinks;
 use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
@@ -60,7 +61,7 @@ use Tests\TestCase;
  */
 class ErasureLeftoversTest extends TestCase
 {
-    use SendsEnvelopes;
+    use MakesShortLinks, SendsEnvelopes;
 
     /**
      * O que pode continuar com alguma marca depois de cada exclusão.
@@ -387,6 +388,8 @@ class ErasureLeftoversTest extends TestCase
         ActivityLog::where('user_id', $user->id)->update(['ip' => '203.0.113.88']);
         $this->post(route('password.whatsapp'), ['email' => 'zzusuario@teste.test']);
         ApiToken::issue($user, 'App do celular (ZZAPARELHOZZ)', 'device');
+        $this->linksOn();
+        $this->short($user, 'https://exemplo.com.br/zzdestinozz', 'zzfinalzz');
         AppLogin::forceCreate(['user_id' => $user->id, 'state_hash' => Str::random(64), 'challenge' => 'x', 'device_name' => 'ZZAPARELHOZZ', 'ip' => '203.0.113.88', 'expires_at' => now()]);
         DB::table('password_reset_tokens')->insert(['email' => 'zzusuario@teste.test', 'token' => 'x', 'created_at' => now()]);
         DB::table('sessions')->insert(['id' => Str::random(40), 'user_id' => $user->id, 'ip_address' => '203.0.113.88', 'user_agent' => 'ZZNAVEGADORZZ', 'payload' => 'x', 'last_activity' => now()->timestamp]);
@@ -395,7 +398,7 @@ class ErasureLeftoversTest extends TestCase
             'pessoa' => 'ZZUSUARIOZZ', 'e-mail da pessoa' => 'zzusuario@teste.test', 'celular da pessoa' => '5531955554444', 'IP da pessoa' => '203.0.113.88', 'navegador' => 'ZZNAVEGADORZZ', 'aparelho' => 'ZZAPARELHOZZ',
         ], [
             'dona' => 'ZZDONAZZ', 'e-mail da dona' => 'zzdona@teste.test', 'senha da dona' => $admin->fresh()->getAttributes()['password'], 'IP da dona' => '203.0.113.77',
-            'empresa' => 'ZZEMPRESAZZ', 'CNPJ' => '11222333000181', 'telefone' => '551133334444',
+            'empresa' => 'ZZEMPRESAZZ', 'CNPJ' => '11222333000181', 'telefone' => '551133334444', 'final do link' => 'zzfinalzz', 'destino do link' => 'zzdestinozz',
         ]];
     }
 

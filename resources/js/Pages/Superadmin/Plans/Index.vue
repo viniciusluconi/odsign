@@ -26,7 +26,7 @@ import { useConfirm } from '@/composables/useConfirm';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { money } from '@/lib/format';
 
-type LimitKey = 'max_users' | 'max_envelopes_month' | 'max_whatsapp_month' | 'max_sms_month';
+type LimitKey = 'max_users' | 'max_envelopes_month' | 'max_whatsapp_month' | 'max_sms_month' | 'max_short_links_month' | 'max_custom_links';
 interface P {
     id: number;
     name: string;
@@ -46,6 +46,8 @@ interface P {
     max_envelopes_month: number | null;
     max_whatsapp_month: number | null;
     max_sms_month: number | null;
+    max_short_links_month: number | null;
+    max_custom_links: number | null;
     active: boolean;
     accounts_count: number;
     // Quantas contas cada limite alcança (fora as com limite próprio) e quantas delas já pagam; null sem contas.
@@ -91,6 +93,8 @@ const form = useForm({
     max_envelopes_month: null as number | null,
     max_whatsapp_month: 0 as number | null | '',
     max_sms_month: 0 as number | null | '',
+    max_short_links_month: 0 as number | null | '',
+    max_custom_links: 0 as number | null | '',
     active: true,
     features: {} as Record<string, string>,
     // Site e contratação
@@ -108,8 +112,8 @@ function open(p?: P) {
     editing.value = p ?? null;
     form.defaults({
         name: p?.name ?? '', price: p ? Number(p.price) : 0, discount_pct: p?.discount_pct ?? 0, trial_days: p && Number(p.price) <= 0 ? p.trial_days || 30 : (p?.trial_days ?? 0), cycle: p?.cycle ?? 'monthly', max_users: p?.max_users ?? null, max_envelopes_month: p?.max_envelopes_month ?? null,
-        // Novo plano começa sem WhatsApp e sem SMS (0); vazio = ilimitado, como os demais limites.
-        max_whatsapp_month: p ? p.max_whatsapp_month : 0, max_sms_month: p ? p.max_sms_month : 0, active: p?.active ?? true,
+        // Novo plano começa sem WhatsApp, sem SMS e sem links curtos (0); vazio = ilimitado, como os demais limites.
+        max_whatsapp_month: p ? p.max_whatsapp_month : 0, max_sms_month: p ? p.max_sms_month : 0, max_short_links_month: p ? p.max_short_links_month : 0, max_custom_links: p ? p.max_custom_links : 0, active: p?.active ?? true,
         features: Object.fromEntries(planFeatures.value.map((f) => [f.key, p && f.key in (p.features ?? {}) ? (p.features[f.key] ? 'on' : 'off') : 'inherit'])),
         is_public: p?.is_public ?? false,
         purchasable: p?.purchasable ?? true,
@@ -125,7 +129,7 @@ function open(p?: P) {
     drawer.value = true;
 }
 // Limite mudado com contas no plano: diz quantas mudam, antes de salvar. O menor, para quem já paga, só vale na renovação.
-const LIMIT_KEYS: LimitKey[] = ['max_users', 'max_envelopes_month', 'max_whatsapp_month', 'max_sms_month'];
+const LIMIT_KEYS: LimitKey[] = ['max_users', 'max_envelopes_month', 'max_whatsapp_month', 'max_sms_month', 'max_short_links_month', 'max_custom_links'];
 const limitImpact = computed(() => {
     const p = editing.value;
     if (!p?.reach) return null;
@@ -144,6 +148,8 @@ function submit() {
         trial_days: Number(d.price) > 0 ? Number(d.trial_days) || 0 : Number(d.trial_days) || 30,
         max_whatsapp_month: d.max_whatsapp_month === '' ? null : d.max_whatsapp_month,
         max_sms_month: d.max_sms_month === '' ? null : d.max_sms_month,
+        max_short_links_month: d.max_short_links_month === '' ? null : d.max_short_links_month,
+        max_custom_links: d.max_custom_links === '' ? null : d.max_custom_links,
         features: Object.fromEntries(Object.entries(d.features).map(([k, v]) => [k, v === 'inherit' ? null : v === 'on'])),
         sort_order: d.sort_order === '' ? 0 : Number(d.sort_order),
         badge: d.badge.trim() || null,
@@ -157,8 +163,8 @@ function submit() {
 }
 /** Liga/desliga a venda do plano sem abrir a gaveta (funcionalidades ficam como estão). */
 function toggleActive(p: P) {
-    const { name, price, cycle, max_users, max_envelopes_month, max_whatsapp_month, max_sms_month } = p;
-    router.put(route('superadmin.plans.update', p.id), { name, price, cycle, max_users, max_envelopes_month, max_whatsapp_month, max_sms_month, active: !p.active }, { preserveScroll: true });
+    const { name, price, cycle, max_users, max_envelopes_month, max_whatsapp_month, max_sms_month, max_short_links_month, max_custom_links } = p;
+    router.put(route('superadmin.plans.update', p.id), { name, price, cycle, max_users, max_envelopes_month, max_whatsapp_month, max_sms_month, max_short_links_month, max_custom_links, active: !p.active }, { preserveScroll: true });
 }
 const view = computed({ get: () => props.view, set: (v: string) => router.get(route('superadmin.plans.index'), v === 'all' ? {} : { view: v }, { preserveState: true, replace: true }) });
 const views = computed(() => [
@@ -197,12 +203,17 @@ const per = (cycle: string) => (cycle === 'yearly' ? 'ano' : 'mês');
 /** Dias em texto; anos inteiros em anos ("1 ano", como no plano gratuito). */
 const days = (n: number) => (n >= 365 && n % 365 === 0 ? (n === 365 ? '1 ano' : `${n / 365} anos`) : n === 1 ? '1 dia' : `${n} dias`);
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
-/** Limites do plano em texto (vazio = ilimitado; 0 em WhatsApp e SMS = não incluído). */
+/** Limites do plano em texto (vazio = ilimitado; 0 em WhatsApp, SMS e links curtos = não incluído). */
 const limits = (p: P) => [
     p.max_users === null ? 'Usuários ilimitados' : count(p.max_users, 'usuário', 'usuários'),
     p.max_envelopes_month === null ? 'Envelopes ilimitados' : `${count(p.max_envelopes_month, 'envelope', 'envelopes')}/mês`,
     p.max_whatsapp_month === null ? 'WhatsApp ilimitado' : p.max_whatsapp_month === 0 ? 'Sem WhatsApp' : `${p.max_whatsapp_month.toLocaleString('pt-BR')} WhatsApp/mês`,
     p.max_sms_month === null ? 'SMS ilimitado' : p.max_sms_month === 0 ? 'Sem SMS' : `${p.max_sms_month.toLocaleString('pt-BR')} SMS/mês`,
+    // Os links curtos numa linha só: os do mês e, à parte, os finais escolhidos pela conta.
+    [
+        p.max_short_links_month === null ? 'Links curtos ilimitados' : p.max_short_links_month === 0 ? 'Sem links curtos' : `${count(p.max_short_links_month, 'link curto', 'links curtos')}/mês`,
+        p.max_custom_links === null ? 'finais ilimitados' : p.max_custom_links ? count(p.max_custom_links, 'final personalizado', 'finais personalizados') : null,
+    ].filter(Boolean).join(' e '),
 ];
 const included = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => v).map(([k]) => props.featureRows.find((f) => f.key === k)?.name ?? k);
 const excluded = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => !v).map(([k]) => props.featureRows.find((f) => f.key === k)?.name ?? k);
@@ -344,6 +355,8 @@ const FEATURE_OPTS = [
                         <UiInput id="plan-envelopes" v-model.number="form.max_envelopes_month" type="number" min="0" label="Envelopes por mês" placeholder="Ilimitado" :error="form.errors.max_envelopes_month" />
                         <UiInput id="plan-whatsapp" v-model.number="form.max_whatsapp_month" type="number" min="0" label="WhatsApp por mês" placeholder="Ilimitado" help="0 = não incluído." :error="form.errors.max_whatsapp_month" />
                         <UiInput id="plan-sms" v-model.number="form.max_sms_month" type="number" min="0" label="SMS por mês" placeholder="Ilimitado" help="0 = não incluído (a forma de envio SMS some)." :error="form.errors.max_sms_month" />
+                        <UiInput id="plan-links" v-model.number="form.max_short_links_month" type="number" min="0" label="Links curtos por mês" placeholder="Ilimitado" help="0 = não incluído. Excluir um link não devolve o do mês." :error="form.errors.max_short_links_month" />
+                        <UiInput id="plan-endings" v-model.number="form.max_custom_links" type="number" min="0" label="Finais personalizados" placeholder="Ilimitado" help="Quantos a conta tem ao mesmo tempo, além dos do mês. 0 = não incluído." :error="form.errors.max_custom_links" />
                     </div>
                     <UiAlert v-if="limitImpact" :tone="limitImpact.accounts ? 'warning' : 'info'">
                         <template v-if="!limitImpact.accounts">Nenhuma conta muda: as deste plano têm limite próprio.</template>

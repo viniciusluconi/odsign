@@ -19,6 +19,8 @@ export const env = {
     APP_DEBUG: 'false',
     APP_URL: base,
     VERIFY_DOMAIN: '',
+    // Links curtos: o domínio existe, e a funcionalidade é ligada para as pessoas dos testes dela.
+    SHORT_DOMAIN: 'ods.li',
     HOSTING: 'docker',
     HMR_KEY: '',
     LARAVEL_STORAGE_PATH: `${home}storage`,

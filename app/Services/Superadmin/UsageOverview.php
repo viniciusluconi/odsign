@@ -5,6 +5,7 @@ namespace App\Services\Superadmin;
 use App\Http\Controllers\Superadmin\SearchController;
 use App\Models\Account;
 use App\Models\SavedCard;
+use App\Models\ShortUrlRecord;
 use App\Models\UsageInvoice;
 use App\Models\UsagePrice;
 use App\Models\UsageRecord;
@@ -73,11 +74,11 @@ class UsageOverview
         ];
     }
 
-    /** No Pague pelo uso, com cartão para o excedente ou com envelopes já cobrados por unidade. */
+    /** No Pague pelo uso, com cartão para o excedente ou com envelopes ou links curtos já cobrados por unidade. */
     protected function accounts(): Builder
     {
         return Account::query()->where(fn ($w) => $w->whereHas('plan', fn ($p) => $p->where('usage_based', true))
-            ->orWhereIn('id', SavedCard::select('account_id'))->orWhereIn('id', UsageRecord::select('account_id')));
+            ->orWhereIn('id', SavedCard::select('account_id'))->orWhereIn('id', UsageRecord::select('account_id'))->orWhereIn('id', ShortUrlRecord::where('charged', true)->select('account_id')));
     }
 
     protected function invoices(string $view): Builder
@@ -107,6 +108,7 @@ class UsageOverview
                 'plan' => $a->plan?->name,
                 'kind' => $usage ? 'usage' : ($overage ? 'overage' : null),
                 'envelopes' => $now[0]['envelopes'] + $now[1]['envelopes'],
+                'extras' => $now[0]['extras'],
                 'amount' => round($now[0]['amount'] + $now[1]['amount'], 2),
                 'open' => (float) ($open[$a->id] ?? 0),
                 'card' => $cards->get($a->id)?->label(),
@@ -131,6 +133,7 @@ class UsageOverview
             'envelopes' => $i->envelopes,
             'free' => $i->free,
             'lines' => $i->lines,
+            'extras' => $i->extras ?? [],
             'carried' => (float) $i->carried,
             'total' => (float) $i->total,
             'status' => $i->status,

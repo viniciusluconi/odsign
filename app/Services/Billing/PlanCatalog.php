@@ -6,6 +6,8 @@ use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\UsagePrice;
 use App\Services\FeatureManager;
+use App\Services\Links\ShortUrls;
+use App\Support\ShortLink;
 use Illuminate\Support\Collection;
 
 /**
@@ -216,7 +218,10 @@ class PlanCatalog
             'plan_id' => $plan->id, 'name' => $plan->name, 'description' => $plan->description, 'badge' => $plan->badge, 'benefits' => array_values((array) $plan->benefits), 'url' => $this->checkoutUrl($plan),
             'free_envelopes' => $price->free_envelopes, 'free_months' => $price->free_months, 'tiers' => $price->tiers, 'overage_price' => (float) $price->overage_price, 'minimum' => (float) $price->minimum,
             'new_account_cap' => (int) Setting::get('usage.new_account_cap', UsageBilling::NEW_ACCOUNT_CAP),
-        ];
+        ] + ($this->linksOffered() ? [
+            'link_price' => (float) $price->link_price, 'custom_link_price' => (float) $price->custom_link_price,
+            'new_account_link_cap' => (int) Setting::get('usage.new_account_link_cap', ShortUrls::NEW_ACCOUNT_CAP),
+        ] : []);
     }
 
     /**
@@ -302,7 +307,7 @@ class PlanCatalog
             'envelopes' => $base->max_envelopes_month,
             'whatsapp' => $base->max_whatsapp_month,
             'sms' => $base->max_sms_month,
-        ];
+        ] + ($this->linksOffered() ? ['short_links' => $base->max_short_links_month, 'custom_links' => $base->max_custom_links] : []);
         $purchasable = (bool) (($monthly?->purchasable ?? true) && ($yearly?->purchasable ?? true));
 
         return [
@@ -337,6 +342,14 @@ class PlanCatalog
         ];
     }
 
+    /** Os links curtos só são anunciados com a funcionalidade ligada para todos e o domínio no ar; no piloto, não. */
+    public function linksOffered(): bool
+    {
+        $why = $this->features->explain(ShortUrls::FEATURE);
+
+        return ShortLink::domain() !== null && $why['enabled'] && $why['level'] === 'global';
+    }
+
     /** Linhas automáticas do cartão, sempre fiéis aos limites cadastrados. */
     protected function highlights(array $limits): array
     {
@@ -348,6 +361,9 @@ class PlanCatalog
         }
         if ($limits['sms'] !== 0) {
             $lines[] = $limits['sms'] === null ? 'SMS ilimitado' : self::number($limits['sms']).' SMS por mês';
+        }
+        foreach ($this->linkQuotas($limits) as $q) {
+            $lines[] = trim($q['value'].' '.$q['text']);
         }
         $lines[] = 'Armazenamento ilimitado';
 
@@ -377,7 +393,20 @@ class PlanCatalog
             $items[] = $line('sms', $limits['sms'], 'SMS por mês', 'SMS por mês', 'SMS ilimitado');
         }
 
-        return $items;
+        return [...$items, ...$this->linkQuotas($limits)];
+    }
+
+    /** As linhas dos links curtos, no fim do cartão; vazio enquanto eles não são anunciados. @return list<array{key:string, value:?string, text:string, unlimited:bool}> */
+    protected function linkQuotas(array $limits): array
+    {
+        $texts = [
+            'short_links' => ['link curto por mês', 'links curtos por mês', 'Links curtos ilimitados'],
+            'custom_links' => ['link curto com final personalizado', 'links curtos com final personalizado', 'Finais personalizados ilimitados'],
+        ];
+
+        return collect($texts)->filter(fn ($text, string $key) => array_key_exists($key, $limits) && $limits[$key] !== 0)->map(fn (array $text, string $key) => $limits[$key] === null
+            ? ['key' => $key, 'value' => null, 'text' => $text[2], 'unlimited' => true]
+            : ['key' => $key, 'value' => self::number($limits[$key]), 'text' => $text[$limits[$key] === 1 ? 0 : 1], 'unlimited' => false])->values()->all();
     }
 
     protected function limitText(string $limit, ?int $value): string|bool

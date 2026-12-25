@@ -26,7 +26,7 @@ interface Editable {
  */
 const props = defineProps<{ account: Editable | null; plans: Option[] }>();
 const open = defineModel<boolean>('open', { default: false });
-const form = useForm({ name: '', document: '', email: '', plan_id: null as number | null, custom_limits: { max_users: null as number | null, max_envelopes_month: null as number | null, max_whatsapp_month: null as number | null, max_sms_month: null as number | null }, admin_name: '', admin_email: '', admin_phone: '', admin_password: '' });
+const form = useForm({ name: '', document: '', email: '', plan_id: null as number | null, custom_limits: { max_users: null as number | null, max_envelopes_month: null as number | null, max_whatsapp_month: null as number | null, max_sms_month: null as number | null, max_short_links_month: null as number | null, max_custom_links: null as number | null }, admin_name: '', admin_email: '', admin_phone: '', admin_password: '' });
 const phoneRequired = computed(() => !!usePage().props.platform?.phone_required);
 
 const LIMITS = [
@@ -34,6 +34,8 @@ const LIMITS = [
     { key: 'max_envelopes_month', label: 'Envelopes por mês', short: 'envelopes/mês' },
     { key: 'max_whatsapp_month', label: 'WhatsApp por mês', short: 'WhatsApp/mês' },
     { key: 'max_sms_month', label: 'SMS por mês', short: 'SMS/mês' },
+    { key: 'max_short_links_month', label: 'Links curtos por mês', short: 'links curtos/mês' },
+    { key: 'max_custom_links', label: 'Finais personalizados', short: 'finais personalizados' },
 ] as const;
 /** Campo numérico vazio chega como '' (v-model.number): conta como "do plano". */
 const customLimits = computed(() => LIMITS.filter((l) => form.custom_limits[l.key] !== null && String(form.custom_limits[l.key]) !== ''));
@@ -47,7 +49,7 @@ watch(open, (v) => {
     const a = props.account;
     form.defaults({
         name: a?.name ?? '', document: a?.document ?? '', email: a?.email ?? '', plan_id: a?.plan_id ?? null,
-        custom_limits: { max_users: a?.custom_limits?.max_users ?? null, max_envelopes_month: a?.custom_limits?.max_envelopes_month ?? null, max_whatsapp_month: a?.custom_limits?.max_whatsapp_month ?? null, max_sms_month: a?.custom_limits?.max_sms_month ?? null },
+        custom_limits: { max_users: a?.custom_limits?.max_users ?? null, max_envelopes_month: a?.custom_limits?.max_envelopes_month ?? null, max_whatsapp_month: a?.custom_limits?.max_whatsapp_month ?? null, max_sms_month: a?.custom_limits?.max_sms_month ?? null, max_short_links_month: a?.custom_limits?.max_short_links_month ?? null, max_custom_links: a?.custom_limits?.max_custom_links ?? null },
         admin_name: '', admin_email: '', admin_phone: '', admin_password: '',
     });
     form.reset();

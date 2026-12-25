@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\FeatureManager;
 use App\Support\Dates;
 use App\Support\Phone;
+use App\Support\ShortLink;
 use App\Support\SignupOrigin;
 use App\Support\TaxId;
 use Illuminate\Support\Collection;
@@ -92,13 +93,25 @@ class Referrals
         throw new \RuntimeException('Não foi possível gerar o código de indicação. Tente de novo.');
     }
 
-    /** Link de indicação: a página inicial do site com o código (o site leva o parâmetro até o cadastro do app). */
+    /** Link de indicação, para a conta divulgar: o curto (ods.li/i/CODIGO) ou, sem ele, o endereço no site. */
     public function link(Account $account): string
+    {
+        $code = $this->codeFor($account);
+
+        return ShortLink::referral($code, self::address($code));
+    }
+
+    /**
+     * Para onde o link leva: a página inicial do site com o código (o site leva o parâmetro até o cadastro do app).
+     *
+     * @param  array<string, mixed>  $query  o que mais veio no link (campanha)
+     */
+    public static function address(string $code, array $query = []): string
     {
         $domain = (string) config('site.domain');
         $base = $domain !== '' ? 'https://'.$domain.'/' : rtrim((string) config('app.url'), '/').'/cadastro';
 
-        return $base.'?indicacao='.$this->codeFor($account);
+        return $base.'?'.http_build_query(['indicacao' => $code] + $query);
     }
 
     /**

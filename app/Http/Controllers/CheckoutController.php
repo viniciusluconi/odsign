@@ -26,6 +26,7 @@ use App\Services\Billing\PriceChangedException;
 use App\Services\Billing\Referrals;
 use App\Services\Billing\TrialService;
 use App\Services\Billing\UsageScreens;
+use App\Services\Links\ShortUrls;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
@@ -161,7 +162,9 @@ class CheckoutController extends Controller
             'cancellation' => $cancelable ? [
                 'ends_at' => PlanCancellation::endsAt($cancelable),
                 'unpaid' => PlanCancellation::unpaid($cancelable),
-                'fallback' => TrialService::freePlanFor($account, Carbon::parse(PlanCancellation::endsAt($cancelable))->addDay()->toDateString(), (int) $cancelable->plan_id)?->name,
+                'fallback' => ($fallback = TrialService::freePlanFor($account, Carbon::parse(PlanCancellation::endsAt($cancelable))->addDay()->toDateString(), (int) $cancelable->plan_id))?->name,
+                // Os finais personalizados dos links curtos que pausam no plano gratuito (null: nenhum). Sem ele, o plano de agora segue valendo para eles.
+                'links' => $fallback ? app(ShortUrls::class)->customsAfter($account, $fallback) : null,
                 'pending' => $pending?->plan?->name,
                 // Arrependimento (7 dias da contratação): até quando pedir o valor de volta, e onde.
                 'refund' => ($until = PlanCancellation::withdrawalUntil($cancelable)) && ($contact = SiteLinks::contact('cobranca') ?? self::supportUrl()) ? ['until' => $until, 'url' => $contact] : null,
@@ -206,6 +209,9 @@ class CheckoutController extends Controller
                 'ended' => $account->freeEnded(),
             ] : null,
             'trialAvailable' => $trials->accountBlocker($account) === null,
+            // Links curtos: o uso do mês e, por plano, os finais personalizados que pausariam nele.
+            'links' => app(ShortUrls::class)->available($request->user()) ? app(ShortUrls::class)->standing($account) : null,
+            'linksAfter' => (object) app(ShortUrls::class)->customsByPlan($account),
             // Chegou por uma indicação que vale no primeiro pagamento: o aviso do mês grátis (Indique e ganhe).
             'referralWelcome' => $this->referralWelcome($account),
             'pending' => $pending ? [
@@ -329,6 +335,8 @@ class CheckoutController extends Controller
             'currentPlan' => $account->plan ? ['name' => $account->plan->name, 'free' => ! $account->plan->chargeable()] : null,
             // Dias já pagos do plano atual, que o novo não desconta: a página avisa antes de cobrar.
             'paidUntil' => self::paidUntil($current),
+            // Links curtos: os finais personalizados que pausam neste plano (null: nenhum).
+            'linksAfter' => app(ShortUrls::class)->customsAfter($account, $plan),
             'order' => $order,
             'otherPending' => $pending && ! $resuming ? ['plan' => $pending->plan?->name, 'cycle' => $pending->plan?->cycle] : null,
             // No teste grátis: pagar encerra o teste e a assinatura começa no dia.

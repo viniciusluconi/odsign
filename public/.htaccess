@@ -7,16 +7,12 @@
 
     RewriteEngine On
 
-    # Domínios da produção (na VPS, blocos do Caddy), menos o .well-known (validação do SSL): www.ods.li vai para ods.li;
-    # no ods.li, só os formatos de routes/short.php chegam ao app e o resto vai para o app de verdade; o odsign.io (a
-    # primeira instalação na Hostinger) vai para app.odsign.com.br.
+    # Domínios da produção (na VPS, o nginx do host ou o Caddy), menos o .well-known (validação do SSL): www.ods.li vai para
+    # ods.li, em que todo endereço chega ao app, porque o final é de quem criou o link (routes/short.php); o odsign.io (a primeira
+    # instalação na Hostinger) vai para app.odsign.com.br.
     RewriteCond %{REQUEST_URI} !^/\.well-known/
     RewriteCond %{HTTP_HOST} ^www\.ods\.li$ [NC]
     RewriteRule ^ https://ods.li%{REQUEST_URI} [R=301,L]
-    RewriteCond %{REQUEST_URI} !^/\.well-known/
-    RewriteCond %{HTTP_HOST} ^ods\.li$ [NC]
-    RewriteCond %{REQUEST_URI} !^/(|robots\.txt|v/[0-9A-Za-z]{11}|[A-Za-z0-9]{11,80})$
-    RewriteRule ^ https://app.odsign.com.br%{REQUEST_URI} [R=302,L]
     RewriteCond %{REQUEST_URI} !^/\.well-known/
     RewriteCond %{HTTP_HOST} ^(www\.)?odsign\.io$ [NC]
     RewriteRule ^ https://app.odsign.com.br%{REQUEST_URI} [R=302,L]

@@ -7,6 +7,7 @@ import {
     FolderPlus,
     House,
     LayoutTemplate,
+    Link2,
     Lock,
     Mail,
     SendFilled,
@@ -137,6 +138,8 @@ const items = computed<NavItem[]>(() => {
                 locked: lock('templates'),
             },
             { key: 'contacts', label: 'Contatos', icon: UserRound, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !hasAccount.value || !has('contacts') },
+            // Links curtos (25/12/2026): só com o domínio curto no ar e a funcionalidade ligada (ShortUrls::available); até lá, o item não existe.
+            { key: 'links', label: 'Links curtos', icon: Link2, href: route('links.index'), active: pathname.value.startsWith('/links-curtos'), hidden: !page.props.nav?.links },
             { key: 'reports', label: 'Relatórios', icon: BarChart3, href: route('reports.index'), active: pathname.value.startsWith('/relatorios'), hidden: !hasAccount.value || (!has('reports') && !lock('reports')), locked: lock('reports') },
         ] as NavItem[]
     ).filter((i) => !i.hidden);
@@ -237,7 +240,7 @@ const folderModal = ref(false);
                         /></Link>
                         <!-- Pastas direto sob Envelopes (30/11/2026), abaixo das situações, sem linha entre elas (12/12/2026), com Nova pasta, sem o grupo Pastas. -->
                         <template v-if="i.key === 'envelopes' && has('folders')">
-                            <div v-if="folders.length" class="ods-nav-folders">
+                            <div v-if="folders.length" class="ods-nav-folders" :style="page.props.nav?.links ? { '--nav-others': '49.3125rem' } : undefined">
                                 <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item"
                                     :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="truncate">{{ f.name }}</span></Link>
                             </div>

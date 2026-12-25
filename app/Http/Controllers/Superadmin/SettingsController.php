@@ -10,6 +10,7 @@ use App\Services\SignupService;
 use App\Services\SystemInfo;
 use App\Support\Branding;
 use App\Support\Hosting;
+use App\Support\ShortLink;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,7 +42,10 @@ class SettingsController extends Controller
                 'signup_enabled' => $signup->enabled(),
                 'signup_terms_url' => Setting::get('signup.terms_url'),
                 'signup_privacy_url' => Setting::get('signup.privacy_url'),
+                'short_links' => ShortLink::on(),
             ],
+            // Domínio curto (ods.li): só com ele no ar há o que ligar.
+            'shortDomain' => ShortLink::domain(),
             'signup' => [
                 'url' => route('signup'),
                 // O plano das novas contas é escolhido em Planos (módulo Planos); aqui só aparece.

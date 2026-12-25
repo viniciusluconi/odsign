@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\User;
 use App\Support\Dates;
+use App\Support\ShortLink;
 use Illuminate\Http\Request;
 
 /**
@@ -38,6 +39,8 @@ trait CustomersShell
                 // (Planos).
                 'billing' => feature('superadmin.billing', $user),
                 'plans' => feature('superadmin.plans', $user),
+                // Links curtos dos clientes: só com o domínio curto no ar.
+                'links' => feature('superadmin.accounts', $user) && ShortLink::domain() !== null,
             ],
         ];
     }

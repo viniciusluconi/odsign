@@ -67,6 +67,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // domínios; depois, API, /up e as rotas do app (que respondem em qualquer outro domínio, como app.odsign.com.br).
         // O site e a central de ajuda ficam fora deste app (consomem a API pública: routes/api.php).
         using: function () {
+            // Domínio curto (ods.li): só redireciona, sem sessão, cookie, CSRF nem conta (routes/short.php). Sem o domínio, não existe.
+            if (filled(config('site.short_domain'))) {
+                Route::middleware(AppHeaders::class)->domain(config('site.short_domain'))->name('short.')->group(base_path('routes/short.php'));
+            }
             // Verificação pública no domínio próprio (verificar.odsign.com.br), com o grupo 'web' e o próprio "pega-tudo";
             // sem o domínio, em /verificar no APP_URL (routes/verify.php).
             if (filled(config('site.verify_domain'))) {
@@ -147,6 +151,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // 9h, e a rotina também confere as que ficaram sem resposta e faz as novas tentativas.
         $schedule->command('billing:usage-close')->dailyAt('03:05')->withoutOverlapping();
         $schedule->command('billing:usage-charge')->everyTenMinutes()->withoutOverlapping();
+        // Links curtos: o mês de cada final personalizado do Pague pelo uso, logo depois da virada, e a conferência dos destinos no Google.
+        $schedule->command('links:renew')->dailyAt('03:10')->withoutOverlapping();
+        $schedule->command('links:check')->hourlyAt(40)->withoutOverlapping();
         // Pedidos de plano sem resposta do Asaas ou não pagos (7 dias depois do vencimento, saem aqui e lá).
         $schedule->command('billing:pending-orders')->hourlyAt(25)->withoutOverlapping();
         // Situação dos modelos e números do WhatsApp também sem webhook (o webhook atualiza na hora).

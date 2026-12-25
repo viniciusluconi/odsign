@@ -12,7 +12,7 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import { formatDate, money } from '@/lib/format';
-import { envelopes, invoiceNote, monthName, tierRows, type UsageBilling } from './usage';
+import { envelopes, extraName, invoiceNote, monthName, tierRows, type UsageBilling } from './usage';
 
 /**
  * Pague pelo uso e excedente em Plano e cobrança: ativar ou acompanhar o mês, ligar o excedente, o cartão e as faturas. Só aparece para
@@ -52,9 +52,11 @@ const TONES = { open: 'warning', overdue: 'danger', paid: 'success', carried: 'n
         Começa em <b>{{ formatDate(usage.starts_on) }}</b>, no fim do período já pago do {{ planName }}. Para continuar no plano atual, use Desfazer cancelamento.
     </UiAlert>
     <UiAlert v-if="usage.next_price && (usage.on || usage.overage?.on)" tone="info" :title="`Novos preços a partir de ${formatDate(usage.next_price.starts_on)}`">
-        <template v-if="usage.on">{{ tierRows(usage.next_price.tiers).map((t) => `${t.label}: ${t.price}`).join('; ') }}.</template>
+        <template v-if="usage.on">
+            {{ tierRows(usage.next_price.tiers).map((t) => `${t.label}: ${t.price}`).join('; ') }}<template v-if="usage.next_price.link !== null">; link curto: {{ money(usage.next_price.link) }}; final personalizado: {{ money(usage.next_price.custom_link) }} por mês</template>.
+        </template>
         <template v-else>Excedente: {{ money(usage.next_price.overage) }} por envelope.</template>
-        O que for enviado antes segue nos preços de hoje.
+        O que for usado antes segue nos preços de hoje.
     </UiAlert>
     <UiAlert v-if="usage.cheaper" tone="info" :title="`O plano ${usage.cheaper.plan} sairia mais barato neste mês`">
         Com {{ envelopes(usage.cheaper.envelopes) }}, você paga {{ money(usage.cheaper.cost) }}; no {{ usage.cheaper.plan }}, seriam {{ money(usage.cheaper.price) }} por mês.
@@ -80,6 +82,7 @@ const TONES = { open: 'warning', overdue: 'danger', paid: 'success', carried: 'n
                 <dl class="space-y-2.5 text-sm">
                     <UiDetail v-if="month.free" label="Grátis">{{ month.free.toLocaleString('pt-BR') }}</UiDetail>
                     <UiDetail v-for="l in month.lines" :key="l.from" :label="`${envelopes(l.quantity)} × ${money(l.price)}`"><span class="tabular-nums">{{ money(l.amount) }}</span></UiDetail>
+                    <UiDetail v-for="e in month.extras" :key="e.key" :label="`${extraName(e)} × ${money(e.price)}`"><span class="tabular-nums">{{ money(e.amount) }}</span></UiDetail>
                     <UiDetail v-if="usage.balance.carried" label="Acumulado de meses anteriores"><span class="tabular-nums">{{ money(usage.balance.carried) }}</span></UiDetail>
                 </dl>
                 <p class="text-sm text-on-surface-variant">
@@ -88,7 +91,7 @@ const TONES = { open: 'warning', overdue: 'danger', paid: 'success', carried: 'n
             </div>
             <div v-else class="space-y-2 text-sm">
                 <p class="text-base font-medium">Sem mensalidade. Você usa no mês e paga depois, no cartão.</p>
-                <p class="text-on-surface-variant">Todos os recursos, usuários e WhatsApp sem limite, e a fatura só do que você enviar.</p>
+                <p class="text-on-surface-variant">Todos os recursos, usuários e WhatsApp sem limite, e a fatura só do que você usar.</p>
                 <p v-if="usage.blocker" class="text-on-surface-variant">{{ usage.blocker }}</p>
             </div>
             <div>
@@ -98,6 +101,13 @@ const TONES = { open: 'warning', overdue: 'danger', paid: 'success', carried: 'n
                     <UiDetail v-for="t in tiers" :key="t.key" :label="t.label"><span class="tabular-nums">{{ t.price }}</span></UiDetail>
                 </dl>
                 <p class="mt-3 text-xs text-on-surface-variant">Cada faixa vale só para os envelopes dela.</p>
+                <template v-if="usage.price.link !== null">
+                    <p class="mt-6 mb-2 text-sm font-medium text-on-surface-variant">Links curtos</p>
+                    <dl class="space-y-2.5 text-sm">
+                        <UiDetail label="Cada link criado"><span class="tabular-nums">{{ money(usage.price.link) }}</span></UiDetail>
+                        <UiDetail label="Final personalizado, por mês"><span class="tabular-nums">{{ money(usage.price.custom_link) }}</span></UiDetail>
+                    </dl>
+                </template>
             </div>
         </div>
     </UiCard>
@@ -160,6 +170,7 @@ const TONES = { open: 'warning', overdue: 'danger', paid: 'success', carried: 'n
             <p class="text-on-surface-variant">
                 {{ usage.fallback ? `A conta vai agora para o plano ${usage.fallback}, com os envelopes grátis que restarem neste mês.` : 'O envio de envelopes para agora, até você contratar um plano ou voltar ao Pague pelo uso. Seus envelopes, documentos e modelos continuam disponíveis.' }}
             </p>
+            <p v-if="usage.links_after">{{ usage.links_after }}</p>
         </div>
         <template #footer>
             <UiButton variant="ghost" :disabled="busy" @click="leaveOpen = false">Voltar</UiButton>

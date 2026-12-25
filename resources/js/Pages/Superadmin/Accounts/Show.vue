@@ -44,7 +44,7 @@ const props = defineProps<{
         admin_id: number | null; admin: ImpersonateTarget | null; subscription: Sub | null; mrr: number | null; situation: AccountSituation; last_access_at: string | null;
         trial_ended: boolean; free_until: string | null; free_ended: boolean; can_extend_free: boolean; awaiting_plan: boolean; signup_origin: string | null;
     };
-    usage: { users: number; max_users: number | null; envelopes_month: number; envelopes_total: number; max_envelopes_month: number | null; storage_mb: number; whatsapp_month: number; max_whatsapp_month: number | null; sms_month: number; max_sms_month: number | null };
+    usage: { users: number; max_users: number | null; envelopes_month: number; envelopes_total: number; max_envelopes_month: number | null; storage_mb: number; whatsapp_month: number; max_whatsapp_month: number | null; sms_month: number; max_sms_month: number | null; links: { links: { used: number; limit: number | null }; custom: { used: number; limit: number | null } } | null };
     users: UserRow[];
     payments: PaymentRow[];
     featureRows: FeatureRow[];
@@ -178,6 +178,10 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                 <UsageMeter label="Envelopes no mês" :value="usage.envelopes_month" :max="usage.max_envelopes_month" />
                 <UsageMeter label="WhatsApp no mês" :value="usage.whatsapp_month" :max="usage.max_whatsapp_month" />
                 <UsageMeter label="SMS no mês" :value="usage.sms_month" :max="usage.max_sms_month" />
+                <template v-if="usage.links">
+                    <UsageMeter label="Links curtos no mês" :value="usage.links.links.used" :max="usage.links.links.limit" />
+                    <UsageMeter label="Finais personalizados" :value="usage.links.custom.used" :max="usage.links.custom.limit" />
+                </template>
                 <!-- Armazenamento não é limite de plano (sempre ilimitado): por último e, no celular, na largura toda. -->
                 <UsageMeter class="col-span-2 md:col-span-1" label="Armazenamento" :value="usage.storage_mb" :max="null" unit="MB" />
             </div>

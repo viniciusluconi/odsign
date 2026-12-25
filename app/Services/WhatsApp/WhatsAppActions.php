@@ -2,13 +2,15 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Support\ShortLink;
+
 /**
  * Ações da plataforma que podem enviar WhatsApp, as variáveis que cada uma oferece aos modelos e os modelos
  * recomendados (criados com um clique em Superadmin › WhatsApp › Modelos).
  *
  * Variáveis usam o nome do parâmetro nomeado do modelo ({{nome}}); modelos com parâmetros numerados ({{1}})
  * são associados às variáveis na configuração da ação (automaticamente pelo texto, quando dá). O botão com link
- * recebe o token do link pessoal ("link": APP_URL/assinar/{{1}} ou o curto APP_URL/s/{{1}}).
+ * recebe o token do link pessoal ("link": APP_URL/assinar/{{1}}, o curto APP_URL/s/{{1}} ou o do domínio curto, ods.li/s/{{1}}).
  *
  * Para destinatários, só o essencial, como nos serviços de assinatura do mercado: códigos de verificação, convite,
  * lembrete e documento concluído para quem não tem e-mail. O resto vai só por e-mail (cada mensagem custa e enche o
@@ -204,15 +206,18 @@ final class WhatsAppActions
     /** Link pessoal de assinatura nos modelos criados pelo app: o token entra no lugar de {{1}}. */
     public static function linkBase(): string
     {
-        return rtrim((string) config('app.url'), '/').'/assinar/';
+        return ShortLink::on() ? ShortLink::signingBase() : rtrim((string) config('app.url'), '/').'/assinar/';
     }
 
-    /** Endereços aceitos para cada variável de botão (o link curto /s/ redireciona para /assinar/). */
+    /**
+     * Endereços aceitos para cada variável de botão (os curtos redirecionam para /assinar/). Os do app valem sempre, porque a Meta guarda o
+     * botão como foi aprovado; o do domínio curto, com ele no ar.
+     */
     public static function buttonBases(): array
     {
         $app = rtrim((string) config('app.url'), '/');
 
-        return ['link' => [$app.'/assinar/', $app.'/s/']];
+        return ['link' => [$app.'/assinar/', $app.'/s/', ...(ShortLink::domain() !== null ? [ShortLink::signingBase()] : [])]];
     }
 
     /** Variável de botão que combina com a URL do botão do modelo (null: endereço desconhecido). */
@@ -230,13 +235,45 @@ final class WhatsAppActions
     }
 
     /**
-     * Modelos recomendados (pt_BR). Textos começam e terminam com texto (a Meta recusa variável nas pontas). Texto novo de um
-     * modelo já criado vai num nome novo (_v2): o aprovado segue enviando até a Meta aprovar o outro e a equipe trocar em
-     * Mensagens, porque o modelo editado volta para a análise e para de sair.
+     * Os modelos com o botão no domínio curto (ods.li), pelo nome do que tem o mesmo texto e o botão no endereço do app: o botão faz parte do que a
+     * Meta aprova, então endereço novo é modelo novo, e o de antes segue enviando até a troca em Mensagens.
+     */
+    public const SHORT_NAMES = ['odsign_convite_v2' => 'odsign_convite_v3', 'odsign_lembrete_v2' => 'odsign_lembrete_v3', 'odsign_concluido_v3' => 'odsign_concluido_v4'];
+
+    /** Nome do modelo recomendado para a ação, com o botão no endereço por onde os links saem agora. */
+    public static function recommendedFor(string $action): ?string
+    {
+        $name = self::ACTIONS[$action]['recommended'] ?? null;
+
+        return $name !== null && ShortLink::on() ? (self::SHORT_NAMES[$name] ?? $name) : $name;
+    }
+
+    /**
+     * Modelos recomendados (pt_BR), com o nome de agora: o do botão no domínio curto, quando os links saem por ele.
      *
      * @return array<string, array<string, mixed>>
      */
     public static function recommended(): array
+    {
+        $short = ShortLink::on();
+
+        return collect(self::texts())->mapWithKeys(fn (array $r, string $name) => [$short ? (self::SHORT_NAMES[$name] ?? $name) : $name => $r])->all();
+    }
+
+    /** O texto de um modelo criado pelo app, com qualquer um dos dois botões. @return array<string, mixed>|null */
+    public static function textOf(?string $name): ?array
+    {
+        return self::texts()[array_search($name, self::SHORT_NAMES, true) ?: (string) $name] ?? null;
+    }
+
+    /**
+     * Textos começam e terminam com texto (a Meta recusa variável nas pontas). Texto novo de um modelo já criado vai num nome novo (_v2): o
+     * aprovado segue enviando até a Meta aprovar o outro e a equipe trocar em Mensagens, porque o modelo editado volta para a análise e para
+     * de sair.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    protected static function texts(): array
     {
         $app = (string) config('app.name');
         $footer = 'Link pessoal: não encaminhe esta mensagem.';

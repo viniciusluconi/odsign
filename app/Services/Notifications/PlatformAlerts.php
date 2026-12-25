@@ -38,6 +38,7 @@ class PlatformAlerts
         'protection' => 'Uma proteção da VPS ou a verificação HTTPS do aplicativo falhou.',
         'boot_ok' => 'A VPS reiniciou. SSH, HTTP, HTTPS, WAF, banco de dados e antivírus passaram na verificação após a inicialização.',
         'queue' => 'A fila ou o agendador do aplicativo parou: convites, avisos, lembretes e conclusões esperam. Confira Filas e Agendador no Painel.',
+        'short_domain' => 'O domínio dos links curtos parou de responder: os convites e os links que já saíram por ele não abrem. Confira o DNS, o certificado e o nginx. Em Configurações gerais, os próximos podem voltar ao endereço do app.',
         'dependencies' => 'A auditoria de dependências encontrou um aviso ou não conseguiu concluir.',
         'cli' => 'Alguém da equipe entrou no servidor como root pela CLI do Superadmin.',
         'cli_blocked' => 'A senha do root foi errada vezes demais na CLI do Superadmin, que ficou 15 minutos fechada.',
@@ -149,6 +150,18 @@ class PlatformAlerts
     public function usage(string $problem, string $period, array $data = []): void
     {
         NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.usage', ['problem' => $problem] + $data, 'usage', $problem, "usage-{$problem}:{$period}", once: true));
+    }
+
+    /**
+     * Links curtos (o texto de cada um fica no NotificationCatalog): `blocked`, o Google apontou o destino de um link, que foi bloqueado;
+     * `domain`, apontou o próprio domínio curto. Um aviso por problema e $period.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function shortLinks(string $problem, string $period, array $data = [], ?int $accountId = null): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.short_links', ['problem' => $problem] + $data,
+            $accountId ? 'account' : 'short_links', $accountId ?? $problem, "short-links-{$problem}:{$period}", once: true));
     }
 
     /** Chave em settings: desde que dia o Asaas não confirma alguma conta em atraso (aaaa-mm-dd). */

@@ -23,6 +23,12 @@ class RobotsController extends Controller
         return $this->robots("User-agent: *\nAllow: /\n");
     }
 
+    /** Domínio curto (ods.li): nenhum robô abre um link pessoal de assinatura; os dos clientes, sim, para a prévia do destino aparecer. */
+    public function short(): Response
+    {
+        return $this->robots("User-agent: *\nDisallow: /s/\nAllow: /\n");
+    }
+
     protected function robots(string $body): Response
     {
         return response($body, 200, ['Content-Type' => 'text/plain; charset=UTF-8', 'Cache-Control' => 'public, max-age=3600']);

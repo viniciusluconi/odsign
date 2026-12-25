@@ -6,15 +6,25 @@ use App\Models\Contact;
 use App\Models\Envelope;
 use App\Models\Payment;
 use App\Models\Plan;
+use App\Models\ShortUrl;
 use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\MakesShortLinks;
 use Tests\TestCase;
 
 /** Rodapé das listas (08/12/2026): toda listagem diz quantos itens cabem na página, para o "1–25 de 120" do paginador. */
 class ListPagerTest extends TestCase
 {
+    use MakesShortLinks;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->linksOn();
+    }
+
     public static function lists(): array
     {
         return [
@@ -22,9 +32,11 @@ class ListPagerTest extends TestCase
             'modelos' => ['templates.index', [], 'templates', false],
             'envios em massa' => ['batches.index', [], 'batches', false],
             'contatos' => ['contacts.index', [], 'contacts', false],
+            'links curtos' => ['links.index', [], 'links', false],
             'usuários da conta' => ['settings.users', [], 'users', false],
             'contas' => ['superadmin.accounts.index', [], 'accounts', true],
             'usuários' => ['superadmin.users.index', [], 'users', true],
+            'links curtos dos clientes' => ['superadmin.short-links.index', [], 'links', true],
             'faturas' => ['superadmin.billing.index', [], 'payments', true],
             'assinaturas' => ['superadmin.billing.index', ['tab' => 'subscriptions'], 'subscriptions', true],
             'atividades' => ['superadmin.activity', [], 'logs', true],
@@ -51,6 +63,7 @@ class ListPagerTest extends TestCase
         $customer = User::factory()->create();
         $row = ['account_id' => $user->account_id, 'created_at' => now(), 'updated_at' => now()];
         Contact::create(['account_id' => $user->account_id, 'name' => 'Ana']);
+        ShortUrl::create(['account_id' => $user->account_id ?? $customer->account_id, 'code' => 'promocao', 'custom' => true, 'url' => 'https://exemplo.com.br/']);
         foreach ([false, true] as $template) {
             Envelope::forceCreate(['account_id' => $user->account_id, 'sender_id' => $user->id, 'subject' => 'Contrato', 'is_template' => $template, 'status' => 'created']);
         }

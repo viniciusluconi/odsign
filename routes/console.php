@@ -15,6 +15,7 @@ use App\Services\Billing\UsageCharging;
 use App\Services\Billing\UsageClosing;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\Identity\IdDocumentService;
+use App\Services\Links\ShortUrls;
 use App\Services\Mobile\ReviewAccount;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\NotificationCenter;
@@ -97,6 +98,20 @@ Artisan::command('billing:usage-charge', function (UsageCharging $charging) {
         $this->info('Faturas do uso mandadas para a cobrança: '.$charging->due());
     }
 })->purpose('Cobra no cartão guardado as faturas do uso que estão na hora: dia 1º às 9h, novas tentativas e conferências');
+
+// Os links curtos também entram com a migration.
+Artisan::command('links:renew', function (ShortUrls $links) {
+    if (ShortUrls::installed()) {
+        $this->info('Finais personalizados na conta do mês: '.$links->renew());
+    }
+})->purpose('Pague pelo uso: põe na conta do mês cada final personalizado de link curto (repetir não cobra de novo)');
+
+Artisan::command('links:check', function (ShortUrls $links) {
+    if (ShortUrls::installed()) {
+        $r = $links->recheck();
+        $this->info("Links curtos: {$r['checked']} conferido(s) e {$r['blocked']} bloqueado(s).");
+    }
+})->purpose('Confere no Google Web Risk os links curtos e o próprio domínio, e bloqueia o que ficou perigoso');
 
 Artisan::command('billing:free-plans {--end-only : Só encerra, sem o aviso de que está acabando}', function (FreePlanService $free) {
     $r = $free->sweep((bool) $this->option('end-only'));

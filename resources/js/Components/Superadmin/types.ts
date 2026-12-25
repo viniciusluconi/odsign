@@ -23,6 +23,8 @@ export interface CustomerCan {
     billing: boolean;
     plans: boolean;
     support: boolean;
+    /** Links curtos dos clientes, com o domínio curto no ar. */
+    links: boolean;
 }
 
 export interface AccountRow {
@@ -40,6 +42,20 @@ export interface AccountRow {
     created_at: string;
     /** Situação (Ativa, Suspensa), o tom e o motivo (da suspensão ou o que pede atenção comercial). */
     situation: AccountSituation;
+}
+
+export interface ShortLinkRow {
+    id: number;
+    link: string;
+    label: string;
+    url: string;
+    custom: boolean;
+    account: { id: number; name: string } | null;
+    by: string | null;
+    created_at: string | null;
+    checked_at: string | null;
+    blocked_at: string | null;
+    blocked_by: 'google' | 'team' | null;
 }
 
 export interface AccountSituation {

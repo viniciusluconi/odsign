@@ -86,12 +86,14 @@ do painel; o `install.sh` avisa se faltar alguma.
   (`SHA256:aXijZf+iWwqlHkzNXYBVrvpPTeQUp9PZA5NQ83224F8`). Dispara à mão ou por uma tag `hostinger-*`. Como troca o
   código pelo do commit, não use com alterações locais pendentes (commits sem push).
 
-## Domínio da verificação
+## Domínios da verificação e dos links curtos
 
 Cada domínio a mais é um site (ou subdomínio) do hPanel com o `public_html` apontando para a mesma `~/odsign/public`
 (`ln -sfn ~/odsign/public ~/domains/<domínio>/public_html`) e SSL ligado. Depois, preencha no `.env` e rode
 `php artisan config:clear && php artisan optimize`:
 
+- `SHORT_DOMAIN` (ex.: `ods.li`): o domínio curto dos links (`routes/short.php`, [`modulos/links-curtos.md`](modulos/links-curtos.md)). O
+  `public/.htaccess` leva o `www.ods.li` ao `ods.li` e deixa todo endereço dele chegar ao app;
 - `VERIFY_DOMAIN` (ex.: `verificar.odsign.com.br`): verificação pública no subdomínio próprio (`routes/verify.php`); o
   `APP_URL/verificar` antigo redireciona para lá. Vazio (o padrão do `scripts/hostinger/env.example`), a verificação
   fica em `APP_URL/verificar`.

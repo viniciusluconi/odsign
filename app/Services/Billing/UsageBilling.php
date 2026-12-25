@@ -6,10 +6,12 @@ use App\Models\Account;
 use App\Models\Envelope;
 use App\Models\SavedCard;
 use App\Models\Setting;
+use App\Models\ShortUrlRecord;
 use App\Models\UsageInvoice;
 use App\Models\UsagePrice;
 use App\Models\UsageRecord;
 use App\Services\FeatureManager;
+use App\Services\Links\ShortUrls;
 use App\Support\Dates;
 use App\Support\EnvelopeQuota;
 use Carbon\CarbonInterface;
@@ -144,10 +146,11 @@ class UsageBilling
     }
 
     /**
-     * Quanto custa o que a conta já enviou neste mês e ainda não está em nenhuma fatura, se ele fechasse agora. Depois de um fechamento
-     * antecipado (a equipe cobrou antes de excluir a conta), os grátis do mês já foram usados nele.
+     * Quanto custa o que a conta já usou neste mês e ainda não está em nenhuma fatura, se ele fechasse agora: os envelopes e, no Pague pelo
+     * uso, os links curtos (extras). Depois de um fechamento antecipado (a equipe cobrou antes de excluir a conta), os grátis do mês já foram
+     * usados nele.
      *
-     * @return array{envelopes: int, free: int, lines: list<array<string, int|float>>, amount: float}
+     * @return array{envelopes: int, free: int, lines: list<array<string, int|float>>, amount: float, extras: list<array{key: string, quantity: int, price: float, amount: float}>}
      */
     public function estimate(Account $account, string $kind = UsageRecord::USAGE): array
     {
@@ -156,7 +159,12 @@ class UsageBilling
         $all = $this->charged($account)[$kind] ?? 0;
         $billed = $all ? UsageRecord::where('account_id', $account->id)->where('kind', $kind)->whereDate('month', $month)->whereNotNull('usage_invoice_id')->count() : 0;
 
-        return $kind === UsageRecord::USAGE ? $price->usage($all - $billed, $billed ? 0 : $this->freeIn($account, $month, $price)) : $price->overage($all - $billed);
+        $sum = $kind === UsageRecord::USAGE ? $price->usage($all - $billed, $billed ? 0 : $this->freeIn($account, $month, $price)) : $price->overage($all - $billed);
+        $links = $kind === UsageRecord::USAGE && ShortUrls::installed() ? ShortUrlRecord::where('account_id', $account->id)->where('charged', true)->whereDate('month', $month)->whereNull('usage_invoice_id')
+            ->selectRaw('kind, count(*) as total')->groupBy('kind')->pluck('total', 'kind') : collect();
+        $extras = $price->extras((int) $links->get(ShortUrlRecord::LINK, 0), (int) $links->get(ShortUrlRecord::CUSTOM, 0));
+
+        return array_merge($sum, ['amount' => round($sum['amount'] + array_sum(array_column($extras, 'amount')), 2), 'extras' => $extras]);
     }
 
     /**

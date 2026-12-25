@@ -92,6 +92,8 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(90)->by('link:'.hash('sha256', (string) $r->route('token')).'|'.$r->ip()),
             Limit::perMinute(1200)->by('rede:'.$r->ip()),
         ]);
+        // Domínio curto (routes/short.php): folga para quem abre muitos links pela mesma internet, e pouco para quem tenta adivinhá-los.
+        RateLimiter::for('short', fn (Request $r) => Limit::perMinute(240)->by('curto:'.$r->ip()));
         // API v1 e app: 120 por minuto para quem usa o token, e não para a rede: um sistema atende várias contas e um escritório
         // tem vários celulares pelo mesmo endereço. O limitador roda antes do auth.token, então acha o dono pelo próprio token.
         RateLimiter::for('api', fn (Request $r) => Limit::perMinute(120)->by(ApiToken::limitKey($r->bearerToken()) ?? $r->ip()));

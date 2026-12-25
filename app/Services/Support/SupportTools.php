@@ -10,6 +10,7 @@ use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\SmsMessage;
 use App\Models\Subscription;
+use App\Models\UsagePrice;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Services\Auth\PasswordLinks;
@@ -26,6 +27,7 @@ use App\Services\Billing\UsageBilling;
 use App\Services\Billing\UsageScreens;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
+use App\Services\Links\ShortUrls;
 use App\Services\Notifications\QueuedNotices;
 use App\Services\Proofs\ProofManager;
 use App\Services\Sms\SmsService;
@@ -38,6 +40,7 @@ use App\Support\TaxId;
 use App\Support\Tenant;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -294,6 +297,8 @@ class SupportTools
     {
         $plans = Plan::where('active', true)->where('is_public', true)->orderBy('sort_order')->orderBy('price')->get();
         $limit = fn (?int $n) => $n === null ? 'ilimitado' : (string) $n;
+        // Links curtos: só depois de ligados para todos, como no site (PlanCatalog).
+        $links = app(PlanCatalog::class)->linksOffered() ? UsagePrice::forMonth(UsageBilling::monthOf(now())) : null;
 
         return [
             'planos' => $plans->map(fn (Plan $p) => [
@@ -305,6 +310,10 @@ class SupportTools
                 'usuarios' => $limit($p->max_users),
                 'whatsapp_por_mes' => $limit($p->max_whatsapp_month),
                 'sms_por_mes' => $limit($p->max_sms_month),
+            ] + ($links ? [
+                'links_curtos_por_mes' => $p->usage_based ? 'sem limite, '.PlanCatalog::money((float) $links->link_price).' cada' : $limit($p->max_short_links_month),
+                'finais_personalizados' => $p->usage_based ? 'sem limite, '.PlanCatalog::money((float) $links->custom_link_price).' por mês cada' : $limit($p->max_custom_links),
+            ] : []) + [
                 'descricao' => $p->description,
                 'beneficios' => array_values((array) $p->benefits),
             ])->values()->all(),
@@ -318,7 +327,8 @@ class SupportTools
         $account = $user->account;
         $usage = app(AccountUsage::class);
         $status = $usage->status($account);
-        $labels = ['envelopes' => 'envelopes_enviados', 'users' => 'usuarios', 'whatsapp' => 'whatsapp', 'sms' => 'sms'];
+        $labels = ['envelopes' => 'envelopes_enviados', 'users' => 'usuarios', 'whatsapp' => 'whatsapp', 'sms' => 'sms', 'links' => 'links_curtos', 'custom' => 'finais_personalizados'];
+        $links = app(ShortUrls::class)->available($user) ? Arr::only(app(ShortUrls::class)->standing($account), ['links', 'custom']) : [];
         $sub = $account->subscription;
         $pending = $account->pendingSubscription?->load('plan');
         $cancellation = app(PlanCancellation::class);
@@ -351,7 +361,7 @@ class SupportTools
                 'pode_cancelar' => $user->isAdmin() && $cancellation->cancelable($account) !== null,
                 'pode_desfazer_cancelamento' => $user->isAdmin() && $cancellation->resumable($account) !== null,
                 'pedido_aguardando_pagamento' => $pending ? ['plano' => $pending->plan?->name, 'valor' => PlanCatalog::money($pending->effectiveValue())] : null,
-                'uso_do_mes' => collect($usage->usage($account))->mapWithKeys(fn (array $u, string $key) => [$labels[$key] ?? $key => $u['limit'] === null ? "{$u['used']} (ilimitado)" : "{$u['used']} de {$u['limit']}"])->all(),
+                'uso_do_mes' => collect($usage->usage($account) + $links)->mapWithKeys(fn (array $u, string $key) => [$labels[$key] ?? $key => $u['limit'] === null ? "{$u['used']} (ilimitado)" : "{$u['used']} de {$u['limit']}"])->all(),
                 'administradores' => $user->isAdmin() ? null : User::where('account_id', $account->id)->where('role', 'admin')->where('status', 'active')->pluck('name')->all(),
             ],
             'canais_de_envio' => [

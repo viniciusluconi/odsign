@@ -27,6 +27,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\ShortUrlController;
 use App\Http\Controllers\SigningController;
 use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Superadmin;
@@ -237,6 +238,14 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::delete('/contatos/{contact}', [ContactController::class, 'destroy'])->name('contacts.destroy');
     });
 
+    // Links curtos (ods.li): a página dos clientes. O próprio domínio está em routes/short.php, com o prefixo `short.`. Sem ele no ar ou sem a
+    // funcionalidade, 404 (ShortUrlController::middleware).
+    Route::get('/links-curtos', [ShortUrlController::class, 'index'])->name('links.index');
+    Route::get('/links-curtos/final', [ShortUrlController::class, 'ending'])->middleware('throttle:90,1')->name('links.ending');
+    Route::post('/links-curtos', [ShortUrlController::class, 'store'])->middleware(['can:send', 'throttle:20,1'])->name('links.store');
+    Route::put('/links-curtos/{link}', [ShortUrlController::class, 'update'])->middleware(['can:send', 'throttle:20,1'])->name('links.update');
+    Route::delete('/links-curtos/{link}', [ShortUrlController::class, 'destroy'])->name('links.destroy');
+
     Route::get('/relatorios', ReportController::class)->middleware('feature:reports')->name('reports.index');
     Route::get('/relatorios/exportar', [ReportController::class, 'export'])->middleware('feature:reports')->name('reports.export');
 
@@ -341,6 +350,9 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/contas/{account}/status', [Superadmin\AccountController::class, 'setStatus'])->name('accounts.status');
             Route::delete('/contas/{account}', [Superadmin\AccountController::class, 'destroy'])->name('accounts.destroy');
             Route::post('/contas/lote', [Superadmin\AccountController::class, 'bulk'])->name('accounts.bulk');
+            // Links curtos dos clientes: achar de quem é e bloquear.
+            Route::get('/links-curtos', [Superadmin\ShortUrlController::class, 'index'])->name('short-links.index');
+            Route::post('/links-curtos/{link}/bloqueio', [Superadmin\ShortUrlController::class, 'block'])->whereNumber('link')->name('short-links.block');
         });
         Route::middleware('superadmin:users')->group(function () {
             Route::get('/usuarios', [Superadmin\UserController::class, 'index'])->name('users.index');

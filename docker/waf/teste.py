@@ -176,6 +176,19 @@ TEXTOS = [
     'Autorizo a empresa a consultar o SPC/Serasa e o SCR (Banco Central)', 'Aluguel: 12 x R$ 2.500,00 = R$ 30.000,00', 'C:\\Documentos\\contrato final.docx',
     'O sistema deu erro: "Exception: arquivo inválido" ao abrir', 'Delete este envio e crie outro, por favor', 'Onde está o anexo? Não veio nada além do contrato!',
 ]
+# Endereços que as pessoas colam em Links curtos: com o que vem de anúncio, planilha, mapa, formulário e conversa.
+ENDERECOS = [
+    'https://www.exemplo.com.br/catalogo/verao?utm_source=instagram&utm_medium=social&utm_campaign=[Loja]%20Ver%C3%A3o%20|%20Promo&fbclid=IwAR0aB3-_x',
+    'www.exemplo.com.br', 'exemplo.com.br/loja', 'https://wa.me/5511987654321?text=Oi%2C%20quero%20saber%20o%20pre%C3%A7o%20(tabela)%3B%20pode%20me%20mandar%3F',
+    'https://docs.google.com/forms/d/e/1FAIpQLSd-aB3_xYz/viewform?usp=pp_url&entry.123=Ana+Souza&entry.456=S%C3%A3o+Paulo%2FSP',
+    'https://docs.google.com/spreadsheets/d/1aB3dE5/edit?gid=0#gid=0', 'https://www.google.com/maps/place/Av.+Paulista,+1000/@-23.5613,-46.6565,17z/data=!3m1!4b1!4m6!3m5',
+    'https://www.exemplo.com.br/busca?q=select+de+moda&ordem=preco;asc&filtro=cor:azul,tamanho:m', 'https://exemplo.com.br/index.php?option=com_content&view=article&id=12:contato',
+    'https://exemplo.com.br/arquivos/contrato%20final%20(2).pdf', 'https://exemplo.com.br/redirecionar?url=https%3A%2F%2Foutro.com.br%2Fpagina%3Fa%3D1', 'https://exemplo.com.br/cgi-bin/etc/boleto.aspx?id=9&cmd=ver',
+    'https://loja.exemplo.com.br/produto/caneca-d%27agua?cupom=10%25OFF', 'http://exemplo.com.br:8080/painel/', 'https://ação.com.br/promoção?nome=João&ref=#contato',
+    'https://exemplo.com.br/' + 'categoria/' * 60 + '?sessao=' + 'aB3dE5' * 60, 'https://www.exemplo.com.br/pagina?', 'http://203.0.113.9/painel',
+]
+# Estes, só no campo do endereço: a pesquisa segue conferida pelo CRS.
+ASPEROS = ['https://www.exemplo.com.br/cursos/sql-union-select-from', 'https://www.exemplo.com.br/baixar?arquivo=../contrato.pdf', "https://www.exemplo.com.br/busca?q='casa' or 'apto'='1", 'https://www.exemplo.com.br/aula/linux/etc/passwd', 'javascript:alert(1)']
 NOMES = ["Joana D'Ávila", 'DF Engenharia Ltda', 'LS Tratores', 'Nice Modas; Nice Modas Filial', 'Env Transportes', 'SH Holding', 'José da Conceição dos Santos', "D'Angelo & Filhos Ltda.", 'Alfa Comércio e Serviços S/A', "Sant'Anna Imóveis - ME", 'Müller; Souza e Cia', 'Maria "Lia" Souza', 'Ana <Lia> Souza', 'AC/DC Eventos', 'Drop Table Café', 'Casa & Cia (filial 2)']
 
 
@@ -323,6 +336,22 @@ def pedidos():
     yield 'aplicativo conectado', 'pedido', get('/oauth/authorize', client_id='orvya', redirect_uri='https://app.exemplo.com.br/integracoes/odsign/retorno', response_type='code', scope='envelopes:read envelopes:write', state='x' * 40, code_challenge='E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', code_challenge_method='S256')
     yield 'aplicativo conectado', 'troca do código', form('/oauth/token', {'grant_type': 'authorization_code', 'code': 'z9' * 20, 'redirect_uri': 'https://app.exemplo.com.br/integracoes/odsign/retorno', 'client_id': 'orvya', 'client_secret': senha(9), 'code_verifier': 'v' * 60}, **{'User-Agent': 'GuzzleHttp/7'})
     yield 'origem da visita', 'anúncio', get('/cadastro', utm_source='google', utm_medium='cpc', utm_campaign='[ODSign] Assinatura - BR | Pesquisa', utm_term='assinatura eletrônica "grátis"', gclid='Cj0KCQiA' + 'aB3-_' * 12)
+    # Links curtos: o endereço que a pessoa encurta e o final que ela escolhe, na página e no domínio curto (só GET).
+    for u in ENDERECOS:
+        yield 'link curto', rotulo(u), js('POST', '/links-curtos', {'url': u, 'ending': None, 'price': None})
+        yield 'link curto: novo destino', rotulo(u), js('PUT', '/links-curtos/12', {'url': u})
+        yield 'link curto: pesquisa', rotulo(u), get('/links-curtos', busca=u[:100])
+        yield 'link curto: pesquisa (Superadmin)', rotulo(u), get('/superadmin/links-curtos', busca=u[:100])
+    for u in ASPEROS:
+        yield 'link curto', rotulo(u), js('POST', '/links-curtos', {'url': u, 'ending': 'meu-final'})
+        yield 'link curto: novo destino', rotulo(u), js('PUT', '/links-curtos/12', {'url': u})
+    for final in ['loja-da-ana', 'Loja da Ana', "caneca d'água", 'promoção de Natal', 'select', 'env', 'sh', 'etc', '10%-off', 'ana & filhos']:
+        yield 'link curto: final', final, js('POST', '/links-curtos', {'url': 'https://www.exemplo.com.br/', 'ending': final, 'price': 5})
+        yield 'link curto: final livre', final, get('/links-curtos/final', ending=final)
+    for caminho in ['/', f'/s/{T}', '/i/ABCD2345', '/p/parceiro-da-casa', '/v/aB3dE5fG7hJ', '/tcynw7q', '/loja-da-ana', '/sh', '/env', '/robots.txt', '/favicon.ico']:
+        yield 'domínio curto', caminho, ('GET', caminho, {'Host': 'curto.exemplo.test'}, None)
+        yield 'domínio curto', f'{caminho}, prévia do WhatsApp', ('GET', caminho, {'Host': 'curto.exemplo.test', 'User-Agent': 'WhatsApp/2.23.20.0', 'Accept': '*/*', 'Range': 'bytes=0-65535'}, None)
+        yield 'domínio curto', f'{caminho}, prévia da Meta', ('GET', caminho, {'Host': 'curto.exemplo.test', 'User-Agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)', 'Accept': '*/*'}, None)
     for f in ['desc', '-created_at', 'nome']:
         yield 'filtros da lista', f, get('/envelopes', situacao='em-curso', ordem=f, de='2026-12-01', ate='2026-12-22', pasta='3', pagina='2')
 
@@ -340,6 +369,11 @@ def ataques():
     yield 'busca', get('/envelopes', busca=q)
     yield 'arquivo do servidor na URL', get('/marca/logo', arquivo='../../../../etc/passwd')
     yield 'script na URL', get('/envelopes', situacao=x)
+    yield 'pesquisa dos links curtos', get('/links-curtos', busca=q)
+    yield 'final do link curto', js('POST', '/links-curtos', {'url': 'https://www.exemplo.com.br/', 'ending': x})
+    yield 'endereço encurtado fora da página dele', js('POST', '/contatos', {'name': 'Ana', 'url': x})
+    yield 'domínio curto', ('GET', '/' + urllib.parse.quote(x), {'Host': 'curto.exemplo.test'}, None)
+    yield 'arquivo de configuração no domínio curto', ('GET', '/.env', {'Host': 'curto.exemplo.test'}, None)
     yield 'nome do campo do envio', multi(f'/envelopes/{E}/documentos', [('observacao', x)], [('files[]', 'Contrato.pdf', 'application/pdf', PDF)])
     yield 'arquivo de configuração', get('/.env')
 

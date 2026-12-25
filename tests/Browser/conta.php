@@ -8,8 +8,9 @@
  *
  * O JSON, com tudo opcional: {"user": {...}, "account": {...}, "plan": "Business", "subscription": {...}, "payments": [{...}],
  * "contacts": ["Nome", ...], "users": 30, "notifications": 600, "envelopes": 1200, "templates": 30, "batch": {"name": "...", "rows": 60, "error": "...", "whatsapp": 12},
- * "rewards": 1, "usage": {"on": true, "overage": true, "card": true, "sent": 14, "invoices": [{...}]}}. Com "usage", o Pague pelo uso e o
- * excedente estão liberados para a conta.
+ * "rewards": 1, "usage": {"on": true, "overage": true, "card": true, "sent": 14, "invoices": [{...}]}, "links": [{"url": "...", "ending": "loja",
+ * "blocked": "team"}], "link_limits": {"max_short_links_month": 3}}. Com "usage", o Pague pelo uso e o excedente estão liberados para a conta; com
+ * "links", mesmo vazio, os links curtos.
  */
 
 use App\Models\Account;
@@ -32,6 +33,7 @@ use App\Models\WhatsappMessage;
 use App\Services\Billing\UsageBilling;
 use App\Services\Billing\UsagePlan;
 use App\Services\FeatureManager;
+use App\Services\Links\ShortUrls;
 use App\Support\Dates;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
@@ -129,6 +131,16 @@ if (isset($o['usage'])) {
     foreach ($u['invoices'] ?? [] as $i => $invoice) {
         UsageInvoice::create($invoice + ['account_id' => $account->id, 'kind' => 'usage', 'month' => Carbon::parse($month)->subMonths(count($u['invoices']) - $i)->toDateString(), 'free' => 5, 'carried' => 0, 'closed_at' => now()]
             + UsagePrice::forMonth($month)->usage($invoice['envelopes'], 5) + ['total' => UsagePrice::forMonth($month)->usage($invoice['envelopes'], 5)['amount']]);
+    }
+}
+if (isset($o['links'])) {
+    // Links curtos: a funcionalidade ligada para a conta, com o limite do plano que o teste pede, e os links pelo serviço de verdade.
+    FeatureOverride::create(['scope' => 'account', 'scope_id' => $account->id, 'feature_key' => ShortUrls::FEATURE, 'enabled' => true]);
+    app(FeatureManager::class)->flush();
+    $account->update(['custom_limits' => $o['link_limits'] ?? null]);
+    foreach ($o['links'] as $link) {
+        $made = app(ShortUrls::class)->create($admin->fresh(), $link['url'], $link['ending'] ?? null);
+        isset($link['blocked']) && app(ShortUrls::class)->block($made, $link['blocked']);
     }
 }
 $out['planos'] = Plan::where('active', true)->where('is_public', true)->pluck('id', 'name');

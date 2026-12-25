@@ -546,7 +546,7 @@ class WhatsAppService
             }
             $score = ($t->isApproved() ? 100 : ($t->status === 'PENDING' ? 50 : 0))
                 + ($t->category === ($code ? 'AUTHENTICATION' : 'UTILITY') ? 10 : 0)
-                + ($t->name === ($def['recommended'] ?? null) ? 5 : 0);
+                + ($t->name === WhatsAppActions::recommendedFor($action) ? 5 : 0);
             if ($score > $bestScore) {
                 [$best, $bestScore] = [$t, $score];
             }

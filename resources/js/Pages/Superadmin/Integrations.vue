@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { BarChart3, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, QrCode, Sparkles, Stamp, Webhook } from '@/icons';
+import { BarChart3, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, QrCode, ShieldCheck, Sparkles, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -35,6 +35,7 @@ const GROUPS = [
     { key: 'messages', label: 'Mensagens' },
     { key: 'platform', label: 'Cobrança, arquivos e login' },
     { key: 'proofs', label: 'Provas do envelope' },
+    { key: 'links', label: 'Links curtos' },
     { key: 'dev', label: 'API e código' },
     { key: 'ai', label: 'Inteligência artificial' },
     { key: 'ads', label: 'Anúncios e conversões' },
@@ -59,6 +60,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'freetsa', group: 'proofs', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
     { type: 'digicert', group: 'proofs', name: 'DigiCert', title: 'Carimbo do tempo — DigiCert (reserva da FreeTSA)', description: 'Emite o carimbo do tempo quando a FreeTSA falha ou está desligada, com as mesmas conferências (só o SHA-256 sai do servidor).', icon: Clock },
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
+    { type: 'web_risk', group: 'links', name: 'Google Web Risk', title: 'Google Web Risk (links curtos)', description: 'Confere se o destino dos links curtos dos clientes está na lista de páginas de golpe ou vírus do Google.', icon: ShieldCheck },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
     { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site.', icon: BarChart3 },
     { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Preencher com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Preencher com IA. Também escreve as notas da versão em Painel › Versões.', icon: Sparkles },
@@ -158,6 +160,7 @@ const OFF_IMPACT: Record<string, string> = {
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
     google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
     anthropic: 'a pergunta do Preencher com IA deixa de aparecer em Preparar; o envio segue como sempre, sem IA.',
+    web_risk: 'os links curtos dos clientes deixam de ser conferidos no Google: ficam só as regras do ODSign e o bloqueio pela equipe.',
 };
 /** Carimbo, selo e webhooks não têm segredos nem configuração no .env. */
 const NO_SECRETS = ['freetsa', 'digicert', 'icp_seal', 'webhooks'];
@@ -326,6 +329,13 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <UiDetail stacked label="Tempo médio">{{ (Number(ai.month.avg_ms) / 1000).toFixed(1) }} s</UiDetail>
                             </dl>
                             <p class="text-xs text-on-surface-variant">A IA também depende da funcionalidade Preencher com IA, ligada em Planos › Funcionalidades (vale em todos os planos), e cada conta pode desligá-la em Configurações › Dados da empresa.</p>
+                        </template>
+                        <template v-else-if="current.type === 'web_risk'">
+                            <p class="text-sm text-on-surface-variant">
+                                O destino de cada link curto é conferido ao ser criado e, depois, a cada 7 dias. O perigoso é recusado ou deixa de abrir, com aviso à conta e à equipe. Vai ao Google só o domínio e o caminho do endereço, sem o que
+                                vem depois do ponto de interrogação. Sem resposta dele, o link é criado e conferido depois.
+                            </p>
+                            <UiInput v-model="forms.web_risk.credentials.api_key" label="Chave da API" placeholder="AIza..." autocomplete="off" :error="credError('api_key')" help="Google Cloud › APIs e serviços › Credenciais, num projeto com a Web Risk API ativada e o faturamento ligado (até 100 mil consultas por mês, sem custo). Restrinja a chave a essa API. Ela fica cifrada; a tela mostra só os 4 últimos caracteres." />
                         </template>
                         <template v-else-if="current.type === 'google_ads'">
                             <p class="text-sm text-on-surface-variant">

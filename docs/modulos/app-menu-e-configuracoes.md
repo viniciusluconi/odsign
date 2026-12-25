@@ -13,7 +13,8 @@ lista: Todos, Rascunhos com o número, Em curso, Concluídos e as pastas da pess
 (quando `features.whatsapp_signing.available`; some com o código `off` ou `not_ready`; com outro código, a página diz o
 `reason`); **Plano e cobrança** (só no Android, com `links.plan`, o administrador; abre a página no navegador do app); **Modelos**,
 **Contatos** e **Relatórios** (com `available`; com `locked`, o item fica com o cadeado, e o toque explica: no Android com o
-nome do plano, como no site; no iPhone, só que não está disponível para esta conta); no pé, **Configurações** e a conta. Sem os Recentes. A página abre depois que a gaveta fecha (sem trocar o
+nome do plano, como no site; no iPhone, só que não está disponível para esta conta); no pé, **Configurações** e a conta. Sem os Recentes nem os **Links curtos**, que por enquanto são só do site
+(25/12/2026, [`links-curtos.md`](links-curtos.md)); os links que os apps copiam e abrem vêm prontos do servidor, já no `ods.li` quando ele está ligado. A página abre depois que a gaveta fecha (sem trocar o
 conteúdo no meio da animação), a página acompanha a gaveta no arrasto e o fundo escurece junto.
 
 Início: sem os **Últimos envelopes**; o **Acesso rápido** tem **Todos os envelopes**, Notificações e Verificar autenticidade.

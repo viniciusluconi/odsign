@@ -80,6 +80,16 @@ async function submit() {
                         <dt>{{ t.label }}</dt>
                         <dd class="font-medium tabular-nums">{{ t.price }}</dd>
                     </div>
+                    <template v-if="usage.price.link !== null">
+                        <div class="flex items-baseline justify-between gap-4 border-t border-outline-variant pt-2">
+                            <dt>Link curto criado</dt>
+                            <dd class="font-medium tabular-nums">{{ money(usage.price.link) }}</dd>
+                        </div>
+                        <div class="flex items-baseline justify-between gap-4">
+                            <dt>Link curto com final personalizado, por mês</dt>
+                            <dd class="font-medium tabular-nums">{{ money(usage.price.custom_link) }}</dd>
+                        </div>
+                    </template>
                 </dl>
                 <ul class="list-disc space-y-1 pl-5 text-on-surface-variant">
                     <li>Cada faixa vale só para os envelopes dela.</li>

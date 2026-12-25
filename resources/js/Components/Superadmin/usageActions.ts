@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/vue3';
-import { monthName, type UsageLine } from '@/Components/Plans/usage';
+import { monthName, type UsageExtra, type UsageLine } from '@/Components/Plans/usage';
 import type { MenuItem } from '@/Components/ui/UiDropdown.vue';
 import type { ConfirmRequest } from '@/composables/useConfirm';
 import { Ban, Building2, CreditCard, ExternalLink } from '@/icons';
@@ -13,6 +13,8 @@ export interface UsageAccountRow {
     /** null: já pagou por envelope, mas hoje não usa nenhum dos dois. */
     kind: 'usage' | 'overage' | null;
     envelopes: number;
+    /** Links curtos do mês, no Pague pelo uso. */
+    extras: UsageExtra[];
     amount: number;
     open: number;
     card: string | null;
@@ -33,6 +35,7 @@ export interface UsageInvoiceRow {
     envelopes: number;
     free: number;
     lines: UsageLine[];
+    extras: UsageExtra[];
     carried: number;
     total: number;
     status: 'open' | 'paid' | 'carried' | 'free' | 'waived';

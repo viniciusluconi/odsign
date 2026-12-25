@@ -14,7 +14,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
-import { envelopes, monthName } from '@/Components/Plans/usage';
+import { envelopes, extraName, monthName, usedText } from '@/Components/Plans/usage';
 import type { ConfirmRequest } from '@/composables/useConfirm';
 import { useFeature } from '@/composables/useFeature';
 import { formatDate, money } from '@/lib/format';
@@ -91,7 +91,7 @@ const progress = (i: UsageInvoiceRow) => (i.status === 'open' ? [i.result_label,
                     </td>
                     <td class="text-right whitespace-nowrap tabular-nums">
                         <span class="font-medium">{{ money(a.amount) }}</span>
-                        <span class="block text-xs text-on-surface-variant">{{ envelopes(a.envelopes) }}</span>
+                        <span class="block text-xs text-on-surface-variant">{{ usedText(a.envelopes, a.extras) }}</span>
                     </td>
                     <td class="hidden text-right whitespace-nowrap tabular-nums lg:table-cell">{{ a.open ? money(a.open) : '—' }}</td>
                     <td class="hidden whitespace-nowrap xl:table-cell">{{ a.kind ? (a.cap === null ? 'sem limite' : envelopes(a.cap)) : '—' }}</td>
@@ -122,6 +122,7 @@ const progress = (i: UsageInvoiceRow) => (i.status === 'open' ? [i.result_label,
                     <td class="hidden text-right whitespace-nowrap tabular-nums lg:table-cell">
                         {{ i.envelopes.toLocaleString('pt-BR') }}
                         <span v-if="i.free" class="block text-xs text-on-surface-variant">{{ i.free }} grátis</span>
+                        <span v-for="e in i.extras" :key="e.key" class="block text-xs text-on-surface-variant">{{ extraName(e) }}</span>
                     </td>
                     <td class="text-right font-medium whitespace-nowrap tabular-nums">{{ money(i.total) }}</td>
                     <td class="hidden sm:table-cell">

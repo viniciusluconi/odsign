@@ -16,10 +16,17 @@ class UsagePrice extends Model
 {
     use HasNumericKey, LogsActivity;
 
-    protected $fillable = ['starts_on', 'free_envelopes', 'free_months', 'tiers', 'overage_price', 'minimum'];
+    protected $fillable = ['starts_on', 'free_envelopes', 'free_months', 'tiers', 'overage_price', 'minimum', 'link_price', 'custom_link_price'];
 
-    /** tiers: [{up_to: último envelope da faixa ou null na última, price: "1.99"}]; free_months: meses grátis desde o cadastro. */
-    protected $casts = ['starts_on' => 'date', 'free_envelopes' => 'integer', 'free_months' => 'integer', 'tiers' => 'array', 'overage_price' => 'decimal:2', 'minimum' => 'decimal:2'];
+    /** Os preços dos links curtos com que a tabela nasce, os mesmos das colunas. */
+    protected $attributes = ['link_price' => 0.10, 'custom_link_price' => 5.00];
+
+    /**
+     * tiers: [{up_to: último envelope da faixa ou null na última, price: "1.99"}]; free_months: meses grátis desde o cadastro. link_price: cada link
+     * curto criado; custom_link_price: cada final personalizado, por mês.
+     */
+    protected $casts = ['starts_on' => 'date', 'free_envelopes' => 'integer', 'free_months' => 'integer', 'tiers' => 'array', 'overage_price' => 'decimal:2', 'minimum' => 'decimal:2',
+        'link_price' => 'decimal:2', 'custom_link_price' => 'decimal:2'];
 
     /** A tabela que vale num mês (aaaa-mm-01). */
     public static function forMonth(string $month): self
@@ -66,6 +73,19 @@ class UsagePrice extends Model
         ];
     }
 
+    /**
+     * O que o Pague pelo uso cobra além dos envelopes: os links curtos criados e os finais personalizados do mês, cada um ao seu preço. Sem
+     * nenhum, a lista é vazia.
+     *
+     * @return list<array{key: string, quantity: int, price: float, amount: float}>
+     */
+    public function extras(int $links, int $customs): array
+    {
+        $line = fn (string $key, int $quantity, string|float $price) => ['key' => $key, 'quantity' => $quantity, 'price' => self::cents($price) / 100, 'amount' => self::cents($price) * $quantity / 100];
+
+        return array_values(array_filter([$line(ShortUrlRecord::LINK, $links, $this->link_price), $line(ShortUrlRecord::CUSTOM, $customs, $this->custom_link_price)], fn (array $l) => $l['quantity'] > 0));
+    }
+
     /** @return array{from: int, to: int, quantity: int, price: float, amount: float} */
     protected static function line(int $from, int $to, string|float $price): array
     {
@@ -98,6 +118,9 @@ class UsagePrice extends Model
             return false;
         }
         if ($this->free_envelopes < $other->free_envelopes || $this->free_months < $other->free_months) {
+            return true;
+        }
+        if (self::cents($this->link_price) > self::cents($other->link_price) || self::cents($this->custom_link_price) > self::cents($other->custom_link_price)) {
             return true;
         }
         // O preço só muda no começo de uma faixa: basta comparar o primeiro envelope de cada uma, das duas tabelas.
