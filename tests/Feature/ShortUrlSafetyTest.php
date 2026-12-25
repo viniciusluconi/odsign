@@ -159,6 +159,21 @@ class ShortUrlSafetyTest extends TestCase
         $this->assertSame($this->user->account_id, (int) DB::table('retired_short_codes')->value('account_id'), 'o excluído pela própria conta continua dela');
     }
 
+    /** Duas contas escolhem o mesmo final: a que o cria e exclui enquanto a outra espera o Google continua dona dele, e a outra não gasta nada. */
+    public function test_an_ending_used_and_deleted_meanwhile_does_not_pass_to_another_account(): void
+    {
+        $this->google();
+        $other = User::factory()->create(['role' => 'admin', 'account_id' => Account::factory()->create(['plan_id' => $this->user->account->plan_id])->id]);
+        $this->meanwhile = fn (string $uri) => $uri === 'https://www.outra-loja.com.br/' ? app(ShortUrls::class)->delete($this->short($this->user, ending: 'promocao-de-natal')) : null;
+        $this->actingAs($other)->post(route('links.store'), ['url' => 'https://www.outra-loja.com.br/', 'ending' => 'promocao-de-natal'])->assertSessionHasErrors(['ending' => ShortUrls::TAKEN]);
+        $this->visit('promocao-de-natal')->assertNotFound();
+        $this->assertSame([0, 0], [ShortUrl::withoutGlobalScopes()->count(), ShortUrlRecord::where('account_id', $other->account_id)->count()]);
+        // A própria conta o retoma.
+        $this->meanwhile = null;
+        $this->short($this->user, ending: 'promocao-de-natal');
+        $this->assertSame(0, DB::table('retired_short_codes')->count());
+    }
+
     /** Fora do ar, a rotina não insiste: para depois de 5 perguntas sem resposta. */
     public function test_the_routine_stops_when_google_is_silent(): void
     {

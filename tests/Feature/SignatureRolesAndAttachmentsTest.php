@@ -17,6 +17,7 @@ use App\Services\Storage\DocumentStorage;
 use App\Support\ImageMetadata;
 use App\Support\Trail;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Symfony\Component\Process\Process;
@@ -128,7 +129,13 @@ class SignatureRolesAndAttachmentsTest extends TestCase
         $this->post(route('signing.consent', $t));
         $this->post(route('signing.finish', $t))->assertSessionHasErrors(['initials' => 'Confirme a rubrica das páginas para assinar.']);
         $this->assertSame(0, AuditEvent::where('envelope_id', $env->id)->where('action', 'initialed')->count(), 'sem a assinatura, nada de rubrica');
+        // O relógio anda a cada leitura, como quando o segundo vira no meio da assinatura: a rubrica e a assinatura têm a mesma hora.
+        $clock = Carbon::now();
+        Carbon::setTestNow(function () use (&$clock) {
+            return $clock = $clock->copy()->addSecond();
+        });
         $this->post(route('signing.finish', $t), ['initials' => true])->assertSessionHasNoErrors();
+        Carbon::setTestNow();
         $this->assertSame(['initialed', 'signed'], AuditEvent::where('envelope_id', $env->id)->whereIn('action', ['initialed', 'signed'])->orderBy('id')->pluck('action')->all());
         $this->assertStringContainsString("rubricou as {$pages} páginas do documento (rubrica: Maria)", AuditEvent::where('action', 'initialed')->value('description'));
 

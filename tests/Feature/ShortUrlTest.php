@@ -238,6 +238,28 @@ class ShortUrlTest extends TestCase
         $this->refused(fn () => $this->short($other, ending: $drawn->code), 'ending', ShortUrls::TAKEN);
     }
 
+    /** O sorteio nunca traz de volta um código excluído, nem o da própria conta: o link antigo voltaria a abrir, com outro destino. */
+    public function test_a_drawn_code_is_never_one_that_was_deleted(): void
+    {
+        $user = $this->customer();
+        $urls = new class(app(FeatureManager::class), app(WebRisk::class)) extends ShortUrls
+        {
+            /** @var list<string> */
+            public static array $draws = ['bcdfghj', 'bcdfghj', 'kmnpqrs'];
+
+            protected static function random(): string
+            {
+                return array_shift(self::$draws);
+            }
+        };
+        $first = $urls->create($user, self::URL);
+        $this->assertSame('bcdfghj', $first->code);
+        $urls->delete($first);
+        $this->assertSame('kmnpqrs', $urls->create($user, self::URL)->code);
+        $this->visit('bcdfghj')->assertNotFound();
+        $this->assertSame([1, 2], [DB::table('retired_short_codes')->count(), ShortUrlRecord::count()], 'o novo conta no limite');
+    }
+
     public function test_the_ending_is_checked_while_the_person_types(): void
     {
         $user = $this->customer();
