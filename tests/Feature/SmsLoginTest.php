@@ -40,10 +40,8 @@ class SmsLoginTest extends TestCase
         $this->get(route('login.code'))->assertInertia(fn ($p) => $p->component('Auth/LoginCode')->where('email', strtolower($user->email)));
         $code = $this->lastSmsCode();
         $text = (string) collect($this->smsTexts())->last();
-        $this->assertStringContainsString('para entrar', $text);
-        // O código aparece uma vez só, sem a linha "@endereço #código"; no histórico, mascarado.
-        $this->assertSame(1, substr_count($text, $code));
-        $this->assertStringNotContainsString('@', $text);
+        // Curto, com a linha do domínio, que faz o celular sugerir o código; no histórico, mascarado.
+        $this->assertSame("ODSign: seu código é {$code}\n@app.odsign.com.br #{$code}", $text);
         $sms = SmsMessage::where('action', 'login_code')->sole();
         $this->assertStringNotContainsString($code, (string) $sms->body);
         $this->assertSame([false, $user->id], [$sms->counts_quota, $sms->user_id]);
@@ -187,21 +185,27 @@ class SmsLoginTest extends TestCase
         $this->post(route('password.sms'), ['email' => $sa->email])->assertRedirect(route('password.code'));
         $this->assertSame([], $this->smsTexts());
 
-        // Quem não é Superadmin continua recebendo, e o SMS da senha também vai sem o endereço do app.
+        // Quem não é Superadmin continua recebendo.
         $user = $this->person();
         $this->post(route('password.sms'), ['email' => $user->email]);
-        $text = (string) collect($this->smsTexts())->last();
-        $this->assertSame(1, substr_count($text, $this->lastSmsCode()));
-        $this->assertStringNotContainsString('@', $text);
+        $this->assertStringEndsWith("\n@app.odsign.com.br #{$this->lastSmsCode()}", (string) collect($this->smsTexts())->last());
     }
 
-    public function test_no_code_sms_carries_the_app_address(): void
+    /** A linha com o domínio vai só nos códigos da conta: o de quem assina e os da contingência seguem sem endereço. */
+    public function test_only_the_account_codes_carry_the_line_with_the_domain(): void
     {
-        foreach (SmsCodes::PURPOSES as $action) {
-            [$text, $stored] = app(SmsService::class)->compose($action, ['codigo' => '123456']);
-            $this->assertSame(1, substr_count($text, '123456'), $action);
-            $this->assertDoesNotMatchRegularExpression('/[@#\n]/', $text, $action);
-            $this->assertStringNotContainsString('123456', $stored, $action);
+        foreach (['comtele', 'firebase'] as $provider) {
+            config(['services.phone_otp.provider' => $provider]);
+            foreach (SmsCodes::PURPOSES as $purpose => $action) {
+                [$text, $stored] = app(SmsService::class)->compose($action, ['codigo' => '123456']);
+                $this->assertStringNotContainsString('123456', $stored, $action);
+                if ($provider === 'comtele' && $purpose !== 'signing') {
+                    $this->assertStringEndsWith("\n@app.odsign.com.br #123456", $text, $action);
+                } else {
+                    $this->assertSame(1, substr_count($text, '123456'), $action);
+                    $this->assertDoesNotMatchRegularExpression('/[@#\n]/', $text, $action);
+                }
+            }
         }
     }
 }

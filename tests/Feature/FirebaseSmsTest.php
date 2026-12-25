@@ -36,6 +36,8 @@ class FirebaseSmsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // A contingência dos códigos da conta (docs/integracoes/sms.md); a rota de todo dia está no PhoneOtpTest.
+        config(['services.phone_otp.provider' => 'firebase']);
         Http::preventStrayRequests();
         Queue::fake([DeleteFirebaseUser::class]);
         Cache::flush();

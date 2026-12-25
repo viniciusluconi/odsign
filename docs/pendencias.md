@@ -17,7 +17,7 @@ está na própria linha.
 | Arquivos enviados | 25 MB por arquivo e 30 MB por requisição; 100 MB por envelope com a 1.6.0 |
 | Contêineres | `odsign-prod-app`, `-queue`, `-scheduler`, `-postgres`, `-gotenberg`, `-waf` e `-waha`. O nginx do host termina o TLS e encaminha ao WAF. Caddy (profile `caddy`) e Vite (profile `hmr`) ficam desligados |
 | Versão | 1.5.0, de 12/12/2026, com o que veio depois. A 1.6.0 junta tudo isso e a revisão |
-| Documentos legais | Versão 2.18, de 16/12/2026, no site |
+| Documentos legais | Versão 2.18.3, de 25/12/2026, no site (a Comtele nos códigos por SMS da conta) |
 | Cadastro público | Ligado, com o Starter |
 | Cobrança em atraso | Conta suspensa depois de 7 dias. Com as decisões de 23/12/2026: só o envio para, 15 dias depois, com aviso por e-mail antes |
 | Atendimento | Chat e assistente ligados em 23/12/2026 por decisão do dono, com acesso completo à conta, também aos envelopes, antes dos textos legais (item 1) |
@@ -42,7 +42,7 @@ decidiu em 23/12/2026.
   sessão pelo Firebase no site e nos apps (`auth.firebase.web`, `auth.firebase.apps`). Entrar com o celular
   (`login.phone`, `docs/modulos/login-telefone.md`) ligada em 24/12/2026. Desligadas: `login.sms` e `auth.firebase.mfa`.
 - **Integrações:** todas ligadas (e-mail, WhatsApp, WhatsApp por QR Code, SMS Mais, Firebase, Asaas, S3, Google, Apple,
-  FreeTSA, DigiCert, selo ICP-Brasil, Anthropic, Google Ads, GitHub e webhooks), menos a Comtele, nova em 25/12/2026 (item 11). A linha `codex_personal_10` está desligada e
+  FreeTSA, DigiCert, selo ICP-Brasil, Anthropic, Google Ads, GitHub e webhooks), menos a Comtele, que espera a chave (item 11). A linha `codex_personal_10` está desligada e
   não tem código nenhum (item 14).
 - **WhatsApp:** a conexão em uso é a do QR Code (WAHA), e o texto comum com a conversa aberta está ligado. A Assinatura pelo
   WhatsApp depende da Cloud API: com o QR Code em uso, o item **Aceite via WhatsApp** some do menu, e o envelope que já estava
@@ -111,12 +111,10 @@ no site, nas lojas e nos textos legais: o roteiro do servidor (fora do repositó
 10. **Firebase** (`integracoes/firebase-auth.md`): trocar a chave da conta de serviço por uma nova e apagar a anterior no Google
     Cloud; exigir a versão mínima dos apps (Fase 4) quando a maioria tiver atualizado, depois encerrar os tokens antigos (Fase 5) e
     decidir a `auth.firebase.mfa` (Fase 6).
-11. **Códigos por SMS:** a Comtele nos códigos da conta (25/12/2026) está pronta e desligada. O roteiro para ligar está em
-    `integracoes/sms.md`, Ligar na produção: a Política de privacidade (`legal/textos-2.21.md`), a chave e o `sms:test-code` com celulares
-    de verdade. Duas decisões do dono, no mesmo documento (Pendências): o domínio da última linha do SMS, porque com `odsign.com.br` o app
-    do iPhone não sugere o código; e por onde sai o código de quem assina a partir de 07/01/2027, quando ele volta ao Firebase, com a mesma
-    demora. Falta também conferir com um celular a confirmação e a recuperação de senha pelo Firebase (enquanto ele for a rota), o
-    código do signatário a partir de 07/01/2027 e o webhook de entrega da SMS Mais (`integracoes/sms.md`).
+11. **Códigos por SMS:** a Comtele nos códigos da conta foi ligada no código em 25/12/2026, com a Política 2.18.3 publicada. Falta, pelo
+    roteiro de `integracoes/sms.md`, Pôr no ar: publicar essa versão no servidor, a chave da Comtele e o `sms:test-code` com celulares de
+    verdade. Decisão do dono, até 07/01/2027: por onde sai o código de quem assina, que nessa data volta ao Firebase, com a demora de cerca
+    de 30 s. Falta também conferir com um celular esse código, a partir dessa data, e o webhook de entrega da SMS Mais.
 12. **WhatsApp:** rever os modelos recusados pela Meta e apagar o `confirmacao_cadastro`, sem uso desde 07/12/2026. Na mesma
     revisão, que pede nova aprovação: `odsign_convite` e `odsign_lembrete` com um texto que sirva a quem não assina; e criar e, depois
     de aprovados, escolher em Mensagens o `odsign_concluido_v2` e o `odsign_assinar_v3` (passo a passo em

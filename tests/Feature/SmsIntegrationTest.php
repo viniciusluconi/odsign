@@ -126,7 +126,7 @@ class SmsIntegrationTest extends TestCase
         $sms->forget();
         $this->assertSame(['O texto precisa ter {{link}}.'], $sms->status('signing_invite')['issues']);
 
-        [$text, $stored] = $sms->compose('phone_verification', ['codigo' => '482910', 'nome' => 'Ana']);
+        [$text, $stored] = $sms->compose('signing_code', ['codigo' => '482910', 'nome' => 'Ana']);
         $this->assertStringContainsString('482910', $text);
         $this->assertStringNotContainsString('482910', $stored);
         $this->assertStringNotContainsString('ó', $text, 'acentos removidos por padrão');
@@ -359,7 +359,7 @@ class SmsIntegrationTest extends TestCase
 
         $this->post(route('phone.send'), ['phone' => '(11) 98765-4321', 'channel' => 'sms'])->assertSessionHas('success');
         $this->assertSame(1, SmsCode::count());
-        $this->assertStringContainsString('confirmar o celular', $this->lastText());
+        $this->assertStringContainsString('seu código é', $this->lastText());
         $this->post(route('phone.verify'), ['code' => $this->lastCode()])->assertRedirect(route('home'));
         $this->assertNotNull($user->fresh()->phone_verified_at);
     }

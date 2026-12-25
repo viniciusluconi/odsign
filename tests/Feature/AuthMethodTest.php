@@ -463,8 +463,10 @@ class AuthMethodTest extends TestCase
         // Mesmo com o navegador pronto para o Firebase, o código sai pela SMS Mais e nada do desafio vai à tela.
         $this->postJson(route('signing.token.send', $t), [], [FirebasePhoneAuth::HEADER => '1'])->assertOk()->assertJsonPath('sent', true)->assertJsonMissingPath('firebase');
         $this->assertSame('smsmais', SmsMessage::where('action', 'signing_code')->sole()->provider);
-        // A confirmação do celular (dado do próprio usuário) segue pelo Firebase.
+        // A confirmação do celular (dado do próprio usuário) não espera a data: na contingência, já vai pelo Firebase.
+        config(['services.phone_otp.provider' => 'firebase']);
         $this->assertSame([true, false], [app(FirebasePhoneAuth::class)->available('phone'), app(FirebasePhoneAuth::class)->available('signing')]);
+        config(['services.phone_otp.provider' => 'comtele']);
 
         // À meia-noite de Brasília do dia publicado, o Firebase volta a valer para quem assina.
         $this->travelTo(Carbon::parse(LegalInfo::GOOGLE_SMS_SUBPROCESSOR_FROM.' 00:00:00', Dates::tz()));
