@@ -23,7 +23,7 @@ desde 24/12/2026 e nos apps a partir do iPhone 1.7.0 e do Android 1.6.0 (`app-lo
 | `GET /login/codigo` → `codeForm` | A mesma tela do código por SMS (`LoginCode.vue`), com o número mascarado, a contagem do reenvio e o outro canal (**Receber por SMS** ou **Receber pelo WhatsApp**). |
 | `POST /login/codigo` → `verifyCode` | `PhoneLogin::verify` e `LoginHandoffs::complete` (com `secondFactor` para quem usa o WhatsApp nas duas etapas): a mesma sessão, o mesmo destino e o mesmo OAuth da senha. Atividades: "código pelo WhatsApp" ou "código por SMS". |
 | `App\Services\Auth\PhoneLogin` | Quem pode entrar, o envio e a conferência. Códigos de `WhatsAppCodes` e `SmsCodes` (finalidade `login`, ação `login_code` nos dois canais), sem tabela nova. |
-| `POST /api/app/auth/phone/code` e `/verify` → `Mobile\AuthController` | O mesmo nos apps, sem sessão: o app manda o número nos dois pedidos, e a entrada termina em `DeviceSessions::open`. Por SMS, sempre pela SMS Mais. |
+| `POST /api/app/auth/phone/code` e `/verify` → `Mobile\AuthController` | O mesmo nos apps, sem sessão: o app manda o número nos dois pedidos, e a entrada termina em `DeviceSessions::open`. Por SMS, pela SMS Mais ou, com `PHONE_OTP_PROVIDER=comtele`, pela Comtele. |
 | Configurações › Segurança | O celular na lista **Como você entra**, quando vale para a pessoa. |
 
 ## Regras
@@ -42,8 +42,8 @@ desde 24/12/2026 e nos apps a partir do iPhone 1.7.0 e do Android 1.6.0 (`app-lo
 - **Superadmin sem as duas etapas ativas** entra antes com a senha, para ativar.
 - **Só o último código vale**, de qualquer canal, e só no celular que o recebeu. Se o segundo envio falha, o anterior continua
   valendo.
-- **Limites:** 10 min, 5 tentativas, 60 s para reenviar e 5 por hora por canal (`VerificationCodes`); 8 por hora por número,
-  somando os canais (`PER_PHONE_HOUR`); 10 por hora por conexão, somados aos do código por SMS (`PER_CONNECTION_HOUR`). Os dois
+- **Limites:** 10 min (5 no SMS pela Comtele), 5 tentativas, 60 s para reenviar e 5 por hora por canal (`VerificationCodes`; pela
+  Comtele, também os do `PhoneOtpService`, `docs/integracoes/sms.md`); 8 por hora por número, somando os canais (`PER_PHONE_HOUR`); 10 por hora por conexão, somados aos do código por SMS (`PER_CONNECTION_HOUR`). Os dois
   últimos contam igual com e sem conta e somam o site e os apps.
 - Celular antigo gravado sem o nono dígito é encontrado; um telefone fixo nunca vira celular.
 - Fora da cota do plano. `login.sms` (**Receber código por SMS**, pelo e-mail) é outra funcionalidade e segue como estava.
@@ -58,5 +58,5 @@ desde 24/12/2026 e nos apps a partir do iPhone 1.7.0 e do Android 1.6.0 (`app-lo
 
 ## Testes
 
-`tests/Feature/PhoneLoginTest.php` (site e apps), `tests/Browser/entrada.spec.ts` e os pedidos "entrar com o celular" de
+`tests/Feature/PhoneLoginTest.php` e, com o SMS pela Comtele, `PhoneOtpTest.php` (site e apps), `tests/Browser/entrada.spec.ts` e os pedidos "entrar com o celular" de
 `docker/waf/teste.py`.

@@ -17,7 +17,7 @@ import { providerBalance, providerState, type SmsAction, type SmsProvider } from
  * Visão geral do SMS: provedores na ordem de envio (liga/desliga, pausa e saldo; com mais de um, principal e reserva),
  * primeiros passos e remoção de acentos. Configurar leva à aba Conexão, com as credenciais de cada um.
  */
-const props = defineProps<{ providers: SmsProvider[]; actions: SmsAction[]; stripAccents: boolean }>();
+const props = defineProps<{ providers: SmsProvider[]; comtele: SmsProvider; actions: SmsAction[]; stripAccents: boolean }>();
 const emit = defineEmits<{ tab: [t: string]; configure: [p: SmsProvider] }>();
 
 const byKey = (k: string) => props.providers.find((p) => p.key === k);
@@ -56,7 +56,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
     <!-- Duas colunas só do xl: no lg, com o menu lateral aberto, a tabela de provedores ficaria espremida. -->
     <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
         <div class="space-y-6 xl:col-span-2">
-            <UiCard title="Provedores de envio" description="Todos os SMS da plataforma saem pelo primeiro provedor ligado e pronto." :padded="false">
+            <UiCard title="Provedores de envio" :description="`Todos os SMS da plataforma saem pelo primeiro provedor ligado e pronto${comtele.enabled ? ', menos os códigos da conta, que vão antes pela Comtele' : ''}.`" :padded="false">
                 <UiDataTable class="!mt-0">
                     <table class="ods-table">
                         <thead>
@@ -141,7 +141,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
         </div>
 
         <div class="space-y-6">
-            <UiCard v-for="p in providers.filter((x) => x.has_key)" :key="p.key" :title="`Conta da ${p.label}`">
+            <UiCard v-for="p in [...providers, comtele].filter((x) => x.has_key)" :key="p.key" :title="`Conta da ${p.label}`">
                 <dl class="space-y-3 text-sm">
                     <UiDetail label="Saldo">{{ providerBalance(p) }}</UiDetail>
                     <UiDetail v-if="p.snapshot.price !== null && p.snapshot.price !== undefined" label="Preço do SMS">{{ money(p.snapshot.price) }}</UiDetail>

@@ -94,7 +94,7 @@ O que a tela de login mostra:
 ### `POST /api/app/auth/phone/code` e `POST /api/app/auth/phone/verify` (24/12/2026)
 
 - `code`: `{phone, channel?}` (`whatsapp` ou `sms`; sem ele, o padrão) → `200` com `{phone, channel, channels, sms_reserve, ttl,
-  resend_in}` (`phone` mascarado; fixture `auth-phone-code.json`), **igual com e sem conta**: o envio sai depois da resposta. Número
+  resend_in}` (`phone` mascarado; `ttl` em minutos, 10 ou, no SMS pela Comtele, 5; fixture `auth-phone-code.json`), **igual com e sem conta**: o envio sai depois da resposta. Número
   inválido ou limite: `422` com `errors.phone`. Entrada pelo celular desligada: `403` com `code: refused`.
 - `verify`: `{phone, code, device}` → `signed_in`. Código errado, vencido ou de um número sem conta: `422` com `errors.code`, a mesma
   frase. Com o app autenticador, o Superadmin recebe o desafio das duas etapas; quem usa o WhatsApp nelas entra direto.

@@ -82,8 +82,8 @@ class LoginController extends Controller
             'sms' => $bySms,
             // O campo aceita também o celular (PhoneLogin): o canal do código, WhatsApp ou, sem ele, SMS; null: só o e-mail.
             'phone' => $byPhone,
-            // reCAPTCHA do código por SMS pelo Firebase (FirebasePhoneAuth::SERVER_PURPOSES); null: sai pela SMS Mais.
-            'captcha' => $bySms || $byPhone === 'sms' ? app(FirebasePhoneAuth::class)->config() : null,
+            // reCAPTCHA do código por SMS pelo Firebase (FirebasePhoneAuth::SERVER_PURPOSES); null: sai do servidor.
+            'captcha' => $bySms || $byPhone === 'sms' ? app(FirebasePhoneAuth::class)->captchaConfig(PhoneLogin::PURPOSE) : null,
         ]);
     }
 
@@ -200,12 +200,15 @@ class LoginController extends Controller
                 'phone' => Phone::mask($pending['phone']), 'channel' => $pending['channel'], 'channels' => $channels,
                 // O canal de verdade diria se a conta existe: o texto cita a reserva sempre que ela pode entrar.
                 'smsReserve' => $pending['channel'] === 'whatsapp' && app(PhoneVerification::class)->smsReserve(PhoneLogin::ACTION),
-                'ttl' => VerificationCodes::TTL_MINUTES, 'resendIn' => VerificationCodes::RESEND_SECONDS,
-                'captcha' => in_array('sms', $channels, true) ? app(FirebasePhoneAuth::class)->config() : null,
+                'ttl' => app(PhoneVerification::class)->codes($pending['channel'])->ttl(PhoneLogin::PURPOSE), 'resendIn' => VerificationCodes::RESEND_SECONDS,
+                'captcha' => in_array('sms', $channels, true) ? app(FirebasePhoneAuth::class)->captchaConfig(PhoneLogin::PURPOSE) : null,
             ]);
         }
 
-        return Inertia::render('Auth/LoginCode', ['email' => $pending['email'], 'ttl' => VerificationCodes::TTL_MINUTES, 'resendIn' => VerificationCodes::RESEND_SECONDS, 'captcha' => app(FirebasePhoneAuth::class)->config()]);
+        return Inertia::render('Auth/LoginCode', [
+            'email' => $pending['email'], 'ttl' => app(SmsCodes::class)->ttl(PhoneLogin::PURPOSE), 'resendIn' => VerificationCodes::RESEND_SECONDS,
+            'captcha' => app(FirebasePhoneAuth::class)->captchaConfig(PhoneLogin::PURPOSE),
+        ]);
     }
 
     /** POST /login/codigo: o código certo entra (pelo repasse ao app, com o "Manter conectado" escolhido). */

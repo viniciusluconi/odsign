@@ -33,6 +33,8 @@ const props = defineProps<{
     changing: boolean;
     current: string | null;
     ttl: number;
+    /** O código por SMS sai pelo Firebase, pedido por esta tela. */
+    firebase: boolean;
     /** Trocar o número confirmado pede a senha atual (a não ser que tenha sido confirmada há pouco). */
     passwordRequired: boolean;
     impersonating: boolean;
@@ -75,8 +77,8 @@ const subtitle = computed(() =>
     props.changing ? `Número atual: ${props.current}. O novo número só vale depois do código enviado a ele.` : 'Para liberar o acesso, confirme o seu celular com um código de 6 dígitos.',
 );
 
-// O código por SMS sai pelo Firebase: o SDK e as conexões com o Google ficam prontos antes do pedido.
-onMounted(preloadFirebaseSms);
+// Pelo Firebase, o SDK e as conexões com o Google ficam prontos antes do pedido; pelo servidor, a tela não fala com o Google.
+onMounted(() => props.firebase && preloadFirebaseSms());
 </script>
 
 <template>

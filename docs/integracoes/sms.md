@@ -1,20 +1,97 @@
-# Integração SMS (Firebase e SMS Mais)
+# Integração SMS (Comtele, Firebase e SMS Mais)
 
-SMS **da plataforma**, exclusivo do Superadmin. Desde 04/12/2026 o **Firebase** (Authentication, verificação por telefone) é o método principal dos **códigos digitados no site** e a **SMS Mais** é a reserva automática deles e o único provedor de todo o resto. A **Comtele** saiu nessa data (código, painel, webhook e configuração; a migração `remove_comtele` apaga a integração `sms` e a tira da ordem de envio).
+SMS **da plataforma**, exclusivo do Superadmin. Desde 04/12/2026 o **Firebase** (Authentication, verificação por telefone) é o método principal dos **códigos digitados no site** e a **SMS Mais** é a reserva automática deles e o único provedor de todo o resto. A **Comtele**, que era a reserva, saiu nessa data e voltou em 25/12/2026 com outro papel: levar só os **códigos da conta** pela Rota Premium, no lugar do Firebase, quando `PHONE_OTP_PROVIDER=comtele` (seção abaixo; nasce desligada).
 
 Os SMS da plataforma são (o cadastro público e a verificação em duas etapas saíram em 07/12/2026: o código do cadastro vai só por e-mail e o das duas etapas vem do app autenticador): os códigos de confirmação do celular e de recuperação de senha, o código para entrar, o código do signatário (o código da assinatura), o convite, o lembrete e o documento concluído de envelope (forma de envio **SMS**; o concluído só para quem não tem e-mail) e os lembretes de cobrança. As regras de "só o essencial" são as mesmas do WhatsApp (`docs/integracoes/whatsapp.md`, "Mensagens enviadas"). Contas e usuários **não** conectam o próprio SMS; a quantidade de envios de cada conta segue o plano (`max_sms_month`). Todos os módulos enviam por `App\Services\Sms\SmsService` (avisos) ou `App\Services\Sms\SmsCodes` (códigos), qualquer que seja o provedor.
 
 Documentação conferida:
 - **Firebase** (04/12/2026): verificação por telefone na Web (`signInWithPhoneNumber` com `RecaptchaVerifier` invisível, SDK `firebase` 12), tokens de identidade conferidos pelas chaves de `securetoken@system.gserviceaccount.com` (emissor `https://securetoken.google.com/{projeto}`, destinatário = projeto) e `accounts:delete` da Identity Toolkit API com a conta de serviço. O Firebase **não envia SMS pelo servidor**: quem pede é o navegador, e o texto do SMS é o do Firebase (em português, `languageCode = pt-BR`), não o da ação de Superadmin › SMS. O SMS exige o plano **Blaze** do projeto.
 - **SMS Mais** (11/11/2026): especificação OpenAPI em `https://www.smsmais.com/doc/openapi.yaml` e a página `https://www.smsmais.com/api-sms`. Base `https://smsmais.com`, `Authorization: Bearer {token}` (painel › Configurações › API; o token de homologação começa com `sbx_`).
+- **Comtele** (25/12/2026): Painel Novo em `developers.comtele.com.br` (Gateway V4, `https://api.comtele.com.br`, cabeçalho `x-api-key`) e Painel Antigo em `docs.comtele.com.br` (API v2, `https://sms.comtele.com.br/api/v2`, cabeçalho `auth-key`). A Rota Premium e a de Marketing estão em `comtele.com.br/precos-comtele`.
+
+## Códigos da conta pela Comtele (25/12/2026)
+
+O SMS do Firebase levava cerca de 30 s para chegar. Com `PHONE_OTP_PROVIDER=comtele`, o ODSign gera, guarda e confere o código, e a Comtele só leva o texto, na rota dela para códigos de acesso.
+
+| | |
+|---|---|
+| Onde | Entrar com o celular, **Receber código por SMS** e a confirmação do vínculo com o Google (finalidade `login`), confirmar ou trocar o celular (`phone`) e nova senha (`password`), no site e nos apps. O **código do signatário** e todo o resto não mudam. |
+| Ligar e desligar | `PHONE_OTP_PROVIDER` no `.env`: `comtele` ou `firebase` (o padrão, também para qualquer outro valor). Na VPS o app lê o `.env` a cada pedido: os códigos trocam de rota na hora, sem publicar. A fila e o agendador, que só conferem situação, saldo e rota, pegam a troca ao reiniciar (`docker compose restart queue queue-fast scheduler`). Na hospedagem compartilhada, depois do `php artisan optimize`. Os códigos que já saíram continuam valendo nos dois sentidos. |
+| Código | `PhoneOtpService`: 6 dígitos (`random_int`), só o HMAC-SHA-256 com a chave do app no banco, **5 minutos**, 5 tentativas (a quinta errada encerra o código) e uso único. Só o último código do número vale, seja qual for a finalidade. |
+| Limites | Por número: 60 s entre um e outro e 5 por hora. Por conexão (IP): 20 por hora. Só conta o que saiu. Somam-se aos da pessoa (`VerificationCodes`) e aos do login (`PhoneLogin`). |
+| Texto | `ODSign: seu código é 123456` e, na última linha, `@odsign.com.br #123456`: 50 caracteres, um SMS só, com os acentos ("Remover acentos" não vale aqui). O texto da ação em Superadmin › SMS espera a volta ao Firebase. |
+| Reserva | Recusa certa da Comtele (chave, saldo, número, fora do ar): o **mesmo código** sai pela SMS Mais no mesmo pedido, e a Comtele fica em pausa quando o problema é dela. Sem resposta (8 s), nada é reenviado: o código vale se chegar, e quem pedir outro nos 2 minutos seguintes o recebe pela SMS Mais. |
+| Telas | Sem o reCAPTCHA nem conexão com o Google. As respostas, os endereços e a sessão são os mesmos (`LoginHandoffs::complete` e `DeviceSessions::open`); muda só o `ttl`, de 10 para 5, que as telas e os apps já leem da resposta. |
+| Registros | O histórico guarda o provedor, o identificador do envio, a situação e a hora da entrega, com o código mascarado. A mensagem de erro da Comtele é limpa antes de ir ao histórico e ao log: sem a chave, o texto, o código nem o número inteiro (`ComteleClient::hide`). |
+
+**A última linha e a sugestão do código.** O iPhone só sugere um código com `@dominio` no site desse domínio, nos subdomínios e nos aplicativos **associados a ele** ([Apple](https://developer.apple.com/documentation/security/enabling-autofill-for-domain-bound-sms-codes)). Com `odsign.com.br`, o texto pedido pelo dono, a sugestão funciona no Safari em `app.odsign.com.br`, mas **não no app do iPhone**, que é associado só a `app.odsign.com.br` (`ios/ODSign/Supporting/*.entitlements`); sem a linha, ele sugere pelo texto. No Chrome do Android, o preenchimento pela WebOTP pede o domínio exato da página. Para valer em todos: `PHONE_OTP_DOMAIN=app.odsign.com.br`. Vazio, a linha não vai.
+
+### O transporte
+
+| | Painel Novo (`COMTELE_API=v4`, o padrão) | Painel Antigo (`COMTELE_API=v2`) |
+|---|---|---|
+| Envio | `POST /messages/sms/send` com `receivers` (lista, com o 55), `message`, `route`, `tag` e `custom` | `POST /send` com `Receivers` (texto, DDD e número, **sem** o 55), `Content` e `Sender` |
+| Rota Premium | vai em cada envio (`route`): a de `COMTELE_ROUTE` ou, sem ela, a que se chama Premium em `GET /routes`, guardada por um dia. Sem nenhuma, nada sai por outra rota: a SMS Mais envia e a equipe é avisada | não há parâmetro: a rota é a da conta, ligada pela Comtele |
+| Remetente (`COMTELE_SENDER`) | `tag` | no começo do `Sender` |
+| Identificador do ODSign | `custom` | no fim do `Sender` |
+| Saldo | `GET /balance`, em R$ | `GET /credits`, em créditos |
+| Situação | webhook de status | callback de status |
+
+O remetente só identifica o envio nos relatórios da Comtele: quem recebe não o vê, e por isso o texto começa com o nome do sistema. O `tokenmanager` (v2) e o `Create API Token` (v4), em que a Comtele guarda e confere o código, não são usados. Só saem celulares do Brasil.
+
+### Configuração na Comtele (passo a passo)
+
+1. **Painel**: quem entra por `portal.comtele.com.br` usa o Novo; por `sms.comtele.com.br`, o Antigo. Os erros de 10/11/2026 (falta da rota) indicam que a conta daqui era do Novo.
+2. **Chave**: no Novo, Configurações › Chaves de API (se a conta limitar os IPs, autorize o deste servidor); no Antigo, API › Chave de API. A de 11/2026 foi apagada do ODSign em 04/12.
+3. **Rota Premium**: no Novo, precisa estar entre as rotas da conta; no Antigo, peça à Comtele.
+4. **No ODSign**, pelo `.env` ou por **Superadmin › SMS › Conexão › Comtele** (com a integração ligada, o painel vale no lugar do `.env` inteiro). **Testar conexão** mostra o saldo e a rota, avisa quando ela não parece ser a Premium e não envia nada.
+5. **Webhook de status** (opcional, dá a hora da entrega): `APP_URL/webhooks/comtele/{token}`. O token é gerado ao salvar no painel ou vem do `COMTELE_WEBHOOK_TOKEN` (20 a 80 letras e números). A Comtele não assina os avisos: o token da URL é a autenticação. As respostas das pessoas são ignoradas.
+
+| Variável | O quê |
+|---|---|
+| `PHONE_OTP_PROVIDER` | `comtele` ou `firebase` (padrão) |
+| `COMTELE_API_KEY` | chave da API |
+| `COMTELE_SENDER` | identificação nos relatórios (padrão `ODSign`) |
+| `COMTELE_API` | `v4` (padrão) ou `v2` |
+| `COMTELE_ROUTE` | ID da Rota Premium, só se ela não tiver "Premium" no nome |
+| `COMTELE_WEBHOOK_TOKEN` | token da URL do webhook |
+| `PHONE_OTP_DOMAIN` | domínio da última linha (padrão `odsign.com.br`) |
+
+### Testar com um número real
+
+Com a chave preenchida e **sem ligar a flag para ninguém**:
+
+```
+docker compose exec app php artisan sms:test-code 11987654321 --vezes=5
+```
+
+Manda um código por vez pela Comtele, pede para digitar o que chegou e mostra a média (com o tempo de digitar) e, com o webhook cadastrado, a hora da entrega confirmada. Cada SMS é pago. Depois, para o fluxo inteiro em homologação, `PHONE_OTP_PROVIDER=comtele` no `.env` de lá e a entrada pelo celular, no site e nos apps.
+
+A média de entrega dos códigos, com a rota ligada (PostgreSQL):
+
+```sql
+select count(*), round(avg(extract(epoch from delivered_at - created_at))::numeric, 1) as media_s
+from sms_messages where provider = 'comtele' and delivered_at is not null and created_at > now() - interval '7 days';
+```
+
+### Ligar na produção
+
+1. **Política de privacidade** com a Comtele entre os fornecedores que recebem o celular de quem tem conta (`docs/legal/textos-2.21.md`), revista pelo dono.
+2. Chave, conexão testada e o `sms:test-code` com celulares das quatro operadoras.
+3. `PHONE_OTP_PROVIDER=comtele` e um acesso de verdade pelo celular no site, no iPhone e no Android. Superadmin › SMS › Histórico mostra o provedor **Comtele**.
+4. Central de ajuda (`docs/site-e-ajuda.md`): os 10 minutos viram 5 em `confirmar-celular`, `entrar-e-recuperar-senha` e `codigo-nao-chegou`, e `protecao-de-dados` deixa de citar o Google na confirmação do celular. Os artigos do código de assinatura não mudam.
+
+Para voltar: `PHONE_OTP_PROVIDER=firebase`.
 
 ## Firebase nos códigos do site (04/12/2026)
+
+> Com `PHONE_OTP_PROVIDER=comtele`, vale só para o **código do signatário**: os da conta saem pela Comtele (seção acima).
 
 | | |
 |---|---|
 | Onde | Só nos códigos digitados no **site** em que a pessoa já sabe o número: **confirmação do celular** (é o dela, logada) e **código do signatário** (o "Código por SMS" e o código para abrir de envelopes antigos; quem tem o link pessoal já vê o documento). `FirebasePhoneAuth::PURPOSES`. As telas baixam o SDK e abrem as conexões com o Google ao abrir (`preloadFirebaseSms`), antes do desafio. |
 | Pelo servidor (23/12/2026) | **Código para entrar** e **recuperação de senha** (`FirebasePhoneAuth::SERVER_PURPOSES`), pedidos só com o e-mail. O navegador faz apenas o reCAPTCHA invisível (`smsCaptcha`, campo `recaptcha`, só ao pedir o código); o servidor chama `accounts:sendVerificationCode` com o celular da conta, guarda a sessão cifrada em cache enquanto o código vale e confere os 6 dígitos em `accounts:signInWithPhoneNumber`, com o limite de 5 tentativas de sempre (Firebase fora do ar não gasta tentativa). O celular nunca vai ao navegador, e a resposta é a mesma exista ou não a conta. Sem o reCAPTCHA, com recusa do Firebase (no mesmo pedido) ou no reenvio, sai pela SMS Mais. Limites do Firebase por IP: 50 por minuto e 500 por hora, e os pedidos podem contar no IP do servidor. |
-| Fora | Os **apps do celular** (sem o Firebase Auth nativo) e telas antigas em cache. Seguem pela SMS Mais, como antes. Convites, lembretes e cobranças também, porque o Firebase só envia o código dele. |
+| Fora | Os **apps do celular** (sem o Firebase Auth nativo) e telas antigas em cache. Seguem pela SMS Mais, como antes (ou pela Comtele, com a flag). Convites, lembretes e cobranças também, porque o Firebase só envia o código dele. |
 | Como | O app web manda o cabeçalho `X-Sms-Firebase: 1` em toda visita do Inertia e no `http()` (`resources/js/app.ts`, `lib/http.ts`). Com a integração ligada, `SmsCodes::send` não envia nada: grava o código com `via = firebase` (o hash é aleatório, nenhum código digitado confere), registra o SMS no histórico com o provedor **Firebase** (situação Aceito, conta na cota quando a ação conta) e devolve o desafio (`handle`, finalidade, número em E.164 e a configuração pública do app Web) pelo flash `firebaseSms` do Inertia ou, nas respostas JSON, por `SmsCodes::challenge()` (o código do signatário). `lib/firebaseSms.ts` baixa o SDK só nessa hora, pede o SMS com o reCAPTCHA invisível e guarda o `verificationId` na sessionStorage da aba até o código expirar (a sessão do Firebase fica só na memória: `inMemoryPersistence`). |
 | Conferência | Ao digitar, `submitSmsCode`/`resolveSmsCode` troca os 6 dígitos pelo token de identidade do Firebase, que vai no campo `code` (validação até 8192 caracteres). `SmsCodes::verify` reconhece o token (`FirebasePhoneAuth::looksLikeToken`) e confere assinatura, projeto, entrada pelo telefone, o **mesmo número** do código e a entrada **depois** do pedido (60 s de folga); o token vale uma vez (cache de 1 h) e o código também. Código que o Firebase recusa vai como digitado: o servidor conta a tentativa como sempre (5 por código). Conferido, o SMS do histórico vira Entregue e o usuário que o Firebase criou para o número é apagado na fila (`DeleteFirebaseUser`, conta de serviço da integração `fcm`, escopo `identitytoolkit`). |
 | Reserva | O Firebase não enviou (reCAPTCHA, cota, número recusado, rede): o navegador chama `POST /codigo/sms/reserva` (`sms.firebase.fallback`, 10 por minuto) com o `handle`, e o **mesmo pedido** sai pela SMS Mais na hora, sem o intervalo de reenvio. Vale uma vez e só na sessão que recebeu o desafio (lista em `sms_firebase_handles`); o SMS do Firebase fica Falhou com o código do erro (`auth/...`). O **reenvio** de um código do Firebase ainda valendo também sai pela SMS Mais (ele pode não ter chegado). |
@@ -23,7 +100,7 @@ Documentação conferida:
 
 ## SMS Mais
 
-A SMS Mais é o provedor dos avisos (convite, lembrete, concluído, cobranças), dos códigos fora do Firebase e a reserva dos códigos do Firebase. A estrutura de ordem, liga/desliga e pausa de `SmsProviders` continua genérica, com um provedor só.
+A SMS Mais é o provedor dos avisos (convite, lembrete, concluído, cobranças), dos códigos fora do Firebase e a reserva dos códigos do Firebase e da Comtele. A estrutura de ordem, liga/desliga e pausa de `SmsProviders` continua genérica, com um provedor só na ordem de todos os SMS (a Comtele fica fora dela).
 
 | | SMS Mais |
 |---|---|
@@ -36,10 +113,10 @@ A SMS Mais é o provedor dos avisos (convite, lembrete, concluído, cobranças),
 
 Liga/desliga em **Superadmin › SMS › Visão geral › Provedores de envio** (`settings`: `sms.providers.order`, `sms.providers.disabled`).
 
-Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempts` (provedor, quando, desfecho, detalhe); a situação que o provedor dá na recusa (`invalid_number`, `optout`) fica em `provider_status` e decide o texto do sino do remetente; `sms_messages.provider` guarda quem aceitou (`smsmais` ou, nos códigos pedidos ao Firebase, `firebase`). Desfechos (`SmsException`):
+Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempts` (provedor, quando, desfecho, detalhe); a situação que o provedor dá na recusa (`invalid_number`, `optout`) fica em `provider_status` e decide o texto do sino do remetente; `sms_messages.provider` guarda quem aceitou (`smsmais`, `comtele` ou, nos códigos pedidos ao Firebase, `firebase`). Desfechos (`SmsException`):
 
 - **Recusa certa** (`rejected`: credencial recusada, sem saldo, número ou texto recusado, opt-out) e **fora do ar** (`unavailable`: sem conexão estabelecida, HTTP 408/429/5xx): nada saiu. Quando o problema é da conta ou do serviço, o provedor entra em **pausa** (15 min para 401/402/403, 2 min para indisponibilidade) e volta com um envio aceito, com o teste da conexão, com o saldo atualizado (`sms:sync`), ao salvar a credencial ou com "Retomar agora". Avisos da fila tentam de novo depois.
-- **Sem confirmação** (`uncertain`: tempo de resposta esgotado depois de enviado, HTTP 504/520/524, resposta 200 que não dá para interpretar): o provedor pode ter aceitado, então nada é reenviado na hora. A mensagem fica "Sem confirmação" (conta na cota, por cautela) e `SmsService::reconcile` consulta a SMS Mais pelo identificador: achou, segue a situação dela; não achou, envia de novo pela própria SMS Mais (o mesmo `ext_id` não duplica). Para códigos, a conferência é agendada para 60 s depois (o código continua valendo); para avisos, é a própria fila (30 s, 2 min, 10 min). O que já não serve não é reenviado: código com mais de 10 minutos ou aviso que perdeu o sentido (22/12/2026).
+- **Sem confirmação** (`uncertain`: tempo de resposta esgotado depois de enviado, HTTP 504/520/524, resposta 200 que não dá para interpretar): o provedor pode ter aceitado, então nada é reenviado na hora. A mensagem fica "Sem confirmação" (conta na cota, por cautela) e `SmsService::reconcile` consulta a SMS Mais pelo identificador: achou, segue a situação dela; não achou, envia de novo pela própria SMS Mais (o mesmo `ext_id` não duplica). Para códigos, a conferência é agendada para 60 s depois (o código continua valendo); para avisos, é a própria fila (30 s, 2 min, 10 min). O que já não serve não é reenviado: código vencido (10 minutos; 5 nos da conta pela Comtele) ou aviso que perdeu o sentido (22/12/2026).
 - **Identificador** (`SmsMessage::externalId()`): `odsign-{id}-{hmac8}` com a chave do app e a data de criação, para dois ambientes (ou um banco recriado) na mesma conta do provedor não repetirem identificadores (a SMS Mais descartaria o segundo como duplicado).
 - **Consulta da situação** (`SmsMaisClient::lookup`): só o HTTP 404 quer dizer "não recebeu" (e libera o reenvio). Resposta 200 vazia ou que não dá para interpretar é `SmsException` `uncertain`: a mensagem continua "Sem confirmação" e nada é reenviado; no `sms:sync`, essa mensagem vai para o fim da fila de consultas e as demais seguem.
 - As credenciais são lidas na hora do envio (`SmsProviders`, integração ativa > `.env`): a fila, que roda sem parar, usa na hora o que o Superadmin muda.
@@ -79,21 +156,24 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 | Onde | O quê |
 |---|---|
 | `App\Services\Sms\FirebasePhoneAuth` | Firebase nos códigos: `config` (integração `firebase_sms`, valores públicos), `ready`, `wanted` (finalidade + cabeçalho `X-Sms-Firebase` + ligada), `challenge`, `e164`, `looksLikeToken`, `verify` (mesmo número, entrada depois do pedido), `forgetUser` (job `DeleteFirebaseUser`), `test` (chave e domínio autorizado). |
-| `App\Services\Sms\SmsCodes` | códigos por SMS: `send` (Firebase ou SMS Mais; o reenvio de um código do Firebase vai pela SMS Mais), `challenge` (desafio da requisição, para JSON; instância por requisição, `scoped`), `fallback` (o mesmo pedido pela SMS Mais), `verify` (6 dígitos ou o token do Firebase). |
+| `App\Services\Sms\SmsCodes` | códigos por SMS: `send` (`PhoneOtpService`, Firebase ou SMS Mais; o reenvio de um código do Firebase vai pela SMS Mais), `ttl` (minutos por finalidade), `challenge` (desafio da requisição, para JSON; instância por requisição, `scoped`), `fallback` (o mesmo pedido pela SMS Mais), `verify` (6 dígitos ou o token do Firebase). |
+| `App\Services\Sms\PhoneOtpService` | códigos da conta gerados e conferidos aqui (25/12/2026): `on` (a flag), `handles` (finalidade) e `sends` (ação), `text` (com a última linha), `send` (intervalo e limites do número e da conexão, e o anterior deixa de valer) e as regras do `VerificationCodes` com 5 minutos. Quem chama continua no `SmsCodes`. |
+| `App\Services\Sms\ComteleClient` | transporte dos códigos da conta, nos dois painéis: `send` (só celular do Brasil), `account` (saldo, rotas e a em uso), `routes`; 3 s para conectar e 8 s de resposta; `STATUS_MAP`/`FAILURES` da situação. |
 | `App\Services\Sms\SmsProvider` | contrato dos provedores: `configured`, `hasKey`, `maxChars` (null = SMS longo), `supportsLookup`, `send` (`request_id`, `note`, `pause`), `account` (saldo), `lookup` (situação pelo identificador; null = não recebeu). |
 | `App\Services\Sms\SmsMaisClient` | `fromCredentials` (`token`, `long_sms`), `sandbox` (token `sbx_`), `send` (`POST /send`, item com `id` = identificador, `destinations` [`to` só dígitos com 55], `msg`; `Idempotency-Key`), `account` (`GET /saldo`), `lookup` (`GET /status?ext_id=`, 404 = null), `replies` (`GET /buscar_respostas?desde_id=`), `events` (payload do webhook), `time` (horário de Brasília → UTC); `STATUS_MAP`/`FAILURES` da situação de entrega. |
 | `App\Services\Sms\SmsException` | erro do provedor, traduzido e sem a credencial: `outcome` (`rejected`, `unavailable`, `uncertain`), `pause`, `transient()`, `uncertain()`, `publicMessage()`; `connection()` separa "sem conexão" (não saiu) de "sem resposta" (pode ter saído) pela exceção do Guzzle (`ConnectException`). |
-| `App\Services\Sms\SmsProviders` | ordem e liga/desliga (`order`, `enabled`, `save`), credenciais lidas na hora (`credentials`, `source`: painel/.env), `client`, `route` (ligados e prontos, os em pausa por último), `pause/paused/resume` (cache `sms.pause.{provedor}`). |
-| `App\Services\Sms\SmsService` | `status/ready/resolve` (ação pronta ou a reserva), `quota/hasQuota/senderOptions`, `compose` (texto enviado e o do histórico com código e token mascarados; acentos removidos por padrão), `sendNow` (códigos, síncrono; sem confirmação agenda a conferência), `queue` (avisos e lembretes, job `SendSmsMessage` com 3 tentativas; aviso de envelope sem a ação pronta fica registrado como "Falhou"), `notifyRecipient` (só forma de envio SMS; a trilha registra o envio no aceite, `QueuedNotices`, `docs/integracoes/mail.md`), `deliver`, `reconcile` (sem confirmação), `check` (consulta manual), `syncStatuses`/`syncReplies` (de hora em hora), `refreshSnapshot`/`snapshot`, `handleSmsMaisWebhook`, `applyProviderStatus` (regra única de avanço da situação), `webhookToken/webhookUrl`. |
+| `App\Services\Sms\SmsProviders` | ordem e liga/desliga (`order`, `enabled`, `save`), credenciais lidas na hora (`credentials`, `source`: painel/.env), `client`, `route` (ligados e prontos para a ação, os em pausa por último; a Comtele na frente só nos códigos da conta), `pause/paused/resume` (cache `sms.pause.{provedor}`). |
+| `App\Services\Sms\SmsService` | `status/ready/resolve` (ação pronta ou a reserva), `quota/hasQuota/senderOptions`, `compose` (texto enviado e o do histórico com código e token mascarados; acentos removidos por padrão), `sendNow` (códigos, síncrono; sem confirmação agenda a conferência), `queue` (avisos e lembretes, job `SendSmsMessage` com 3 tentativas; aviso de envelope sem a ação pronta fica registrado como "Falhou"), `notifyRecipient` (só forma de envio SMS; a trilha registra o envio no aceite, `QueuedNotices`, `docs/integracoes/mail.md`), `deliver`, `reconcile` (sem confirmação), `check` (consulta manual), `syncStatuses`/`syncReplies` (de hora em hora), `refreshSnapshot`/`snapshot`, `handleSmsMaisWebhook`, `handleComteleWebhook`, `applyProviderStatus` (regra única de avanço da situação), `webhookToken/webhookUrl`. |
 | `resources/js/lib/firebaseSms.ts` | `startFirebaseSms` (SDK sob demanda, reCAPTCHA invisível, reserva automática), `resolveSmsCode` e `submitSmsCode` (o token do Firebase no campo `code`); o `app.ts` põe o cabeçalho e ouve o flash `firebaseSms`. |
 | `SmsActions` / `SmsText` | catálogo (grupo, variáveis, cota, reserva, variáveis obrigatórias e texto padrão); variáveis `{{nome}}`, remoção de acentos e partes (160/153 no GSM-7, 70/67 em Unicode). Frontend: `resources/js/lib/sms.ts` com as mesmas regras. |
 | `VerificationCodes` | códigos de 6 dígitos (HMAC, 10 min, 5 tentativas, 60 s, 5 por hora) compartilhados com o WhatsApp e o e-mail; `guard` (intervalo e limite) e `issue` (gera e entrega). Tabela `sms_codes` (com `via` e `sms_message_id` desde 04/12/2026). |
 | `PhoneVerification` | canais prontos (WhatsApp/SMS) para confirmação do celular e recuperação de senha; `required()` junta a exigência do WhatsApp e a do SMS. |
 | `App\Services\Billing\BillingReminders` | configuração (`billing.sms_reminders`), regra de forma de pagamento automática (assinatura no cartão), `run()` idempotente por etapa e destinatários (administradores com celular, os confirmados primeiro). |
-| Controllers | `Superadmin\SmsController` (provedor: liga/desliga, retomar, consulta de situação; credenciais pelas rotas de Integrações), `SmsWebhookController` (`POST /webhooks/smsmais/{token}`), `SmsFallbackController` (`POST /codigo/sms/reserva`), `Auth\PhoneVerificationController`, `Auth\PasswordController` (`/esqueci-senha/sms`), `SigningController` (`/assinar/{token}/sms[/enviar]`, `/assinar/{token}/token/enviar` com o desafio em `firebase`), `Superadmin\BillingController::reminders`. |
-| Agendador | `billing:sms-reminders` (12:00 UTC), `sms:sync` de hora em hora (saldo; situações sem webhook das últimas 48 h e as respostas), `signup:prune` (04:00 UTC). |
+| Controllers | `Superadmin\SmsController` (provedor: liga/desliga, retomar, consulta de situação; credenciais pelas rotas de Integrações), `SmsWebhookController` (`POST /webhooks/smsmais/{token}` e `/webhooks/comtele/{token}`), `SmsFallbackController` (`POST /codigo/sms/reserva`), `Auth\PhoneVerificationController`, `Auth\PasswordController` (`/esqueci-senha/sms`), `SigningController` (`/assinar/{token}/sms[/enviar]`, `/assinar/{token}/token/enviar` com o desafio em `firebase`), `Superadmin\BillingController::reminders`. |
+| `php artisan sms:test-code {celular} [--vezes=]` | manda um código de verdade pela Comtele, sem ligar a flag, e mede quanto leva (`App\Console\Commands\SmsTestCode`). |
+| Agendador | `billing:sms-reminders` (12:00 UTC), `sms:sync` de hora em hora (saldo, com as rotas da Comtele; situações sem webhook das últimas 48 h e as respostas), `signup:prune` (04:00 UTC). |
 | Tabelas | `sms_actions`, `sms_messages` (histórico, cota, etapas dos lembretes, `provider` e `attempts`), `sms_codes`, `signups`; `recipients.channel/auth_method/sms_auth`, `plans.max_sms_month`. |
-| Configuração | integração `firebase_sms` (sem `.env`) e `services.smsmais` (`SMSMAIS_TOKEN`, `SMSMAIS_LONG_SMS`, `SMSMAIS_WEBHOOK_TOKEN`); com a integração ativa no painel, ela vale no lugar do `.env`. |
+| Configuração | integração `firebase_sms` (sem `.env`), `services.smsmais` (`SMSMAIS_TOKEN`, `SMSMAIS_LONG_SMS`, `SMSMAIS_WEBHOOK_TOKEN`), `services.comtele` e `services.phone_otp` (tabela na seção da Comtele); com a integração ativa no painel, ela vale no lugar do `.env`, menos a flag e o domínio, só no `.env`. |
 
 ## Regras importantes
 
@@ -113,10 +193,12 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 - **Lembretes de cobrança**: antes do vencimento só para faturas pendentes que não sejam de assinatura no cartão de crédito; em atraso para vencidas ou pendentes com vencimento passado. A paga ou cancelada enquanto a fila estava parada não é cobrada. Cada etapa sai uma vez por fatura; sem administrador com celular, fica um registro "Não enviado".
 - **Código para entrar** (`login_code`, finalidade `login`, 13/11/2026): **Receber código por SMS** no login e a confirmação única do primeiro Continuar com o Google numa conta já usada. Pelo Firebase, pedido pelo servidor, com a SMS Mais de reserva (23/12/2026). Só sai para o celular confirmado de um usuário ativo, com a funcionalidade `login.sms` ligada e que não seja Superadmin; a resposta é sempre a mesma e há um limite de 10 pedidos por conexão e hora. Registro do módulo: `docs/modulos/login-sms.md`. Desde 24/12/2026, a mesma ação leva o código de quem entra com o celular confirmado e pede o SMS (`login.phone`, também para o Superadmin; `docs/modulos/login-telefone.md`).
 - **Verificação em duas etapas**: sem SMS desde 07/12/2026, pelo app autenticador ou, desde 11/12/2026, pelo WhatsApp (`docs/estrategia-login.md`, seção 11). A ação `two_factor_code` e a finalidade `two_factor` saíram; os SMS antigos ficam no histórico.
-- **Sem o endereço no SMS de código** (08/12/2026): o código aparece uma vez só, no texto da ação. A linha final `@host #código` (13/11/2026), para o preenchimento automático só no endereço certo, saiu, porque a pessoa via o código junto do endereço. O celular ainda pode sugerir o código pelo texto. O SMS do Firebase tem o texto dele.
-- **Remover acentos** (Superadmin › SMS › Visão geral): ligado por padrão; sem acentos cada parte tem 160 caracteres, com acentos 70.
+- **Sem o endereço no SMS de código** (08/12/2026): o código aparece uma vez só, no texto da ação. A linha final `@host #código` (13/11/2026), para o preenchimento automático só no endereço certo, saiu, porque a pessoa via o código junto do endereço. O celular ainda pode sugerir o código pelo texto. O SMS do Firebase tem o texto dele. Exceção desde 25/12/2026, por nova decisão do dono: os códigos da conta pela Comtele levam a linha com `@odsign.com.br`.
+- **Remover acentos** (Superadmin › SMS › Visão geral): ligado por padrão; sem acentos cada parte tem 160 caracteres, com acentos 70. O texto dos códigos da conta pela Comtele sai com os acentos: cabe num SMS só do mesmo jeito.
 
 ## Testes
+
+`tests/Feature/PhoneOtpTest.php` (Comtele, SMS Mais e Firebase simulados): solicitar e conferir no site e nos apps, com o texto exato e a mesma sessão do Firebase; celular e senha; resposta igual com e sem conta; código errado, vencido aos 5 minutos, na quinta tentativa errada, usado de novo e de outra finalidade; só o último do número; intervalo de 60 s, limites por número e por conexão e o que não saiu sem contar; reserva pela SMS Mais, sem confirmação, fila atrasada (código vencido não sai de novo) e só a Comtele; o código de quem assina intacto; a flag nos dois sentidos com códigos no caminho; nenhuma tela falando com o Google; e nada com o código no log ou no histórico. `tests/Feature/ComteleTest.php`: o corpo do pedido nos dois painéis, a Rota Premium (achada, configurada e ausente), cada recusa, sem conexão e tempo esgotado, a mensagem de erro sem segredos, o webhook, o Superadmin, o `sms:sync` e o `sms:test-code`.
 
 `tests/Feature/FirebaseSmsTest.php` (chave RSA de teste no lugar das chaves do Google, `Http::preventStrayRequests`, fila simulada): código pelo Firebase sem nada pela SMS Mais, desafio no flash, histórico Aceito → Entregue, 6 dígitos que não conferem, token que confirma o celular e o job que apaga o usuário; sem o cabeçalho ou com a integração desligada, pela SMS Mais; código para entrar e senha pedidos e conferidos pelo servidor, sem o celular na página, com a reserva, o reenvio e o limite de tentativas; token forjado, de outro número, de outro projeto, de outra forma de entrada, de antes do pedido e reaproveitado recusados; reserva pela SMS Mais na hora (uma vez, com o erro do Firebase no histórico, e o código da SMS Mais vale); reserva só na sessão do desafio; reenvio pela SMS Mais. `tests/Feature/AuthMethodTest.php` cobre o código do signatário pelo Firebase (desafio na resposta JSON e assinatura com o token).
 
@@ -124,6 +206,9 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 
 ## Pendências
 
+- **Comtele** (25/12/2026): nada foi enviado de verdade ainda. Faltam a chave, o teste com celulares reais e o que está em "Ligar na produção". Conferir com ela: o nome da Rota Premium em `GET /routes`, o tamanho aceito no `Sender` da v2 e se o webhook repete.
+- **Domínio da última linha** (decisão do dono): com `odsign.com.br`, o app do iPhone não sugere o código; `PHONE_OTP_DOMAIN=app.odsign.com.br` resolve (seção da Comtele).
+- **Código do signatário** (25/12/2026): segue pela SMS Mais e, a partir de 07/01/2027, volta ao Firebase, com a mesma demora de cerca de 30 s que motivou a troca nos códigos da conta. Decidir antes dessa data: deixar na SMS Mais, mandar ao Firebase como previsto ou levar à Comtele, que aí trata Dado do Cliente e pede o aviso de 30 dias do Acordo.
 - Conferir com um celular de verdade a recuperação de senha pelo Firebase (23/12/2026): o pedido do servidor foi testado com respostas simuladas e, na API de verdade, só com dados inválidos. O histórico em Superadmin › SMS mostra o provedor **Firebase** e a situação Entregue; se o Firebase recusar, mostra o código do erro e o SMS sai pela SMS Mais.
 - **Política de privacidade e Acordo de tratamento de dados** (site, fora deste repositório): citam o Google desde a 2.14 (08/12/2026, `docs/legal/textos-2.14.md`). No código do signatário (Dado do Cliente), o Google vale como suboperador a partir de 07/01/2027, pelo aviso de 30 dias do Acordo. Até essa data, o código do signatário sai só pela SMS Mais, e a tela de assinatura não abre conexões com o Google (`FirebasePhoneAuth::available`, `LegalInfo::googleSmsSubprocessor`); depois, o Firebase volta sozinho.
 - Conferido em 04/12/2026 com um celular de verdade: código da verificação em duas etapas pelo Firebase (que na época saía por SMS; sem reserva), Entregue em 19 s e o usuário apagado do Firebase (0 em Authentication › Usuários). Falta conferir a confirmação do celular e o token do signatário (mesmo caminho).
@@ -175,4 +260,4 @@ Fica registrado nas Pendências acima, sem mudança de código: bloqueio do sign
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-SMS da plataforma, exclusivo do Superadmin, como o WhatsApp: **Firebase** (04/12/2026) como principal dos códigos digitados no site em que a pessoa já sabe o número (celular e código do signatário; nunca código para entrar nem senha, que saem pela SMS Mais; a verificação em duas etapas não usa SMS), pedido pelo navegador e conferido pelo token do Firebase em `SmsCodes::verify`, com a **SMS Mais** (`smsmais.com`) de reserva automática (`SmsCodes::fallback`) e como único provedor de todo o resto (avisos, apps do celular, código para entrar e senha). A Comtele saiu em 04/12/2026. Envio só por `App\Services\Sms\SmsService` e `SmsCodes` (nunca chame um provedor direto); `SmsProviders` cuida de liga/desliga, credenciais lidas na hora e pausa; `SmsException` `uncertain` (tempo esgotado depois do envio) nunca é reenviado sem a consulta (`reconcile` consulta a SMS Mais pelo `externalId`). Novo provedor = implementar `SmsProvider`. Texto de cada ação em `SmsActions` (editável em Superadmin › SMS; o do Firebase é dele), códigos por `SmsCodes` (base `VerificationCodes`, a mesma do WhatsApp), cota por plano `max_sms_month`. Forma de envio do destinatário em `recipients.channel` (email|whatsapp|sms). Cadastro público `/cadastro` (`SignupService`): a conta só é criada depois do código por e-mail, sem celular (07/12/2026). Detalhes: `docs/integracoes/sms.md`.
+SMS da plataforma, exclusivo do Superadmin, como o WhatsApp: a **SMS Mais** (`smsmais.com`) envia tudo, menos os códigos que o **Firebase** pede (celular, senha, entrar e, a partir de 07/01/2027, o de quem assina), dos quais é a reserva. Com `PHONE_OTP_PROVIDER=comtele` (25/12/2026), os códigos da conta (entrar, celular e senha) são gerados e conferidos pelo ODSign (`PhoneOtpService`) e saem pela Rota Premium da **Comtele**, com a SMS Mais de reserva. Envio só por `App\Services\Sms\SmsService` e `SmsCodes` (nunca chame um provedor direto); `SmsProviders` cuida de liga/desliga, credenciais lidas na hora e pausa; `SmsException` `uncertain` (tempo esgotado depois do envio) nunca é reenviado sem a consulta (`reconcile` consulta a SMS Mais pelo `externalId`). Novo provedor = implementar `SmsProvider`. Texto de cada ação em `SmsActions` (editável em Superadmin › SMS; o do Firebase é dele), códigos por `SmsCodes` (base `VerificationCodes`, a mesma do WhatsApp), cota por plano `max_sms_month`. Forma de envio do destinatário em `recipients.channel` (email|whatsapp|sms). Cadastro público `/cadastro` (`SignupService`): a conta só é criada depois do código por e-mail, sem celular (07/12/2026). Detalhes: `docs/integracoes/sms.md`.

@@ -6,10 +6,11 @@ import FirebaseSmsCard from './FirebaseSmsCard.vue';
 import type { FirebaseSms, SmsProvider } from './types';
 
 /**
- * Aba Conexão do SMS: as credenciais, o teste e o webhook de cada provedor, na ordem de envio (antes em Integrações ›
- * SMS Mais). `focus`: o provedor pedido pelo Configurar da Visão geral, que a tela rola até mostrar.
+ * Aba Conexão do SMS: as credenciais, o teste e o webhook de cada provedor, na ordem de envio, e os dois caminhos dos códigos
+ * da conta (Comtele ou Firebase, pelo PHONE_OTP_PROVIDER do .env). `focus`: o provedor pedido pelo Configurar da Visão geral,
+ * que a tela rola até mostrar.
  */
-const props = defineProps<{ providers: SmsProvider[]; firebase: FirebaseSms; focus?: string | null }>();
+const props = defineProps<{ providers: SmsProvider[]; comtele: SmsProvider; firebase: FirebaseSms; focus?: string | null }>();
 
 function reveal() {
     if (!props.focus) return;
@@ -25,8 +26,11 @@ watch(() => props.focus, reveal);
         <div v-for="p in providers" :id="`sms-conexao-${p.key}`" :key="p.key" class="scroll-mt-20">
             <SmsProviderCard :provider="p" :other="providers.find((x) => x.key !== p.key) ?? null" />
         </div>
+        <div id="sms-conexao-comtele" class="scroll-mt-20">
+            <SmsProviderCard :provider="comtele" :other="null" />
+        </div>
         <div id="sms-conexao-firebase" class="scroll-mt-20">
-            <FirebaseSmsCard :firebase="firebase" />
+            <FirebaseSmsCard :firebase="firebase" :replaced="comtele.enabled" />
         </div>
     </div>
 </template>

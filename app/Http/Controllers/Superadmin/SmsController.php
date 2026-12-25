@@ -9,6 +9,7 @@ use App\Models\Setting;
 use App\Models\SmsAction;
 use App\Models\SmsMessage;
 use App\Services\Sms\FirebasePhoneAuth;
+use App\Services\Sms\PhoneOtpService;
 use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsMaisClient;
 use App\Services\Sms\SmsProviders;
@@ -27,7 +28,7 @@ use RuntimeException;
  * Superadmin › SMS, com tudo do canal num lugar só (as mesmas abas do WhatsApp): Visão geral (provedores, ordem,
  * liga/desliga, pausa e saldo), Mensagens (o texto de cada ação da plataforma), Histórico, Envios com
  * falha e Conexão (credenciais e webhook de cada provedor, salvas e testadas pelas rotas de Integrações, com a mesma
- * validação, cifra e teste).
+ * validação, cifra e teste). A Comtele, que leva só os códigos da conta, fica fora da ordem de envio.
  */
 class SmsController extends Controller
 {
@@ -44,7 +45,9 @@ class SmsController extends Controller
 
         return Inertia::render('Superadmin/Sms/Index', [
             'tab' => $request->input('tab', 'overview'),
-            'providers' => $this->providerRows(),
+            'providers' => $this->providerRows($this->sms->providers()->order()),
+            // Comtele nos códigos da conta (aba Conexão): fora da ordem de envio; ligada pelo PHONE_OTP_PROVIDER do .env.
+            'comtele' => $this->providerRows([SmsProviders::OTP])[0],
             // Firebase nos códigos do site (aba Conexão): a integração como as outras, mascarada, e se está pronto.
             'firebase' => IntegrationController::presented(FirebasePhoneAuth::INTEGRATION) + ['ready' => app(FirebasePhoneAuth::class)->ready()],
             'stripAccents' => $this->sms->stripAccents(),
@@ -70,14 +73,19 @@ class SmsController extends Controller
         ]);
     }
 
-    /** Provedores na ordem de envio, com situação, saldo, webhook e as credenciais mascaradas. @return list<array<string, mixed>> */
-    protected function providerRows(): array
+    /**
+     * Provedores com situação, saldo, webhook e as credenciais mascaradas, na ordem pedida.
+     *
+     * @param  list<string>  $keys
+     * @return list<array<string, mixed>>
+     */
+    protected function providerRows(array $keys): array
     {
         $providers = $this->sms->providers();
         $month = SmsMessage::where('created_at', '>=', Dates::monthStart())->whereNotNull('provider')->whereNotIn('status', ['failed', 'skipped', 'canceled', 'queued'])
             ->selectRaw('provider, count(*) as total')->groupBy('provider')->pluck('total', 'provider');
         $rows = [];
-        foreach ($providers->order() as $i => $key) {
+        foreach ($keys as $i => $key) {
             $client = $providers->client($key);
             $integration = SmsProviders::PROVIDERS[$key]['integration'];
             $saved = IntegrationController::presented($integration);
@@ -153,7 +161,9 @@ class SmsController extends Controller
             'required_option' => (bool) $a?->option('required', false),
             'body' => $a?->body,
             'default' => $def['default'],
-            'text' => $this->sms->template($key),
+            'text' => $a?->text() ?? $def['default'],
+            // Código da conta pela rota nova: sai com o texto do PhoneOtpService (a prévia), e o daqui fica para a volta.
+            'fixed' => PhoneOtpService::sends($key),
             'preview' => $preview,
             'measure' => SmsText::measure($preview),
             'ready' => $status['ready'],
@@ -270,7 +280,7 @@ class SmsController extends Controller
     /** Ordem de envio e provedores ligados. */
     public function providers(Request $request)
     {
-        $keys = array_keys(SmsProviders::PROVIDERS);
+        $keys = SmsProviders::DEFAULT_ORDER;
         $data = $request->validate([
             'order' => ['required', 'array', 'size:'.count($keys)],
             'order.*' => ['distinct', Rule::in($keys)],
