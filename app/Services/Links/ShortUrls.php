@@ -196,19 +196,21 @@ class ShortUrls
     {
         for ($try = 0; $try < 5; $try++) {
             $drawn = $code ?? self::random();
-            $hash = self::hash($drawn);
-            // Só a conta que o tinha retoma um final excluído, e quem escolhe já foi conferido (ending); o sorteio tira outro.
-            if ($code === null && DB::table('retired_short_codes')->where('hash', $hash)->exists()) {
-                continue;
-            }
             try {
                 // Transação própria: no PostgreSQL, o código repetido desfaria tudo.
-                return DB::transaction(function () use ($data, $drawn, $hash) {
-                    DB::table('retired_short_codes')->where('hash', $hash)->where('account_id', $data['account_id'])->delete();
+                return DB::transaction(function () use ($data, $drawn) {
+                    $link = ShortUrl::create($data + ['code' => $drawn]);
+                    // Só a conta que o tinha retoma um código excluído. Conferido depois de gravar: como o código é único, quem o estava excluindo
+                    // neste instante já terminou, e o registro dele já aparece aqui.
+                    $retired = DB::table('retired_short_codes')->where('hash', self::hash($drawn));
+                    if ($retired->exists() && (int) $retired->value('account_id') !== (int) $data['account_id']) {
+                        throw ValidationException::withMessages(['ending' => self::TAKEN]);
+                    }
+                    $retired->delete();
 
-                    return ShortUrl::create($data + ['code' => $drawn]);
+                    return $link;
                 });
-            } catch (UniqueConstraintViolationException) {
+            } catch (UniqueConstraintViolationException|ValidationException) {
                 if ($code !== null) {
                     throw ValidationException::withMessages(['ending' => self::TAKEN]);
                 }
