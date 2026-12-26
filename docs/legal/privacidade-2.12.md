@@ -2,7 +2,7 @@
 
 **Situação:** **publicada em 05/12/2026**, a pedido do dono, vigente desde 05/12/2026, sem aviso prévio por e-mail aos
 administradores (decisão do dono). Substituiu a 2.11 (vigente desde 30/11/2026). A página `/privacidade` do site fica
-fora deste repositório: na Hostinger (`ssh` porta 65002, usuário `u949417175`, servidor `89.117.7.123`), em
+fora deste repositório: na Hostinger, em
 `~/domains/odsign.com.br/public_html/.odsign-runtime/resources/views/site/legal/privacy.blade.php`, com a versão e a
 vigência em `.odsign-runtime/app/Support/LegalInfo.php` (valem para os Termos e o Acordo também). Cópias da 2.11 em
 `~/backups-politica/`. O texto publicado segue as alterações abaixo; no "Em resumo", as duas frases novas ficaram num

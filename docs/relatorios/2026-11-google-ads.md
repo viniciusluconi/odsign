@@ -31,7 +31,7 @@ A corrigir no site (Hostinger):
    `/modelos`, `/seguranca`, `/solucoes/contabilidade`). Indexação **solicitada** para as 6 que faltavam: os cinco
    `/comparar/*` ("Detectada, mas não indexada") e `/blog` ("Rastreada, mas não indexada": a listagem tem só 5 posts; mais
    conteúdo ajuda). A URL final do anúncio é `https://odsign.com.br/`; `assinatura/eletronica` é só o caminho de exibição.
-4. O site é um app Laravel fora de git em `~/odsign-site` na conta `u949417175` (o `public_html` de `odsign.com.br` é um
+4. O site é um app Laravel fora de git em `~/odsign-site` na conta da Hostinger (o `public_html` de `odsign.com.br` é um
    link para `~/odsign-site/public`). O JSON-LD Organization (item 1) vem de `app/Support/SiteSchema.php`, linhas 19 a 28.
    Corrigido com a autorização do dono (25/11/2026): telefone `+554531890029` e sem `address` (cópia do original em
    `~/SiteSchema.php.bak-20261125`); conferido no ar (JSON-LD válido) e reindexação da página inicial solicitada. Como

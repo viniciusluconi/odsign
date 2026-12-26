@@ -3,10 +3,10 @@
 # servidor (primeira instalação ou atualização, mantendo .env e storage/).
 #
 # Disparo: à mão (Actions › Hostinger › Run workflow, com este arquivo no branch padrão) ou por uma tag hostinger-*.
-# Secret: HOSTINGER_SSH_PASSWORD (a senha do hPanel › Avançado › Acesso SSH) ou HOSTINGER_SSH_KEY (chave privada cuja
-# pública está em hPanel › Acesso SSH › Chaves SSH). Variáveis opcionais: HOSTINGER_SSH_HOST, HOSTINGER_SSH_PORT,
-# HOSTINGER_SSH_USER, HOSTINGER_DOMAIN e HOSTINGER_HOST_KEY (impressão digital ED25519 do hPanel; a conexão é recusada
-# se o servidor mostrar outra).
+# Secrets, todos do hPanel › Avançado › Acesso SSH e nunca neste arquivo, porque o repositório é público: HOSTINGER_SSH_HOST,
+# HOSTINGER_SSH_PORT, HOSTINGER_SSH_USER, HOSTINGER_HOST_KEY (impressão digital ED25519; a conexão é recusada se o servidor
+# mostrar outra) e HOSTINGER_SSH_PASSWORD (a senha) ou HOSTINGER_SSH_KEY (chave privada cuja pública está em Chaves SSH).
+# Variável opcional: HOSTINGER_DOMAIN.
 name: Hostinger
 
 on:
@@ -27,11 +27,7 @@ permissions:
   contents: read
 
 env:
-  SSH_HOST: ${{ vars.HOSTINGER_SSH_HOST || '149.62.37.69' }}
-  SSH_PORT: ${{ vars.HOSTINGER_SSH_PORT || '65002' }}
-  SSH_USER: ${{ vars.HOSTINGER_SSH_USER || 'u949417175' }}
   DOMAIN: ${{ vars.HOSTINGER_DOMAIN || 'odsign.io' }}
-  HOST_KEY: ${{ vars.HOSTINGER_HOST_KEY || 'SHA256:aXijZf+iWwqlHkzNXYBVrvpPTeQUp9PZA5NQ83224F8' }}
 
 jobs:
   deploy:
@@ -39,7 +35,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: hostinger
+    env:
+      SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+      SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+      SSH_USER: ${{ secrets.HOSTINGER_SSH_USER }}
+      HOST_KEY: ${{ secrets.HOSTINGER_HOST_KEY }}
     steps:
+      - name: Secrets cadastrados
+        env:
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          SSH_PASSWORD: ${{ secrets.HOSTINGER_SSH_PASSWORD }}
+        run: |
+          faltam=""
+          for s in SSH_HOST SSH_PORT SSH_USER HOST_KEY; do [ -n "${!s}" ] || faltam="$faltam HOSTINGER_$s"; done
+          [ -n "$SSH_KEY$SSH_PASSWORD" ] || faltam="$faltam HOSTINGER_SSH_PASSWORD (ou HOSTINGER_SSH_KEY)"
+          if [ -n "$faltam" ]; then echo "Cadastre em Settings › Secrets and variables › Actions:$faltam"; exit 1; fi
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -63,7 +74,7 @@ jobs:
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           ssh-keyscan -p "$SSH_PORT" -t ed25519 "$SSH_HOST" 2>/dev/null > /tmp/hostkey
           got="$(ssh-keygen -lf /tmp/hostkey | awk '{print $2}')"
-          if [ "$got" != "$HOST_KEY" ]; then echo "Impressão digital diferente: $got (esperada $HOST_KEY)"; exit 1; fi
+          if [ "$got" != "$HOST_KEY" ]; then echo "A impressão digital do servidor não é a de HOSTINGER_HOST_KEY: confira no hPanel."; exit 1; fi
           cat /tmp/hostkey >> ~/.ssh/known_hosts
 
       - name: Credencial SSH
@@ -74,11 +85,9 @@ jobs:
           if [ -n "$SSH_KEY" ]; then
             printf '%s\n' "$SSH_KEY" > ~/.ssh/id_hostinger && chmod 600 ~/.ssh/id_hostinger
             echo "SSH_OPTS=-i $HOME/.ssh/id_hostinger -o BatchMode=yes" >> "$GITHUB_ENV"
-          elif [ -n "$SSH_PASSWORD" ]; then
+          else
             sudo apt-get install -y --no-install-recommends sshpass >/dev/null
             echo "SSHPASS_PREFIX=sshpass -e" >> "$GITHUB_ENV"
-          else
-            echo "Configure o secret HOSTINGER_SSH_PASSWORD ou HOSTINGER_SSH_KEY (Settings › Secrets and variables › Actions)."; exit 1
           fi
 
       - name: Envio e instalação

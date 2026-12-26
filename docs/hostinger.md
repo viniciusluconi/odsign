@@ -39,7 +39,7 @@ do painel; o `install.sh` avisa se faltar alguma.
 ## Instalação
 
 1. **Banco**: hPanel › Bancos de dados › Gerenciamento (ou a API, `POST /api/hosting/v1/accounts/{usuário}/databases`):
-   banco e usuário (a Hostinger põe o prefixo `u949417175_`), senha forte só com letras e números. O app conecta em
+   banco e usuário (a Hostinger põe o usuário da conta como prefixo), senha forte só com letras e números. O app conecta em
    `localhost`.
 2. **PHP**: hPanel › Avançado › Configuração do PHP › versão 8.3. As extensões que o `install.sh` confere (pdo_mysql,
    gd, intl, zip, bcmath, mbstring, fileinfo, dom, xml, curl, openssl) vêm ligadas por padrão. Em Opções do PHP, ponha
@@ -49,7 +49,7 @@ do painel; o `install.sh` avisa se faltar alguma.
    `dist/odsign-hostinger.tar.gz` com o código, o `.git`, o `vendor` e o `public/build`.
 4. **`.env` inicial**: copie `scripts/hostinger/env.example`, preencha `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`
    e o `APP_URL` (a `APP_KEY` é gerada na instalação). Guarde fora do servidor uma cópia da `APP_KEY` depois de gerada.
-5. **No servidor** (SSH do hPanel, `ssh -p 65002 u949417175@149.62.37.69`):
+5. **No servidor**, pelo SSH (usuário, endereço e porta em hPanel › Avançado › Acesso SSH):
 
    ```bash
    bash install.sh --package odsign-hostinger.tar.gz --env env-inicial --domain odsign.io --node
@@ -61,7 +61,7 @@ do painel; o `install.sh` avisa se faltar alguma.
 6. **Cron** (hPanel › Avançado › Cron Jobs, a cada minuto, ou a API `POST .../cron-jobs`):
 
    ```text
-   /opt/alt/php83/usr/bin/php /home/u949417175/odsign/artisan schedule:run >> /dev/null 2>&1
+   /opt/alt/php83/usr/bin/php /home/<usuário>/odsign/artisan schedule:run >> /dev/null 2>&1
    ```
 
 7. Abra `https://odsign.io/instalar`, crie a empresa e o Superadmin e configure as integrações (e-mail pelo SMTP da
@@ -81,10 +81,12 @@ do painel; o `install.sh` avisa se faltar alguma.
 - O token de Integrações › GitHub precisa incluir o repositório do servidor com
   Contents de leitura (o painel só faz o fetch); sem ele, o GitHub responde 403 até no fetch.
 - **Pelo GitHub Actions** (`.github/workflows/hostinger.yml`): monta o pacote e roda o `install.sh` pelo SSH, mantendo
-  `.env`, `storage/` e `node_modules` (a pasta anterior fica em `~/odsign-backups/app-<data>`). Precisa do secret
-  `HOSTINGER_SSH_PASSWORD` (ou `HOSTINGER_SSH_KEY`) e confere a impressão digital ED25519 do servidor mostrada no hPanel
-  (`SHA256:aXijZf+iWwqlHkzNXYBVrvpPTeQUp9PZA5NQ83224F8`). Dispara à mão ou por uma tag `hostinger-*`. Como troca o
-  código pelo do commit, não use com alterações locais pendentes (commits sem push).
+  `.env`, `storage/` e `node_modules` (a pasta anterior fica em `~/odsign-backups/app-<data>`). Precisa dos secrets
+  `HOSTINGER_SSH_HOST`, `HOSTINGER_SSH_PORT`, `HOSTINGER_SSH_USER`, `HOSTINGER_HOST_KEY` (a impressão digital ED25519 do
+  servidor, conferida antes de conectar) e `HOSTINGER_SSH_PASSWORD` (ou `HOSTINGER_SSH_KEY`), todos do hPanel › Avançado ›
+  Acesso SSH. Nenhum fica no arquivo, porque o repositório é público: sem eles, o fluxo para no início e diz o que falta.
+  Dispara à mão ou por uma tag `hostinger-*`. Como troca o código pelo do commit, não use com alterações locais pendentes
+  (commits sem push).
 
 ## Domínios da verificação e dos links curtos
 
