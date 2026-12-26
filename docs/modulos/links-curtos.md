@@ -8,9 +8,9 @@ Decisão de 25/12/2026. O domínio curto `ods.li` atende a três coisas, que se 
 
 O site e o app continuam em `odsign.com.br`. O `ods.li` já tinha sido o domínio curto do app em 11/2026 e saiu em 04/12/2026.
 
-**Situação: tudo desligado.** Sem o `SHORT_DOMAIN`, o domínio não existe para o app; com ele, os links do app só mudam pelo interruptor, e a
-página só aparece com a funcionalidade `short_links` ligada. Os links grátis pedem o interruptor deles e a página já aberta para todos. A ordem
-para ligar está no fim.
+**Situação (26/12/2026):** o domínio está no ar, e a página dos clientes, ligada para todos. Os links do app e os grátis do site estão desligados.
+Sem o `SHORT_DOMAIN`, o domínio não existe para o app; com ele, os links do app só mudam pelo interruptor, e a página só aparece com a
+funcionalidade `short_links` ligada. Os links grátis pedem o interruptor deles e a página já aberta para todos. A ordem para ligar está no fim.
 
 ## Os endereços
 
@@ -51,13 +51,13 @@ toda vê a lista; troca o destino e exclui quem criou ou o administrador. Nos ap
 
 ### Limites
 
-| | Starter | Team | Business | Corporate | Enterprise | Pague pelo uso |
-|---|---|---|---|---|---|---|
-| Links por mês | 2 | 5 | 10 | 15 | 20 | sem limite, R$ 0,10 cada |
-| Finais personalizados | 1 | 1 | 1 | 1 | 1 | R$ 1,50 por mês cada, sem os R$ 0,10 (R$ 5,00 até 31/12/2026) |
+| | Starter | Team | Business | Enterprise | Pague pelo uso |
+|---|---|---|---|---|---|
+| Links por mês | 5 | 10 | 20 | 30 | sem limite, R$ 0,10 cada |
+| Finais personalizados | nenhum | 1 | 2 | 3 | R$ 1,50 por mês cada, sem os R$ 0,10 (R$ 5,00 até 31/12/2026) |
 
-Em Superadmin › Planos (`plans.max_short_links_month` e `plans.max_custom_links`; vazio é sem limite) e nos limites próprios de cada conta. O
-plano Interno não tem limite.
+Valores de 26/12/2026. Quem manda é o Superadmin › Planos (`plans.max_short_links_month` e `plans.max_custom_links`; vazio é sem limite), com os
+limites próprios de cada conta. O plano Interno não tem limite.
 
 - **O mês é o de Brasília**, como o dos envelopes. Excluir um link não devolve o do mês. No limite, a página para de criar até o dia 1º: não
   há excedente.
@@ -106,7 +106,7 @@ Pague pelo uso em destaque.
   como HMAC, sem o link que saiu (`free_link_uses`).
 - **O que o limite não segura:** quem troca de rede e limpa os cookies cria outros 3, e quem divide a rede com alguém que já criou os dele encontra o
   limite atingido. Por isso a janela fala do navegador e da rede. Não há captcha nem impressão digital do navegador.
-- **São 3 no total, e não por mês:** o plano gratuito dá 2 por mês, e o site não pode dar mais que ele.
+- **São 3 no total, e não por mês:** servem para conhecer. Quem precisa de mais tem o plano gratuito, com 5 por mês.
 - **Endereço recusado não gasta link,** e quem já está no limite nem chega a consultar o Google.
 - **Quem cria é anônimo, e o domínio é o dos convites.** Aqui o Web Risk é obrigatório: desligado, o campo não aparece; sem resposta, o link não
   nasce. O destino é conferido de novo todo dia, na primeira semana. São no máximo 500 links em 24 horas, de todos juntos
@@ -148,7 +148,8 @@ encurta sem as regras de ataque, só nesse campo, na página e no pedido do site
    curto; aí ficam os modelos de hoje.
 4. **Página dos clientes:** a chave do Web Risk, os textos legais ([proposta 2.21](../legal/textos-2.21.md)) e, por último, a funcionalidade
    **Links curtos** em Superadmin › Planos › Funcionalidades, junto com o site e a central de ajuda. Ligada para todos, os limites
-   passam a aparecer nos planos do app e na API do site.
+   passam a aparecer nos planos do app e na API do site. A funcionalidade foi ligada em 26/12/2026; o que falta deste passo está em
+   [`pendencias.md`](../pendencias.md), item 11.
 5. **Links grátis no site:** por último, o interruptor em Configurações gerais. Ele pede os passos 1 e 4, com o Web Risk ligado.
 
 Para parar: o interruptor tira os links do app do domínio; a funcionalidade fecha a página e a criação, também no site; e o interruptor dos links

@@ -25,16 +25,16 @@ entrega (decisão do dono de 23/12/2026). A central "odsign" do Libredesk não e
 - **Links no app:** seguem desligados desde 22/12/2026 (`DOCS_DOMAIN` vazio), e a ajuda dentro do app é o Fale conosco. Ligar é decisão do
   dono.
 
-### Quando os links curtos forem ligados (25/12/2026)
+### Links curtos ligados para todos (26/12/2026)
 
-A página Links curtos nasce desligada ([`modulos/links-curtos.md`](modulos/links-curtos.md)). Na mesma hora em que a funcionalidade for ligada para todos:
+A página Links curtos ([`modulos/links-curtos.md`](modulos/links-curtos.md)) está ligada para todos desde 26/12/2026:
 
-- **Site:** os limites entram sozinhos nos cartões, no comparativo e no Incluído em todos os planos. Os dois preços vêm em `plans.usage`
+- **Site:** os limites entraram sozinhos nos cartões, no comparativo e no Incluído em todos os planos. Os dois preços vêm em `plans.usage`
   (`link_price` e `custom_link_price`) e aparecem sozinhos na página de planos, no destaque e na coluna do Pague pelo uso (26/12/2026).
-- **Central:** artigo novo **Links curtos** (criar, escolher o final, trocar o destino, limites, preços, link bloqueado e o encurtador grátis do
-  site) e ajustes em `pague-pelo-uso` e nos artigos de planos e limites.
+- **Central:** falta o artigo novo **Links curtos** (criar, escolher o final, trocar o destino, limites, preços e link bloqueado; o encurtador
+  grátis do site entra quando for ligado) e os ajustes em `pague-pelo-uso` e nos artigos de planos e limites.
 
-Antes disso, com o interruptor dos links do app, mudam os artigos e as capturas que mostram o link de assinatura: ele passa a ser `ods.li/s/…`, e
+Quando o interruptor dos links do app for ligado, mudam os artigos e as capturas que mostram o link de assinatura: ele passa a ser `ods.li/s/…`, e
 quem recebe um convite precisa ler ali que o `ods.li` é do ODSign.
 
 ### Encurtador grátis do site (26/12/2026)

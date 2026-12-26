@@ -8,8 +8,8 @@ cada parte libera:
 
 - **Links do app pelo `ods.li`** (convites, lembretes, Copiar link): pede só o item A1. Nenhum dado novo é tratado: o endereço leva o mesmo código do
   link de hoje, e nada fica guardado de quem o abre.
-- **Página Links curtos** para os clientes: pede todos os itens, menos os do site (A8 e B6). **Ela não abre antes de estes textos valerem.**
-- **Links grátis no site**, sem conta: pede todos os itens. Eles só aparecem com a página dos clientes já aberta.
+- **Página Links curtos** para os clientes: pede todos os itens, menos os do site (A8 e B6). O dono a ligou para todos em 26/12/2026.
+- **Links grátis no site**, sem conta: pede todos os itens. Publicados e desligados em 26/12/2026: não abrem antes de estes textos valerem.
 
 **Arquivos no site:** `resources/views/site/legal/terms.blade.php`, `privacy.blade.php`, `dpa.blade.php` e `app/Support/LegalInfo.php`. **No app**, no
 mesmo dia: `app/Support/LegalInfo.php` e `app/Console/Commands/LegalNotify.php`.

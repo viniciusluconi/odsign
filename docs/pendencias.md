@@ -40,9 +40,9 @@ decidiu em 23/12/2026.
 - **Funcionalidades:** todas ligadas, inclusive Indique e ganhe (`referral`), duas etapas pelo WhatsApp
   (`two_factor.whatsapp`) e Preencher com IA (`envelopes.ai_recipients`).
   Entrar com o celular (`login.phone`, `docs/modulos/login-telefone.md`) ligada em 24/12/2026, e a Assinatura pelo WhatsApp
-  (`whatsapp_signing`), de novo em 25/12/2026. Desligadas: Receber código por SMS pelo e-mail (`login.sms`), desde 25/12/2026,
-  documentos pedidos a quem assina (`signer_attachments`), desde 24/12/2026, os links curtos (`short_links`, de 25/12/2026, item 11) e a
-  CLI (`superadmin.cli`), ligada por pessoa.
+  (`whatsapp_signing`), de novo em 25/12/2026. A página Links curtos (`short_links`), ligada para todos em 26/12/2026 (item 11).
+  Desligadas: Receber código por SMS pelo e-mail (`login.sms`), desde 25/12/2026, documentos pedidos a quem assina
+  (`signer_attachments`), desde 24/12/2026, e a CLI (`superadmin.cli`), ligada por pessoa.
 - **Confirmação do celular:** opcional desde 25/12/2026, com o convite no Início (`docs/modulos/cadastro-publico.md`).
 - **Integrações:** ligadas o e-mail, o WhatsApp (Cloud API), a SMS Mais, o Asaas, o S3, o Google, a Apple, a FreeTSA, a DigiCert, o
   selo ICP-Brasil, a Anthropic, o Google Ads, o GitHub e os webhooks. Desligadas: o WhatsApp por QR Code e o Google Web Risk
@@ -86,11 +86,11 @@ decidiu em 23/12/2026.
 10. **Pague pelo uso e excedente** (`modulos/pague-pelo-uso.md`, Liberação), ligados para todos em 23/12/2026 antes dos textos legais: os
    Termos no ar dizem que nada acima do limite é cobrado, e a Política, que nenhum dado do cartão fica guardado. O site e a central
    de ajuda já explicam os dois. Faltam a revisão e a publicação da 2.20 (`legal/textos-2.20.md`), o pagamento real e a nota fiscal.
-11. **Links curtos e `ods.li`** (`modulos/links-curtos.md`, Ordem para ligar): o domínio está no ar, e o resto está pronto e desligado, também os
-   links grátis do site (26/12/2026). Na ordem, com o ok do dono em cada passo: o interruptor dos links do app, com um convite de
-   verdade por e-mail, SMS e WhatsApp; os modelos com o botão novo, se a Cloud API voltar; a chave do Web Risk; a revisão e a publicação
-   da 2.21 (`legal/textos-2.21.md`); a página para todos, com o artigo da central na mesma hora (`site-e-ajuda.md`); e, por último, o
-   interruptor dos links grátis do site.
+11. **Links curtos e `ods.li`** (`modulos/links-curtos.md`, Ordem para ligar): o domínio está no ar, e a página dos clientes, ligada para todos desde
+   26/12/2026. Publicados e desligados: os links do app e os grátis do site. Faltam, com o ok do dono em cada passo: o artigo da central
+   sobre a página (`site-e-ajuda.md`); a chave do Web Risk; a revisão e a publicação da 2.21 (`legal/textos-2.21.md`); o interruptor dos
+   links grátis do site, que pede a chave; e o interruptor dos links do app, com um convite de verdade por e-mail, SMS e WhatsApp, e os
+   modelos com o botão novo.
 
 ### Perguntas da revisão de 12/2026
 
