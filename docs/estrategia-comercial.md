@@ -8,8 +8,8 @@ preços e os limites que estavam à venda em 23/12/2026: cria o que falta e nunc
 ## Catálogo na produção (conferido em 22/12/2026)
 
 O Superadmin › Planos mudou depois da revisão de 23/11/2026 (a seção seguinte fica como histórico). Valores lidos da API
-pública (`/api/public/plans`) e conferidos em 22/12/2026 (o Corporate saiu de venda em 23/12/2026, sem nenhuma conta nele, e entrou o
-[Pague pelo uso](modulos/pague-pelo-uso.md)):
+pública (`/api/public/plans`) e conferidos em 22/12/2026 (o Corporate saiu de venda em 23/12/2026, sem nenhuma conta nele, e foi
+excluído em 25/12/2026; entrou o [Pague pelo uso](modulos/pague-pelo-uso.md)):
 
 | | Starter | Team | Business | Corporate | Enterprise |
 |---|---|---|---|---|---|
@@ -18,12 +18,12 @@ pública (`/api/public/plans`) e conferidos em 22/12/2026 (o Corporate saiu de v
 | Envelopes/mês | 5 | 20 | 60 | 120 | 300 |
 | WhatsApp/mês | ilimitado | ilimitado | ilimitado | ilimitado | ilimitado |
 | SMS/mês | ilimitado | ilimitado | ilimitado | ilimitado | ilimitado |
-| Links curtos/mês (25/12/2026) | 2 | 5 | 10 | 15 | 20 |
-| Finais personalizados, por vez (25/12/2026) | 1 | 1 | 1 | 1 | 1 |
+| Links curtos/mês (26/12/2026) | 5 | 10 | 20 | — | 30 |
+| Finais personalizados, por vez (26/12/2026) | nenhum | 1 | 2 | — | 3 |
 | Formas de autenticação | todas, menos o código de acesso | todas | todas | todas | todas |
 
-- **Links curtos** ([`modulos/links-curtos.md`](modulos/links-curtos.md)), por decisão do dono de 25/12/2026: os limites estão no catálogo, e a página
-  nasce desligada. Os planos do app e a API do site só os mostram com a funcionalidade ligada para todos. No Pague pelo uso, sem limite: R$ 0,10 por
+- **Links curtos** ([`modulos/links-curtos.md`](modulos/links-curtos.md)), por decisão do dono de 25/12/2026: a página está ligada para todos, com
+  estes limites, desde 26/12/2026, e por isso eles aparecem nos planos do app e no site. No Pague pelo uso, sem limite: R$ 0,10 por
   link e R$ 1,50 por mês por final personalizado (R$ 5,00 até 31/12/2026; preço novo decidido em 26/12/2026). No limite do plano, a página para de criar até o dia 1º, sem excedente.
 - **Links grátis no site** (26/12/2026): 3 por pessoa, sem conta e só com final sorteado, para quem chega pelo encurtador conhecer o ODSign. No
   limite, a janela oferece os planos, com o Pague pelo uso em destaque: é o único sem teto de links.
