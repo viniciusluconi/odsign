@@ -19,7 +19,7 @@ class UsagePrice extends Model
     protected $fillable = ['starts_on', 'free_envelopes', 'free_months', 'tiers', 'overage_price', 'minimum', 'link_price', 'custom_link_price'];
 
     /** Os preços dos links curtos com que a tabela nasce, os mesmos das colunas. */
-    protected $attributes = ['link_price' => 0.10, 'custom_link_price' => 5.00];
+    protected $attributes = ['link_price' => 0.10, 'custom_link_price' => 1.50];
 
     /**
      * tiers: [{up_to: último envelope da faixa ou null na última, price: "1.99"}]; free_months: meses grátis desde o cadastro. link_price: cada link

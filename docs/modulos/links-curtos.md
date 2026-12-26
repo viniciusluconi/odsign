@@ -54,7 +54,7 @@ toda vê a lista; troca o destino e exclui quem criou ou o administrador. Nos ap
 | | Starter | Team | Business | Enterprise | Pague pelo uso |
 |---|---|---|---|---|---|
 | Links por mês | 5 | 10 | 20 | 30 | sem limite, R$ 0,10 cada |
-| Finais personalizados | nenhum | 1 | 2 | 3 | R$ 1,50 por mês cada, sem os R$ 0,10 (R$ 5,00 até 31/12/2026) |
+| Finais personalizados | nenhum | 1 | 2 | 3 | R$ 1,50 por mês cada, sem os R$ 0,10 |
 
 Valores de 26/12/2026. Quem manda é o Superadmin › Planos (`plans.max_short_links_month` e `plans.max_custom_links`; vazio é sem limite), com os
 limites próprios de cada conta. O plano Interno não tem limite.
