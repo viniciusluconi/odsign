@@ -117,7 +117,8 @@ const summary = computed(() => {
     }
     return [
         links.limit === null ? `${n(links.used, 'link curto', 'links curtos')} neste mês.` : `${links.used.toLocaleString('pt-BR')} de ${n(links.limit, 'link curto', 'links curtos')} neste mês.`,
-        custom.limit === null ? null : `${custom.used.toLocaleString('pt-BR')} de ${n(custom.limit, 'final personalizado', 'finais personalizados')}.`,
+        // Sem limite ou fora do plano (0), não há conta a mostrar: a opção acima já diz qual dos dois.
+        custom.limit ? `${custom.used.toLocaleString('pt-BR')} de ${n(custom.limit, 'final personalizado', 'finais personalizados')}.` : null,
     ];
 });
 
@@ -131,11 +132,12 @@ watch(q, (v) => {
 });
 const SITUATIONS = { paused: { label: 'Pausado', tone: 'warning' }, blocked: { label: 'Bloqueado', tone: 'danger' } } as const;
 const hasPaused = computed(() => props.links.data.some((l) => l.situation === 'paused'));
-const pausedNote = computed(() =>
-    props.standing.prices
-        ? 'Os finais personalizados pausados não abrem nem são cobrados até a conta regularizar o pagamento.'
-        : `O seu plano inclui ${n(props.standing.custom.limit ?? 0, 'final personalizado', 'finais personalizados')} por vez. Os mais antigos continuam abrindo, e os outros ficam pausados.`,
-);
+const pausedNote = computed(() => {
+    const { prices, custom } = props.standing;
+    if (prices) return 'Os finais personalizados pausados não abrem nem são cobrados até a conta regularizar o pagamento.';
+    if (!custom.limit) return 'O seu plano não inclui final personalizado. Os que a conta já tinha ficam pausados e voltam a abrir num plano que inclua.';
+    return `O seu plano inclui ${n(custom.limit, 'final personalizado', 'finais personalizados')} por vez. Os mais antigos continuam abrindo, e os outros ficam pausados.`;
+});
 
 const { request: confirmRequest, ask } = useConfirm();
 function remove(l: ShortUrl) {

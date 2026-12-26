@@ -8,8 +8,8 @@ Decisão de 25/12/2026. O domínio curto `ods.li` atende a três coisas, que se 
 
 O site e o app continuam em `odsign.com.br`. O `ods.li` já tinha sido o domínio curto do app em 11/2026 e saiu em 04/12/2026.
 
-**Situação (26/12/2026):** o domínio está no ar; a página dos clientes, ligada para todos, com o Google Web Risk; e os links do app saem pelo
-`ods.li`, depois de um envelope de teste por e-mail, SMS e WhatsApp. Os links grátis do site estão desligados.
+**Situação (26/12/2026):** o domínio está no ar, e a página dos clientes, ligada para todos, com o Google Web Risk. Os links do app e os grátis do
+site dependem, cada um, do seu interruptor: a situação deles fica só em [`pendencias.md`](../pendencias.md), item 11.
 Sem o `SHORT_DOMAIN`, o domínio não existe para o app; com ele, os links do app só mudam pelo interruptor, e a página só aparece com a
 funcionalidade `short_links` ligada. Os links grátis pedem o interruptor deles e a página já aberta para todos. A ordem para ligar está no fim.
 
@@ -129,11 +129,13 @@ O domínio é um só: um link de golpe de um cliente, ou de quem passou pelo sit
 - **Google Web Risk** (integração `web_risk`, ligada em 26/12/2026; `App\Services\Links\WebRisk`): endereço na lista de golpe ou vírus do Google é
   recusado na hora. Vai ao Google só o domínio e o caminho, sem o que vem depois do `?`. Sem resposta em 2 s, o link do cliente nasce e é
   conferido depois; o grátis do site é recusado.
-  Precisa de uma chave da Web Risk API, num projeto do Google Cloud com o faturamento ligado; até 100 mil consultas por mês não têm custo.
+  Precisa de uma chave da Web Risk API, num projeto do Google Cloud com o faturamento ligado; até 100 mil consultas por mês não têm custo. A da
+  produção só serve para essa API e só a partir do servidor: se o endereço de saída dele mudar, troque-o em Google Cloud › APIs e serviços ›
+  Credenciais; sem isso, o Google recusa a consulta e os links grátis do site param.
 - `links:check`, de hora em hora, confere de novo cada link a cada 7 dias (o grátis do site, todo dia na primeira semana), até 100 por vez, e o
   próprio `ods.li`. O perigoso é bloqueado, com aviso aos administradores da conta (`account.link_blocked`) e à equipe (`platform.short_links`).
 - **Equipe:** Superadmin › Contas e usuários › **Links curtos**, com a pesquisa por link, destino ou conta, o filtro **Grátis no site** e Bloquear ou
-  Desbloquear, que ficam em Atividades. A pesquisa por um código já excluído diz de que conta ele era.
+  Desbloquear, que ficam em Atividades; o bloqueio avisa os administradores da conta (26/12/2026). A pesquisa por um código já excluído diz de que conta ele era.
 - **Limites por minuto:** 240 aberturas por endereço de internet (`short`); por pessoa, 20 criações e 90 conferências do final.
 
 ## No servidor
@@ -148,7 +150,7 @@ encurta sem as regras de ataque, só nesse campo, na página e no pedido do site
 2. **Links do app:** o interruptor em Configurações gerais, com um convite de verdade por e-mail, SMS e WhatsApp.
 3. **WhatsApp pela Cloud API:** WhatsApp › Modelos › Criar recomendados e, aprovados, a troca em Mensagens. A Meta pode recusar um botão de domínio
    curto; aí ficam os modelos de hoje.
-4. **Página dos clientes:** a chave do Web Risk, os textos legais ([proposta 2.21](../legal/textos-2.21.md)) e, por último, a funcionalidade
+4. **Página dos clientes:** a chave do Web Risk, os textos legais ([proposta 2.18.6](../legal/textos-2.18.6.md)) e, por último, a funcionalidade
    **Links curtos** em Superadmin › Planos › Funcionalidades, junto com o site e a central de ajuda. Ligada para todos, os limites
    passam a aparecer nos planos do app e na API do site. A funcionalidade foi ligada em 26/12/2026; o que falta deste passo está em
    [`pendencias.md`](../pendencias.md), item 11.

@@ -45,9 +45,8 @@ decidiu em 23/12/2026.
   (`signer_attachments`), desde 24/12/2026, e a CLI (`superadmin.cli`), ligada por pessoa.
 - **Confirmação do celular:** opcional desde 25/12/2026, com o convite no Início (`docs/modulos/cadastro-publico.md`).
 - **Integrações:** ligadas o e-mail, o WhatsApp (Cloud API), a SMS Mais, o Asaas, o S3, o Google, a Apple, a FreeTSA, a DigiCert, o
-  selo ICP-Brasil, a Anthropic, o Google Ads, o GitHub e os webhooks. Desligadas: o WhatsApp por QR Code e o Google Web Risk
-  (item 11). A linha `codex_personal_10` está desligada e
-  não tem código nenhum (item 16).
+  selo ICP-Brasil, a Anthropic, o Google Ads, o GitHub, os webhooks e, desde 26/12/2026, o Google Web Risk (item 11). Desligado: o
+  WhatsApp por QR Code. A linha `codex_personal_10` está desligada e não tem código nenhum (item 16).
 - **WhatsApp:** a conexão em uso é a Cloud API da Meta, desde 25/12/2026, e o texto comum com a conversa aberta está ligado. A
   Assinatura pelo WhatsApp depende dela: com o QR Code (WAHA) em uso, o item **Aceite via WhatsApp** some do menu, e o envelope que
   já estava nesse modo recebe o convite com link (item 9).
@@ -86,10 +85,13 @@ decidiu em 23/12/2026.
 10. **Pague pelo uso e excedente** (`modulos/pague-pelo-uso.md`, Liberação), ligados para todos em 23/12/2026 antes dos textos legais: os
    Termos no ar dizem que nada acima do limite é cobrado, e a Política, que nenhum dado do cartão fica guardado. O site e a central
    de ajuda já explicam os dois. Faltam a revisão e a publicação da 2.20 (`legal/textos-2.20.md`), o pagamento real e a nota fiscal.
-11. **Links curtos e `ods.li`** (`modulos/links-curtos.md`, Ordem para ligar): desde 26/12/2026, estão ligados a página
-   dos clientes, com o artigo na central (`site-e-ajuda.md`), o Google Web Risk e os links do app. Faltam, com o ok do dono em cada passo: a
-   revisão e a publicação da 2.21 (`legal/textos-2.21.md`), porque os Termos ainda não citam o `ods.li`; os modelos do WhatsApp com o botão pelo
-   `ods.li` (Criar recomendados e, aprovados, a troca em Mensagens); e, por último, o interruptor dos links grátis do site.
+11. **Links curtos e `ods.li`** (`modulos/links-curtos.md`, Ordem para ligar): desde 26/12/2026, estão ligados a página dos clientes, com o artigo
+   na central (`site-e-ajuda.md`), e o Google Web Risk. Faltam, com o ok do dono em cada passo: o interruptor dos links do app, que só vale depois
+   de **Salvar alterações** e em 26/12/2026 ainda não tinha sido salvo (o envelope de teste desse dia saiu pelo endereço do app), com um convite
+   de verdade por e-mail, SMS e WhatsApp; a revisão e a publicação dos textos legais dos links curtos (`legal/textos-2.18.6.md`), que não dependem
+   da 2.19 nem da 2.20, porque os Termos ainda não citam o `ods.li`; os modelos do WhatsApp com o botão pelo `ods.li` (Criar recomendados, já com
+   o interruptor ligado, e, aprovados, a troca em Mensagens); e, por último, o interruptor dos links grátis do site, com o encurtador no artigo da
+   central.
 
 ### Perguntas da revisão de 12/2026
 

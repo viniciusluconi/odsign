@@ -84,12 +84,15 @@ class AccountAlerts
         });
     }
 
-    /** O Google apontou o destino de um link curto da conta como perigoso, e ele foi bloqueado (ShortUrls::recheck). */
-    public function linkBlocked(ShortUrl $link): void
+    /**
+     * Um link curto da conta foi bloqueado agora: $by, ShortUrl::GOOGLE (ShortUrls::recheck) ou TEAM (Superadmin › Links curtos). O que foi
+     * liberado e volta a ser bloqueado avisa de novo. O grátis do site não tem conta.
+     */
+    public function linkBlocked(ShortUrl $link, string $by): void
     {
-        NotificationCenter::safely(function () use ($link) {
+        NotificationCenter::safely(function () use ($link, $by) {
             if ($account = Account::find($link->account_id)) {
-                $this->center->send($this->admins($account), 'account.link_blocked', ['link' => $link->activityLabel(), 'host' => $link->host()], 'short_url', $link->id, "link-blocked:{$link->id}", once: true);
+                $this->center->send($this->admins($account), 'account.link_blocked', ['link' => $link->activityLabel(), 'host' => $link->host(), 'by' => $by], 'short_url', $link->id, "link-blocked:{$link->id}");
             }
         });
     }

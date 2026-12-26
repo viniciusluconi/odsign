@@ -3,6 +3,7 @@
 namespace App\Services\Notifications;
 
 use App\Jobs\SendWhatsAppQrMessage;
+use App\Models\ShortUrl;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WhatsappTemplate;
@@ -84,7 +85,7 @@ class NotificationCatalog
         'account.webhook_failed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'danger',
             'label' => 'Webhook sem resposta', 'description' => 'Quando um evento não chega ao seu sistema depois de 6 horas de tentativas. No máximo um aviso por dia para cada webhook.'],
         'account.link_blocked' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Ban', 'tone' => 'danger',
-            'label' => 'Link curto bloqueado', 'description' => 'Quando o Google aponta o destino de um link curto da conta como perigoso, por golpe ou vírus, e ele deixa de abrir.'],
+            'label' => 'Link curto bloqueado', 'description' => 'Quando um link curto da conta é bloqueado, pelo Google ou pela nossa equipe, e deixa de abrir.'],
         'account.legal_changed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Info', 'tone' => 'accent', 'locked' => true,
             'label' => 'Mudança na Política de privacidade', 'description' => 'Mudanças relevantes na Política de privacidade e no Acordo de tratamento de dados. Aviso obrigatório.'],
         'billing.payment_overdue' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'danger', 'email' => true, 'locked' => true,
@@ -358,7 +359,9 @@ class NotificationCatalog
             ],
             'account.link_blocked' => [
                 'title' => 'O link '.($v['link'] ?? 'curto').' foi bloqueado',
-                'body' => 'O Google aponta '.($v['host'] ?? 'o destino').' como perigoso, por golpe ou vírus, e o link não abre mais. Se for engano, fale com o suporte.',
+                'body' => (($v['by'] ?? null) === ShortUrl::TEAM
+                    ? 'A nossa equipe o bloqueou, por denúncia ou por ir contra os Termos de uso, e ele não abre mais.'
+                    : 'O Google aponta '.($v['host'] ?? 'o destino').' como perigoso, por golpe ou vírus, e o link não abre mais.').' Se for engano, fale com o suporte.',
                 'url' => self::path('links.index'),
             ],
             'account.app_disconnected' => [

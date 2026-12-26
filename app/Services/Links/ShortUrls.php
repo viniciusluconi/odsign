@@ -497,13 +497,17 @@ class ShortUrls
         return $safe ? now() : null;
     }
 
-    /** Bloqueio pela conferência do Google ou pela equipe: o link deixa de abrir na hora. $by: ShortUrl::GOOGLE ou TEAM. */
-    public function block(ShortUrl $link, string $by): void
+    /**
+     * Bloqueio pela conferência do Google ou pela equipe: o link deixa de abrir na hora. $by: ShortUrl::GOOGLE ou TEAM.
+     *
+     * @return bool se foi agora, para avisar a conta: false no que já estava bloqueado ou acabou de ser excluído
+     */
+    public function block(ShortUrl $link, string $by): bool
     {
-        DB::transaction(function () use ($link, $by) {
+        return DB::transaction(function () use ($link, $by) {
             $now = self::current($link);
             if ($now?->blocked_at) {
-                return;
+                return false;
             }
             if ($now) {
                 $now->fill(['blocked_at' => now(), 'blocked_reason' => $by])->saveQuietly();
@@ -512,6 +516,8 @@ class ShortUrls
                 DB::table('retired_short_codes')->where('hash', self::hash($link->code))->update(['account_id' => null]);
             }
             ActivityLog::record('short_link_blocked', $link, ['destino' => $link->host()], $link->activityLabel().($by === ShortUrl::GOOGLE ? ', pelo Google Web Risk' : ', pela equipe'));
+
+            return $now !== null;
         });
     }
 
@@ -574,7 +580,7 @@ class ShortUrls
             $done['checked']++;
             if (! $safe) {
                 $done['blocked']++;
-                app(AccountAlerts::class)->linkBlocked($link);
+                app(AccountAlerts::class)->linkBlocked($link, ShortUrl::GOOGLE);
                 app(PlatformAlerts::class)->shortLinks('blocked', (string) $link->id, ['link' => $link->activityLabel(), 'account' => $link->account?->name, 'host' => $link->host()], $link->account_id);
             }
         }

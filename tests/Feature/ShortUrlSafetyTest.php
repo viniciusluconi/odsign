@@ -14,6 +14,7 @@ use App\Models\UserNotification;
 use App\Services\FeatureManager;
 use App\Services\Links\ShortUrls;
 use App\Services\Links\WebRisk;
+use App\Services\Notifications\NotificationCatalog;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -254,12 +255,19 @@ class ShortUrlSafetyTest extends TestCase
         $list(['view' => 'blocked'])->assertInertia(fn ($p) => $p->has('links.data', 1)->where('links.data.0.blocked_by', 'team')->where('counts.blocked', 1));
         $log = ActivityLog::where('action', 'short_link_blocked')->sole();
         $this->assertSame([$sa->id, 'ods.li/denunciado, pela equipe', ['destino' => 'exemplo.com.br']], [$log->user_id, $log->description, $log->changes]);
+        // O administrador da conta fica sabendo, com o motivo certo (Termos de uso, 7.4 e 17.2).
+        $notice = UserNotification::where('type', 'account.link_blocked')->where('user_id', $this->user->id)->sole();
+        $this->assertSame('A nossa equipe o bloqueou, por denúncia ou por ir contra os Termos de uso, e ele não abre mais. Se for engano, fale com o suporte.', NotificationCatalog::present($notice)['body']);
 
         // A conta vê, não muda o destino, e o final bloqueado não volta nem para ela.
         $this->actingAs($this->user)->put(route('links.update', $link), ['url' => 'https://outro.com.br'])->assertSessionHasErrors(['url' => 'Este link está bloqueado e não muda mais. Exclua-o e crie outro.']);
         $this->actingAs($sa)->post(route('superadmin.short-links.block', $link), ['blocked' => false]);
         $this->visit($link)->assertRedirect('https://exemplo.com.br/denunciado');
+        // Bloqueado de novo, a conta é avisada de novo; o segundo clique não muda nada.
+        $notice->forceFill(['read_at' => now()])->save();
         $this->post(route('superadmin.short-links.block', $link), ['blocked' => true]);
+        $this->post(route('superadmin.short-links.block', $link), ['blocked' => true]);
+        $this->assertSame([2, 2], [UserNotification::where('type', 'account.link_blocked')->where('user_id', $this->user->id)->count(), ActivityLog::where('action', 'short_link_blocked')->count()]);
         app(ShortUrls::class)->delete($link->fresh());
         $this->expectException(ValidationException::class);
         $this->short($this->user, ending: 'denunciado');

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Superadmin\Concerns\CustomersShell;
 use App\Models\ShortUrl;
 use App\Services\Links\ShortUrls;
+use App\Services\Notifications\AccountAlerts;
 use App\Support\Dates;
 use App\Support\ListPage;
 use App\Support\NameSearch;
@@ -47,12 +48,16 @@ class ShortUrlController extends Controller
     }
 
     /** Bloquear ou desbloquear. Fica em Atividades, com quem fez. */
-    public function block(Request $request, string $link, ShortUrls $urls): RedirectResponse
+    public function block(Request $request, string $link, ShortUrls $urls, AccountAlerts $alerts): RedirectResponse
     {
         // De qualquer conta: o escopo aqui seria o da conta de quem é da equipe.
         $link = (new ShortUrl)->resolveRouteBindingQuery(ShortUrl::withoutGlobalScopes(), $link)->firstOrFail();
         $blocked = $request->validate(['blocked' => ['required', 'boolean']])['blocked'];
-        $blocked ? $urls->block($link, ShortUrl::TEAM) : $urls->unblock($link);
+        if (! $blocked) {
+            $urls->unblock($link);
+        } elseif ($urls->block($link, ShortUrl::TEAM)) {
+            $alerts->linkBlocked($link, ShortUrl::TEAM);
+        }
 
         return back()->with('success', $blocked ? 'Link bloqueado: ele não abre mais.' : 'Link desbloqueado: ele voltou a abrir.');
     }

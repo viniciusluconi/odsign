@@ -102,3 +102,17 @@ test('com os links do mês usados, ainda dá para criar um com final escolhido',
     await expect(create(page)).toBeDisabled();
     expect(await sideways(page)).toBe(0);
 });
+
+test('plano sem final personalizado: a página não conta "0 de 0", e o que a conta já tinha aparece pausado', async ({ visit }) => {
+    const page = await visit(PHONE);
+    await open(page, { link_limits: { max_custom_links: 0 } });
+    await expect(page.getByRole('checkbox', { name: 'Escolher o final do link' })).toBeDisabled();
+    await expect(page.getByText('O seu plano não inclui final personalizado.')).toBeVisible();
+    await expect(page.getByText('0 de 10 links curtos neste mês.', { exact: true })).toBeVisible();
+
+    const other = await visit(DESKTOP);
+    await open(other, { links: [{ url: 'https://um.com.br', ending: 'era-meu' }], link_limits_after: { max_custom_links: 0 } });
+    await expect(other.getByText('Os que a conta já tinha ficam pausados e voltam a abrir num plano que inclua.')).toBeVisible();
+    await expect(other.getByRole('row').filter({ hasText: 'era-meu' })).toContainText('Pausado');
+    expect(await sideways(other)).toBe(0);
+});

@@ -57,7 +57,7 @@ vão ao administrador ativo mais antigo dela, no sino e por e-mail (`Envelope::w
 | `billing.payment_confirmed` | Conta e plano / administradores | Cobrança paga (webhook ou marcada à mão) | Informativo |
 | `billing.payment_overdue` | Conta e plano / administradores | Cobrança vencida (webhook ou `markLocalOverdue`), o envio que vai parar em 3 dias e o que parou (`overdueLimit`, estes dois também por e-mail) | Obrigatório (`locked`); pedido não pago de contratação fica de fora |
 | `account.webhook_failed` | Conta e plano / administradores | Um evento não chegou ao webhook da conta em 6 horas de tentativas (23/12/2026) | Um por webhook e dia; leva o endereço do servidor (sem o caminho), o evento e o último erro |
-| `account.link_blocked` | Conta e plano / administradores | O Google apontou o destino de um link curto da conta como perigoso, e ele parou de abrir (25/12/2026) | Um por link; leva o link e o domínio do destino; abre Links curtos |
+| `account.link_blocked` | Conta e plano / administradores | Um link curto da conta foi bloqueado e parou de abrir: o Google apontou o destino como perigoso (25/12/2026) ou a equipe o bloqueou (26/12/2026) | Um por bloqueio: o que foi liberado e volta a ser bloqueado avisa de novo; leva o link e o domínio do destino; abre Links curtos |
 | `account.legal_changed` | Conta e plano / administradores | Mudança relevante na Política de privacidade ou no Acordo, com o resumo | Obrigatório (`locked`); um por versão; disparo manual (`AccountAlerts::legalChanged`), junto do e-mail; abre a Política |
 | `platform.signup` | Plataforma / Superadmin com Contas | Conta criada pelo cadastro público | — |
 | `platform.checkout_paid` | Plataforma / Superadmin com Cobranças | Contratação online paga | — |

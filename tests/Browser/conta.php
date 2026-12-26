@@ -9,8 +9,8 @@
  * O JSON, com tudo opcional: {"user": {...}, "account": {...}, "plan": "Business", "subscription": {...}, "payments": [{...}],
  * "contacts": ["Nome", ...], "users": 30, "notifications": 600, "envelopes": 1200, "templates": 30, "batch": {"name": "...", "rows": 60, "error": "...", "whatsapp": 12},
  * "rewards": 1, "usage": {"on": true, "overage": true, "card": true, "sent": 14, "invoices": [{...}]}, "links": [{"url": "...", "ending": "loja",
- * "blocked": "team"}], "link_limits": {"max_short_links_month": 3}}. Com "usage", o Pague pelo uso e o excedente estão liberados para a conta; com
- * "links", mesmo vazio, os links curtos.
+ * "blocked": "team"}], "link_limits": {"max_short_links_month": 3}, "link_limits_after": {"max_custom_links": 0}}. Com "usage", o Pague pelo uso e o
+ * excedente estão liberados para a conta; com "links", mesmo vazio, os links curtos. "link_limits_after" vale depois de os links existirem.
  */
 
 use App\Models\Account;
@@ -142,6 +142,7 @@ if (isset($o['links'])) {
         $made = app(ShortUrls::class)->create($admin->fresh(), $link['url'], $link['ending'] ?? null);
         isset($link['blocked']) && app(ShortUrls::class)->block($made, $link['blocked']);
     }
+    isset($o['link_limits_after']) && $account->update(['custom_limits' => $o['link_limits_after']]);
 }
 $out['planos'] = Plan::where('active', true)->where('is_public', true)->pluck('id', 'name');
 echo json_encode($out);
