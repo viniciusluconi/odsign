@@ -7,7 +7,7 @@ Parte da 2.18.5, que está no ar, e conta com a 2.19 e a 2.20 (`textos-2.19.md` 
 cada parte libera:
 
 - **Links do app pelo `ods.li`** (convites, lembretes, Copiar link): pede só o item A1. Nenhum dado novo é tratado: o endereço leva o mesmo código do
-  link de hoje, e nada fica guardado de quem o abre.
+  link de hoje, e nada fica guardado de quem o abre. O dono os ligou em 26/12/2026.
 - **Página Links curtos** para os clientes: pede todos os itens, menos os do site (A8 e B6). O dono a ligou para todos em 26/12/2026.
 - **Links grátis no site**, sem conta: pede todos os itens. Publicados e desligados em 26/12/2026: não abrem antes de estes textos valerem.
 

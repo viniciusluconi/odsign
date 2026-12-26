@@ -8,7 +8,8 @@ Decisão de 25/12/2026. O domínio curto `ods.li` atende a três coisas, que se 
 
 O site e o app continuam em `odsign.com.br`. O `ods.li` já tinha sido o domínio curto do app em 11/2026 e saiu em 04/12/2026.
 
-**Situação (26/12/2026):** o domínio está no ar, e a página dos clientes, ligada para todos. Os links do app e os grátis do site estão desligados.
+**Situação (26/12/2026):** o domínio está no ar; a página dos clientes, ligada para todos, com o Google Web Risk; e os links do app saem pelo
+`ods.li`, depois de um envelope de teste por e-mail, SMS e WhatsApp. Os links grátis do site estão desligados.
 Sem o `SHORT_DOMAIN`, o domínio não existe para o app; com ele, os links do app só mudam pelo interruptor, e a página só aparece com a
 funcionalidade `short_links` ligada. Os links grátis pedem o interruptor deles e a página já aberta para todos. A ordem para ligar está no fim.
 
@@ -125,7 +126,7 @@ O domínio é um só: um link de golpe de um cliente, ou de quem passou pelo sit
 
 - **Ao criar** (`LinkTarget`): só http e https com nome de site; ficam fora IP, rede interna, usuário e senha no endereço, outros encurtadores, o
   próprio `ods.li` e o endereço do app.
-- **Google Web Risk** (integração `web_risk`, desligada; `App\Services\Links\WebRisk`): endereço na lista de golpe ou vírus do Google é
+- **Google Web Risk** (integração `web_risk`, ligada em 26/12/2026; `App\Services\Links\WebRisk`): endereço na lista de golpe ou vírus do Google é
   recusado na hora. Vai ao Google só o domínio e o caminho, sem o que vem depois do `?`. Sem resposta em 2 s, o link do cliente nasce e é
   conferido depois; o grátis do site é recusado.
   Precisa de uma chave da Web Risk API, num projeto do Google Cloud com o faturamento ligado; até 100 mil consultas por mês não têm custo.

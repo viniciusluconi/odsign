@@ -86,11 +86,10 @@ decidiu em 23/12/2026.
 10. **Pague pelo uso e excedente** (`modulos/pague-pelo-uso.md`, Liberação), ligados para todos em 23/12/2026 antes dos textos legais: os
    Termos no ar dizem que nada acima do limite é cobrado, e a Política, que nenhum dado do cartão fica guardado. O site e a central
    de ajuda já explicam os dois. Faltam a revisão e a publicação da 2.20 (`legal/textos-2.20.md`), o pagamento real e a nota fiscal.
-11. **Links curtos e `ods.li`** (`modulos/links-curtos.md`, Ordem para ligar): o domínio está no ar, e a página dos clientes, ligada para todos desde
-   26/12/2026, com o artigo na central (`site-e-ajuda.md`). Publicados e desligados: os links do app e os grátis do site. Faltam, com o ok do
-   dono em cada passo: a chave do Web Risk; a revisão e a publicação da 2.21 (`legal/textos-2.21.md`); o interruptor dos links grátis do
-   site, que pede a chave; e o interruptor dos links do app, com um convite de verdade por e-mail, SMS e WhatsApp, e os modelos com o botão
-   novo.
+11. **Links curtos e `ods.li`** (`modulos/links-curtos.md`, Ordem para ligar): desde 26/12/2026, estão ligados a página
+   dos clientes, com o artigo na central (`site-e-ajuda.md`), o Google Web Risk e os links do app. Faltam, com o ok do dono em cada passo: a
+   revisão e a publicação da 2.21 (`legal/textos-2.21.md`), porque os Termos ainda não citam o `ods.li`; os modelos do WhatsApp com o botão pelo
+   `ods.li` (Criar recomendados e, aprovados, a troca em Mensagens); e, por último, o interruptor dos links grátis do site.
 
 ### Perguntas da revisão de 12/2026
 
