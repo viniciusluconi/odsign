@@ -2,10 +2,12 @@
 
 namespace App\Support;
 
+use App\Models\Account;
 use App\Models\Plan;
 use App\Models\User;
 use App\Services\Billing\PlanCatalog;
 use App\Services\FeatureManager;
+use Illuminate\Support\Collection;
 
 /**
  * Recursos que a pessoa não tem por causa do plano da conta, com o plano à venda mais barato que os tem: o app mostra o
@@ -48,11 +50,7 @@ class PlanLocks
             if ($why['enabled'] || ! in_array($why['level'], ['plan', 'global', 'requires'], true)) {
                 continue;
             }
-            $plans ??= PlanCatalog::publicPlans()
-                // Os planos que a pessoa pode contratar (pagos, à venda e contratáveis), na versão mensal.
-                ->filter(fn (Plan $p) => ! $p->monthly_plan_id && $p->id !== $user->account->plan_id && $p->selfServiceAvailable())
-                ->sortBy(fn (Plan $p) => (float) $p->price)
-                ->values();
+            $plans ??= self::plans($user->account);
             $plan = $plans->first(fn (Plan $p) => $fm->forPlan($p->id)[$key] ?? false);
             if ($plan) {
                 $locked[$key] = $plan->name;
@@ -60,6 +58,26 @@ class PlanLocks
         }
 
         return $locked;
+    }
+
+    /**
+     * O mesmo para o que o plano conta (max_custom_links): o plano à venda mais barato que inclui algum, para quem não tem nenhum no seu. Null com
+     * um limite próprio da conta, que valeria também no plano novo.
+     */
+    public static function withLimit(Account $account, string $limit): ?string
+    {
+        return $account->plan?->{$limit} === 0 && ($account->custom_limits[$limit] ?? '') === ''
+            ? self::plans($account)->first(fn (Plan $p) => $p->{$limit} !== 0)?->name
+            : null;
+    }
+
+    /** Os planos que a conta pode contratar (pagos, à venda e contratáveis), na versão mensal, do mais barato ao mais caro. @return Collection<int, Plan> */
+    protected static function plans(Account $account): Collection
+    {
+        return PlanCatalog::publicPlans()
+            ->filter(fn (Plan $p) => ! $p->monthly_plan_id && $p->id !== $account->plan_id && $p->selfServiceAvailable())
+            ->sortBy(fn (Plan $p) => (float) $p->price)
+            ->values();
     }
 
     /**

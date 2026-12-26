@@ -68,6 +68,7 @@ plano Interno não tem limite.
   do Pague pelo uso, que para de abrir e de ser cobrado até a conta regularizar.
 - **Plano com menos finais:** os mais antigos continuam, os outros pausam, e a pessoa lê isso antes de trocar (`ShortUrls::customsAfter`). Voltam
   sozinhos com um plano maior.
+- **Plano sem finais:** a página diz o plano mais barato que os tem (`PlanLocks::withLimit`), como o cadeado das funcionalidades.
 - **Conta fechada pela equipe:** nenhum link dela abre.
 
 ### O final
