@@ -24,7 +24,7 @@ excluído em 25/12/2026; entrou o [Pague pelo uso](modulos/pague-pelo-uso.md)):
 
 - **Links curtos** ([`modulos/links-curtos.md`](modulos/links-curtos.md)), por decisão do dono de 25/12/2026: a página está ligada para todos, com
   estes limites, desde 26/12/2026, e por isso eles aparecem nos planos do app e no site. No Pague pelo uso, sem limite: R$ 0,10 por
-  link e R$ 1,50 por mês por final personalizado (R$ 5,00 até 31/12/2026; preço novo decidido em 26/12/2026). No limite do plano, a página para de criar até o dia 1º, sem excedente.
+  link e R$ 1,50 por mês por final personalizado (era R$ 5,00 até a decisão de 26/12/2026). No limite do plano, a página para de criar até o dia 1º, sem excedente.
 - **Links grátis no site** (26/12/2026): 3 por pessoa, sem conta e só com final sorteado, para quem chega pelo encurtador conhecer o ODSign. No
   limite, a janela oferece os planos, com o Pague pelo uso em destaque: é o único sem teto de links.
 

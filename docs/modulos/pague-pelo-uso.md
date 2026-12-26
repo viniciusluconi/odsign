@@ -26,7 +26,7 @@ migration `2026_12_24_700001`, nada disto age nem consulta as tabelas novas (`Us
   fatura, e trocar de plano não muda o regime em que ele saiu.
 - **Liberação só por `UsageBilling::offered`:** `FeatureManager::enabled` dá como ligada a chave que o banco ainda não tem, o que cobraria
   de todos antes da migration.
-- **Links curtos** (25/12/2026, ligados para todos em 26/12/2026; [`links-curtos.md`](links-curtos.md)): R$ 0,10 por link criado e R$ 1,50 por mês por final personalizado (R$ 5,00 até 31/12/2026), na
+- **Links curtos** (25/12/2026, ligados para todos em 26/12/2026; [`links-curtos.md`](links-curtos.md)): R$ 0,10 por link criado e R$ 1,50 por mês por final personalizado, na
   mesma fatura e na mesma tabela de preços, com as mesmas regras de mudança. Eles não ocupam lugar nas faixas nem nos grátis, e um mês só com
   links também tem fatura.
 - O plano tem preço zero, mas **não é o gratuito** (`Plan::freeLimited`): não dá nem gasta os dias grátis do Starter e nunca é o plano do

@@ -28,7 +28,10 @@ use Tests\Concerns\BillsByUsage;
 use Tests\Concerns\MakesShortLinks;
 use Tests\TestCase;
 
-/** Links curtos no Pague pelo uso: R$ 0,10 por link, R$ 5,00 por mês de cada final personalizado, na mesma fatura do mês. */
+/**
+ * Links curtos no Pague pelo uso: cada link criado e cada final personalizado, por mês, na mesma fatura. As contas usam o final a R$ 5,00, que
+ * sozinho chega ao mínimo da fatura; o preço de catálogo é R$ 1,50 (test_a_table_without_the_link_prices_gets_the_default_ones).
+ */
 class ShortUrlBillingTest extends TestCase
 {
     use BillsByUsage, MakesShortLinks;
@@ -40,6 +43,7 @@ class ShortUrlBillingTest extends TestCase
         parent::setUp();
         $this->usageBilling();
         $this->linksOn();
+        UsagePrice::query()->update(['custom_link_price' => 5]);
     }
 
     /** Uma fatura já paga tira o teto da conta nova. */
@@ -359,8 +363,8 @@ class ShortUrlBillingTest extends TestCase
     public function test_a_table_without_the_link_prices_gets_the_default_ones(): void
     {
         $price = UsagePrice::create(['starts_on' => '2027-03-01', 'free_envelopes' => 0, 'free_months' => 0, 'tiers' => [['up_to' => null, 'price' => '1.00']], 'overage_price' => 1, 'minimum' => 5]);
-        $this->assertSame(['0.10', '5.00'], [$price->link_price, $price->custom_link_price]);
-        $this->assertSame(['0.10', '5.00'], [$price->fresh()->link_price, $price->fresh()->custom_link_price]);
+        $this->assertSame(['0.10', '1.50'], [$price->link_price, $price->custom_link_price]);
+        $this->assertSame(['0.10', '1.50'], [$price->fresh()->link_price, $price->fresh()->custom_link_price]);
         $this->assertSame([], $price->extras(0, 0));
         $this->assertNull(Plan::where('usage_based', true)->sole()->max_short_links_month);
     }
