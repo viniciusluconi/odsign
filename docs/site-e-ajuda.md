@@ -32,8 +32,8 @@ A página Links curtos ([`modulos/links-curtos.md`](modulos/links-curtos.md)) es
 - **Site:** os limites entraram sozinhos nos cartões, no comparativo e no Incluído em todos os planos. Os dois preços vêm em `plans.usage`
   (`link_price` e `custom_link_price`) e aparecem sozinhos na página de planos, no destaque e na coluna do Pague pelo uso (26/12/2026).
 - **Central:** o artigo **Links curtos** está publicado desde 26/12/2026, com os ajustes em outros 14 (planos, limites, fatura, menu e segurança).
-  O encurtador grátis do site entra nele quando for ligado. Os dois artigos com o preço do final personalizado dizem o de dezembro de 2026 e o de
-  janeiro de 2027: depois da virada, tirar o de dezembro (`links-curtos` e `pague-pelo-uso`).
+  O encurtador grátis do site entra nele quando for ligado. Os preços estão escritos em `links-curtos` e `pague-pelo-uso`: mudou um preço, mudam os
+  dois.
 
 Os artigos que mostram o link de assinatura falam dos dois endereços, `ods.li/s/…` e o do app, e dizem que o `ods.li` é do ODSign (26/12/2026):
 valem com o interruptor dos links do app ligado ou desligado.
