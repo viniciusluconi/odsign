@@ -17,7 +17,7 @@ está na própria linha.
 | Arquivos enviados | 25 MB por arquivo e 30 MB por requisição; 100 MB por envelope com a 1.6.0 |
 | Contêineres | `odsign-prod-app`, `-queue`, `-scheduler`, `-postgres`, `-gotenberg`, `-waf` e `-waha`. O nginx do host termina o TLS e encaminha ao WAF. Caddy (profile `caddy`) e Vite (profile `hmr`) ficam desligados |
 | Versão | 1.5.0, de 12/12/2026, com o que veio depois. A 1.6.0 junta tudo isso e a revisão |
-| Documentos legais | Versão 2.18.5, de 25/12/2026, no site (fim do Firebase Authentication; SMS só pela SMS Mais) |
+| Documentos legais | Versão 2.18.6, de 26/12/2026, no site (links curtos, Google Web Risk e links grátis do site) |
 | Cadastro público | Ligado, com o Starter |
 | Cobrança em atraso | Conta suspensa depois de 7 dias. Com as decisões de 23/12/2026: só o envio para, 15 dias depois, com aviso por e-mail antes |
 | Atendimento | Chat e assistente ligados em 23/12/2026 por decisão do dono, com acesso completo à conta, também aos envelopes, antes dos textos legais (item 1) |
@@ -86,12 +86,11 @@ decidiu em 23/12/2026.
    Termos no ar dizem que nada acima do limite é cobrado, e a Política, que nenhum dado do cartão fica guardado. O site e a central
    de ajuda já explicam os dois. Faltam a revisão e a publicação da 2.20 (`legal/textos-2.20.md`), o pagamento real e a nota fiscal.
 11. **Links curtos e `ods.li`** (`modulos/links-curtos.md`, Ordem para ligar): desde 26/12/2026, estão ligados a página dos clientes, com o artigo
-   na central (`site-e-ajuda.md`), e o Google Web Risk. Faltam, com o ok do dono em cada passo: o interruptor dos links do app, que só vale depois
-   de **Salvar alterações** e em 26/12/2026 ainda não tinha sido salvo (o envelope de teste desse dia saiu pelo endereço do app), com um convite
-   de verdade por e-mail, SMS e WhatsApp; a revisão e a publicação dos textos legais dos links curtos (`legal/textos-2.18.6.md`), que não dependem
-   da 2.19 nem da 2.20, porque os Termos ainda não citam o `ods.li`; os modelos do WhatsApp com o botão pelo `ods.li` (Criar recomendados, já com
-   o interruptor ligado, e, aprovados, a troca em Mensagens); e, por último, o interruptor dos links grátis do site, com o encurtador no artigo da
-   central.
+   na central (`site-e-ajuda.md`), o Google Web Risk e os links grátis do site, com os textos legais 2.18.6 (`legal/textos-2.18.6.md`). Faltam,
+   com o ok do dono em cada passo: o interruptor dos links do app, que só vale depois de **Salvar alterações** e em 26/12/2026 ainda não tinha
+   sido salvo (o envelope de teste desse dia saiu pelo endereço do app), com um convite de verdade por e-mail, SMS e WhatsApp; os modelos do
+   WhatsApp com o botão pelo `ods.li` (Criar recomendados, já com o interruptor ligado, e, aprovados, a troca em Mensagens); e o resto da 2.21
+   (`legal/textos-2.21.md`), que depende da 2.20.
 
 ### Perguntas da revisão de 12/2026
 

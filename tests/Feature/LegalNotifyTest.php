@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
- * Textos legais (2.17 em 11/12/2026, 2.18 em 16/12/2026, 2.18.1 em 24/12/2026, 2.18.3 a 2.18.5 em 25/12/2026, docs/legal): o aviso aos administradores (e-mail e sino, uma
+ * Textos legais (2.17 em 11/12/2026, 2.18 em 16/12/2026, 2.18.1 em 24/12/2026, 2.18.3 a 2.18.5 em 25/12/2026, 2.18.6 em 26/12/2026, docs/legal): o aviso aos administradores (e-mail e sino, uma
  * vez por pessoa) e o que a migração da publicação liga.
  */
 class LegalNotifyTest extends TestCase
@@ -43,7 +43,7 @@ class LegalNotifyTest extends TestCase
 
     public function test_publication_turns_on_ai_and_whatsapp_signing_and_sets_the_free_plan_to_five(): void
     {
-        $this->assertSame('2.18.5', LegalInfo::VERSION);
+        $this->assertSame('2.18.6', LegalInfo::VERSION);
         $this->assertTrue((bool) Feature::where('key', 'envelopes.ai_recipients')->value('default_enabled'));
         $this->assertTrue((bool) Feature::where('key', 'whatsapp_signing')->value('default_enabled'));
         $this->assertSame(5, Plan::where('name', 'Starter')->value('max_envelopes_month'));

@@ -1,16 +1,17 @@
 # Termos de uso e Política de privacidade 2.18.6: links curtos (ods.li)
 
-**Situação:** proposta de 26/12/2026, **para a revisão do dono**. Nada muda no site nem no app até a publicação. Sai da 2.18.5, que está no ar, e
-não depende da 2.19, da 2.20 nem da 2.21, que seguem pendentes. O Acordo de tratamento de dados não muda.
+**Situação:** publicada no site e no app em 26/12/2026, com o ok do dono, e em vigor no mesmo dia. Os administradores foram avisados por e-mail e no
+sino (`legal:notify`). Sai da 2.18.5 e não depende da 2.19, da 2.20 nem da 2.21, que seguem pendentes e partem agora deste texto. O Acordo de
+tratamento de dados não mudou.
 
-**O que ela faz:** põe nos textos os links curtos, a conferência deles pelo Google Web Risk (ligados em 26/12/2026) e os links grátis do site, que
-só são ligados depois dela. São 7 trechos nos Termos e 11 na Política.
+**O que ela faz:** põe nos textos os links curtos, a conferência deles pelo Google Web Risk e os links grátis do site, ligados nessa ordem em
+26/12/2026. São 7 trechos nos Termos e 11 na Política.
 
-## Para decidir antes de publicar
+## O que o dono decidiu
 
-| Ponto | Recomendação |
+| Ponto | Decisão |
 |---|---|
-| **Quando vale e quem é avisado.** A 20.1 dos Termos pede 30 dias nas mudanças relevantes, menos nas de segurança, e a seção 16 da Política pede o aviso por e-mail e no app | Valer no dia da publicação, porque ela só acrescenta um recurso opcional e uma proteção e não tira nada de ninguém, com o aviso por e-mail e no sino aos administradores no mesmo dia, como na 2.18.1. A 2.18.4 e a 2.18.5, que só tiraram um fornecedor, saíram sem aviso |
+| **Quando vale e quem é avisado.** A 20.1 dos Termos pede 30 dias nas mudanças relevantes, menos nas de segurança, e a seção 16 da Política pede o aviso por e-mail e no app | Vale no dia da publicação, porque ela só acrescenta um recurso opcional e uma proteção e não tira nada de ninguém, com o aviso por e-mail e no sino aos administradores no mesmo dia, como na 2.18.1. A 2.18.4 e a 2.18.5, que só tiraram um fornecedor, saíram sem aviso |
 | **Preço no Pague pelo uso (5.7).** Quem já usa autorizou o cartão para os envelopes | Basta a confirmação do preço, que o app já pede antes de criar um final. O advogado confirma quando revisar a 2.20 |
 | **Links sem conta (3.7).** Quem cria não tem contrato conosco | Basta o aviso ao lado do botão: "Ao encurtar, você concorda com os Termos de uso e a Política de privacidade" |
 | **Google Web Risk fora do Acordo.** Ele recebe o destino que o cliente escolheu | Fica na Política: a conferência é nossa, para proteger o domínio, e não um serviço em nome do cliente. Se o advogado o considerar suboperador, entram a linha no Acordo e o aviso de 30 dias (2.21, parte C) |
@@ -98,7 +99,7 @@ quando os links grátis são ligados, e o aviso de cookies volta uma vez para to
 
 ---
 
-## C. Na publicação
+## C. O que mudou na publicação
 
-No mesmo dia: no site, `terms.blade.php`, `privacy.blade.php` e `app/Support/LegalInfo.php`; no app, `app/Support/LegalInfo.php` e o texto de
-`app/Console/Commands/LegalNotify.php`. O aviso só sai com `legal:notify`, se o dono mandar.
+No site, `terms.blade.php`, `privacy.blade.php` e `app/Support/LegalInfo.php`; no app, `app/Support/LegalInfo.php` e o texto de
+`app/Console/Commands/LegalNotify.php`, com o aviso aos administradores no mesmo dia.

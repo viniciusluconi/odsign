@@ -8,8 +8,8 @@ Decisão de 25/12/2026. O domínio curto `ods.li` atende a três coisas, que se 
 
 O site e o app continuam em `odsign.com.br`. O `ods.li` já tinha sido o domínio curto do app em 11/2026 e saiu em 04/12/2026.
 
-**Situação (26/12/2026):** o domínio está no ar, e a página dos clientes, ligada para todos, com o Google Web Risk. Os links do app e os grátis do
-site dependem, cada um, do seu interruptor: a situação deles fica só em [`pendencias.md`](../pendencias.md), item 11.
+**Situação (26/12/2026):** o domínio está no ar; a página dos clientes, ligada para todos, com o Google Web Risk; e os links grátis do site, ligados.
+Os links do app dependem do interruptor deles: a situação fica só em [`pendencias.md`](../pendencias.md), item 11.
 Sem o `SHORT_DOMAIN`, o domínio não existe para o app; com ele, os links do app só mudam pelo interruptor, e a página só aparece com a
 funcionalidade `short_links` ligada. Os links grátis pedem o interruptor deles e a página já aberta para todos. A ordem para ligar está no fim.
 
@@ -150,10 +150,9 @@ encurta sem as regras de ataque, só nesse campo, na página e no pedido do site
 2. **Links do app:** o interruptor em Configurações gerais, com um convite de verdade por e-mail, SMS e WhatsApp.
 3. **WhatsApp pela Cloud API:** WhatsApp › Modelos › Criar recomendados e, aprovados, a troca em Mensagens. A Meta pode recusar um botão de domínio
    curto; aí ficam os modelos de hoje.
-4. **Página dos clientes:** a chave do Web Risk, os textos legais ([proposta 2.18.6](../legal/textos-2.18.6.md)) e, por último, a funcionalidade
+4. **Página dos clientes:** a chave do Web Risk, os textos legais ([2.18.6](../legal/textos-2.18.6.md)) e, por último, a funcionalidade
    **Links curtos** em Superadmin › Planos › Funcionalidades, junto com o site e a central de ajuda. Ligada para todos, os limites
-   passam a aparecer nos planos do app e na API do site. A funcionalidade foi ligada em 26/12/2026; o que falta deste passo está em
-   [`pendencias.md`](../pendencias.md), item 11.
+   passam a aparecer nos planos do app e na API do site. A funcionalidade e os textos legais entraram em 26/12/2026.
 5. **Links grátis no site:** por último, o interruptor em Configurações gerais. Ele pede os passos 1 e 4, com o Web Risk ligado.
 
 Para parar: o interruptor tira os links do app do domínio; a funcionalidade fecha a página e a criação, também no site; e o interruptor dos links

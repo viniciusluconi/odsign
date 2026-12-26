@@ -172,6 +172,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 26/12/2026 | Google Web Risk ligado nos links curtos, com uma chave que só serve para essa API e só a partir do servidor. O bloqueio de um link pela equipe também avisa os administradores da conta, como o do Google já fazia. Textos legais só dos links curtos (2.18.6), que podem sair antes da 2.19 e da 2.20 | `docs/modulos/links-curtos.md`, `docs/legal/textos-2.18.6.md` |
 | 26/12/2026 | O final personalizado a R$ 1,50 por mês vale na hora, já em dezembro, e não só a partir de 01/01/2027: a tabela em vigor mudou, por ser redução e sem nenhum link cobrado, e a de janeiro, que ficou igual, saiu. É também o padrão do código | Decisão do dono; `docs/modulos/links-curtos.md` |
 | 26/12/2026 | Os links que o app manda (convite, lembrete, concluído, Copiar link, indicação e parceiro) passam a sair pelo `ods.li`, com a chave do Google Web Risk já cadastrada. Vale a partir do interruptor salvo em Configurações gerais (`docs/pendencias.md`, item 11). O botão dos modelos do WhatsApp segue pelo endereço do app até a Meta aprovar os novos | Decisão do dono; `docs/modulos/links-curtos.md` |
+| 26/12/2026 | Termos de uso e Política de privacidade 2.18.6, só com os links curtos, em vigor no dia da publicação e com o aviso por e-mail e no sino aos administradores. Com eles no ar, os links curtos grátis do site foram ligados, e o encurtador entrou no artigo da central | Decisão do dono; `docs/legal/textos-2.18.6.md`, `docs/modulos/links-curtos.md` |
 
 ## Decisões substituídas
 

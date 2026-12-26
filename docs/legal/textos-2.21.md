@@ -3,15 +3,15 @@
 **Situação:** proposta de 25/12/2026, com os acréscimos de 26/12/2026 para o encurtador grátis do site, **para revisão do dono e do advogado**. Nada
 muda no site nem no app até a publicação.
 
-**A [2.18.6](textos-2.18.6.md) leva o que não depende da 2.20 e pode sair antes.** Publicada ela, desta proposta ficam só A3, A4 e C.
+**A [2.18.6](textos-2.18.6.md) levou o que não dependia da 2.20 e está no ar desde 26/12/2026:** desta proposta ficam só A3, A4 e C.
 
-Parte da 2.18.5, que está no ar, e conta com a 2.19 e a 2.20 (`textos-2.19.md` e `textos-2.20.md`), ainda não publicadas. As três podem sair juntas. O que
+Parte da 2.18.6 e conta com a 2.19 e a 2.20 (`textos-2.19.md` e `textos-2.20.md`), ainda não publicadas. As três podem sair juntas. O que
 cada parte libera:
 
 - **Links do app pelo `ods.li`** (convites, lembretes, Copiar link): pede só o item A1. Nenhum dado novo é tratado: o endereço leva o mesmo código do
   link de hoje, e nada fica guardado de quem o abre.
 - **Página Links curtos** para os clientes: pede todos os itens, menos os do site (A8 e B6). O dono a ligou para todos em 26/12/2026.
-- **Links grátis no site**, sem conta: pede todos os itens. Publicados e desligados em 26/12/2026: não abrem antes de estes textos valerem.
+- **Links grátis no site**, sem conta: pede todos os itens. Ligados em 26/12/2026, com a 2.18.6.
 
 **Arquivos no site:** `resources/views/site/legal/terms.blade.php`, `privacy.blade.php`, `dpa.blade.php` e `app/Support/LegalInfo.php`. **No app**, no
 mesmo dia: `app/Support/LegalInfo.php` e `app/Console/Commands/LegalNotify.php`.
