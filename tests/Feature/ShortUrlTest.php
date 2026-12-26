@@ -181,6 +181,23 @@ class ShortUrlTest extends TestCase
 
     // ---------------------------------------------------------------- final personalizado
 
+    /** Sem finais no plano, a página diz o mais barato que os tem, como o cadeado; com o limite próprio da conta, trocar de plano não mudaria nada. */
+    public function test_a_plan_without_endings_names_the_cheapest_one_that_has_them(): void
+    {
+        $user = $this->customer(['max_custom_links' => 0]);
+        $plan = fn (string $name, float $price, ?int $endings) => Plan::factory()->create(['name' => $name, 'price' => $price, 'max_custom_links' => $endings, 'active' => true, 'is_public' => true, 'purchasable' => true]);
+        Plan::where('is_public', true)->whereKeyNot($user->account->plan_id)->update(['is_public' => false]);
+        $plan('Maior', 90, null);
+        $this->refused(fn () => $this->short($user, ending: 'minha-loja'), 'ending', 'O seu plano não inclui final personalizado. Ele vem a partir do plano Maior.');
+        $plan('Menor', 20, 0);
+        $plan('Do meio', 50, 2);
+        $this->actingAs($user)->get(route('links.index'))->assertInertia(fn ($p) => $p->where('refusal.link', null)
+            ->where('refusal.custom', 'O seu plano não inclui final personalizado. Ele vem a partir do plano Do meio.'));
+
+        $user->account->update(['custom_limits' => ['max_custom_links' => 0]]);
+        $this->assertSame('O seu plano não inclui final personalizado.', app(ShortUrls::class)->refusal($user->account->fresh(), true));
+    }
+
     public function test_the_ending_is_normalized_and_the_same_for_capitals(): void
     {
         $user = $this->customer(['max_custom_links' => null]);

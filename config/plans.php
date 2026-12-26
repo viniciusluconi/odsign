@@ -73,7 +73,7 @@ return [
                 ['feature' => 'reminders'],
                 ['feature' => 'docx_conversion'],
                 ['feature' => 'contacts', 'label' => 'Contatos', 'help' => 'Agenda de destinatários para preencher envios mais rápido.'],
-                ['feature' => 'short_links', 'label' => 'Links curtos', 'help' => 'Encurte qualquer endereço em ods.li. A quantidade por mês é a do plano, e um deles pode ter o final que você escolher.'],
+                ['feature' => 'short_links', 'label' => 'Links curtos', 'help' => 'Encurte qualquer endereço em ods.li, na quantidade por mês do seu plano.'],
                 ['feature' => 'folders'],
                 ['feature' => 'reports'],
                 ['feature' => 'bulk_actions'],

@@ -17,6 +17,7 @@ use App\Services\FeatureManager;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
+use App\Support\PlanLocks;
 use App\Support\ShortLink;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -146,7 +147,7 @@ class ShortUrls
 
         return match (true) {
             $limit !== null && $used >= $limit => match (true) {
-                $custom && $limit === 0 => 'O seu plano não inclui final personalizado.',
+                $custom && $limit === 0 => 'O seu plano não inclui final personalizado.'.(($plan = PlanLocks::withLimit($account, 'max_custom_links')) ? " Ele vem a partir do plano {$plan}." : ''),
                 $custom => 'O seu plano inclui '.self::amount($limit, 'final personalizado', 'finais personalizados').' por vez. Exclua um para criar outro.',
                 $limit === 0 => 'O seu plano não inclui links curtos.',
                 default => ($limit === 1 ? 'O link curto deste mês já foi.' : 'Os '.PlanCatalog::number($limit).' links curtos deste mês já foram.').' Você cria outros a partir do dia 1º.',

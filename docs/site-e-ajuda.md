@@ -12,9 +12,9 @@ entrega (decisão do dono de 23/12/2026). A central "odsign" do Libredesk não e
 (`docs/integracoes/atendimento.md`).
 
 - **Páginas prontas, sem painel nem banco:** cada artigo é `_p/articles/{slug}.html` e a versão em texto `{slug}.md`; as coleções ficam em
-  `_p/collections/`, a inicial em `_p/home.html` e a busca em `_app/` (PHP, sobre `_app/index.json`). São 11 coleções e 95 artigos.
-- **Artigo que muda:** o corpo (`#hc-prose`), o `.md`, o texto dele em `_app/index.json` (minúsculas, sem acento nem pontuação) e a data, no
-  HTML (três lugares) e em `_p/sitemap.xml`.
+  `_p/collections/`, a inicial em `_p/home.html` e a busca em `_app/` (PHP, sobre `_app/index.json`). São 11 coleções e 99 artigos (26/12/2026).
+- **Artigo que muda:** o corpo (`#hc-prose`), o `.md`, o texto dele em `_app/index.json` (o título e o corpo, em minúsculas, sem acento nem
+  pontuação) e a data, no HTML (três lugares) e em `_p/sitemap.xml`.
 - **Artigo novo:** tudo isso, a lista da coleção e o menu lateral, que se repete em **todas** as páginas.
 - **Endereços:** `/pt-BR/articles/{slug}` e `/pt-BR/collections/{slug}`; os antigos (`/hc/odsign/...` e `odsign.com.br/ajuda/...`)
   redirecionam. O slug não muda: o site e o app apontam para ele (`App\Services\Help\HelpCenter`). As capturas de tela ficam no site, em
@@ -31,11 +31,12 @@ A página Links curtos ([`modulos/links-curtos.md`](modulos/links-curtos.md)) es
 
 - **Site:** os limites entraram sozinhos nos cartões, no comparativo e no Incluído em todos os planos. Os dois preços vêm em `plans.usage`
   (`link_price` e `custom_link_price`) e aparecem sozinhos na página de planos, no destaque e na coluna do Pague pelo uso (26/12/2026).
-- **Central:** falta o artigo novo **Links curtos** (criar, escolher o final, trocar o destino, limites, preços e link bloqueado; o encurtador
-  grátis do site entra quando for ligado) e os ajustes em `pague-pelo-uso` e nos artigos de planos e limites.
+- **Central:** o artigo **Links curtos** está publicado desde 26/12/2026, com os ajustes em outros 14 (planos, limites, fatura, menu e segurança).
+  O encurtador grátis do site entra nele quando for ligado. Os preços estão escritos em `links-curtos` e `pague-pelo-uso`: mudou um preço, mudam os
+  dois.
 
-Quando o interruptor dos links do app for ligado, mudam os artigos e as capturas que mostram o link de assinatura: ele passa a ser `ods.li/s/…`, e
-quem recebe um convite precisa ler ali que o `ods.li` é do ODSign.
+Os artigos que mostram o link de assinatura falam dos dois endereços, `ods.li/s/…` e o do app, e dizem que o `ods.li` é do ODSign (26/12/2026):
+valem com o interruptor dos links do app ligado ou desligado.
 
 ### Encurtador grátis do site (26/12/2026)
 
