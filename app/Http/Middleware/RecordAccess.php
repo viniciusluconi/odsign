@@ -15,11 +15,17 @@ use Throwable;
  * os links pessoais da assinatura levam token), a resposta e, se houver, o usuário e a conta. Guardados por
  * config logging.channels.access.days (200 dias, acima dos 6 meses da lei) no canal `access`, longe do log do app.
  * Sem navegador, corpo, consulta nem cabeçalhos (LGPD, necessidade). Uma falha aqui nunca derruba a resposta.
+ *
+ * O link curto grátis chega pelo servidor do site, e o IP dele não diz quem o publicou: nessa rota vai também o de quem está no site
+ * (VISITOR). No Fale conosco e na medição do site, não.
  */
 class RecordAccess
 {
     /** Cabeçalho com a porta de origem, posto pelo proxy da borda (nginx do host ou Caddy) e repassado pelo WAF. */
     public const PORT_HEADER = 'X-ODSign-Client-Port';
+
+    /** Atributo do pedido com o IP de quem está no site, posto pela rota que precisa dele no registro. */
+    public const VISITOR = 'access.visitor_ip';
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -38,6 +44,7 @@ class RecordAccess
                 'at' => now()->format('Y-m-d\TH:i:s.vP'),
                 'ip' => $request->ip(),
                 'port' => self::port($request),
+                'visitor' => $request->attributes->get(self::VISITOR),
                 'method' => $request->method(),
                 'host' => $request->getHost(),
                 'route' => $route?->getName() ?? ($route ? 'sem-nome' : 'sem-rota'),

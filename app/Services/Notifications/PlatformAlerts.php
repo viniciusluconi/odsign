@@ -154,7 +154,7 @@ class PlatformAlerts
 
     /**
      * Links curtos (o texto de cada um fica no NotificationCatalog): `blocked`, o Google apontou o destino de um link, que foi bloqueado;
-     * `domain`, apontou o próprio domínio curto. Um aviso por problema e $period.
+     * `domain`, apontou o próprio domínio curto; `free`, os links grátis do site chegaram ao teto do dia. Um aviso por problema e $period.
      *
      * @param  array<string, mixed>  $data
      */

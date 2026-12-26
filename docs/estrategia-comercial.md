@@ -25,6 +25,8 @@ pública (`/api/public/plans`) e conferidos em 22/12/2026 (o Corporate saiu de v
 - **Links curtos** ([`modulos/links-curtos.md`](modulos/links-curtos.md)), por decisão do dono de 25/12/2026: os limites estão no catálogo, e a página
   nasce desligada. Os planos do app e a API do site só os mostram com a funcionalidade ligada para todos. No Pague pelo uso, sem limite: R$ 0,10 por
   link e R$ 1,50 por mês por final personalizado (R$ 5,00 até 31/12/2026; preço novo decidido em 26/12/2026). No limite do plano, a página para de criar até o dia 1º, sem excedente.
+- **Links grátis no site** (26/12/2026): 3 por pessoa, sem conta e só com final sorteado, para quem chega pelo encurtador conhecer o ODSign. No
+  limite, a janela oferece os planos, com o Pague pelo uso em destaque: é o único sem teto de links.
 
 - WhatsApp e SMS são ilimitados nos cinco planos, e o site volta sozinho a mostrar "WhatsApp ilimitado" e "SMS ilimitado"
   em todos os cartões.

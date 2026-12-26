@@ -69,6 +69,8 @@ class ShortUrls
 
     protected const RECHECK_DAYS = 7;
 
+    public const DANGEROUS = 'O Google aponta este endereço como perigoso, por golpe ou vírus. Ele não pode virar um link curto.';
+
     public function __construct(protected FeatureManager $features, protected WebRisk $webRisk) {}
 
     /** As tabelas já existem? A migration cria a chave junto delas: antes disso, nenhuma rotina as consulta. */
@@ -189,6 +191,13 @@ class ShortUrls
 
             return $link;
         });
+    }
+
+    /** Link grátis do site, sem conta e com o final sorteado. O destino e quantos a pessoa já criou, o FreeLinks confere antes. */
+    public function free(string $url): ShortUrl
+    {
+        // Fora de Atividades: não é uma ação de ninguém da casa, e a lista de links da equipe já mostra cada um.
+        return ActivityLog::withoutRecording(fn () => $this->insert(['account_id' => null, 'user_id' => null, 'url' => $url, 'custom' => false, 'checked_at' => now()], null));
     }
 
     /** Grava com o código escolhido ou com um sorteado, tentando outro se ele já existe. @param  array<string, mixed>  $data */
@@ -329,7 +338,7 @@ class ShortUrls
     {
         DB::transaction(function () use ($link) {
             if ($now = self::current($link)) {
-                self::retire(ShortUrl::withoutGlobalScopes()->whereKey($now->id), $now->blocked_at ? null : (int) $now->account_id);
+                self::retire(ShortUrl::withoutGlobalScopes()->whereKey($now->id), $now->blocked_at ? null : $now->account_id);
                 $now->delete();
             }
         });
@@ -360,15 +369,19 @@ class ShortUrls
         };
     }
 
-    /** Não abre agora: a equipe fechou a conta ou o final personalizado passou do que o plano dela inclui. */
+    /** Não abre agora: a equipe fechou a conta ou o final personalizado passou do que o plano dela inclui. O grátis do site não tem conta. */
     public function paused(ShortUrl $link): bool
     {
-        if ($link->account->blocked()) {
+        $account = $link->account;
+        if (! $account) {
+            return false;
+        }
+        if ($account->blocked()) {
             return true;
         }
-        $covered = $link->custom ? $this->covered($link->account) : null;
+        $covered = $link->custom ? $this->covered($account) : null;
 
-        return $covered !== null && ($covered === 0 || $this->customs($link->account)->where('id', '<', $link->id)->count() >= $covered);
+        return $covered !== null && ($covered === 0 || $this->customs($account)->where('id', '<', $link->id)->count() >= $covered);
     }
 
     /**
@@ -477,7 +490,7 @@ class ShortUrls
     {
         $safe = $this->webRisk->safe($url);
         if ($safe === false) {
-            throw ValidationException::withMessages(['url' => 'O Google aponta este endereço como perigoso, por golpe ou vírus. Ele não pode virar um link curto.']);
+            throw ValidationException::withMessages(['url' => self::DANGEROUS]);
         }
 
         return $safe ? now() : null;
@@ -512,8 +525,9 @@ class ShortUrls
 
     /**
      * Confere de novo os destinos (links:check, de hora em hora): os que nasceram sem resposta do Google e os conferidos há mais de
-     * RECHECK_DAYS dias, os mais atrasados antes, e o próprio domínio curto. O perigoso é bloqueado, com o aviso aos administradores da conta e à
-     * equipe. Sem resposta várias vezes seguidas, para e continua na próxima hora.
+     * RECHECK_DAYS dias, os mais atrasados antes, e o próprio domínio curto. O grátis do site é conferido todo dia nos primeiros RECHECK_DAYS: quem
+     * o criou é anônimo, e uma página de golpe costuma levar uns dias para entrar na lista do Google. O perigoso é bloqueado, com o aviso aos
+     * administradores da conta e à equipe. Sem resposta várias vezes seguidas, para e continua na próxima hora.
      *
      * @return array{checked: int, blocked: int}
      */
@@ -527,7 +541,8 @@ class ShortUrls
             app(PlatformAlerts::class)->shortLinks('domain', Dates::today(), ['domain' => $domain]);
         }
         $links = ShortUrl::withoutGlobalScopes()->with('account')->whereNull('blocked_at')
-            ->where(fn (Builder $q) => $q->whereNull('checked_at')->orWhere('checked_at', '<', now()->subDays(self::RECHECK_DAYS)))
+            ->where(fn (Builder $q) => $q->whereNull('checked_at')->orWhere('checked_at', '<', now()->subDays(self::RECHECK_DAYS))
+                ->orWhere(fn (Builder $free) => $free->whereNull('account_id')->where('created_at', '>', now()->subDays(self::RECHECK_DAYS))->where('checked_at', '<', now()->subDay())))
             ->orderByRaw('case when checked_at is null then 0 else 1 end')->orderBy('checked_at')->orderByDesc('id')->limit(self::CHECKS_AN_HOUR)->get();
         $silent = 0;
         foreach ($links as $link) {

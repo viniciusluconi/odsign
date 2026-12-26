@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RecordAccess;
 use App\Http\Middleware\SiteApiKey;
 use App\Models\Plan;
 use App\Models\Setting;
@@ -11,6 +12,8 @@ use App\Models\User;
 use App\Models\Webhook;
 use App\Services\Billing\PlanCatalog;
 use App\Services\Docs\OpenApiSpec;
+use App\Services\Links\FreeLinks;
+use App\Services\Links\LinkTarget;
 use App\Services\Marketing\SiteMetrics;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
@@ -28,15 +31,16 @@ use Illuminate\Validation\Rule;
 
 /**
  * API pública que o site e a central de ajuda consomem (eles ficam fora deste app): os dados das páginas (marca, planos,
- * dados legais, eventos e referência da API), o contrato OpenAPI e, com a chave do site (SiteApiKey), o Fale conosco e a
- * medição das páginas (SiteMetrics). O IP e o navegador de quem está no site vêm em X-Visitor-Ip e X-Visitor-Agent.
+ * dados legais, eventos e referência da API), o contrato OpenAPI e, com a chave do site (SiteApiKey), o Fale conosco, os
+ * links curtos grátis (FreeLinks) e a medição das páginas (SiteMetrics). O IP e o navegador de quem está no site vêm em
+ * X-Visitor-Ip e X-Visitor-Agent.
  */
 class PublicSiteController extends Controller
 {
     public const CONTACT_SUBJECTS = ['comercial' => 'Planos e contratação', 'suporte' => 'Suporte no uso do app', 'cobranca' => 'Cobrança e pagamento', 'parcerias' => 'Parcerias e integrações', 'privacidade' => 'Privacidade e proteção de dados (LGPD)', 'outro' => 'Outro assunto'];
 
     /** Tudo o que as páginas do site e da central precisam do app, numa leitura só (o site guarda em cache). */
-    public function site(PlanCatalog $catalog): JsonResponse
+    public function site(PlanCatalog $catalog, FreeLinks $links): JsonResponse
     {
         $offers = $catalog->offers();
         $legal = LegalInfo::get();
@@ -73,6 +77,8 @@ class PublicSiteController extends Controller
                 // Pague pelo uso e excedente à venda para todos: preços, faixas, grátis e o limite das contas novas; senão, null.
                 'usage' => $catalog->usage(),
             ],
+            // Links curtos grátis, sem conta: quantos por pessoa. Null: o site não mostra o campo, o item do menu nem a página.
+            'free_links' => $links->available() ? ['limit' => FreeLinks::LIMIT] : null,
             'webhook_events' => Webhook::EVENTS,
             'api' => [
                 'version' => OpenApiSpec::VERSION,
@@ -141,6 +147,29 @@ class PublicSiteController extends Controller
         }
 
         return $this->json(['ok' => true], 202);
+    }
+
+    /**
+     * Link curto grátis, sem conta (FreeLinks): `url`, o endereço de quem está no site, e `browser`, o código que o site guarda no navegador
+     * dele. Com os links da pessoa já criados, 429 com `over`, e o site abre a janela dos planos.
+     */
+    public function link(Request $request, FreeLinks $links): JsonResponse
+    {
+        if (! $links->available()) {
+            return $this->json(['message' => 'A criação de links grátis está fora do ar. Tente de novo mais tarde.'], 503);
+        }
+        $data = $request->validate([
+            'url' => ['required', 'string', 'max:'.(LinkTarget::MAX * 2)],
+            'browser' => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{20,64}$/'],
+        ], ['url.required' => 'Cole o endereço que você quer encurtar.'], ['url' => 'endereço']);
+        $ip = SiteApiKey::visitorIp($request);
+        // Quem publica um link é a pessoa, e não o servidor do site: é o endereço dela que vai ao registro de acesso.
+        $request->attributes->set(RecordAccess::VISITOR, $ip);
+        [$link, $left] = $links->create($data['url'], $ip, $data['browser'] ?? null);
+
+        return $link
+            ? $this->json(['link' => $link->address(), 'left' => $left], 201)
+            : $this->json(['message' => 'Os '.FreeLinks::LIMIT.' links grátis deste navegador ou desta rede de internet já foram criados.', 'over' => true, 'left' => 0], 429);
     }
 
     /**

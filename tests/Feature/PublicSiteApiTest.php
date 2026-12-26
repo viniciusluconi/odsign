@@ -87,6 +87,7 @@ class PublicSiteApiTest extends TestCase
                 'groups' => ['*' => ['*' => ['key?' => 'string', 'label' => 'string', 'help?' => 'string', 'icon?' => 'string']]],
             ],
         ],
+        'free_links?' => ['limit' => 'integer'],
         'webhook_events' => ['*' => 'string'],
         'api' => ['version' => 'string', 'base_url' => 'string', 'app_url' => 'string', 'sample_id' => 'string', 'events' => ['*' => 'string'], 'examples' => ['*' => 'array'], 'response_refs' => ['*' => 'string']],
     ];

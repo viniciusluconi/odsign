@@ -20,8 +20,9 @@ import ViewPills from './ViewPills.vue';
 import type { ShortLinkRow } from './types';
 
 /**
- * Superadmin › Contas e usuários › Links curtos: os links de todos os clientes, para achar de quem é um link denunciado e bloquear ou
- * desbloquear (Superadmin\ShortUrlController). Um link já excluído aparece pela pesquisa do link inteiro, com a conta que o tinha.
+ * Superadmin › Contas e usuários › Links curtos: os links de todos os clientes e os grátis do site, que não têm conta, para achar de quem é um
+ * link denunciado e bloquear ou desbloquear (Superadmin\ShortUrlController). Um link já excluído aparece pela pesquisa do link inteiro, com a
+ * conta que o tinha.
  */
 const props = defineProps<{
     links: Paginated<ShortLinkRow>;
@@ -48,6 +49,7 @@ function clearFilters() {
 const view = computed({ get: () => props.filters.view, set: (v: string) => apply({ view: v, page: 1 }) });
 const pills = computed(() => Object.entries(props.views).map(([key, label]) => ({ key, label, count: props.counts[key] ?? 0 })));
 const BLOCKED_BY: Record<string, string> = { google: 'pelo Google', team: 'pela equipe' };
+const FREE = 'Grátis no site';
 
 const { request: confirmRequest, ask } = useConfirm();
 const send = (l: ShortLinkRow, blocked: boolean, done: () => void) => router.post(route('superadmin.short-links.block', l.id), { blocked }, { preserveScroll: true, onFinish: done });
@@ -55,7 +57,7 @@ function block(l: ShortLinkRow) {
     ask({
         title: 'Bloquear o link?',
         details: [{ label: 'Link', value: l.label }, { label: 'Destino', value: l.url }, ...(l.account ? [{ label: 'Conta', value: l.account.name }] : [])],
-        body: 'Quem abrir o link vê que ele foi bloqueado por segurança. A conta vê o link como Bloqueado e não consegue mudar o destino nem criar outro com o mesmo final.',
+        body: `Quem abrir o link vê que ele foi bloqueado por segurança.${l.account ? ' A conta vê o link como Bloqueado e não consegue mudar o destino nem criar outro com o mesmo final.' : ''}`,
         confirm: 'Bloquear',
         danger: true,
         run: (close) => send(l, true, close),
@@ -97,12 +99,13 @@ const menu = (l: ShortLinkRow): MenuItem[] => [
                     <td class="max-md:w-full max-md:max-w-0">
                         <span v-tooltip.truncated="l.label" class="block truncate font-medium md:max-w-64">{{ l.label }}</span>
                         <span class="block truncate text-xs text-on-surface-variant md:hidden">{{ l.url }}</span>
-                        <span v-if="l.account" class="block truncate text-xs text-on-surface-variant lg:hidden">{{ l.account.name }}</span>
+                        <span class="block truncate text-xs text-on-surface-variant lg:hidden">{{ l.account?.name ?? FREE }}</span>
                         <UiBadge v-if="l.blocked_at" tone="danger" class="mt-1 sm:hidden">Bloqueado</UiBadge>
                     </td>
                     <td class="hidden w-full max-w-0 md:table-cell"><span v-tooltip.truncated="l.url" class="block truncate">{{ l.url }}</span></td>
                     <td class="hidden max-w-56 lg:table-cell">
                         <Link v-if="l.account" v-tooltip.truncated="l.account.name" :href="route('superadmin.accounts.show', l.account.id)" class="ods-row-link block truncate">{{ l.account.name }}</Link>
+                        <span v-else class="whitespace-nowrap text-on-surface-variant">{{ FREE }}</span>
                         <span v-if="l.by" class="block truncate text-xs text-on-surface-variant">{{ l.by }}</span>
                     </td>
                     <td class="hidden whitespace-nowrap sm:table-cell"><UiDateCell :value="l.created_at" /></td>
@@ -118,7 +121,7 @@ const menu = (l: ShortLinkRow): MenuItem[] => [
             <template #icon><Link2 :size="48" /></template>
             <UiButton @click="clearFilters">Limpar filtros</UiButton>
         </UiEmptyState>
-        <UiEmptyState v-else title="Nenhum link curto ainda" description="Os links que os clientes criarem aparecem aqui.">
+        <UiEmptyState v-else title="Nenhum link curto ainda" description="Os links dos clientes e os grátis do site aparecem aqui.">
             <template #icon><Link2 :size="48" /></template>
         </UiEmptyState>
     </UiDataTable>

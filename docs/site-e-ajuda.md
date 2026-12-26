@@ -29,13 +29,20 @@ entrega (decisão do dono de 23/12/2026). A central "odsign" do Libredesk não e
 
 A página Links curtos nasce desligada ([`modulos/links-curtos.md`](modulos/links-curtos.md)). Na mesma hora em que a funcionalidade for ligada para todos:
 
-- **Site:** os limites entram sozinhos nos cartões, no comparativo e no Incluído em todos os planos, e os dois preços vêm em `plans.usage`
-  (`link_price` e `custom_link_price`). Falta citá-los no bloco do Pague pelo uso, sempre lidos da API.
-- **Central:** artigo novo **Links curtos** (criar, escolher o final, trocar o destino, limites, preços e link bloqueado) e ajustes em
-  `pague-pelo-uso` e nos artigos de planos e limites.
+- **Site:** os limites entram sozinhos nos cartões, no comparativo e no Incluído em todos os planos. Os dois preços vêm em `plans.usage`
+  (`link_price` e `custom_link_price`) e aparecem sozinhos na página de planos, no destaque e na coluna do Pague pelo uso (26/12/2026).
+- **Central:** artigo novo **Links curtos** (criar, escolher o final, trocar o destino, limites, preços, link bloqueado e o encurtador grátis do
+  site) e ajustes em `pague-pelo-uso` e nos artigos de planos e limites.
 
 Antes disso, com o interruptor dos links do app, mudam os artigos e as capturas que mostram o link de assinatura: ele passa a ser `ods.li/s/…`, e
 quem recebe um convite precisa ler ali que o `ods.li` é do ODSign.
+
+### Encurtador grátis do site (26/12/2026)
+
+Quem visita o site cria até 3 links curtos sem conta ([regras](modulos/links-curtos.md), Links grátis no site). O campo fica na capa da página inicial
+e em `/encurtador-de-links`, com os itens no menu, no rodapé e no sitemap. Tudo depende de `free_links` na resposta de `GET /api/public/site`: nulo,
+some o campo, os itens, a linha do cookie `odsign_links` nas Preferências e na Política de privacidade, e a página responde 404. A janela do limite
+e os preços leem `plans.usage` e `plans.offers`, sem nenhum valor escrito no site. Sem JavaScript, o formulário abre a página com a resposta.
 
 ## O que o site consome deste app
 
@@ -44,12 +51,13 @@ quem recebe um convite precisa ler ali que o `ods.li` é do ODSign.
 | Dados das páginas: marca, links de contato e suporte, dados legais do prestador, plano gratuito, planos (cartões, comparativo, incluído em todos, ilimitados e, quando à venda para todos, o Pague pelo uso em `plans.usage`; `docs/modulos/pague-pelo-uso.md`), eventos de webhook e dados da referência da API | `GET /api/public/site` (aberto, cache de 60 s), `App\Http\Controllers\Api\PublicSiteController::site` |
 | Contrato OpenAPI 3.1 (a referência interativa do site é montada dele) | `GET /api/openapi.json` e `/api/openapi.yaml` (abertos, liberados para qualquer origem), `App\Services\Docs\OpenApiSpec` |
 | Fale conosco | `POST /api/public/site/contact` (e-mail aos Superadmin ativos e aviso no sino, com a origem da visita) |
+| Links curtos grátis, sem conta (`url` e `browser`, o código do cookie `odsign_links`): 201 com `link` e `left`; 429 com `over` no limite de 3; 422 com o motivo; 503 desligado | `POST /api/public/site/links` (`App\Services\Links\FreeLinks`) |
 | Medição (somas sem cookie, IP ou pessoa, `SiteMetrics`) | `POST /api/public/site/metrics` (`kind` view ou click), só para páginas dos domínios de `SITE_DOMAIN` e `DOCS_DOMAIN` |
 
 Os pedidos que mudam alguma coisa levam a chave do site no cabeçalho `X-Site-Key` (`SITE_API_KEY`,
 `App\Http\Middleware\SiteApiKey`: sem a chave configurada, 503; errada, 401) e repassam quem está no site em
-`X-Visitor-Ip` e `X-Visitor-Agent`: os limites do contato usam esses valores,
-não o IP do servidor do site.
+`X-Visitor-Ip` e `X-Visitor-Agent`: os limites do contato e dos links grátis usam esses valores, não o IP do servidor do site. O
+`X-Visitor-Ip` é sempre o endereço da conexão com o site.
 
 O comparativo de planos mostra somente as linhas cujos valores diferem entre as ofertas. Os limites de cada oferta continuam disponíveis em `plans.offers`. Nas rotas protegidas, inclusive em erros de validação, as respostas usam `Cache-Control: no-store, private`. A medição descarta entradas inválidas e responde com 204.
 
@@ -68,4 +76,4 @@ O comparativo de planos mostra somente as linhas cujos valores diferem entre as 
   `www` redireciona (301). `ajuda.` fica na mesma hospedagem; `app.` e `verificar.` apontam para a VPS (o `secure.` não é mais usado pelo app desde 26/11/2026), e o curinga `*` também aponta para ela. O e-mail do domínio (caixa `noreply@`, usada pelo SMTP do
   app, com os apelidos `contato@` e `suporte@`) é o Business Email incluído nesse plano ("Gerenciar e-mail" no painel do
   site); MX, SPF, DKIM e DMARC ficam como estão.
-- Testes: `tests/Feature/PublicSiteApiTest.php` e `MarketingMeasurementTest.php`.
+- Testes: `tests/Feature/PublicSiteApiTest.php`, `FreeSiteLinksTest.php` e `MarketingMeasurementTest.php`.

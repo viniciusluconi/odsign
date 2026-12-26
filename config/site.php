@@ -22,7 +22,7 @@ return [
     // app só saem por ele com o interruptor de Superadmin › Configurações gerais (App\Support\ShortLink::on).
     'short_domain' => env('SHORT_DOMAIN', ''),
 
-    // Chave compartilhada com o site: os pedidos dele à API pública que mudam alguma coisa (contato e medição)
+    // Chave compartilhada com o site: os pedidos dele à API pública que mudam alguma coisa (contato, links grátis e medição)
     // vêm com ela no cabeçalho X-Site-Key (App\Http\Middleware\SiteApiKey).
     'key' => env('SITE_API_KEY', ''),
 ];

@@ -31,9 +31,10 @@ interface Settings {
     signup_terms_url: string | null;
     signup_privacy_url: string | null;
     short_links: boolean;
+    free_links: boolean;
 }
 interface SignupInfo { url: string; default_plan: string | null; issues: string[] }
-const props = defineProps<{ settings: Settings; signup: SignupInfo; shortDomain: string | null }>();
+const props = defineProps<{ settings: Settings; signup: SignupInfo; shortDomain: string | null; freeLinks: { limit: number; issues: string[] } }>();
 const { has } = useFeature();
 
 const blank = { logo: null, remove_logo: false, superadmin_logo: null, remove_superadmin_logo: false, favicon: null, remove_favicon: false, superadmin_favicon: null, remove_superadmin_favicon: false };
@@ -56,7 +57,8 @@ const form = useForm<{
     signup_terms_url: string | null;
     signup_privacy_url: string | null;
     short_links: boolean;
-}>({ app_name: props.settings.app_name, mail_from_address: props.settings.mail_from_address, mail_from_name: props.settings.mail_from_name, short_links: props.settings.short_links, ...mailLinks(), ...signupFields(), ...blank });
+    free_links: boolean;
+}>({ app_name: props.settings.app_name, mail_from_address: props.settings.mail_from_address, mail_from_name: props.settings.mail_from_name, short_links: props.settings.short_links, free_links: props.settings.free_links, ...mailLinks(), ...signupFields(), ...blank });
 
 function mailLinks() {
     return { mail_contact_url: props.settings.mail_contact_url, mail_support_url: props.settings.mail_support_url, mail_report_url: props.settings.mail_report_url };
@@ -86,7 +88,7 @@ function save() {
         forceFormData: true,
         onSuccess: () => {
             Object.assign(form, blank);
-            form.defaults({ app_name: form.app_name, mail_from_address: form.mail_from_address, mail_from_name: form.mail_from_name, short_links: form.short_links, ...mailLinks(), ...signupFields(), ...blank });
+            form.defaults({ app_name: form.app_name, mail_from_address: form.mail_from_address, mail_from_name: form.mail_from_name, short_links: form.short_links, free_links: form.free_links, ...mailLinks(), ...signupFields(), ...blank });
             ownBrand.value = hasOwnBrand();
         },
     });
@@ -172,11 +174,23 @@ function save() {
 
             <!-- Só com o domínio curto no ar (SHORT_DOMAIN): sem ele, os links saem pelo endereço do app. -->
             <UiCard v-if="shortDomain" title="Links curtos">
-                <UiSwitch
-                    v-model="form.short_links"
-                    :label="`Links do app pelo ${shortDomain}`"
-                    description="Convites, lembretes, Copiar link, indicação e parceiros. Desligado, os próximos links voltam ao endereço do app, e os que já saíram continuam abrindo."
-                />
+                <div class="space-y-6">
+                    <UiSwitch
+                        v-model="form.short_links"
+                        :label="`Links do app pelo ${shortDomain}`"
+                        description="Convites, lembretes, Copiar link, indicação e parceiros. Desligado, os próximos links voltam ao endereço do app, e os que já saíram continuam abrindo."
+                    />
+                    <UiSwitch
+                        v-model="form.free_links"
+                        label="Links grátis no site"
+                        :description="`Quem visita o site cria até ${freeLinks.limit} links sem conta, sempre com final sorteado. No limite, uma janela oferece os planos. O site leva uns 5 minutos para mostrar a mudança.`"
+                    />
+                    <UiAlert v-if="form.free_links && freeLinks.issues.length" tone="warning" title="Ainda não aparece no site">
+                        <ul class="list-disc space-y-0.5 pl-4">
+                            <li v-for="i in freeLinks.issues" :key="i">{{ i }}</li>
+                        </ul>
+                    </UiAlert>
+                </div>
             </UiCard>
 
             <!-- Um Salvar para todos os cartões, no fim da página e à direita (no celular, na largura toda). -->

@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Services\Ai\AiReadings;
 use App\Services\Deploy\ReleaseService;
 use App\Services\FeatureManager;
+use App\Services\Links\FreeLinks;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\SystemInfo;
 use App\Support\Branding;
@@ -164,8 +165,9 @@ class SystemController extends Controller
             'signup_enabled' => ['sometimes', 'boolean'],
             'signup_terms_url' => ['nullable', 'url:https,http', 'max:255'],
             'signup_privacy_url' => ['nullable', 'url:https,http', 'max:255'],
-            // Links do app pelo domínio curto (ods.li).
+            // Links do app pelo domínio curto (ods.li) e links grátis no site.
             'short_links' => ['sometimes', 'boolean'],
+            'free_links' => ['sometimes', 'boolean'],
             // Links do rodapé dos e-mails: endereço da página ou e-mail (vira mailto:).
             'mail_contact_url' => ['nullable', 'string', 'max:255', $footerLink],
             'mail_support_url' => ['nullable', 'string', 'max:255', $footerLink],
@@ -208,8 +210,10 @@ class SystemController extends Controller
                 Setting::put('signup.terms_url', $data['signup_terms_url'] ?? null);
                 Setting::put('signup.privacy_url', $data['signup_privacy_url'] ?? null);
             }
-            if ($request->has('short_links') && ShortLink::domain() !== null) {
-                Setting::put(ShortLink::SETTING, $request->boolean('short_links') ? '1' : '0');
+            foreach (['short_links' => ShortLink::SETTING, 'free_links' => FreeLinks::SETTING] as $field => $setting) {
+                if ($request->has($field) && ShortLink::domain() !== null) {
+                    Setting::put($setting, $request->boolean($field) ? '1' : '0');
+                }
             }
             foreach ($fields as $field => [$slot, $remove]) {
                 if (isset($uploads[$slot])) {

@@ -16,20 +16,21 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Superadmin › Contas e usuários › Links curtos (módulo Contas): os links de todos os clientes, para achar de quem é um link denunciado e
- * bloquear ou liberar. O domínio é um só: um link de golpe prejudica todos, e também os convites do app.
+ * Superadmin › Contas e usuários › Links curtos (módulo Contas): os links de todos os clientes e os grátis do site, sem conta, para achar de quem
+ * é um link denunciado e bloquear ou liberar. O domínio é um só: um link de golpe prejudica todos, e também os convites do app.
  */
 class ShortUrlController extends Controller
 {
     use CustomersShell;
 
-    public const VIEWS = ['all' => 'Todos', 'custom' => 'Com final personalizado', 'blocked' => 'Bloqueados'];
+    public const VIEWS = ['all' => 'Todos', 'custom' => 'Com final personalizado', 'site' => 'Grátis no site', 'blocked' => 'Bloqueados'];
 
     public function index(Request $request): Response
     {
         $q = NameSearch::typed($request);
         $view = isset(self::VIEWS[(string) $request->input('view')]) ? (string) $request->input('view') : 'all';
-        $scoped = fn (string $view) => ShortUrl::withoutGlobalScopes()->when($view === 'custom', fn ($l) => $l->where('custom', true))->when($view === 'blocked', fn ($l) => $l->whereNotNull('blocked_at'));
+        $scoped = fn (string $view) => ShortUrl::withoutGlobalScopes()->when($view === 'custom', fn ($l) => $l->where('custom', true))
+            ->when($view === 'site', fn ($l) => $l->whereNull('account_id'))->when($view === 'blocked', fn ($l) => $l->whereNotNull('blocked_at'));
         $links = $scoped($view)->with(['account:id,name', 'user:id,name'])
             ->when($q !== '', fn ($l) => $l->where(fn ($w) => $w->where(fn ($s) => $s->search($q))->orWhereIn('account_id', SearchController::accountQuery($q)->select('id'))));
         $page = ListPage::of($links->latest('id'));

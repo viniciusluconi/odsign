@@ -86,10 +86,11 @@ decidiu em 23/12/2026.
 10. **Pague pelo uso e excedente** (`modulos/pague-pelo-uso.md`, Liberação), ligados para todos em 23/12/2026 antes dos textos legais: os
    Termos no ar dizem que nada acima do limite é cobrado, e a Política, que nenhum dado do cartão fica guardado. O site e a central
    de ajuda já explicam os dois. Faltam a revisão e a publicação da 2.20 (`legal/textos-2.20.md`), o pagamento real e a nota fiscal.
-11. **Links curtos e `ods.li`** (`modulos/links-curtos.md`, Ordem para ligar): o código está pronto e tudo nasce desligado. Na ordem, com o ok do dono em
-   cada passo: DNS, certificado, nginx e `SHORT_DOMAIN` (`instalacao.md`, Domínio curto); o interruptor dos links do app, com um convite de
+11. **Links curtos e `ods.li`** (`modulos/links-curtos.md`, Ordem para ligar): o domínio está no ar, e o resto está pronto e desligado, também os
+   links grátis do site (26/12/2026). Na ordem, com o ok do dono em cada passo: o interruptor dos links do app, com um convite de
    verdade por e-mail, SMS e WhatsApp; os modelos com o botão novo, se a Cloud API voltar; a chave do Web Risk; a revisão e a publicação
-   da 2.21 (`legal/textos-2.21.md`); e a página para todos, com o site e a central na mesma hora (`site-e-ajuda.md`).
+   da 2.21 (`legal/textos-2.21.md`); a página para todos, com o artigo da central na mesma hora (`site-e-ajuda.md`); e, por último, o
+   interruptor dos links grátis do site.
 
 ### Perguntas da revisão de 12/2026
 

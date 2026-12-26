@@ -158,7 +158,8 @@ O app grava cada acesso (data e hora com fuso, IP, porta de origem, método, hos
 quem fazia o "acessar como") em `storage/logs/access/access-AAAA-MM-DD.log`, um JSON por linha, pelo middleware global
 `App\Http\Middleware\RecordAccess` e o canal `access` de `config/logging.php`. Guarda `LOG_ACCESS_DAYS` dias (200,
 acima dos 6 meses do art. 15 da Lei 12.965/2014) e apaga os mais antigos sozinho. Nunca grava o endereço (os links
-pessoais da assinatura levam token), a consulta, o corpo, os cabeçalhos nem o navegador. O nginx do host segue com
+pessoais da assinatura levam token), a consulta, o corpo, os cabeçalhos nem o navegador. Só no link curto criado no site, sem
+conta, vai também o IP de quem está nele (`visitor`), porque o pedido chega pelo servidor do site. O nginx do host segue com
 `access_log off` (os tokens ficariam no log dele), e o servidor embutido do contêiner `app` roda o nosso roteador
 (`docker/php/server.php`, 22/12/2026): o do Laravel, sem escrever o endereço de cada pedido na saída. O log do contêiner
 `app` fica em até 3 arquivos de 10 MB (`logging` no `docker-compose.yml`). O roteador vem do volume `docker/`, sem

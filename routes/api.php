@@ -36,13 +36,14 @@ Route::prefix('v1')->middleware(['auth.token:personal,oauth', 'throttle:api'])->
 Route::get('/public/plans', fn (PlanCatalog $catalog) => response()->json($catalog->toArray(), 200, ['Cache-Control' => 'public, max-age=60'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))
     ->middleware('throttle:60,1')->name('api.public.plans');
 
-// Site e central de ajuda (ficam fora deste app): os dados das páginas e o contrato OpenAPI, abertos; o Fale conosco e a
-// medição, só com a chave do site (X-Site-Key). Ver PublicSiteController.
+// Site e central de ajuda (ficam fora deste app): os dados das páginas e o contrato OpenAPI, abertos; o Fale conosco, os links
+// curtos grátis e a medição, só com a chave do site (X-Site-Key). Ver PublicSiteController.
 Route::get('/public/site', [PublicSiteController::class, 'site'])->middleware('throttle:120,1')->name('api.public.site');
 Route::get('/openapi.json', [PublicSiteController::class, 'openApi'])->defaults('format', 'json')->middleware('throttle:60,1')->name('api.openapi.json');
 Route::get('/openapi.yaml', [PublicSiteController::class, 'openApi'])->defaults('format', 'yaml')->middleware('throttle:60,1')->name('api.openapi.yaml');
 Route::prefix('public/site')->middleware(SiteApiKey::class)->name('api.public.site.')->group(function () {
     Route::post('/contact', [PublicSiteController::class, 'contact'])->middleware('throttle:site-api-contact')->name('contact');
+    Route::post('/links', [PublicSiteController::class, 'link'])->middleware('throttle:site-api-links')->name('links');
     Route::post('/metrics', [PublicSiteController::class, 'metrics'])->name('metrics');
 });
 

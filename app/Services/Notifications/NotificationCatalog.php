@@ -118,7 +118,7 @@ class NotificationCatalog
         'platform.usage' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'TriangleAlert', 'tone' => 'warning',
             'label' => 'Pague pelo uso: algo para conferir', 'description' => 'O fechamento do mês não terminou, a soma não confere com os envios, o Asaas recusou ou não respondeu a uma fatura, ou o cartão falhou em todas as tentativas.'],
         'platform.short_links' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'TriangleAlert', 'tone' => 'danger',
-            'label' => 'Link curto perigoso', 'description' => 'O Google apontou o destino de um link curto de um cliente, que foi bloqueado, ou o próprio domínio curto, por onde saem os links do app.'],
+            'label' => 'Link curto perigoso', 'description' => 'O Google apontou o destino de um link curto, que foi bloqueado, ou o próprio domínio curto, por onde saem os links do app. E quando os links grátis do site chegam ao teto do dia.'],
         'platform.payment_reversed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Receipt', 'tone' => 'danger',
             'label' => 'Estorno ou contestação', 'description' => 'Um pagamento foi estornado, inteiro ou em parte, ou o cliente contestou a compra no cartão. O estorno total encerra o plano; a contestação, não.'],
         'platform.coupon_exhausted' => ['category' => 'platform', 'audience' => 'team', 'module' => 'plans', 'icon' => 'BadgePercent', 'tone' => 'warning',
@@ -493,16 +493,24 @@ class NotificationCatalog
                 'url' => $subjectId ? self::path('superadmin.accounts.show', ['account' => $subjectId, 'tab' => 'billing']) : null,
             ],
             'platform.usage' => self::usage($v),
-            'platform.short_links' => ($v['problem'] ?? null) === 'domain' ? [
-                'title' => 'O Google aponta '.($v['domain'] ?? 'o domínio curto').' como perigoso',
-                'body' => 'Quem abre um link dele pode ver um aviso no navegador. Desligue os links do app pelo domínio curto em Configurações gerais, ache o link que causou isso em Contas e usuários › Links curtos e peça a revisão no Google Search Console.',
-                'url' => self::path('superadmin.settings.general'),
-            ] : [
-                'actor' => $v['account'] ?? null,
-                'title' => 'O link '.($v['link'] ?? 'curto').' de '.($v['account'] ?? 'uma conta').' foi bloqueado',
-                'body' => 'O Google aponta '.($v['host'] ?? 'o destino').' como perigoso. Confira os outros links da conta em Contas e usuários › Links curtos.',
-                'url' => self::path('superadmin.short-links.index'),
-            ],
+            'platform.short_links' => match ($v['problem'] ?? null) {
+                'domain' => [
+                    'title' => 'O Google aponta '.($v['domain'] ?? 'o domínio curto').' como perigoso',
+                    'body' => 'Quem abre um link dele pode ver um aviso no navegador. Desligue os links do app pelo domínio curto em Configurações gerais, ache o link que causou isso em Contas e usuários › Links curtos e peça a revisão no Google Search Console.',
+                    'url' => self::path('superadmin.settings.general'),
+                ],
+                'free' => [
+                    'title' => 'Os links grátis do site pararam por hoje',
+                    'body' => 'Já foram '.($v['limit'] ?? 'muitos').' em 24 horas, o teto de todos juntos. Veja em Contas e usuários › Links curtos se é muita gente usando ou alguém criando em série. Eles voltam sozinhos.',
+                    'url' => self::path('superadmin.short-links.index', ['view' => 'site']),
+                ],
+                default => [
+                    'actor' => $v['account'] ?? null,
+                    'title' => 'O link '.($v['link'] ?? 'curto').(isset($v['account']) ? ' de '.$v['account'].' foi bloqueado' : ', criado no site, foi bloqueado'),
+                    'body' => 'O Google aponta '.($v['host'] ?? 'o destino').' como perigoso. Confira os outros links '.(isset($v['account']) ? 'da conta' : 'criados no site').' em Contas e usuários › Links curtos.',
+                    'url' => self::path('superadmin.short-links.index', isset($v['account']) ? [] : ['view' => 'site']),
+                ],
+            },
             'platform.payment_reversed' => [
                 'actor' => $v['account'] ?? null,
                 'title' => match ($v['kind'] ?? null) {

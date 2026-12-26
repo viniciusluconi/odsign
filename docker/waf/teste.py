@@ -329,7 +329,9 @@ def pedidos():
     yield 'aplicativo conectado', 'pedido', get('/oauth/authorize', client_id='orvya', redirect_uri='https://app.exemplo.com.br/integracoes/odsign/retorno', response_type='code', scope='envelopes:read envelopes:write', state='x' * 40, code_challenge='E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', code_challenge_method='S256')
     yield 'aplicativo conectado', 'troca do código', form('/oauth/token', {'grant_type': 'authorization_code', 'code': 'z9' * 20, 'redirect_uri': 'https://app.exemplo.com.br/integracoes/odsign/retorno', 'client_id': 'orvya', 'client_secret': senha(9), 'code_verifier': 'v' * 60}, **{'User-Agent': 'GuzzleHttp/7'})
     yield 'origem da visita', 'anúncio', get('/cadastro', utm_source='google', utm_medium='cpc', utm_campaign='[ODSign] Assinatura - BR | Pesquisa', utm_term='assinatura eletrônica "grátis"', gclid='Cj0KCQiA' + 'aB3-_' * 12)
-    # Links curtos: o endereço que a pessoa encurta e o final que ela escolhe, na página e no domínio curto (só GET).
+    # Links curtos: o endereço que a pessoa encurta e o final que ela escolhe, na página, no site (sem conta) e no domínio curto (só GET).
+    for u in ENDERECOS + ASPEROS:
+        yield 'link curto grátis do site', rotulo(u), js('POST', '/api/public/site/links', {'url': u, 'browser': 'a1B2' * 8}, **{'X-Site-Key': 'k' * 40, 'X-Visitor-Ip': '2001:db8:12:34::7', 'X-Visitor-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1'})
     for u in ENDERECOS:
         yield 'link curto', rotulo(u), js('POST', '/links-curtos', {'url': u, 'ending': None, 'price': None})
         yield 'link curto: novo destino', rotulo(u), js('PUT', '/links-curtos/12', {'url': u})
@@ -365,6 +367,7 @@ def ataques():
     yield 'pesquisa dos links curtos', get('/links-curtos', busca=q)
     yield 'final do link curto', js('POST', '/links-curtos', {'url': 'https://www.exemplo.com.br/', 'ending': x})
     yield 'endereço encurtado fora da página dele', js('POST', '/contatos', {'name': 'Ana', 'url': x})
+    yield 'navegador do link grátis do site', js('POST', '/api/public/site/links', {'url': 'https://www.exemplo.com.br/', 'browser': x}, **{'X-Site-Key': 'k' * 40})
     yield 'domínio curto', ('GET', '/' + urllib.parse.quote(x), {'Host': 'curto.exemplo.test'}, None)
     yield 'arquivo de configuração no domínio curto', ('GET', '/.env', {'Host': 'curto.exemplo.test'}, None)
     yield 'nome do campo do envio', multi(f'/envelopes/{E}/documentos', [('observacao', x)], [('files[]', 'Contrato.pdf', 'application/pdf', PDF)])

@@ -4,6 +4,7 @@ namespace App\Services\Auth;
 
 use App\Models\ActivityLog;
 use App\Models\User;
+use App\Support\Network;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
@@ -104,26 +105,18 @@ class LoginAttempts
     /** O bloco do endereço: no celular e em muitas empresas, o final muda a cada conexão. */
     protected static function block(?string $ip): string
     {
-        return self::prefix($ip, 3, 6);
+        return Network::prefix($ip, 3, 6);
     }
 
     /** Um endereço IPv4; no IPv6, a rede de casa ou da empresa (/64), que tem endereços sem fim. */
     protected static function networkKey(?string $ip): string
     {
-        return 'login-errors-network:'.self::prefix($ip, 4, 8);
+        return 'login-errors-network:'.Network::prefix($ip, 4, 8);
     }
 
     protected static function normalize(string $email): string
     {
         return mb_strtolower(trim($email));
-    }
-
-    /** Primeiros bytes do endereço (IPv4, IPv6); vazio sem um endereço válido. */
-    protected static function prefix(?string $ip, int $v4, int $v6): string
-    {
-        $bytes = (string) @inet_pton((string) $ip);
-
-        return bin2hex(substr($bytes, 0, strlen($bytes) === 4 ? $v4 : $v6));
     }
 
     protected static function minutes(string $key): int

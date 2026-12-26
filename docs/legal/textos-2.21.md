@@ -1,13 +1,15 @@
 # Textos legais 2.21: proposta para os links curtos (ods.li)
 
-**Situação:** proposta de 25/12/2026, **para revisão do dono e do advogado**. Nada muda no site nem no app até a publicação.
+**Situação:** proposta de 25/12/2026, com os acréscimos de 26/12/2026 para o encurtador grátis do site, **para revisão do dono e do advogado**. Nada
+muda no site nem no app até a publicação.
 
 Parte da 2.18.5, que está no ar, e conta com a 2.19 e a 2.20 (`textos-2.19.md` e `textos-2.20.md`), ainda não publicadas. As três podem sair juntas. O que
 cada parte libera:
 
 - **Links do app pelo `ods.li`** (convites, lembretes, Copiar link): pede só o item A1. Nenhum dado novo é tratado: o endereço leva o mesmo código do
   link de hoje, e nada fica guardado de quem o abre.
-- **Página Links curtos** para os clientes: pede todos os itens. **Ela não abre antes de estes textos valerem.**
+- **Página Links curtos** para os clientes: pede todos os itens, menos os do site (A8 e B6). **Ela não abre antes de estes textos valerem.**
+- **Links grátis no site**, sem conta: pede todos os itens. Eles só aparecem com a página dos clientes já aberta.
 
 **Arquivos no site:** `resources/views/site/legal/terms.blade.php`, `privacy.blade.php`, `dpa.blade.php` e `app/Support/LegalInfo.php`. **No app**, no
 mesmo dia: `app/Support/LegalInfo.php` e `app/Console/Commands/LegalNotify.php`.
@@ -59,6 +61,13 @@ mesmo dia: `app/Support/LegalInfo.php` e `app/Console/Commands/LegalNotify.php`.
 
 **Trocar** "Quem receber pelo ODSign um documento ou uma mensagem que não reconhece" **por** "Quem receber pelo ODSign um documento ou uma mensagem que não reconhece, ou um link de ods.li suspeito,".
 
+### A8. Seção 3, item novo: links criados no site, sem Conta (26/12/2026)
+
+> 3.7. Links curtos no site. Quem visita o nosso site pode criar, sem Conta e sem custo, a quantidade de links curtos informada na página, sempre com o final sorteado. Ao criar um link, a pessoa aceita estes Termos, em especial as seções 7.1 e 7.4. Esses links não mudam de destino e não ficam em nenhuma Conta. Podemos limitar a quantidade por pessoa, por rede e no total, deixar de oferecer a criação e bloquear um link que contrarie estes Termos. Para pedir que um deles pare de abrir, escreva pelo Fale conosco.
+
+**Motivo:** quem cria não tem Conta nem contrato conosco. O site avisa, ao lado do botão, que encurtar é aceitar os Termos e a Política. **Para o
+advogado decidir** se o aviso basta.
+
 ---
 
 ## B. Política de privacidade
@@ -93,6 +102,30 @@ mesmo dia: `app/Support/LegalInfo.php` e `app/Console/Commands/LegalNotify.php`.
 | Código de um link curto excluído, só como hash e sem o destino | sem prazo, para que o endereço não passe para outra pessoa |
 | Registro de cada link criado, usado no limite do Plano e na fatura, sem o destino | enquanto a Conta existir |
 
+### B6. Links criados no site, sem Conta (26/12/2026)
+
+**Acrescentar à seção 3.3 (Visitantes e contatos):**
+
+> Links curtos criados no site: quando você cria um link curto sem Conta, guardamos o endereço de destino, o final e a data. Para contar os links grátis, guardamos também um código calculado a partir do seu endereço IP e outro a partir do cookie odsign_links, os dois sem o link que você criou. O seu endereço IP entra ainda no registro de acesso exigido por lei, com a data e a hora e sem o endereço encurtado.
+
+**Acrescentar à seção 4:**
+
+| Finalidade | Base legal |
+|---|---|
+| Contar os links grátis já criados por rede e por navegador, para que o limite valha para todos e o domínio não seja usado em golpes | Legítimo interesse (art. 7º, IX), na prevenção de abuso e na segurança de quem abre os links |
+
+**Acrescentar à seção 9:**
+
+| Dado | Prazo |
+|---|---|
+| Destino e final de um link criado no site, sem Conta | enquanto o link existir; não há nele nada que diga quem o criou |
+| Conta dos links grátis por rede e por navegador, só como hash | 30 dias a da rede e 1 ano a do navegador |
+
+**Seção 8 (cookies):** a linha do `odsign_links` entra sozinha na tabela quando os links grátis são ligados, e o aviso de cookies volta uma vez para
+todos. O texto dela: "Código aleatório, sem o seu nome, que conta quantos links curtos grátis este navegador já criou. Só existe depois que você cria o
+primeiro." (1 ano). Na 8.1, **trocar** "Eles fazem o site, a central de ajuda e o chat funcionarem" **por** "Eles fazem o site, a central de ajuda, o chat
+e o encurtador de links funcionarem".
+
 ---
 
 ## C. Acordo de tratamento de dados (rever com o advogado)
@@ -105,7 +138,8 @@ aos administradores (seção 7.2) e esta linha na tabela da seção 7:
 |---|---|---|
 | Google (Web Risk) | conferência do domínio e do caminho do destino dos links curtos | Estados Unidos e outros países |
 
-Enquanto isso não se decide, a página pode abrir sem a integração do Web Risk, só com os bloqueios próprios: nada vai ao Google.
+Enquanto isso não se decide, a página pode abrir sem a integração do Web Risk, só com os bloqueios próprios: nada vai ao Google. Os links grátis do
+site, não: eles só aparecem com o Web Risk ligado.
 
 ---
 

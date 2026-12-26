@@ -19,6 +19,7 @@ use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
 use App\Services\Mail\HostingerMailClient;
 use App\Services\Mail\HostingerTransport;
+use App\Support\Network;
 use App\Support\Phone;
 use Illuminate\Auth\Access\Response as Access;
 use Illuminate\Auth\Events\CurrentDeviceLogout;
@@ -104,6 +105,14 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('site-api-contact', fn (Request $r) => Limit::perMinutes(10, 5)->by('site-contact:'.$visitor($r))->response(fn (Request $r, array $headers) => response()->json(
             ['message' => 'Muitas mensagens seguidas. Espere alguns minutos e tente de novo.'], 429, $headers + ['Cache-Control' => 'no-store, private'],
         )));
+        // Links curtos grátis do site, pela rede de quem está nele: o pedido recusado também pode ter virado uma consulta ao Google. Quantos
+        // links cada pessoa cria é outra conta, a do FreeLinks.
+        RateLimiter::for('site-api-links', fn (Request $r) => array_map(fn (Limit $limit) => $limit->response(fn (Request $r, array $headers) => response()->json(
+            ['message' => 'Muitos pedidos seguidos. Espere um pouco e tente de novo.'], 429, $headers + ['Cache-Control' => 'no-store, private'],
+        )), [
+            Limit::perMinute(10)->by('site-links:'.Network::prefix($visitor($r))),
+            Limit::perDay(60)->by('site-links-dia:'.Network::prefix($visitor($r))),
+        ]));
 
         Event::listen(Login::class, function (Login $e) {
             $e->user->forceFill(['last_login_at' => now()])->saveQuietly();

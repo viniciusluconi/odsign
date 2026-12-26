@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Host\HostAgent;
+use App\Services\Links\FreeLinks;
 use App\Services\PhoneVerification;
 use App\Services\SignupService;
 use App\Services\SystemInfo;
@@ -30,7 +31,7 @@ class SettingsController extends Controller
         return redirect()->route('superadmin.settings.general');
     }
 
-    public function general(SignupService $signup): Response
+    public function general(SignupService $signup, FreeLinks $links): Response
     {
         return Inertia::render('Superadmin/Settings/General', [
             'settings' => [
@@ -48,9 +49,11 @@ class SettingsController extends Controller
                 'signup_terms_url' => Setting::get('signup.terms_url'),
                 'signup_privacy_url' => Setting::get('signup.privacy_url'),
                 'short_links' => ShortLink::on(),
+                'free_links' => FreeLinks::on(),
             ],
             // Domínio curto (ods.li): só com ele no ar há o que ligar.
             'shortDomain' => ShortLink::domain(),
+            'freeLinks' => ['limit' => FreeLinks::LIMIT, 'issues' => $links->issues()],
             'signup' => [
                 'url' => route('signup'),
                 // O plano das novas contas é escolhido em Planos (módulo Planos); aqui só aparece.

@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Link curto criado por um cliente (ods.li/{code}), com o código sorteado ou, no final personalizado (custom), escolhido pela pessoa. As
- * regras (limite, preço, troca de destino, exclusão e quando ele abre) ficam em App\Services\Links\ShortUrls.
+ * regras (limite, preço, troca de destino, exclusão e quando ele abre) ficam em App\Services\Links\ShortUrls. Sem conta (account_id nulo), é um
+ * dos grátis que qualquer pessoa cria no site (App\Services\Links\FreeLinks).
  */
 class ShortUrl extends Model
 {

@@ -50,6 +50,7 @@ export interface ShortLinkRow {
     label: string;
     url: string;
     custom: boolean;
+    /** Null: um dos grátis, criado no site por quem não tem conta. */
     account: { id: number; name: string } | null;
     by: string | null;
     created_at: string | null;
